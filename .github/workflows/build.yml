@@ -1,0 +1,50 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  wiiu:
+    name: Wii U (WUHB)
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitppc:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ensure CMake
+        run: command -v cmake || (apt-get update && apt-get install -y cmake)
+      - name: Configure
+        run: cmake -S . -B build-wiiu -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/WiiU.cmake -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build-wiiu --parallel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: earthbound-wiiu-wuhb
+          path: |
+            build-wiiu/*.wuhb
+            build-wiiu/*.rpx
+
+  tools:
+    name: Patcher (Windows + Linux) and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host build and tests
+        run: |
+          cmake -S . -B build-host -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-host --parallel
+          ctest --test-dir build-host --output-on-failure
+      - name: Windows patcher (mingw-w64, static)
+        run: |
+          sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+          x86_64-w64-mingw32-gcc -O2 -static -Wall -Icommon \
+            tools/patcher/patcher.c common/sha1.c common/rominfo.c -o ebpatch.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ebpatch-windows
+          path: ebpatch.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ebpatch-linux
+          path: build-host/ebpatch
