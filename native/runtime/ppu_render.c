@@ -388,5 +388,11 @@ void ppu_render_line(int y)
             out[x] = conv[c & 0x7FFF];
         }
     }
+    if (M && !(g_wide_bg_mask & 0x0F)) {
+        /* a screen kept at 4:3 (title, intro, story scenes): plain black
+         * sides, as on a TV, not the screen's backdrop colour */
+        memset(out, 0, (size_t)M * 2);
+        memset(out + M + 256, 0, (size_t)M * 2);
+    }
     if (M) memcpy(&g_frame[(y - 1) * 256], out + M, 256 * 2);
 }
