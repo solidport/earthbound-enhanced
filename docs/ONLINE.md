@@ -1,49 +1,93 @@
-# Online Mode design (draft)
+# Online Mode design
 
-Model: a shared-world RPG in the style of PokeMMO. Everyone plays their own
-copy of the game; the server only shares presence and social features.
+Model: classic Diablo II "Open / TCP-IP" play. A player hosts a game on their
+own console or PC, friends join it, and everyone shares one world. There is no
+dedicated server to run 24/7.
 
-## What the player sees
-- Main menu gains **ONLINE MODE** next to the normal single-player start.
-- In the overworld you see other online players walking around the same area,
-  drawn as their own lead character with a name tag.
-- **Emotes**: a radial or quick menu of reactions shown as speech-bubble icons
-  above your character.
-- **Chat**: quick-chat phrases (works with any controller) plus free text using
-  the Wii U on-screen keyboard. Local (same map), party and global channels.
-- **Parties**: invite nearby players. Party members appear on the map screen,
-  get a shared-loot roll when any member wins a battle, and face scaled-up
-  enemies while partied.
-- Everyone keeps their own party (Ness, Paula, Jeff, Poo) and their own story
-  progress. **No one controls another player's characters.**
+## Main menu flow
+```
+ONLINE MODE
+ |- Host Game      -> Online Settings -> pick online character -> world loads
+ |- Join Game
+ |   |- LAN games       (found automatically on your network)
+ |   |- Internet games  (optional public list, see "Game browser")
+ |   '- Connect to...   (hostname/DNS or IP:port, recent hosts remembered)
+ '- Online Characters  (create / view / delete)
+```
 
-## What stays the same
-- Battles, story, events and saves are the original single-player game.
-- Offline play never needs a server or an account.
+## Online characters
+- Online play uses **separate character slots** from your offline saves, as in
+  Diablo II. Your offline story save can never be changed by someone else's
+  world.
+- A character keeps its levels, EXP, items and money between sessions.
+- **World state belongs to the host**: story flags, defeated bosses, opened
+  paths and puzzles come from the host's save. Joiners play in the host's world.
 
-## Architecture
-- Client sends at ~10 Hz: map id, position, facing, sprite id, emote state.
-- Server keeps players bucketed by map sector and only forwards nearby players
-  (interest management), so it scales and saves Wii U bandwidth.
-- Transport: plain TCP with length-prefixed binary messages first; UDP later if
-  movement looks jittery. TLS via mbedTLS once the protocol settles.
-- Server: small standalone program (Linux/Windows), runnable on a home PC or a
-  cheap VPS. Needs one forwarded port.
-- Saves stay on the console in v1. Server-side characters (anti-cheat) only if
-  this ever becomes a public community server.
+## Online Settings (set before hosting)
+| Setting | Default | Notes |
+|---|---|---|
+| Game name / password | - | password optional |
+| Max players | 4 | 2-8 |
+| Visibility | LAN + direct connect | add "Internet list" if enabled |
+| Boss respawn interval | 30 min | off, 10-120 min |
+| EXP sharing | whole party | or "nearby only" |
+| Loot | shared roll | each party member gets their own drop roll |
+| Enemy scaling | +35% HP / +15% damage per extra party member | adjustable |
+| Free-text chat | on | quick-chat and emotes always available |
 
-## Risks and open questions
-- **Moderation**: free-text chat needs a word filter, mute/block, report, and
-  rate limits. Quick-chat-only can be a server setting.
-- **Cheating**: with local saves, levels and loot can be edited. Fine for
-  friends; a public server would need server-side validation.
-- **Visibility**: a public server for a Nintendo game raises takedown risk
-  well above a private one. Recommend invite-only to start.
-- Shared loot and scaled enemies change gameplay, so they only apply in
-  Online Mode and never touch the offline game.
+## In the world
+- Everyone in the game is visible on the map with name tags; each player
+  controls their own Ness/Paula/Jeff/Poo party.
+- **Parties**: invite players; the party leader can kick from the party, and
+  the host can kick (and ban for the session) from the game.
+- **Battles**: any party member's battle awards EXP to every party member
+  (or nearby members, per setting) and a loot roll to each.
+- **Bosses**: when a party beats a boss, the host records it. After the
+  respawn interval the boss appears again as a repeatable fight **without
+  replaying its story event**, so cutscenes and flags are never re-run.
+- **Puzzles and map blocks** (e.g. the Pencil and Eraser obstacles, road
+  blocks, doors) follow the host's flags for everyone, in sync.
+- Chat (game/party/whisper), emotes, player list with ping, party HUD.
+
+## Networking
+- **Host-authoritative**: the host's game is the source of truth for world
+  flags, boss timers, party membership and loot rolls. Clients send movement
+  and battle results; the host validates and broadcasts.
+- **Transport**: UDP with a small reliable-message layer (ENet-style).
+  Default port 52525, configurable.
+- **LAN**: hosts announce themselves by UDP broadcast; the LAN list fills
+  automatically. No internet needed.
+- **Direct connect**: hostname/DNS or IP. The host needs the port forwarded,
+  or UPnP on their router (tried automatically).
+- **Cross-platform**: Wii U, Windows, Linux and Android use the same protocol
+  and can play together, as long as all are on the same game version.
+- **Game browser (optional)**: a tiny listing service where hosts register
+  and clients fetch the list. It only stores names and addresses, so it can
+  run on a free serverless tier (e.g. Cloudflare Workers) with nothing to
+  maintain. Without it, LAN + direct connect still work fully.
+
+## Professional finish
+- Version check on connect, with a clear "host is running vX" message.
+- Graceful disconnects: a dropped joiner's character is saved; if the host
+  leaves, everyone gets a "host closed the game" screen and keeps their
+  character progress up to that moment.
+- Connection-quality indicator, timeouts and retry with clear messages.
+- Profanity filter, mute, and session ban for hosts.
+
+## Risks
+- **Boss respawns**: many EarthBound bosses are tied to scripted events. Respawned
+  bosses run their battle only; if any boss proves unsafe to repeat, it is
+  excluded rather than risking a broken save.
+- **Cheating**: characters are saved locally, so they can be edited. Fine for
+  friends; there is no anti-cheat.
+- **NAT**: some routers (many mobile networks) cannot accept incoming
+  connections. Those players can join but not host over the internet.
+- **Online changes gameplay** (shared EXP, scaling, respawns), so all of it is
+  limited to Online Mode and online characters.
 
 ## Milestones
-1. Presence: see other players move (M5a)
-2. Emotes + quick chat (M5b)
-3. Free text chat, parties (M5c)
-4. Party loot/scaling (M5d)
+- M5a: LAN host/join, see each other move, chat
+- M5b: direct connect + UPnP, parties, invite/kick
+- M5c: host-synced world flags, puzzles, map blocks
+- M5d: shared EXP/loot, enemy scaling, boss respawn timers
+- M5e: optional internet game list, polish

@@ -10,8 +10,23 @@ off in the original mode, and lives under Enhanced Mode.
 | **M2** | Enhanced Options: resolution/scaling/widescreen, filters, remapping, QoL toggles, auto-updater, New Game+ | planned |
 | **M3** | Randomiser (Enhanced Mode) | planned |
 | **M4** | 3D mode: 2.5D renderer over the same game state; top-down, third-person, first-person cameras | planned |
-| **M5** | Online Mode, PokeMMO style (see ONLINE.md) | planned |
-| **M6** | WUP packaging, Linux and Android builds | planned |
+| **M5** | Online Mode: host/join, LAN, direct connect, Diablo II style (see ONLINE.md) | planned |
+| **M6** | Patcher builds every platform; WUP for WUP Installer GX2; Linux and Android | planned |
+
+## Patcher (Windows)
+Patching happens only on the PC; the Wii U just installs and plays.
+The patcher verifies your ROM, converts it into a data pack, then combines that
+with the prebuilt engine for each platform you tick:
+- **Wii U**: `.wuhb` (copy to SD) and **WUP** folder for WUP Installer GX2
+- **Windows**: ready-to-run folder
+- **Linux**: ready-to-run folder / AppImage
+- **Android**: `.apk`
+Engine downloads come from GitHub Releases; game data comes only from your ROM.
+
+WUP note: building a WUP (NUSPacker-style) requires the Wii U common key,
+which cannot be shipped. The patcher will ask you to supply it once from your
+own console (it is stored locally). Installing WUPs needs Aroma's signature
+patches, which Aroma provides.
 
 ## Architecture
 - **Game logic** runs unmodified 65816 code: interpreter core first, then a
