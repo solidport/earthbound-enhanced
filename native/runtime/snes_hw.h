@@ -32,6 +32,7 @@ typedef struct {
     uint8_t  apu_booted, apu_state, apu_jump_pending, apu_last_idx, apu_clear_after_echo, apu_in[4], apu_out[4];
     uint8_t  sram_dirty;
     int      in_interrupt;
+    int      skip_render;          /* profiling only */
 } hw_t;
 
 extern ppu_t g_ppu;

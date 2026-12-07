@@ -89,7 +89,7 @@ static unsigned diff_bytes(const uint8_t *a, const uint8_t *b)
 void hw_frame_hook(void)
 {
     unsigned f = g_hw.frame;
-    if (f % 60 == 0 || f == target_frames) {
+    if (!getenv("EB_PERF") && (f % 60 == 0 || f == target_frames)) {
         /* compare with the reference frames around f: the two may be a frame
          * or two apart at boot, so report the closest */
         unsigned best = 0xFFFFFFFF, bestf = 0;
@@ -131,8 +131,9 @@ int main(int argc, char **argv)
     if (!eb_rom_identify(rom, (size_t)n, &info)) { printf("unsupported ROM\n"); return 1; }
     const uint8_t *image = rom + info.offset;
 
+    int perf = getenv("EB_PERF") != NULL;
     /* reference run */
-    ref_frames = target_frames + 4;
+    ref_frames = perf ? 1 : target_frames + 4;
     ref_wram_frames = malloc((size_t)ref_frames * 0x20000);
     ref_video_frames = malloc((size_t)ref_frames * 256 * 224 * 2);
     eb_core_init(ref_log);
@@ -152,6 +153,7 @@ int main(int argc, char **argv)
     /* native run */
     clock_t t0 = clock();
     hw_reset(image);
+    g_hw.skip_render = getenv("EB_NORENDER") != NULL;
     int r = setjmp(stop_jmp);
     if (r == 0) hw_run();
     double secs = (double)(clock() - t0) / CLOCKS_PER_SEC;
