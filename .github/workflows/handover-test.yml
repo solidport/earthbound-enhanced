@@ -1,0 +1,49 @@
+name: handover-test
+
+# Development only: builds the launcher hand-over test (tools/handover-test)
+# and publishes it as the pre-release "handover-test" (never "latest", so the
+# in-game updater ignores it).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitppc:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          command -v cmake || (apt-get update && apt-get install -y cmake)
+          command -v git || (apt-get update && apt-get install -y git)
+          command -v zip || (apt-get update && apt-get install -y zip)
+      - name: librpxloader (Aroma's launch API, from wiiu-env)
+        run: |
+          git clone --depth 1 https://github.com/wiiu-env/librpxloader /tmp/librpxloader
+          make -C /tmp/librpxloader install
+          ls $DEVKITPRO/wums/lib
+      - name: Build
+        run: |
+          cmake -S tools/handover-test -B build -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/WiiU.cmake
+          cmake --build build --parallel --target main_wuhb helper
+      - name: Pack
+        run: |
+          D=pkg/wiiu/apps/eb-handover-test
+          mkdir -p $D/update
+          cp build/main.wuhb $D/eb-handover-test.wuhb
+          cp build/helper.rpx $D/update/helper.rpx
+          cp tools/handover-test/README.md pkg/README-handover-test.md
+          (cd pkg && zip -r ../EB-handover-test.zip .)
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          command -v gh || (apt-get install -y gh || true)
+          gh release delete handover-test --yes --cleanup-tag 2>/dev/null || true
+          gh release create handover-test EB-handover-test.zip --prerelease --title "Hand-over test (development)" \
+             --notes "Development test for automatic launcher updates. Not a game release." --target "$GITHUB_SHA"
