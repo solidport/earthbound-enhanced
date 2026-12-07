@@ -97,13 +97,17 @@ static void render_bg_line(int bg, int bpp, int mode, int y)
         if (ty >= 32) addr += (mapw == 64) ? 0x800 : 0x400;
         addr += (uint16_t)((ty & 31) * 32 + (tx & 31));
         uint16_t entry = g_ppu.vram[addr & 0x7FFF];
+        int fx_start = px % tsize;              /* first tile column on screen */
+        int run = tsize - fx_start;
+        if (run > W - x) run = W - x;
+        /* widescreen overworld: tiles wholly outside the original screen
+         * come from the game's map data, not from VRAM */
+        if (M && g_wide_overworld && bg < 2 && tsize == 8 && (x + run <= M || x >= M + 256))
+            entry = wide_map_entry(bg, (px >> 3) & 127, (py >> 3) & 127);
         int tile = entry & 0x3FF, pal = (entry >> 10) & 7;
         int hflip = entry & 0x4000, vflip = entry & 0x8000;
         uint8_t prio = (uint8_t)((entry >> 13) & 1);
         int fy = vflip ? tsize - 1 - fy0 : fy0;
-        int fx_start = px % tsize;              /* first tile column on screen */
-        int run = tsize - fx_start;
-        if (run > W - x) run = W - x;
 
         for (int half = 0; half < (big ? 2 : 1); half++) {
             int lo = half * 8;                   /* screen columns lo..lo+7 of this tile */

@@ -64,6 +64,7 @@ extern int g_wide_margin;
 extern uint8_t g_wide_bg_mask;       /* BG layers widened this frame (widescreen.c) */
 extern int g_wide_overworld;
 void wide_frame_start(void);
+uint16_t wide_map_entry(int bg, int tx, int ty);
 int  wide_check_visible(int *total);
 
 /* provided by the frontend */

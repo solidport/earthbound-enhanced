@@ -27,6 +27,7 @@
 static int out_w = 1280, out_h = 720;
 static int sharp_factor = 3;
 static int perf_reset;
+static int wide_wait;             /* widescreen just turned on: no wide frame drawn yet */
 
 static SDL_Window *win;
 static SDL_Renderer *ren;
@@ -172,7 +173,7 @@ static int menu_combo(uint16_t snes)
 }
 
 static void audio_frame(void);
-static void present(const uint16_t *px);
+static void present(const uint16_t *px, int width);
 static void present_game(const uint16_t *center);
 
 static void open_menu(void)
@@ -210,7 +211,10 @@ static void open_menu(void)
                g_settings.volume, g_settings.show_fps);
         if (eb_settings_save(EB_SETTINGS_FILE) != 0) eb_log("menu: ERROR could not write %s", EB_SETTINGS_FILE);
     }
-    g_wide_margin = g_settings.picture_size == EB_SIZE_WIDE ? EB_WIDE_MARGIN : 0;
+    {
+        int m = g_settings.picture_size == EB_SIZE_WIDE ? EB_WIDE_MARGIN : 0;
+        if (m != g_wide_margin) { g_wide_margin = m; wide_wait = 1; }
+    }
     eb_log("menu: closed");
     input_hold = 1;
     perf_reset = 1;
@@ -247,10 +251,12 @@ static void make_textures(void)
     }
 }
 
-static SDL_Rect picture_rect(void)
+static SDL_Rect picture_rect(int width)
 {
     int w, h;
-    switch (g_settings.picture_size) {
+    int size = g_settings.picture_size;
+    if (size == EB_SIZE_WIDE && width == 256) size = EB_SIZE_4_3;   /* wide picture not ready yet */
+    switch (size) {
     case EB_SIZE_PIXEL: {
         int k = out_w / 256 < out_h / 224 ? out_w / 256 : out_h / 224;
         if (k < 1) k = 1;
@@ -267,16 +273,17 @@ static SDL_Rect picture_rect(void)
     return r;
 }
 
-static void present(const uint16_t *px)
+/* px is width x 224: 256 (normal) or EB_WIDE_W (widescreen). */
+static void present(const uint16_t *px, int width)
 {
-    int wide = g_settings.picture_size == EB_SIZE_WIDE && tex_wide;
+    int wide = width == EB_WIDE_W && tex_wide;
     SDL_Texture *t = wide ? tex_wide : tex;
     SDL_Texture *ts = wide ? tex_sharp_wide : tex_sharp;
     SDL_UpdateTexture(t, NULL, px, (wide ? EB_WIDE_W : 256) * 2);
 #ifndef __WIIU__
     SDL_GetRendererOutputSize(ren, &out_w, &out_h);
 #endif
-    SDL_Rect dst = picture_rect();
+    SDL_Rect dst = picture_rect(wide ? EB_WIDE_W : 256);
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
 
@@ -316,13 +323,13 @@ static void present(const uint16_t *px)
  * darkened too while the menu is open. */
 static void present_game(const uint16_t *center)
 {
-    if (g_settings.picture_size != EB_SIZE_WIDE || !tex_wide || g_wide_margin != EB_WIDE_MARGIN) {
+    if (g_settings.picture_size != EB_SIZE_WIDE || !tex_wide || g_wide_margin != EB_WIDE_MARGIN || wide_wait) {
         if (g_settings.show_fps && !eb_menu_active()) {
             if (center != frame_buf) memcpy(frame_buf, center, sizeof frame_buf);
             eb_draw_fps(frame_buf, 256, fps_now);
             center = frame_buf;
         }
-        present(center);
+        present(center, 256);
         return;
     }
     memcpy(wide_buf, g_frame_wide, sizeof wide_buf);
@@ -331,13 +338,14 @@ static void present_game(const uint16_t *center)
         for (int y = 0; y < 224; y++)
             memcpy(&wide_buf[y * EB_WIDE_W + EB_WIDE_MARGIN], &center[y * 256], 256 * 2);
     if (g_settings.show_fps && !eb_menu_active()) eb_draw_fps(wide_buf, EB_WIDE_W, fps_now);
-    present(wide_buf);
+    present(wide_buf, EB_WIDE_W);
 }
 
 /* -------------------------------------------------------------- per frame */
 void hw_frame_hook(void)
 {
     int want_menu = 0;
+    if (wide_wait > 0) wide_wait--;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         switch (e.type) {
