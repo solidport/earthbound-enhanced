@@ -515,6 +515,14 @@ void hw_frame_hook(void)
     {
         static int last_state = -1;
         int sstate = upd_status()->state;
+        if (sstate != last_state && sstate == UPD_INSTALLED) {
+            snprintf(toast_text, sizeof toast_text, "%s",
+#ifdef __WIIU__
+                     SYSRelaunchTitle ? "Update installed: see Restart and update" :
+#endif
+                     "Update installed: see Exit and update");
+            toast_frames = 6 * 60;
+        }
         if (sstate != last_state && sstate == UPD_AVAILABLE && !eb_menu_active()) {
             snprintf(toast_text, sizeof toast_text, "Update %s available: see Enhanced Options", upd_status()->latest);
             toast_frames = 6 * 60;

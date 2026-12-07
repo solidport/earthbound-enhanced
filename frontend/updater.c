@@ -65,7 +65,7 @@ const char *upd_status_text(void)
     case UPD_NEEDS_REBUILD: snprintf(t, sizeof t, "%s needs a rebuild on your PC", st.latest); return t;
     case UPD_NEEDS_LAUNCHER:snprintf(t, sizeof t, "%s needs the PC patcher", st.latest); return t;
     case UPD_DOWNLOADING:   snprintf(t, sizeof t, "Downloading... %d%%", st.progress); return t;
-    case UPD_INSTALLED:     return "Installed: restart the game to finish";
+    case UPD_INSTALLED:     return "Installed: restart to finish";
     default:                return st.message[0] ? st.message : "Update failed";
     }
 }

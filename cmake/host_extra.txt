@@ -99,3 +99,6 @@ abort
 SYSRelaunchTitle
 SYSLaunchMenu
 eb_net_post
+OSDynLoad_Acquire
+OSDynLoad_FindExport
+OSDynLoad_Release

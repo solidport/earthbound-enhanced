@@ -4,6 +4,24 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.18] - 2026-12-08
+### Fixed
+- After an update installs, the menu now says how to start it. With
+  launcher 3, Exit game becomes **Exit and update** (open the game again
+  afterwards), and Restart's prompt says it does not start the update. With
+  launcher 4 and later it is **Restart and update**, which restarts the app.
+  A notice appears after the install, and the Updates page says the same.
+- The "newer launcher" line on the Updates page now says it is optional.
+- Notices too wide for the 4:3 picture are kept inside it.
+### Added
+- Launcher 5: engines can look up any Wii U system function themselves, so
+  future features should rarely need a new launcher (copying it is optional).
+### Planned
+- M2B is now the **self-building engine**: players only supply their `.sfc`;
+  the game builds its own code on first start and after updates, on every
+  platform (docs/SELF_BUILD.md). It replaces the PC-builder plan.
+- M2C: automatic launcher updates through a small optional Aroma plugin.
+
 ## [0.4.17] - 2026-12-07
 ### Changed
 - Enhanced Options: **Back to the game** is now the first item (and selected
@@ -14,7 +32,7 @@ section here.
   relay that went with it. Logs stay on your SD card only.
 ### Planned
 - M2B, the next milestone: a one-click builder so players only drop in their
-  `.sfc` (docs/BUILDER.md).
+  `.sfc` (now docs/SELF_BUILD.md).
 
 ## [0.4.16] - 2026-12-07
 ### Added

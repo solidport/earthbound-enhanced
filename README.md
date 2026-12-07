@@ -50,16 +50,23 @@ translated from your ROM and compiled **on your PC** (it can't be published),
 which today needs devkitPro and the scripts in `tools/native`
 ([docs/NATIVE.md](docs/NATIVE.md)). The `ebpatch` tool in the Windows/Linux
 ZIPs verifies your ROM and copies it and the app to the SD card.
-**Next milestone (M2B): a one-click builder** that does everything from a
-dropped-in `.sfc`, with no developer tools to install; see
-[docs/BUILDER.md](docs/BUILDER.md).
+**Next milestone (M2B): the self-building engine.** Players will only supply
+their `.sfc`: the game translates and builds its own code on first start and
+again after updates, on every platform, with no PC step; see
+[docs/SELF_BUILD.md](docs/SELF_BUILD.md).
 
 ### Updating
-The in-game updater replaces the engine. The launcher (`earthbound-enhanced.wuhb`)
-can't replace itself while it runs, so when a release has a newer launcher the
-Updates page says so: copy it from that release's Wii U ZIP. Engines keep
-working on older launchers (back to launcher 3); a few features need the newer
-one (Restart and update, a cleaner Exit).
+The in-game updater replaces the engine, which is almost everything. After an
+update installs, choose **Restart and update** (launcher 4 and later) or
+**Exit and update** and open the game again (launcher 3).
+
+The launcher (`earthbound-enhanced.wuhb`) is not updated in game: the Wii U
+doesn't let a running app replace its own file. It rarely changes, and engines
+keep working on older launchers (back to launcher 3). When a newer one exists
+the Updates page says so; copying it from the Wii U ZIP is optional. Launcher 5
+lets engines reach system functions themselves, so it should be the last one
+most players ever copy. Fully automatic launcher updates (via a small Aroma
+plugin) are milestone M2C.
 
 ## Status
 | Milestone | |
@@ -67,7 +74,8 @@ one (Restart and update, a cleaner Exit).
 | M0 Repo, CI, patcher, logging, controller test | done |
 | M1 Native game, sound, saves on Wii U | done |
 | M2 Enhanced Options, widescreen, remapping, updater, NG+ | in progress |
-| **M2B One-click builder: drop in your .sfc, get a ready SD card** | **next** ([docs/BUILDER.md](docs/BUILDER.md)) |
+| **M2B Self-building engine: supply your .sfc, the game does the rest** | **next** ([docs/SELF_BUILD.md](docs/SELF_BUILD.md)) |
+| M2C Automatic launcher updates (Aroma plugin) | planned |
 | M3 Randomizer | data layer done |
 | M4 3D view modes | planned |
 | M5 Online co-op | designed ([docs/ONLINE.md](docs/ONLINE.md)) |

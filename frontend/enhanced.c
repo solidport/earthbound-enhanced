@@ -211,6 +211,7 @@ void eb_draw_fps(uint16_t *buf, int width, double fps)
 void eb_draw_toast(uint16_t *buf, int width, const char *text)
 {
     int w = eb_text_width(text) + 12, x0 = (width - w) / 2, y0 = EB_SCR_H - 22;
+    if (x0 < 0) { x0 = 0; w = width; }          /* too long: never draw outside the picture */
     for (int j = y0; j < y0 + 16; j++)
         for (int i = x0; i < x0 + w; i++) buf[j * width + i] = dim565(buf[j * width + i], 70);
     draw_w = width;
@@ -251,6 +252,7 @@ static char updates_label[32] = "Updates";
 static char update_line[96] = "";
 static char launcher_line[64] = "";
 static char restart_label[32] = "Restart game";
+static char exit_label[32] = "Exit game";
 static char confirm_title[32] = "", confirm_line1[48] = "", confirm_line2[48] = "";
 static int confirm_action, request, can_relaunch;
 static const char installed_line[] = "Installed version: " EB_VERSION_STRING;
@@ -260,9 +262,16 @@ static void refresh_update_lines(void)
 {
     const upd_status_t *u = upd_status();
     snprintf(updates_label, sizeof updates_label, u->state == UPD_AVAILABLE ? "Updates   (new version!)" : "Updates");
-    snprintf(update_line, sizeof update_line, "%s", upd_status_text());
+    int installed = u->state == UPD_INSTALLED;
+    if (installed && can_relaunch)
+        snprintf(update_line, sizeof update_line, "Installed: choose Restart and update");
+    else if (installed)
+        snprintf(update_line, sizeof update_line, "Installed: choose Exit and update");
+    else
+        snprintf(update_line, sizeof update_line, "%s", upd_status_text());
     snprintf(launcher_line, sizeof launcher_line, "%s",
-             upd_newer_launcher() ? "New launcher: copy it from the Wii U ZIP" : "");
+             upd_newer_launcher() ? "Optional: newer launcher in the Wii U ZIP" : "");
+    snprintf(exit_label, sizeof exit_label, "%s", installed && !can_relaunch ? "Exit and update" : "Exit game");
     snprintf(restart_label, sizeof restart_label, "%s",
              u->state == UPD_INSTALLED && can_relaunch ? "Restart and update" : "Restart game");
 }
@@ -342,7 +351,7 @@ static void build_pages(void)
         { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Log files." },
         { K_PAGE, "About", 0, 0, 0, P_ABOUT, "Version and help." },
         { K_ACTION, restart_label, 0, 0, 0, A_RESTART, "Start again from the title screen." },
-        { K_ACTION, "Exit game", 0, 0, 0, A_EXIT, "Close EarthBound Enhanced." },
+        { K_ACTION, exit_label, 0, 0, 0, A_EXIT, "Close EarthBound Enhanced." },
     }, 10 };
 
     p = &pages[P_DISPLAY];
@@ -546,11 +555,14 @@ int eb_menu_update(uint16_t pad, int close_pressed)
                 confirm_action = it->target;
                 int restart = it->target == A_RESTART;
                 snprintf(confirm_title, sizeof confirm_title, "%s", restart ? "Restart the game?" : "Exit the game?");
+                int inst = upd_status()->state == UPD_INSTALLED;
                 snprintf(confirm_line1, sizeof confirm_line1, "Progress since your last save is lost.");
-                if (restart && upd_status()->state == UPD_INSTALLED && !can_relaunch)
-                    snprintf(confirm_line2, sizeof confirm_line2, "(The update needs Exit and start again.)");
-                else if (restart && upd_status()->state == UPD_INSTALLED)
-                    snprintf(confirm_line2, sizeof confirm_line2, "The new version starts after.");
+                if (restart && inst && !can_relaunch)
+                    snprintf(confirm_line2, sizeof confirm_line2, "Not the update: use Exit and update.");
+                else if (restart && inst)
+                    snprintf(confirm_line2, sizeof confirm_line2, "Version %s starts after.", upd_status()->latest);
+                else if (!restart && inst)
+                    snprintf(confirm_line2, sizeof confirm_line2, "Then open it again for %s.", upd_status()->latest);
                 else
                     confirm_line2[0] = 0;
                 cursor[P_CONFIRM] = 2;                    /* "No" */
