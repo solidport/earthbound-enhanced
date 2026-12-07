@@ -232,10 +232,10 @@ static void build_ranks(int mode, int bg3hi)
     if (mode == 0) {   /* back to front: BG4L BG3L S0 BG4H BG3H S1 BG2L BG1L S2 BG2H BG1H S3 */
         rank_bg[3][0] = 1; rank_bg[2][0] = 2; rank_obj[0] = 3; rank_bg[3][1] = 4; rank_bg[2][1] = 5; rank_obj[1] = 6;
         rank_bg[1][0] = 7; rank_bg[0][0] = 8; rank_obj[2] = 9; rank_bg[1][1] = 10; rank_bg[0][1] = 11; rank_obj[3] = 12;
-    } else if (mode == 1) {   /* BG3L S0 BG3H BG2L BG1L S1 BG2H BG1H S2 S3 (BG3H on top if bit set) */
-        rank_bg[2][0] = 1; rank_obj[0] = 2; rank_bg[2][1] = bg3hi ? 13 : 3;
-        rank_bg[1][0] = 4; rank_bg[0][0] = 5; rank_obj[1] = 6; rank_bg[1][1] = 7; rank_bg[0][1] = 8;
-        rank_obj[2] = 9; rank_obj[3] = 12;
+    } else if (mode == 1) {   /* BG3L S0 BG3H S1 BG2L BG1L S2 BG2H BG1H S3 (BG3H on top if bit set) */
+        rank_bg[2][0] = 1; rank_obj[0] = 2; rank_bg[2][1] = bg3hi ? 13 : 3; rank_obj[1] = 4;
+        rank_bg[1][0] = 5; rank_bg[0][0] = 6; rank_obj[2] = 7; rank_bg[1][1] = 8; rank_bg[0][1] = 9;
+        rank_obj[3] = 10;
     } else {                  /* BG2L S0 BG1L S1 BG2H S2 BG1H S3 */
         rank_bg[1][0] = 1; rank_obj[0] = 2; rank_bg[0][0] = 3; rank_obj[1] = 4; rank_bg[1][1] = 5;
         rank_obj[2] = 6; rank_bg[0][1] = 7; rank_obj[3] = 8;
