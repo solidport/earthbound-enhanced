@@ -17,7 +17,7 @@
 
 #include <stddef.h>
 
-/* Logging. Lines are kept in memory from the start (for problem reports);
+/* Logging. Lines are kept in memory from the start;
  * once the settings are known, eb_log_start_file decides whether they are
  * also written to logs/latest.log on the SD card / disk.
  * Retention: each session's log is at most 1 MB, and the logs folder is kept

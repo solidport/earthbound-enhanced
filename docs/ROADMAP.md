@@ -8,10 +8,11 @@ off in the original mode, and lives under Enhanced Mode.
 | **M0** | Toolchain, CI, patcher, debug logging, Wii U diagnostics app (ROM + controllers) | done |
 | **M1** | **Native** game runs 1:1 on Wii U and PC: translated game code, native PPU renderer, native audio, saves (see NATIVE.md) | done |
 | **M2** | Enhanced Options: resolution/scaling/widescreen, filters, remapping, QoL toggles, auto-updater, New Game+ | in progress: engine/game split, automatic releases, menu, control remapping, native TV resolution (1080p), picture size incl. 16:9 stretch and true widescreen (overworld), smoothing, scanlines, ambient borders, volume, FPS counter done |
+| **M2B** | **One-click builder** for players: drop in your `.sfc`, get a ready SD card; no developer tools to install (see BUILDER.md) | next |
 | **M3** | Item Randomizer (Enhanced Mode, locked per profile; see RANDOMIZER.md) | data layer done, UI with menus |
 | **M4** | 3D mode: 2.5D renderer over the same game state; top-down, third-person, first-person cameras | planned |
 | **M5** | Online Mode: host/join, LAN, direct connect, Diablo II style (see ONLINE.md) | planned |
-| **M6** | Patcher builds every platform; WUP for WUP Installer GX2; Linux and Android | planned |
+| **M6** | Builder outputs every platform; WUP for WUP Installer GX2; PC/Linux game; Android | planned |
 
 ## Patcher (Windows)
 Patching happens only on the PC; the Wii U just installs and plays.

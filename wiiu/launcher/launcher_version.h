@@ -4,7 +4,7 @@
  * new engine needs a new launcher first. */
 #define EB_LAUNCHER_VERSION 4   /* 2: HTTPS (curl), engine.old fallback
                                    3: network thread in the launcher (eb_net_*), crash screen
-                                   4: eb_net_post (problem reports), SYSRelaunchTitle and
+                                   4: eb_net_post (HTTP POST), SYSRelaunchTitle and
                                       SYSLaunchMenu (Restart and update, Exit) */
 /* The oldest launcher the current engine still runs on. New launcher
  * functions are used through weak symbols, so older launchers keep working

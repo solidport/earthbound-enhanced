@@ -77,7 +77,7 @@ if(EB_WIIU)
     pkg_check_modules(CURL REQUIRED libcurl)
 
     add_library(eb_engine_obj OBJECT ${EB_RT_SOURCES}
-                frontend/main_native.c frontend/enhanced.c frontend/log.c frontend/updater.c frontend/report.c
+                frontend/main_native.c frontend/enhanced.c frontend/log.c frontend/updater.c
                 common/sha1.c common/rominfo.c common/randomizer.c)
     target_include_directories(eb_engine_obj PRIVATE frontend common native/runtime)
     target_compile_definitions(eb_engine_obj PRIVATE EB_ENGINE_MODULE EB_HAVE_NET)

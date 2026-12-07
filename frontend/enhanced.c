@@ -2,7 +2,6 @@
 #include "enhanced.h"
 #include "version.h"
 #include "updater.h"
-#include "report.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,7 +39,6 @@ void eb_settings_defaults(eb_settings *s)
     s->stick_moves = 1;
     s->check_updates = 1;
     s->save_logs = 1;
-    s->send_reports = 0;
 }
 
 static const struct { const char *key; size_t off; int count; } keys[] = {
@@ -61,7 +59,6 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "stick_moves",  offsetof(eb_settings, stick_moves),  2 },
     { "check_updates", offsetof(eb_settings, check_updates), 2 },
     { "save_logs",    offsetof(eb_settings, save_logs),    2 },
-    { "send_reports", offsetof(eb_settings, send_reports), 2 },
 };
 #define NKEYS (int)(sizeof keys / sizeof keys[0])
 
@@ -230,7 +227,7 @@ void eb_dim(uint16_t *px, size_t n)
 enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
 enum { P_MAIN, P_DISPLAY, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_COUNT };
 enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE, A_RESTART, A_EXIT,
-       A_CONFIRM_YES, A_SEND_REPORT };
+       A_CONFIRM_YES };
 
 typedef struct {
     int kind;
@@ -253,7 +250,6 @@ static char info_line[64] = "Picture output: unknown";
 static char updates_label[32] = "Updates";
 static char update_line[96] = "";
 static char launcher_line[64] = "";
-static char report_line[96] = "";
 static char restart_label[32] = "Restart game";
 static char confirm_title[32] = "", confirm_line1[48] = "", confirm_line2[48] = "";
 static int confirm_action, request, can_relaunch;
@@ -267,7 +263,6 @@ static void refresh_update_lines(void)
     snprintf(update_line, sizeof update_line, "%s", upd_status_text());
     snprintf(launcher_line, sizeof launcher_line, "%s",
              upd_newer_launcher() ? "New launcher: copy it from the Wii U ZIP" : "");
-    snprintf(report_line, sizeof report_line, "%s", report_status_text());
     snprintf(restart_label, sizeof restart_label, "%s",
              u->state == UPD_INSTALLED && can_relaunch ? "Restart and update" : "Restart game");
 }
@@ -338,14 +333,14 @@ static void build_pages(void)
 
     p = &pages[P_MAIN];
     *p = (page_t){ "Enhanced Options", {
+        { K_ACTION, "Back to the game", 0, 0, 0, A_RESUME, "Close this menu. Settings are saved." },
         { K_PAGE, "Display", 0, 0, 0, P_DISPLAY, "Picture size, smoothing and screen effects." },
         { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "Volume." },
         { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what." },
         { K_PAGE, "Interface", 0, 0, 0, P_INTERFACE, "On-screen information." },
         { K_PAGE, updates_label, 0, 0, 0, P_UPDATES, "Check for and install new versions." },
-        { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Logs and problem reports." },
+        { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Log files." },
         { K_PAGE, "About", 0, 0, 0, P_ABOUT, "Version and help." },
-        { K_ACTION, "Back to the game", 0, 0, 0, A_RESUME, "Close this menu. Settings are saved." },
         { K_ACTION, restart_label, 0, 0, 0, A_RESTART, "Start again from the title screen." },
         { K_ACTION, "Exit game", 0, 0, 0, A_EXIT, "Close EarthBound Enhanced." },
     }, 10 };
@@ -403,11 +398,8 @@ static void build_pages(void)
 #else
         { K_CHOICE, "Save logs to disk", &s->save_logs, 2, onoff_names, 0, "logs folder, kept under 4 MB." },
 #endif
-        { K_CHOICE, "Send problem reports", &s->send_reports, 2, onoff_names, 0, "After a crash, send the log (GitHub)." },
-        { K_TEXT, report_line, 0, 0, 0, 0, "" },
-        { K_ACTION, "Send a report now", 0, 0, 0, A_SEND_REPORT, "Send this session's log to the developer." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
-    }, 5 };
+    }, 2 };
 
     p = &pages[P_CONFIRM];
     *p = (page_t){ confirm_title, {
@@ -550,7 +542,6 @@ int eb_menu_update(uint16_t pad, int close_pressed)
             if (it->target == A_RESUME) active = 0;
             else if (it->target == A_CHECK_UPDATE) upd_check();
             else if (it->target == A_INSTALL_UPDATE) upd_install();
-            else if (it->target == A_SEND_REPORT) report_send_now();
             else if (it->target == A_RESTART || it->target == A_EXIT) {
                 confirm_action = it->target;
                 int restart = it->target == A_RESTART;

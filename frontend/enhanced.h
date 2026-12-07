@@ -35,7 +35,6 @@ typedef struct {
     int stick_moves;    /* left stick walks, 0/1 */
     int check_updates;  /* look for a new version at start-up, 0/1 */
     int save_logs;      /* write logs/latest.log, 0/1 */
-    int send_reports;   /* send the log to the developer after a crash, 0/1 */
 } eb_settings;
 
 /* SNES buttons that can be remapped (index into bind[]) */

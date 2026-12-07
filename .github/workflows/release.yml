@@ -83,7 +83,7 @@ jobs:
           cp dl/wiiu/* dl/patcher/* CHANGELOG.md in/
           cp /etc/ssl/certs/ca-certificates.crt in/cacert.pem
           v=$(sed -n 's/#define EB_VERSION_STRING "\(.*\)"/\1/p' common/version.h)
-          REPORT_URL="${{ vars.REPORT_URL }}" python3 tools/release/make_release.py "$v" "${{ github.repository }}" in rel
+          python3 tools/release/make_release.py "$v" "${{ github.repository }}" in rel
           ls -l rel
       - name: Create release
         env:

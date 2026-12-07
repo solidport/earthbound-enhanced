@@ -7,8 +7,6 @@ platform that the in-game updater reads. Run by .github/workflows/release.yml.
 inputs/: earthbound-enhanced.wuhb engine.elf eb_abi.txt launcher_version.txt
          min_launcher.txt cacert.pem ebpatch-x64.exe ebpatch-x86.exe
          ebpatch-arm64.exe ebpatch-linux CHANGELOG.md
-Environment: REPORT_URL (optional) - the problem-report relay, put in every
-version file so the game can find it.
 ZIPs are stored (not compressed) so the Wii U can unpack them without a
 decompressor. No game code or ROM data is ever packed."""
 import hashlib, json, os, re, sys, zipfile
@@ -46,8 +44,6 @@ def pack(plat, files, extra="", more=None):
     manifest = {"platform": plat, "version": version, "tag": tag,
                 "zip": {"url": base + name, "size": len(data), "sha1": sha1(data)}}
     manifest.update(more or {})
-    if os.environ.get("REPORT_URL"):
-        manifest["report_url"] = os.environ["REPORT_URL"]
     manifest["notes"] = notes[:2000]
     with open(os.path.join(out, f"EarthBound-Enhanced-{plat}.json"), "w") as f:
         json.dump(manifest, f, indent=2)

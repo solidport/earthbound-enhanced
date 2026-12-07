@@ -4,6 +4,18 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.17] - 2026-12-07
+### Changed
+- Enhanced Options: **Back to the game** is now the first item (and selected
+  when the menu opens). Restart game and Exit game stay at the bottom.
+- Advanced now holds only "Save logs to SD card".
+### Removed
+- Sending logs to the developer (problem reports over the network) and the
+  relay that went with it. Logs stay on your SD card only.
+### Planned
+- M2B, the next milestone: a one-click builder so players only drop in their
+  `.sfc` (docs/BUILDER.md).
+
 ## [0.4.16] - 2026-12-07
 ### Added
 - **Restart game** and **Exit game** in Enhanced Options, each asking "Are you

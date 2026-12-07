@@ -10,7 +10,6 @@
 #include "eb_game.h"
 #include "enhanced.h"
 #include "updater.h"
-#include "report.h"
 #include "dsp.h"
 #include "platform.h"
 #include "rominfo.h"
@@ -296,7 +295,6 @@ static void open_menu(void)
         }
         if (g_settings.save_logs != log_saving) { log_saving = g_settings.save_logs; eb_log_set_saving(log_saving); }
         upd_tick();
-        report_tick((int)g_hw.frame);
         eb_menu_draw(frame_buf, g_frame);
         present_game(frame_buf);
     }
@@ -514,7 +512,6 @@ void hw_frame_hook(void)
         if (!checked && g_hw.frame >= 300) { checked = 1; if (g_settings.check_updates) upd_check(); }
     }
     upd_tick();
-    report_tick((int)g_hw.frame);
     {
         static int last_state = -1;
         int sstate = upd_status()->state;
@@ -677,7 +674,6 @@ int eb_engine_main(int argc, char **argv)
             if (!eb_menu_init(rom + info.offset, info.size)) eb_log("menu: font not found");
             upd_init(EB_VERSION_STRING, g_game ? g_game->abi : 0, eb_launcher_version);
             for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) pad_added(i);
-            report_init();
             hw_reset(rom + info.offset);
             sram_load();
             for (;;) {

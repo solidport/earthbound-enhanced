@@ -21,9 +21,9 @@ Laboratory. Not for sale.
   - Controls: remap every game button, left stick on/off
   - Interface: FPS counter
   - Updates: check for and install new versions from GitHub Releases
-  - Advanced: save logs (kept under 4 MB), send problem reports (off unless
-    you turn it on; see [tools/report-relay](tools/report-relay))
-  - Restart game and Exit game, each with an "Are you sure?" prompt
+  - Advanced: save logs to the SD card (kept under 4 MB)
+  - Back to the game (top), Restart game and Exit game (bottom, each with an
+    "Are you sure?" prompt)
 - Each release has one ZIP per platform (Wii U, Windows x64 / x86 / ARM64,
   Linux x64); the Wii U one unzips onto the SD card.
 - A crash shows where it happened instead of freezing (Wii U).
@@ -49,15 +49,17 @@ The ROM alone is not enough yet: the game code (`modules/game.elf`) is
 translated from your ROM and compiled **on your PC** (it can't be published),
 which today needs devkitPro and the scripts in `tools/native`
 ([docs/NATIVE.md](docs/NATIVE.md)). The `ebpatch` tool in the Windows/Linux
-ZIPs verifies your ROM and copies it and the app to the SD card. A one-click
-builder that does everything from a dropped-in `.sfc` is planned (M6).
+ZIPs verifies your ROM and copies it and the app to the SD card.
+**Next milestone (M2B): a one-click builder** that does everything from a
+dropped-in `.sfc`, with no developer tools to install; see
+[docs/BUILDER.md](docs/BUILDER.md).
 
 ### Updating
 The in-game updater replaces the engine. The launcher (`earthbound-enhanced.wuhb`)
 can't replace itself while it runs, so when a release has a newer launcher the
 Updates page says so: copy it from that release's Wii U ZIP. Engines keep
 working on older launchers (back to launcher 3); a few features need the newer
-one (Restart and update, problem reports).
+one (Restart and update, a cleaner Exit).
 
 ## Status
 | Milestone | |
@@ -65,10 +67,11 @@ one (Restart and update, problem reports).
 | M0 Repo, CI, patcher, logging, controller test | done |
 | M1 Native game, sound, saves on Wii U | done |
 | M2 Enhanced Options, widescreen, remapping, updater, NG+ | in progress |
+| **M2B One-click builder: drop in your .sfc, get a ready SD card** | **next** ([docs/BUILDER.md](docs/BUILDER.md)) |
 | M3 Randomizer | data layer done |
 | M4 3D view modes | planned |
 | M5 Online co-op | designed ([docs/ONLINE.md](docs/ONLINE.md)) |
-| M6 One-click PC builder, WUP, Linux, Android | planned |
+| M6 WUP, PC/Linux game, Android | planned |
 
 Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
@@ -90,7 +93,6 @@ native/runtime/  native hardware layer: CPU helpers, picture, sound chip, widesc
 wiiu/launcher/   Wii U launcher and module loader
 tools/native/    translators that turn the game's code into C (run on your ROM)
 tools/patcher/   ebpatch: verify ROM, prepare the SD card
-tools/report-relay/  optional relay that turns problem reports into GitHub issues
 common/          shared code (SHA-1, ROM identification, randomizer, version)
 docs/            roadmap, native port, online design, testing guide
 ```

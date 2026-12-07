@@ -12,7 +12,6 @@
  */
 #include "updater.h"
 #include "platform.h"
-#include "report.h"
 #include "sha1.h"
 #include "version.h"
 
@@ -181,8 +180,7 @@ static void finish_check(const char *json)
     json_get(json, "min_launcher", ml, sizeof ml);
     json_get(json, "size", zs, sizeof zs);
     {
-        char ru[256] = "", lv[16] = "0";
-        if (json_get(json, "report_url", ru, sizeof ru)) report_set_url(ru);
+        char lv[16] = "0";
         json_get(json, "launcher_version", lv, sizeof lv);
         latest_launcher = atoi(lv);
     }
