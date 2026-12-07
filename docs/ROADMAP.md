@@ -7,7 +7,7 @@ off in the original mode, and lives under Enhanced Mode.
 |---|---|---|
 | **M0** | Toolchain, CI, patcher, debug logging, Wii U diagnostics app (ROM + controllers) | done |
 | **M1** | **Native** game runs 1:1 on Wii U and PC: translated game code, native PPU renderer, native audio, saves (see NATIVE.md) | in progress: ROM rebuilt from source and code map done; 0.1.0 Snes9x proof of concept on `poc-snes9x` |
-| **M2** | Enhanced Options: resolution/scaling/widescreen, filters, remapping, QoL toggles, auto-updater, New Game+ | in progress: menu, native TV resolution (1080p), picture size incl. 16:9 stretch and true widescreen (overworld), smoothing, scanlines, ambient borders, volume, FPS counter done |
+| **M2** | Enhanced Options: resolution/scaling/widescreen, filters, remapping, QoL toggles, auto-updater, New Game+ | in progress: menu, control remapping, native TV resolution (1080p), picture size incl. 16:9 stretch and true widescreen (overworld), smoothing, scanlines, ambient borders, volume, FPS counter done |
 | **M3** | Item Randomizer (Enhanced Mode, locked per profile; see RANDOMIZER.md) | data layer done, UI with menus |
 | **M4** | 3D mode: 2.5D renderer over the same game state; top-down, third-person, first-person cameras | planned |
 | **M5** | Online Mode: host/join, LAN, direct connect, Diablo II style (see ONLINE.md) | planned |
@@ -60,3 +60,12 @@ the game already keeps loaded around the camera (see native/runtime/widescreen.c
 so you really see more of the world. In battles the animated background (BG1/BG2, seamless 256x256 loops) continues into the sides; enemies, text and HP/PP boxes stay centred. The renderer reads those tiles directly from the map data; the game's VRAM is never written. Text windows stay where they were. Other
 screens (title, menus, battles, cut scenes) stay 4:3 in the middle until each
 is checked; the log lists every screen type seen ("widescreen: screen mode ...").
+
+## Control remapping
+Enhanced Options > Controls. Pick a game button (A, B, X, Y, L, R, Start,
+Select), press A, then press the controller button you want for it (5 seconds
+to choose, otherwise nothing changes). Each controller button does one job, so
+assigning it takes it away from whatever had it. The D-pad, HOME and the right
+stick (the menu button) stay fixed, and the menu itself always answers to the
+controller's own A, B and +, so it can never be locked out. "Left stick walks"
+and "Reset to default" are on the same page. Saved in settings.ini (bind_*).

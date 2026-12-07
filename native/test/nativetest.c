@@ -140,7 +140,27 @@ static void menu_shots(const char *dir)
     eb_menu_update(EBM_DOWN, 0); eb_menu_update(0, 0);
     eb_menu_update(EBM_A, 0); eb_menu_update(0, 0);
     eb_menu_draw(out, g_frame); save_ppm(dir, "menu_about", out);
-    printf("menu shots written; smoothing now %d\n", g_settings.smoothing);
+    /* Controls page: open it, start remapping A, assign ZR */
+    eb_menu_update(EBM_B, 0); eb_menu_update(0, 0);
+    eb_menu_update(EBM_B, 0); eb_menu_update(0, 0);
+    eb_menu_open();
+    for (int i = 0; i < 10; i++) eb_menu_update(0, 0);
+    eb_menu_update(EBM_DOWN, 0); eb_menu_update(0, 0);
+    eb_menu_update(EBM_DOWN, 0); eb_menu_update(0, 0);
+    eb_menu_draw(out, g_frame); save_ppm(dir, "menu_main2", out);
+    eb_menu_update(EBM_A, 0); eb_menu_update(0, 0);
+    eb_menu_draw(out, g_frame); save_ppm(dir, "menu_controls", out);
+    eb_menu_update(EBM_A, 0); eb_menu_update(0, 0);
+    eb_menu_draw(out, g_frame); save_ppm(dir, "menu_capture", out);
+    eb_menu_capture(EB_PB_ZR);
+    int r = eb_menu_update(0, 0);
+    eb_menu_draw(out, g_frame); save_ppm(dir, "menu_assigned", out);
+    printf("menu shots written; smoothing now %d; bind A=%X R=%X (result %d)\n", g_settings.smoothing,
+           g_settings.bind[EB_BIND_A], g_settings.bind[EB_BIND_R], r);
+    eb_settings_save("/tmp/eb_settings_test.ini");
+    eb_settings saved = g_settings;
+    eb_settings_load("/tmp/eb_settings_test.ini");
+    printf("settings round trip: %s\n", memcmp(&saved, &g_settings, sizeof saved) == 0 ? "ok" : "MISMATCH");
 }
 
 void hw_frame_hook(void)
