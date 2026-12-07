@@ -204,6 +204,19 @@ static void audio_frame(void);
 static void present(const uint16_t *px, int width);
 static void present_game(const uint16_t *center);
 
+/* Draw the paused frame again from the current picture state, e.g. after
+ * the picture size changed in the menu. The game stops at the start of
+ * vblank, so its tile maps, scroll and colour tables are those of the frame
+ * on screen; HDMA is replayed from the top so per-line effects match. */
+static void rerender_frame(void)
+{
+    hw_hdma_init();
+    for (unsigned y = 0; y <= 224; y++) {
+        hw_hdma_line(y);
+        ppu_render_line((int)y);
+    }
+}
+
 static void open_menu(void)
 {
     eb_settings before = g_settings;
@@ -258,6 +271,14 @@ static void open_menu(void)
         if (eb_menu_update(combo ? 0 : pad, close) & EB_MENU_SAVE) {
             if (eb_settings_save(EB_SETTINGS_FILE) == 0) eb_log("menu: setting saved");
             else eb_log("menu: ERROR could not write %s", EB_SETTINGS_FILE);
+        }
+        {   /* picture size changed: show it now, behind the menu */
+            int m = g_settings.picture_size == EB_SIZE_WIDE ? EB_WIDE_MARGIN : 0;
+            if (m != g_wide_margin) {
+                g_wide_margin = m;
+                rerender_frame();
+                wide_wait = 0;
+            }
         }
         upd_tick();
         eb_menu_draw(frame_buf, g_frame);

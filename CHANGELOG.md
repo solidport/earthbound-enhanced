@@ -4,6 +4,13 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.15] - 2026-12-07
+### Fixed
+- Switching the picture size to or from 16:9 widescreen in Enhanced Options
+  now changes the picture behind the menu straight away, instead of only
+  after the menu is closed. (Characters standing in the new side areas
+  appear as soon as the game resumes.)
+
 ## [0.4.14] - 2026-12-07
 ### Fixed
 - Crash (frozen screen) about five seconds after start-up, around the APE
