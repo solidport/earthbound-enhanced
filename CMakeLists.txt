@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(earthbound_wiiu C CXX)
+project(earthbound_enhanced C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -9,15 +9,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "CafeOS" OR WIIU OR NINTENDO_WIIU)
     set(EB_WIIU ON)
 endif()
 
-# Development-only reference core (Snes9x) used to verify the native port.
-# Never built into shipped Wii U / release binaries.
-if(NOT EB_WIIU)
-    include(cmake/snes9x_core.cmake)
-    add_library(ebcore_ref STATIC core/ebcore_snes9x.cpp)
-    target_include_directories(ebcore_ref PUBLIC core)
-    target_link_libraries(ebcore_ref PUBLIC snes9x_core)
-    set_target_properties(ebcore_ref PROPERTIES CXX_STANDARD 17)
-endif()
 
 # Engine <-> game code interface version: a hash of the headers both sides
 # compile against. The engine refuses game code built for another version.
@@ -79,11 +70,17 @@ if(EB_WIIU)
         add_custom_target(${name}_module ALL DEPENDS ${out})
     endfunction()
 
+    # HTTPS for the updater (wiiu-curl + mbedtls): linked into the launcher,
+    # used by the engine through the launcher's symbol table
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(CURL REQUIRED libcurl)
+
     add_library(eb_engine_obj OBJECT ${EB_RT_SOURCES}
-                frontend/main_native.c frontend/enhanced.c frontend/log.c
+                frontend/main_native.c frontend/enhanced.c frontend/log.c frontend/updater.c
                 common/sha1.c common/rominfo.c common/randomizer.c)
     target_include_directories(eb_engine_obj PRIVATE frontend common native/runtime)
-    target_compile_definitions(eb_engine_obj PRIVATE EB_ENGINE_MODULE)
+    target_compile_definitions(eb_engine_obj PRIVATE EB_ENGINE_MODULE EB_HAVE_CURL)
+    target_include_directories(eb_engine_obj PRIVATE ${CURL_INCLUDE_DIRS})
     target_compile_options(eb_engine_obj PRIVATE ${EB_MODULE_FLAGS} -Wall)
     if(TARGET SDL2::SDL2)
         target_link_libraries(eb_engine_obj PRIVATE SDL2::SDL2)
@@ -119,7 +116,8 @@ if(EB_WIIU)
     else()
         target_link_libraries(earthbound-enhanced PRIVATE SDL2::SDL2-static)
     endif()
-    target_link_libraries(earthbound-enhanced PRIVATE m)
+    target_link_directories(earthbound-enhanced PRIVATE ${CURL_STATIC_LIBRARY_DIRS})
+    target_link_libraries(earthbound-enhanced PRIVATE ${CURL_STATIC_LIBRARIES} m)
     target_compile_options(earthbound-enhanced PRIVATE -Wall -O2)
     wut_create_rpx(earthbound-enhanced)
     wut_create_wuhb(earthbound-enhanced
@@ -149,18 +147,15 @@ else()
     add_executable(test_common tests/test_common.c)
     target_link_libraries(test_common PRIVATE ebcommon)
     add_test(NAME common COMMAND test_common)
+    add_executable(test_updater tests/test_updater.c)
+    target_include_directories(test_updater PRIVATE frontend common)
+    target_link_libraries(test_updater PRIVATE ebcommon)
+    add_test(NAME updater COMMAND test_updater)
 
     if(EB_NATIVE_GEN)
-        add_executable(nativetest native/test/nativetest.c frontend/enhanced.c)
-        target_include_directories(nativetest PRIVATE frontend)
-        target_link_libraries(nativetest PRIVATE ebgame ebcore_ref ebcommon)
-        target_compile_definitions(nativetest PRIVATE EB_TRACE)
-        target_link_libraries(nativetest PRIVATE m)
         add_executable(widetest native/test/widetest.c)
         target_link_libraries(widetest PRIVATE ebgame ebcommon m)
     endif()
 
-    add_executable(coretest tools/coretest/coretest.c)
-    target_link_libraries(coretest PRIVATE ebcore_ref ebcommon)
 
 endif()

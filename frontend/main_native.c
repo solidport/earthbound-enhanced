@@ -9,6 +9,7 @@
 #include "snes_hw.h"
 #include "eb_game.h"
 #include "enhanced.h"
+#include "updater.h"
 #include "dsp.h"
 #include "platform.h"
 #include "rominfo.h"
@@ -377,12 +378,17 @@ static void present(const uint16_t *px, int width)
 /* Shows the game. center is a 256x224 picture (the game, or the game with
  * the menu drawn on it). In widescreen the sides come from the wide render,
  * darkened too while the menu is open. */
+static int toast_frames;          /* "update available" notice still showing */
+static char toast_text[80];
+
 static void present_game(const uint16_t *center)
 {
+    int toast = toast_frames > 0 && !eb_menu_active();
     if (g_settings.picture_size != EB_SIZE_WIDE || !tex_wide || g_wide_margin != EB_WIDE_MARGIN || wide_wait) {
-        if (g_settings.show_fps && !eb_menu_active()) {
+        if ((g_settings.show_fps || toast) && !eb_menu_active()) {
             if (center != frame_buf) memcpy(frame_buf, center, sizeof frame_buf);
-            eb_draw_fps(frame_buf, 256, fps_now);
+            if (g_settings.show_fps) eb_draw_fps(frame_buf, 256, fps_now);
+            if (toast) eb_draw_toast(frame_buf, 256, toast_text);
             center = frame_buf;
         }
         present(center, 256);
@@ -394,6 +400,7 @@ static void present_game(const uint16_t *center)
         for (int y = 0; y < 224; y++)
             memcpy(&wide_buf[y * EB_WIDE_W + EB_WIDE_MARGIN], &center[y * 256], 256 * 2);
     if (g_settings.show_fps && !eb_menu_active()) eb_draw_fps(wide_buf, EB_WIDE_W, fps_now);
+    if (toast) eb_draw_toast(wide_buf, EB_WIDE_W, toast_text);
     present(wide_buf, EB_WIDE_W);
 }
 
@@ -439,6 +446,20 @@ void hw_frame_hook(void)
     g_hw.pad[0] = pad;
     audio_frame();
 
+    /* updates: look once, a few seconds in (the network connects in the
+     * background at start-up), and say so briefly if there is one */
+    if (g_hw.frame == 300 && g_settings.check_updates) upd_check();
+    {
+        static int last_state = -1;
+        int sstate = upd_status()->state;
+        if (sstate != last_state && sstate == UPD_AVAILABLE && !eb_menu_active()) {
+            snprintf(toast_text, sizeof toast_text, "Update %s available: see Enhanced Options", upd_status()->latest);
+            toast_frames = 6 * 60;
+        }
+        if (sstate != last_state) eb_log("updater: %s", upd_status_text());
+        last_state = sstate;
+        if (toast_frames > 0) toast_frames--;
+    }
     present_game(g_frame);
 
     static Uint32 t30, t0;
@@ -583,6 +604,7 @@ int eb_engine_main(int argc, char **argv)
         if (eb_rom_identify(rom, (size_t)n, &info)) {
             eb_log("ROM: verified");
             if (!eb_menu_init(rom + info.offset, info.size)) eb_log("menu: font not found");
+            upd_init(EB_VERSION_STRING, g_game ? g_game->abi : 0, eb_launcher_version);
             for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) pad_added(i);
             hw_reset(rom + info.offset);
             sram_load();

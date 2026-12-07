@@ -33,6 +33,7 @@ typedef struct {
     int show_fps;       /* 0/1 */
     int bind[8];        /* EB_BIND_*: which controller buttons press each SNES button (EB_PB_* bits) */
     int stick_moves;    /* left stick walks, 0/1 */
+    int check_updates;  /* look for a new version at start-up, 0/1 */
 } eb_settings;
 
 /* SNES buttons that can be remapped (index into bind[]) */
@@ -76,7 +77,9 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game);
 /* Small text helpers, also used for the FPS counter. */
 int  eb_text_width(const char *s);
 void eb_draw_text(uint16_t *buf, int x, int y, const char *s, uint16_t color);
-void eb_draw_fps(uint16_t *buf, int width, double fps);   /* width: 256 or EB_WIDE_W */
+void eb_draw_fps(uint16_t *buf, int width, double fps);
+/* a one-line notice in a small box at the bottom of the picture */
+void eb_draw_toast(uint16_t *buf, int width, const char *text);   /* width: 256 or EB_WIDE_W */
 /* Darkens a picture the way the open menu does (for widescreen sides). */
 void eb_dim(uint16_t *px, size_t n);
 

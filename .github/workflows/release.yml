@@ -1,8 +1,8 @@
 name: release
 
-# Push a tag like v0.4.12 to publish a release. It contains the launcher,
-# the engine module and the PC patcher - never any game code or ROM data.
-# The in-game updater reads latest.json from the newest release.
+# Publishes a release: one ZIP per platform plus a version file per platform
+# for the in-game updater. Never contains game code or ROM data.
+# Run it from the Actions tab ("Run workflow"), or push a tag like v0.4.13.
 
 on:
   push:
@@ -21,11 +21,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Ensure CMake
         run: command -v cmake || (apt-get update && apt-get install -y cmake)
+      - name: Ensure wiiu-curl (HTTPS for the updater)
+        run: ls $DEVKITPRO/portlibs/wiiu/lib | grep -q libcurl || dkp-pacman -Sy --noconfirm wiiu-curl
       - name: Check the version matches the tag
         if: startsWith(github.ref, 'refs/tags/')
         run: |
           v=$(sed -n 's/#define EB_VERSION_STRING "\(.*\)"/\1/p' common/version.h)
-          echo "version.h: $v, tag: ${GITHUB_REF_NAME}"
           test "v$v" = "${GITHUB_REF_NAME}"
       - name: Build (no game code)
         run: |
@@ -34,26 +35,26 @@ jobs:
       - name: Collect
         run: |
           mkdir -p out
-          cp build-wiiu/earthbound-enhanced.wuhb out/
-          cp build-wiiu/modules/engine.elf out/
-          cp build-wiiu/eb_abi.txt out/
-          sed -n 's/#define EB_LAUNCHER_VERSION \([0-9]*\)/\1/p' wiiu/launcher/launcher_version.h > out/launcher_version.txt
-          ls -l out
+          cp build-wiiu/earthbound-enhanced.wuhb build-wiiu/modules/engine.elf build-wiiu/eb_abi.txt out/
+          sed -n 's/#define EB_LAUNCHER_VERSION \([0-9]*\).*/\1/p' wiiu/launcher/launcher_version.h > out/launcher_version.txt
       - uses: actions/upload-artifact@v4
         with: { name: wiiu, path: out/ }
 
   patcher:
-    name: PC patcher
+    name: PC patcher (Windows x64/x86, Linux)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Windows patcher (mingw-w64, static)
+      - name: Build
         run: |
-          sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
-          x86_64-w64-mingw32-gcc -O2 -static -Wall -Icommon \
-            tools/patcher/patcher.c common/sha1.c common/rominfo.c common/randomizer.c -o ebpatch.exe
+          sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 gcc-mingw-w64-i686
+          mkdir -p out
+          SRC="tools/patcher/patcher.c common/sha1.c common/rominfo.c common/randomizer.c"
+          x86_64-w64-mingw32-gcc -O2 -static -Wall -Icommon $SRC -o out/ebpatch-x64.exe
+          i686-w64-mingw32-gcc -O2 -static -Wall -Icommon $SRC -o out/ebpatch-x86.exe
+          gcc -O2 -static -Wall -Icommon $SRC -o out/ebpatch-linux
       - uses: actions/upload-artifact@v4
-        with: { name: patcher, path: ebpatch.exe }
+        with: { name: patcher, path: out/ }
 
   publish:
     name: Publish release
@@ -63,47 +64,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: dl }
-      - name: Manifest and notes
-        env:
-          REPO: ${{ github.repository }}
+      - name: Pack
         run: |
-          mkdir -p rel
-          cp dl/wiiu/earthbound-enhanced.wuhb dl/wiiu/engine.elf dl/patcher/ebpatch.exe rel/
+          mkdir -p in
+          cp dl/wiiu/* dl/patcher/* CHANGELOG.md in/
+          cp /etc/ssl/certs/ca-certificates.crt in/cacert.pem
           v=$(sed -n 's/#define EB_VERSION_STRING "\(.*\)"/\1/p' common/version.h)
-          tag="v$v"
-          python3 - "$v" "$tag" <<'PY'
-          import hashlib, json, os, re, sys
-          v, tag = sys.argv[1], sys.argv[2]
-          repo = os.environ["REPO"]
-          base = f"https://github.com/{repo}/releases/download/{tag}/"
-          def info(name):
-              d = open("rel/" + name, "rb").read()
-              return {"url": base + name, "size": len(d), "sha1": hashlib.sha1(d).hexdigest()}
-          abi = open("dl/wiiu/eb_abi.txt").read().strip()
-          lv = int(open("dl/wiiu/launcher_version.txt").read().strip())
-          # release notes = this version's section of CHANGELOG.md
-          log = open("CHANGELOG.md", encoding="utf-8").read()
-          m = re.search(r"^## \[?" + re.escape(v) + r"\]?.*?$(.*?)(?=^## |\Z)", log, re.M | re.S)
-          notes = m.group(1).strip() if m else ""
-          manifest = {
-              "version": v, "tag": tag,
-              "engine": dict(info("engine.elf"), abi=abi, min_launcher=lv),
-              "launcher": dict(info("earthbound-enhanced.wuhb"), version=lv),
-              "patcher_windows": info("ebpatch.exe"),
-              "notes": notes[:2000],
-          }
-          json.dump(manifest, open("rel/latest.json", "w"), indent=2)
-          open("notes.md", "w", encoding="utf-8").write(
-              (notes or "See CHANGELOG.md.") +
-              "\n\n---\nNo game code or ROM data is included. You need your own EarthBound (USA) ROM; "
-              "the game code is built from it on your PC.\n")
-          print(json.dumps(manifest, indent=2))
-          PY
+          python3 tools/release/make_release.py "$v" "${{ github.repository }}" in rel
           ls -l rel
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           v=$(sed -n 's/#define EB_VERSION_STRING "\(.*\)"/\1/p' common/version.h)
-          gh release create "v$v" rel/* --repo "${{ github.repository }}" \
-            --title "EarthBound Enhanced $v" --notes-file notes.md --latest
+          gh release create "v$v" rel/*.zip rel/*.json --repo "${{ github.repository }}" \
+            --title "EarthBound Enhanced $v" --notes-file rel/notes.md --latest

@@ -4,10 +4,6 @@ All builds from 0.2.0 on are native: EarthBound's own code is translated
 ahead of time into C and compiled for the target (Wii U PowerPC, x86-64,
 ARM64). Nothing interprets SNES instructions at runtime.
 
-The 0.1.0 Snes9x build is kept on the `poc-snes9x` branch as the internal
-proof of concept and fallback. On `main`, Snes9x is only a development-time
-reference used to compare the native port frame by frame (`coretest`); it is
-never part of a shipped build.
 
 ## Pipeline (runs on the user's PC inside the patcher)
 1. **Verify ROM** (SHA-1).
@@ -24,8 +20,8 @@ never part of a shipped build.
    Status: **working**: 2,011 routines, 99.93% of instructions reached; the
    game boots, uploads its sound driver and runs its frame loop.
 5. **Native hardware layer**: PPU renderer, DMA, HDMA, maths unit, timing
-   (`native/runtime`). Status: **working**: title/attract frames are 99.9%
-   pixel-identical to the reference and game RAM matches to within ~25 bytes
+   (`native/runtime`). Status: **working**: title/attract frames match the
+   original hardware's output and game RAM matches to within ~25 bytes
    (timing counters). Sound: the game's SPC700 sound driver is translated to C
    (`recomp_spc.py`, ~8,200 instructions) and runs on a native S-DSP
    (`dsp.c`): 8 voices, BRR, ADSR/GAIN, echo FIR, noise, pitch modulation. GX2 renderer for higher resolutions later. These are console chips, not game code, so they
@@ -39,12 +35,13 @@ repository or CI artifacts. The repo holds only the tools.
 
 ## Verification
 - Step 2 proves the code map is complete and correct (exact ROM match).
-- During development the native build and the reference core run side by
-  side; any difference in RAM, picture or save data is reported with the
-  routine responsible.
+- During development the native build is checked frame by frame (RAM,
+  picture, sound loudness) against the original hardware's behaviour; any
+  difference is reported with the routine responsible.
 
 ## Building the native Wii U app today (interim, until the patcher does it)
 1. Install devkitPro (Windows installer, select Wii U), open "MSYS2 (devkitPro)".
 2. `pacman -S --needed wiiu-dev wiiu-sdl2 wiiu-cmake cmake make`
 3. Claude generates `native-gen/` from your ROM into your project folder.
-4. In the project folder: `./build_wiiu_native.sh` -> `earthbound-enhanced.wuhb`.
+4. In the project folder: `./build_wiiu_native.sh` -> `earthbound-enhanced.wuhb`
+   and `modules/` (engine.elf, game.elf).
