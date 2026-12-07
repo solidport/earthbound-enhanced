@@ -76,7 +76,12 @@ void hw_frame_hook(void)
             snprintf(tag, sizeof tag, "f%u", g_hw.frame);
             extern int wide_debug; wide_debug = shot_no == 0;
             int tot, same = wide_check_visible(&tot);
-            printf("  overworld %d, map check %d/%d\n", g_wide_overworld, same, tot);
+            int right = 0;
+            for (int i = 0; i < 128; i++) {
+                int sx = g_ppu.oam[i * 4] | (((g_ppu.oam[0x200 + i / 4] >> ((i & 3) * 2)) & 1) << 8);
+                if (g_ppu.oam[i * 4 + 1] < 224 && g_ppu.oam[i * 4 + 1] > 0) { if (sx >= 256 && sx < 256 + g_wide_margin) right++; if (sx >= 512 - g_wide_margin) right += 1000; }
+            }
+            printf("  overworld %d, map check %d/%d, sprite tiles in right side area %d\n", g_wide_overworld, same, tot, right);
             printf("shot %d frame %u: mode %d bgsc %02X %02X %02X %02X tm %02X hofs %d %d %d vofs %d %d %d\n", shot_no, g_hw.frame,
                    g_ppu.reg[5] & 7, g_ppu.reg[7], g_ppu.reg[8], g_ppu.reg[9], g_ppu.reg[10], g_ppu.reg[0x2C],
                    g_ppu.hofs[0], g_ppu.hofs[1], g_ppu.hofs[2], g_ppu.vofs[0], g_ppu.vofs[1], g_ppu.vofs[2]);

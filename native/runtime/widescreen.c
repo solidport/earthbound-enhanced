@@ -91,8 +91,10 @@ void wide_frame_start(void)
     /* Battles (LOAD_ENEMY_BATTLE_SPRITES): BG1 and BG2 hold the animated
      * battle background, 32x32-tile maps that repeat seamlessly, so they can
      * simply continue into the sides. BG3 is the text and HP/PP windows. */
-    g_wide_battle = mode == 1 && g_wram[BATTLE_MODE_FLAG] && g_ppu.reg[0x07] == 0x58 &&
-                    g_ppu.reg[0x08] == 0x5C && g_ppu.reg[0x09] == 0x7C;
+    int battle_maps = mode == 1 && g_ppu.reg[0x07] == 0x58 && g_ppu.reg[0x08] == 0x5C && g_ppu.reg[0x09] == 0x7C;
+    /* the flag is cleared a moment before the battle screen fades out, so
+     * stay widened until the screen itself changes */
+    g_wide_battle = battle_maps && (g_wram[BATTLE_MODE_FLAG] || g_wide_battle);
     if (!g_wide_margin) { g_wide_bg_mask = 0x1F; return; }
 
     /* log each new kind of screen, to learn which ones can be widened */
@@ -112,4 +114,16 @@ void wide_frame_start(void)
     } else {
         g_wide_bg_mask = 0x00;                       /* unknown screen: keep it 4:3 */
     }
+}
+
+/* Called by the translated RENDER_SPRITE_TO_OAM just before it checks the
+ * high byte of a sprite tile's X position (A = high byte | low byte << 8,
+ * after XBA). The game only keeps tiles with X in -256..255. In widescreen on
+ * the overworld, tiles just past the right edge (256..255+margin) are kept
+ * too, stored with the 9th X bit set, which the renderer draws in the
+ * right-hand side area. Off: nothing changes. */
+void eb_hook_oam_xhigh(void)
+{
+    if (g_wide_margin && g_wide_overworld && (cpu.A & 0xFF) == 0x01 && ((cpu.A >> 8) & 0xFF) < g_wide_margin)
+        cpu.A = (uint16_t)((cpu.A & 0xFF00) | 0xFF);
 }

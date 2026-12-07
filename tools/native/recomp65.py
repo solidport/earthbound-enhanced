@@ -53,6 +53,7 @@ class Program:
         self._vectors()
         self._scopes(dbg_path)
         self._call_targets()
+        self._enhancement_hooks()
 
     def _fix_split_immediates(self):
         """ebsrc occasionally writes a 16-bit immediate as an 8-bit one plus a
@@ -87,10 +88,46 @@ class Program:
             if a in self.insn:
                 self.entries.add(a)
 
+    def _enhancement_hooks(self):
+        """Calls into the port's runtime at a few chosen instructions, for
+        enhancements that need the game's cooperation. Each hook does nothing
+        unless its feature is switched on, so the original game is unchanged.
+
+        oam_xhigh: RENDER_SPRITE_TO_OAM drops sprite tiles whose X is outside
+        -256..255 (the high byte of X must be $00 or $FF). In widescreen the
+        hook lets X 256..255+margin through as a 9-bit X, so people and
+        enemies are drawn in the right-hand side area too."""
+        self.hooks = {}
+        start = self.syms.get("RENDER_SPRITE_TO_OAM")
+        if start is None:
+            print("warning: RENDER_SPRITE_TO_OAM not found, widescreen sprite hook skipped")
+            return
+        a, seq = start, []
+        for _ in range(80):
+            info = self.insn.get(a)
+            if not info:
+                break
+            seq.append((a, info))
+            a = canon(a + info[0])
+        for i in range(len(seq) - 2):
+            (a0, i0), (a1, i1), (a2, i2) = seq[i], seq[i + 1], seq[i + 2]
+            if i0[1] == "XBA" and i1[1] == "BEQ" and i2[1] == "CMP" and i2[2] == "immM":
+                self.hooks[a2] = "eb_hook_oam_xhigh();"
+                print("hook oam_xhigh at %06X" % a2)
+                return
+        print("warning: widescreen sprite hook pattern not found")
+
     def _scopes(self, dbg_path):
         """Every global code label in ebsrc starts a routine (one routine per
         file); local @labels are branch targets inside routines."""
         r = cm.parse(dbg_path)
+        self.syms = {}
+        for s in r["sym"]:
+            if "val" in s and s.get("name") and not s["name"].startswith("@"):
+                try:
+                    self.syms.setdefault(s["name"], canon(int(s["val"], 16)))
+                except ValueError:
+                    pass
         for s in r["sym"]:
             if s.get("type") != "lab" or s.get("name", "").startswith("@") or "val" not in s:
                 continue
@@ -204,6 +241,8 @@ class FuncGen:
                     break
                 size, mn, mode = info
                 code, nexts, falls = self.emit(a, size, mn, mode)
+                if a in self.p.hooks:
+                    code = [self.p.hooks[a]] + code
                 self.body[a] = code
                 for t in nexts:
                     self.labels.add(t)

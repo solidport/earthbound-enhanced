@@ -11,6 +11,7 @@
  * brightness and forced blank.
  */
 #include "snes_hw.h"
+#include <stdlib.h>
 #include <string.h>
 
 uint16_t g_frame[256 * 224];
@@ -35,6 +36,7 @@ static uint8_t bg_col[4][LB], bg_pri[4][LB];
 static uint8_t obj_col[LB], obj_pri[LB], obj_math[LB];
 static uint8_t win_mask[6][LB];           /* BG1-4, OBJ, colour window */
 static int M, W;                           /* margin and width of this line */
+static uint8_t rank_bg[4][2], rank_obj[4];  /* drawing order, see build_ranks */
 static uint8_t win_used[6];
 
 /* --------------------------------------------------------------- windows */
@@ -70,6 +72,22 @@ static void build_windows(void)
 }
 
 /* ----------------------------------------------------------- backgrounds */
+/* expand[b]: the 8 bits of a bit plane byte spread into 8 bytes, byte k
+ * holding the bit for screen column k (MSB first); expand_rev for flipped
+ * tiles. Built byte by byte, so it is right on big- and little-endian CPUs. */
+static uint64_t expand[256], expand_rev[256];
+static int expand_ready;
+static void build_expand(void)
+{
+    for (int b = 0; b < 256; b++) {
+        uint8_t f[8], r[8];
+        for (int k = 0; k < 8; k++) { f[k] = (uint8_t)((b >> (7 - k)) & 1); r[k] = (uint8_t)((b >> k) & 1); }
+        memcpy(&expand[b], f, 8);
+        memcpy(&expand_rev[b], r, 8);
+    }
+    expand_ready = 1;
+}
+
 static void render_bg_line(int bg, int bpp, int mode, int y)
 {
     uint8_t *col = bg_col[bg], *pri = bg_pri[bg];
@@ -110,27 +128,33 @@ static void render_bg_line(int bg, int bpp, int mode, int y)
         int fy = vflip ? tsize - 1 - fy0 : fy0;
 
         for (int half = 0; half < (big ? 2 : 1); half++) {
-            int lo = half * 8;                   /* screen columns lo..lo+7 of this tile */
+            int lo = half * 8;                   /* columns lo..lo+7 of this tile */
             if (lo + 8 <= fx_start || lo >= fx_start + run) continue;
             int sub = tile;
             if (big) sub = tile + (hflip ? 1 - half : half) + ((fy >= 8) ? 16 : 0);
             uint16_t taddr = (uint16_t)(chr_base + (sub & 0x3FF) * words + (fy & 7));
+            const uint64_t *ex = hflip ? expand_rev : expand;
             uint16_t w0 = g_ppu.vram[taddr & 0x7FFF];
-            uint16_t w1 = bpp >= 4 ? g_ppu.vram[(taddr + 8) & 0x7FFF] : 0;
-            uint16_t w2 = bpp == 8 ? g_ppu.vram[(taddr + 16) & 0x7FFF] : 0;
-            uint16_t w3 = bpp == 8 ? g_ppu.vram[(taddr + 24) & 0x7FFF] : 0;
-            for (int k = 0; k < 8; k++) {
-                int fx = lo + k;
-                if (fx < fx_start || fx >= fx_start + run) continue;
-                int xi = x + (fx - fx_start);
-                int bit = hflip ? k : 7 - k;    /* hflip reads the row backwards */
-                int c = ((w0 >> bit) & 1) | (((w0 >> (bit + 8)) & 1) << 1);
-                if (bpp >= 4) c |= (((w1 >> bit) & 1) << 2) | (((w1 >> (bit + 8)) & 1) << 3);
-                if (bpp == 8) c |= (((w2 >> bit) & 1) << 4) | (((w2 >> (bit + 8)) & 1) << 5)
-                                | (((w3 >> bit) & 1) << 6) | (((w3 >> (bit + 8)) & 1) << 7);
-                if (!c) { col[xi] = 0; continue; }
-                col[xi] = (uint8_t)((bpp == 8) ? c : palbase + pal * palsize + c);
-                pri[xi] = prio;
+            uint64_t v = ex[w0 & 0xFF] | ex[w0 >> 8] << 1;
+            if (bpp >= 4) {
+                uint16_t w1 = g_ppu.vram[(taddr + 8) & 0x7FFF];
+                v |= ex[w1 & 0xFF] << 2 | ex[w1 >> 8] << 3;
+                if (bpp == 8) {
+                    uint16_t w2 = g_ppu.vram[(taddr + 16) & 0x7FFF], w3 = g_ppu.vram[(taddr + 24) & 0x7FFF];
+                    v |= ex[w2 & 0xFF] << 4 | ex[w2 >> 8] << 5 | ex[w3 & 0xFF] << 6 | ex[w3 >> 8] << 7;
+                }
+            }
+            uint8_t pix[8];
+            memcpy(pix, &v, 8);                  /* pix[k] = colour of column k, left to right */
+            int base = (bpp == 8) ? 0 : palbase + pal * palsize;
+            uint8_t rank = rank_bg[bg][prio];    /* stored instead of the priority bit */
+            int k0 = fx_start > lo ? fx_start - lo : 0;
+            int k1 = fx_start + run < lo + 8 ? fx_start + run - lo : 8;
+            uint8_t *cp = col + x + (lo - fx_start), *pp = pri + x + (lo - fx_start);
+            for (int k = k0; k < k1; k++) {
+                int c = pix[k];
+                cp[k] = (uint8_t)(c ? base + c : 0);
+                pp[k] = c ? rank : 0;
             }
         }
         x += run;
@@ -138,6 +162,8 @@ static void render_bg_line(int bg, int bpp, int mode, int y)
     if (M && !(g_wide_bg_mask & (1 << bg))) {       /* keep this layer inside the original 256 */
         memset(col, 0, (size_t)M);
         memset(col + M + 256, 0, (size_t)M);
+        memset(pri, 0, (size_t)M);
+        memset(pri + M + 256, 0, (size_t)M);
     }
 }
 
@@ -148,6 +174,7 @@ static void render_sprites(int y)
         {{8,8},{16,16}}, {{8,8},{32,32}}, {{8,8},{64,64}}, {{16,16},{32,32}},
         {{16,16},{64,64}}, {{32,32},{64,64}}, {{16,32},{32,64}}, {{16,32},{32,32}} };
     memset(obj_col, 0, sizeof obj_col);
+    memset(obj_pri, 0, sizeof obj_pri);
     uint8_t obsel = R(0x01);
     uint16_t base = (uint16_t)((obsel & 7) << 13);
     uint16_t gap = (uint16_t)(((obsel >> 3) & 3) << 12);
@@ -190,7 +217,7 @@ static void render_sprites(int y)
                       | (((w1 >> b) & 1) << 2) | (((w1 >> (b + 8)) & 1) << 3);
                 if (!c) continue;
                 obj_col[x] = (uint8_t)(128 + pal * 16 + c);
-                obj_pri[x] = (uint8_t)prio;
+                obj_pri[x] = rank_obj[prio];
                 obj_math[x] = pal >= 4;
             }
         }
@@ -198,7 +225,6 @@ static void render_sprites(int y)
 }
 
 /* ------------------------------------------------------------ priorities */
-static uint8_t rank_bg[4][2], rank_obj[4];
 
 static void build_ranks(int mode, int bg3hi)
 {
@@ -216,37 +242,73 @@ static void build_ranks(int mode, int bg3hi)
     }
 }
 
-/* front pixel: returns layer 0-3 BG, 4 OBJ, 5 backdrop */
-static inline int front(int x, uint8_t enable, uint8_t wmask_enable, int nbg, uint16_t *color, int *math_ok)
+/* Per-pixel ranks for one screen (main or sub): rank of the visible pixel of
+ * each layer (0 = transparent or hidden by a window), so the front pixel is
+ * just the highest of five bytes. */
+static uint8_t zero_line[LB];
+static uint8_t main_rk[5][LB], sub_rk[5][LB];
+
+static void build_screen(uint8_t (*rk)[LB], const uint8_t **ptr, uint8_t enable, uint8_t wmask_enable, int nbg)
 {
-    int best = 5, best_rank = 0;
-    for (int bg = 0; bg < nbg; bg++) {
-        if (!(enable & (1 << bg)) || !bg_col[bg][x]) continue;
-        if ((wmask_enable & (1 << bg)) && win_used[bg] && win_mask[bg][x]) continue;
-        int rk = rank_bg[bg][bg_pri[bg][x]];
-        if (rk > best_rank) { best_rank = rk; best = bg; }
+    /* bg_pri / obj_pri already hold each pixel's rank (0 = transparent);
+     * copy only for layers a window hides parts of */
+    for (int l = 0; l < 5; l++) {
+        int bit = 1 << l;
+        int present = l == 4 ? 1 : l < nbg;
+        if (!present || !(enable & bit)) { ptr[l] = zero_line; continue; }
+        const uint8_t *src = l == 4 ? obj_pri : bg_pri[l];
+        if ((wmask_enable & bit) && win_used[l]) {
+            uint8_t *r = rk[l];
+            const uint8_t *m = win_mask[l];
+            for (int x = 0; x < W; x++) r[x] = m[x] ? 0 : src[x];
+            ptr[l] = r;
+        } else {
+            ptr[l] = src;
+        }
     }
-    if ((enable & 0x10) && obj_col[x] && !((wmask_enable & 0x10) && win_used[4] && win_mask[4][x])) {
-        int rk = rank_obj[obj_pri[x]];
-        if (rk > best_rank) { best_rank = rk; best = 4; }
-    }
-    if (best == 5) { *color = g_ppu.cgram[0]; *math_ok = 1; }
-    else if (best == 4) { *color = g_ppu.cgram[obj_col[x]]; *math_ok = obj_math[x]; }
-    else { *color = g_ppu.cgram[bg_col[best][x]]; *math_ok = 1; }
-    return best;
 }
 
-static uint8_t lut5[16][32];          /* brightness scaling of a 5-bit channel */
-static int lut_ready;
+/* front layer at x: 0-3 BG, 4 OBJ, 5 backdrop */
+static inline int pick(const uint8_t **p, int x)
+{
+    int best = 0, layer = 5;
+    if (p[0][x] > best) { best = p[0][x]; layer = 0; }
+    if (p[1][x] > best) { best = p[1][x]; layer = 1; }
+    if (p[2][x] > best) { best = p[2][x]; layer = 2; }
+    if (p[3][x] > best) { best = p[3][x]; layer = 3; }
+    if (p[4][x] > best) { layer = 4; }
+    return layer;
+}
+
+static inline uint16_t layer_color(int layer, int x)
+{
+    if (layer == 5) return g_ppu.cgram[0];
+    if (layer == 4) return g_ppu.cgram[obj_col[x]];
+    return g_ppu.cgram[bg_col[layer][x]];
+}
+
+/* BGR555 -> RGB565 with the screen brightness applied, one table per
+ * brightness level, built the first time that level is used. */
+static uint16_t *conv_tab[16];
+static const uint16_t *conv_for(int bright)
+{
+    if (!conv_tab[bright]) {
+        uint16_t *t = (uint16_t *)malloc(32768 * sizeof *t);
+        if (!t) return NULL;
+        for (int c = 0; c < 32768; c++) {
+            int r5 = (c & 31) * bright / 15, g5 = ((c >> 5) & 31) * bright / 15, b5 = ((c >> 10) & 31) * bright / 15;
+            t[c] = (uint16_t)(r5 << 11 | (g5 << 1 | g5 >> 4) << 5 | b5);
+        }
+        conv_tab[bright] = t;
+    }
+    return conv_tab[bright];
+}
 
 void ppu_render_line(int y)
 {
     if (y < 1 || y > 224) return;
     if (y == 1) wide_frame_start();
-    if (!lut_ready) {
-        for (int b = 0; b < 16; b++) for (int v = 0; v < 32; v++) lut5[b][v] = (uint8_t)(v * b / 15);
-        lut_ready = 1;
-    }
+    if (!expand_ready) build_expand();
     M = g_wide_margin;
     if (M < 0) M = 0;
     if (M > PPU_WIDE_MARGIN_MAX) M = PPU_WIDE_MARGIN_MAX;
@@ -258,7 +320,8 @@ void ppu_render_line(int y)
         if (M) memset(&g_frame[(y - 1) * 256], 0, 256 * 2);
         return;
     }
-    const uint8_t *lut = lut5[inidisp & 0x0F];
+    const uint16_t *conv = conv_for(inidisp & 0x0F);
+    if (!conv) return;
     int mode = R(0x05) & 7;
     uint8_t tm = R(0x2C), ts = R(0x2D), cgwsel = R(0x30), cgadsub = R(0x31);
     int use_sub = (cgwsel & 2) && (cgadsub & 0x3F);
@@ -272,50 +335,58 @@ void ppu_render_line(int y)
         if (!bpp) break;
         nbg = bg + 1;
         if (layers & (1 << bg)) render_bg_line(bg, bpp, mode, y);
-        else memset(bg_col[bg], 0, (size_t)W);
+        else { memset(bg_col[bg], 0, (size_t)W); memset(bg_pri[bg], 0, (size_t)W); }
     }
     if (layers & 0x10) render_sprites(y);
-    else memset(obj_col, 0, sizeof obj_col);
+    else { memset(obj_col, 0, sizeof obj_col); memset(obj_pri, 0, sizeof obj_pri); }
     if (M && !(g_wide_bg_mask & 0x10)) {              /* sprites too stay inside 256 */
         memset(obj_col, 0, (size_t)M);
         memset(obj_col + M + 256, 0, (size_t)M);
+        memset(obj_pri, 0, (size_t)M);
+        memset(obj_pri + M + 256, 0, (size_t)M);
     }
 
-    uint16_t fixed = (uint16_t)(g_ppu.coldata[0] | g_ppu.coldata[1] << 5 | g_ppu.coldata[2] << 10);
+    const uint8_t *mp[5], *sp[5];
     uint8_t tmw = R(0x2E), tsw = R(0x2F);
+    build_screen(main_rk, mp, tm, tmw, nbg);
     int clip_mode = (cgwsel >> 6) & 3, prevent_mode = (cgwsel >> 4) & 3;
 
-    for (int x = 0; x < W; x++) {
-        uint16_t c; int math_ok;
-        int layer = front(x, tm, tmw, nbg, &c, &math_ok);
-        int in_cwin = win_used[5] ? win_mask[5][x] : 0;
-        int clip = clip_mode == 3 || (clip_mode == 1 && !in_cwin) || (clip_mode == 2 && in_cwin);
-        int prevent = prevent_mode == 3 || (prevent_mode == 1 && !in_cwin) || (prevent_mode == 2 && in_cwin);
-        if (clip) c = 0;
-        int layer_bit = layer == 5 ? 0x20 : layer == 4 ? 0x10 : (1 << layer);
-        if ((cgadsub & layer_bit) && math_ok && !prevent) {
-            uint16_t s;
-            int half = (cgadsub & 0x40) != 0;
-            if (cgwsel & 2) {
-                uint16_t sc; int unused;
-                int sl = front(x, ts, tsw, nbg, &sc, &unused);
-                if (sl == 5) { s = fixed; half = 0; } else s = sc;
-            } else {
-                s = fixed;
+    if (!(cgadsub & 0x3F) && clip_mode == 0) {       /* no colour maths: the common case */
+        for (int x = 0; x < W; x++) out[x] = conv[layer_color(pick(mp, x), x) & 0x7FFF];
+    } else {
+        if (cgwsel & 2) build_screen(sub_rk, sp, ts, tsw, nbg);
+        uint16_t fixed = (uint16_t)(g_ppu.coldata[0] | g_ppu.coldata[1] << 5 | g_ppu.coldata[2] << 10);
+        for (int x = 0; x < W; x++) {
+            int layer = pick(mp, x);
+            uint16_t c = layer_color(layer, x);
+            int math_ok = layer == 4 ? obj_math[x] : 1;
+            int in_cwin = win_used[5] ? win_mask[5][x] : 0;
+            int clip = clip_mode == 3 || (clip_mode == 1 && !in_cwin) || (clip_mode == 2 && in_cwin);
+            int prevent = prevent_mode == 3 || (prevent_mode == 1 && !in_cwin) || (prevent_mode == 2 && in_cwin);
+            if (clip) c = 0;
+            int layer_bit = layer == 5 ? 0x20 : layer == 4 ? 0x10 : (1 << layer);
+            if ((cgadsub & layer_bit) && math_ok && !prevent) {
+                uint16_t sc;
+                int half = (cgadsub & 0x40) != 0;
+                if (cgwsel & 2) {
+                    int sl = pick(sp, x);
+                    if (sl == 5) { sc = fixed; half = 0; } else sc = layer_color(sl, x);
+                } else {
+                    sc = fixed;
+                }
+                if (clip) half = 0;
+                int r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
+                int sr = sc & 31, sg = (sc >> 5) & 31, sb = (sc >> 10) & 31;
+                if (cgadsub & 0x80) { r -= sr; g -= sg; b -= sb; if (r < 0) r = 0; if (g < 0) g = 0; if (b < 0) b = 0; }
+                else { r += sr; g += sg; b += sb; }
+                if (half) { r >>= 1; g >>= 1; b >>= 1; }
+                if (r > 31) r = 31;
+                if (g > 31) g = 31;
+                if (b > 31) b = 31;
+                c = (uint16_t)(r | g << 5 | b << 10);
             }
-            if (clip) half = 0;
-            int r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
-            int sr = s & 31, sg = (s >> 5) & 31, sb = (s >> 10) & 31;
-            if (cgadsub & 0x80) { r -= sr; g -= sg; b -= sb; if (r < 0) r = 0; if (g < 0) g = 0; if (b < 0) b = 0; }
-            else { r += sr; g += sg; b += sb; }
-            if (half) { r >>= 1; g >>= 1; b >>= 1; }
-            if (r > 31) r = 31;
-            if (g > 31) g = 31;
-            if (b > 31) b = 31;
-            c = (uint16_t)(r | g << 5 | b << 10);
+            out[x] = conv[c & 0x7FFF];
         }
-        int r5 = lut[c & 31], g5 = lut[(c >> 5) & 31], b5 = lut[(c >> 10) & 31];
-        out[x] = (uint16_t)(r5 << 11 | (g5 << 1 | g5 >> 4) << 5 | b5);
     }
     if (M) memcpy(&g_frame[(y - 1) * 256], out + M, 256 * 2);
 }

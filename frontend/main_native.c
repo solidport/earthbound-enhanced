@@ -440,10 +440,16 @@ static void audio_frame(void)
     if (!audio_dev || n == 0) return;
 
     Uint32 queued = SDL_GetQueuedAudioSize(audio_dev) / 4;       /* frames */
-    Uint32 target = (Uint32)(audio_rate / 15);                    /* ~66 ms */
-    double adjust = 1.0 + 0.005 * ((double)target - (double)queued) / (double)target;
-    if (adjust < 0.99) adjust = 0.99;
-    if (adjust > 1.01) adjust = 1.01;
+    /* Keep ~80 ms queued. If the game falls a little behind (a slow frame),
+     * the queue shrinks and playback is slowed by up to 3% to bridge it,
+     * smoothly, instead of running dry and crackling. */
+    Uint32 target = (Uint32)(audio_rate / 12);
+    static double adjust_s = 1.0;
+    double want = 1.0 + 0.03 * ((double)target - (double)queued) / (double)target;
+    if (want < 0.97) want = 0.97;
+    if (want > 1.03) want = 1.03;
+    adjust_s += (want - adjust_s) * 0.1;                          /* glide, no sudden pitch jumps */
+    double adjust = adjust_s;
     double step = (double)DSP_RATE / (double)audio_rate / adjust;   /* input frames per output frame */
 
     size_t o = 0;
@@ -465,7 +471,11 @@ static void audio_frame(void)
     }
     rs_last[0] = in[(n - 1) * 2];
     rs_last[1] = in[(n - 1) * 2 + 1];
-    if (queued > (Uint32)audio_rate / 4) SDL_ClearQueuedAudio(audio_dev);   /* fell far behind: resync */
+    if (queued > (Uint32)audio_rate / 3) SDL_ClearQueuedAudio(audio_dev);   /* far too much queued (after a pause): resync */
+    if (queued < 64) {
+        static Uint32 underruns;
+        if ((++underruns & 63) == 1) eb_log("audio: buffer ran dry (%u times)", underruns);
+    }
     SDL_QueueAudio(audio_dev, out, (Uint32)(o * 4));
 }
 
