@@ -68,7 +68,6 @@ int modload(const uint8_t *elf, size_t len, const modsym_t *host, int nhost, mod
     }
     const Shdr *sh = (const Shdr *)(elf + eh->shoff);
     int n = eh->shnum;
-    const char *shstr = (const char *)elf + sh[eh->shstrndx].offset;
 
     /* where each section ends up: final (run) address, and a staging copy
      * for codegen sections (filled and patched in RAM, then copied over) */
@@ -199,8 +198,9 @@ int modload(const uint8_t *elf, size_t len, const modsym_t *host, int nhost, mod
 
 void *modload_find(const module_t *m, const char *name)
 {
+    const Sym *syms = (const Sym *)m->syms;
     for (int s = 1; s < m->nsyms; s++)
-        if (m->syms[s].shndx != 0 && strcmp(m->strtab + m->syms[s].name, name) == 0)
+        if (syms[s].shndx != 0 && strcmp(m->strtab + syms[s].name, name) == 0)
             return (void *)(uintptr_t)m->symval[s];
     return NULL;
 }
