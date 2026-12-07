@@ -6,7 +6,7 @@ off in the original mode, and lives under Enhanced Mode.
 | Milestone | Goal | Status |
 |---|---|---|
 | **M0** | Toolchain, CI, patcher, debug logging, Wii U diagnostics app (ROM + controllers) | done |
-| **M1** | Full game runs 1:1 on Wii U and PC: CPU core, PPU renderer, SPC700 audio, saves | planned |
+| **M1** | Full game runs 1:1 on Wii U and PC: CPU core, PPU renderer, SPC700 audio, saves | in progress: playable build 0.1.0 |
 | **M2** | Enhanced Options: resolution/scaling/widescreen, filters, remapping, QoL toggles, auto-updater, New Game+ | planned |
 | **M3** | Item Randomizer (Enhanced Mode, locked per profile; see RANDOMIZER.md) | data layer done, UI with menus |
 | **M4** | 3D mode: 2.5D renderer over the same game state; top-down, third-person, first-person cameras | planned |
@@ -29,8 +29,9 @@ own console (it is stored locally). Installing WUPs needs Aroma's signature
 patches, which Aroma provides.
 
 ## Architecture
-- **Game logic** runs unmodified 65816 code: interpreter core first, then a
-  static recompilation guided by the ebsrc disassembly.
+- **Game logic** runs unmodified 65816 code: M1 uses the Snes9x core
+  (git submodule, non-commercial licence) behind `core/ebcore.h`; a static
+  recompilation guided by the ebsrc disassembly can replace it later.
 - **Renderers** read game state (maps, sprites, camera) from RAM using ebsrc's
   symbol names. 2D = original look; 3D = extruded tiles + billboard sprites.
 - **Platform layer**: wut on Wii U, SDL2 on PC/Linux/Android.

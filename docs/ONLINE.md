@@ -49,6 +49,7 @@ split into two parts:
 | Loot | shared roll | each party member gets their own drop roll |
 | Enemy scaling | +35% HP / +15% damage per extra party member | adjustable |
 | Free-text chat | on | quick-chat and emotes always available |
+| Profile mode matching | Same mode | Same mode / Same mode and seed / Any mode (see RANDOMIZER.md) |
 
 ## In the world
 - Everyone in the game is visible on the map with name tags; each player

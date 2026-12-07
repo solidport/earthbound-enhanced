@@ -44,3 +44,15 @@ Only copy the `.wuhb`; an extra `.rpx` makes the app appear twice on the menu.
 - [ ] HOME opens the HOME Menu instantly on every controller; closing it returns to the app
 - [ ] Closing the app from the HOME Menu returns to the Wii U Menu
 - [ ] `latest.log` exists and lists your button presses
+
+## M1 checklist (0.1.0)
+- [ ] App launches and the game boots to the title screen
+- [ ] Music and sound play, no crackling
+- [ ] Controls: A/B/X/Y, L/R (and ZL/ZR), START (+), SELECT (-), D-pad and left stick
+- [ ] Works on GamePad, Pro Controller, Classic Controller
+- [ ] Start a new game, save at a phone, exit via HOME, relaunch: save is there
+- [ ] HOME Menu opens and closes without freezing
+- [ ] Log shows `perf: 60.0 fps` lines (or tell me the numbers you see)
+- [ ] Note anything that looks or sounds different from the original
+
+The old controller test is still available as `earthbound-diagnostics-wuhb`.

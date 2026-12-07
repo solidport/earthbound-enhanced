@@ -43,7 +43,8 @@
 #define EB_ITEM_NONE         0u
 
 typedef enum {
-    EB_RANDO_OFF = 0,
+    EB_RANDO_ORIGINAL = 0,  /* the unmodified game (default) */
+    EB_RANDO_OFF = EB_RANDO_ORIGINAL,
     EB_RANDO_SHUFFLE,   /* same items, new places: economy stays as designed */
     EB_RANDO_BALANCED,  /* random items of similar value: early game stays fair */
     EB_RANDO_CHAOS      /* anything from the safe pool, anywhere */

@@ -2,7 +2,7 @@
 
 ## Player experience
 - **New Game** (Offline or Online character) -> **Enhanced Options** ->
-  **Item Randomizer**: Off / Shuffle / Balanced / Chaos, plus toggles for
+  **Item Randomizer**: **Original** (default) / Shuffle / Balanced / Chaos, plus toggles for
   Gift boxes, Shops and Enemy drops, and a seed.
 - Seeds show as a shareable code like `3FBV-FQFQ`; leave blank for a random one.
   The last character is a checksum, so typos are caught.
@@ -13,8 +13,9 @@
 ## Modes
 | Mode | What happens |
 |---|---|
+| **Original** (default) | The unmodified game: every item exactly where it always was. |
 | Shuffle | The game's own items, moved to new places. Overall item economy unchanged. |
-| Balanced (default) | Each item swapped for one of similar value (6 price tiers). Early game stays fair. |
+| Balanced | Each item swapped for one of similar value (6 price tiers). Early game stays fair. |
 | Chaos | Anything from the safe pool, anywhere. |
 
 ## Safety rules (why it can't break the game)
@@ -37,11 +38,22 @@
 - Verified against the real ROM by `tests/test_common.c` (all modes, seed
   determinism, no change outside the allowed slots).
 
-## Online
-- The world, including gift boxes, shops and drops, belongs to the host. A
-  randomized host means a randomized world for everyone in that game.
-- Hosts can choose whether randomized characters may join (Online Settings).
-  A character's own items always stay theirs.
+## Online: does my mode have to match the host?
+The world (gift boxes, shops, drops) always belongs to the host, so everyone
+in a game plays the host's item layout. Whether a joiner's own profile mode
+must match is a host setting, chosen in Online Settings:
+
+| Host setting | Who can join |
+|---|---|
+| **Same mode** (default) | Only profiles with the same randomizer mode as the host (Original with Original, Balanced with Balanced...). Seeds may differ. |
+| **Same mode and seed** | Exact match only: for races and shared-seed challenges. |
+| **Any mode** | Everyone; the host's layout applies while online. |
+
+- The game browser shows each game's mode (and seed when relevant), and greys
+  out games your profile can't join with the reason, e.g. "Host: Original only".
+- Joining never changes your profile's own locked mode: back offline you play
+  your own layout again, keeping the items and levels you earned.
+- Other locked profile options (New Game+ cycle) follow the same rule set.
 
 ## Not yet
 - The menu UI arrives with the game menus (M1/M2). The data layer is done

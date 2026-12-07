@@ -12,6 +12,10 @@ jobs:
     container: devkitpro/devkitppc:latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Install Wii U SDL2
+        run: dkp-pacman -Syu --noconfirm --needed wiiu-sdl2
       - name: Ensure CMake
         run: command -v cmake || (apt-get update && apt-get install -y cmake)
       - name: Configure
@@ -21,15 +25,21 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: earthbound-wiiu-wuhb
-          path: |
-            build-wiiu/*.wuhb
-            build-wiiu/*.rpx
+          path: build-wiiu/earthbound-wiiu.wuhb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: earthbound-diagnostics-wuhb
+          path: build-wiiu/earthbound-diag.wuhb
 
   tools:
     name: Patcher (Windows + Linux) and tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Install SDL2
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
       - name: Host build and tests
         run: |
           cmake -S . -B build-host -DCMAKE_BUILD_TYPE=Release
@@ -48,6 +58,10 @@ jobs:
         with:
           name: ebpatch-linux
           path: build-host/ebpatch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: earthbound-linux
+          path: build-host/earthbound
 
   package:
     name: Tester bundle (Windows)
