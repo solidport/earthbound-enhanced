@@ -2,8 +2,8 @@
 
 ## One-time setup
 1. Wii U running **Aroma** (https://wiiu.hacks.guide).
-2. From the latest GitHub Actions run, download `earthbound-wiiu-wuhb` and
-   `ebpatch-windows`, and unzip both into the same folder.
+2. From the latest GitHub Actions run, download **`earthbound-wiiu-tester-bundle`**
+   and unzip it. It contains `ebpatch.exe` and `earthbound-wiiu.wuhb`.
 
 ## Each build
 1. Put the Wii U's SD card in your PC.
@@ -11,8 +11,18 @@
    Or from a terminal: `ebpatch.exe "path\to\EarthBound (USA).sfc" F:\`
 3. Put the SD card back and launch **EarthBound** from the Wii U Menu.
 
+Everything goes in one folder on the SD card:
+```
+SD:/wiiu/apps/earthbound-wiiu/
+  earthbound-wiiu.wuhb   the app (shows on the Wii U Menu)
+  config.ini             settings
+  rom/earthbound.sfc     your verified ROM
+  logs/latest.log        this run's log (previous.log = the run before)
+```
+Only copy the `.wuhb`; an extra `.rpx` makes the app appear twice on the menu.
+
 ## Sending results
-- Log file: `SD:/wiiu/earthbound/logs/latest.log` (the run before is
+- Log file: `SD:/wiiu/apps/earthbound-wiiu/logs/latest.log` (the run before is
   `previous.log`). Copy it somewhere on your PC to send.
 - Live log over Wi-Fi: on your PC run `nc -ul 4405` (or devkitPro's
   `udplogserver`) while the app runs.
@@ -22,6 +32,8 @@
 - [ ] App appears on the Wii U Menu and launches
 - [ ] ROM line says `OK - EarthBound (USA) verified`
 - [ ] GamePad buttons, both sticks and touch update live
+- [x] (0.0.1) GamePad, Pro Controller, Wii Remote, Classic Controller verified
+- [ ] Nunchuk
 - [ ] Each wireless controller you own shows the right type and buttons:
       Wii Remote, + Nunchuk, + Classic Controller, Pro Controller
 - [ ] (If you use HID-to-VPAD) USB/Bluetooth pads show up

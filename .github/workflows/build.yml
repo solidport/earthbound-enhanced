@@ -48,3 +48,18 @@ jobs:
         with:
           name: ebpatch-linux
           path: build-host/ebpatch
+
+  package:
+    name: Tester bundle (Windows)
+    needs: [wiiu, tools]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: earthbound-wiiu-wuhb, path: bundle }
+      - uses: actions/download-artifact@v4
+        with: { name: ebpatch-windows, path: bundle }
+      - run: rm -f bundle/*.rpx && ls -l bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: earthbound-wiiu-tester-bundle
+          path: bundle/

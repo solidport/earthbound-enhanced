@@ -113,6 +113,7 @@ static const char *ext_name(int t)
     case 6:  return "Wii Remote + M+ + Nunchuk";
     case 7:  return "Wii Remote + M+ + Classic";
     case 31: return "Wii U Pro Controller";
+    case 255: return "connecting...";
     default: return "Unknown extension";
     }
 }
@@ -224,7 +225,7 @@ int main(int argc, char **argv)
         put("------------------------------------------------------------");
         put("ROM          : %s", rom_status);
         if (rom_detail[0]) put("               %s", rom_detail);
-        put("Log          : %s/logs/latest.log", "SD:/wiiu/earthbound");
+        put("Log          : %s/logs/latest.log", "SD:/wiiu/apps/earthbound-wiiu");
         put(" ");
         draw_vpad();
         for (int c = 0; c < 4; c++) draw_kpad(c);

@@ -6,9 +6,10 @@
  *
  * What it does:
  *   1. Verifies the ROM is EarthBound (USA) by SHA-1 (strips copier header).
- *   2. Writes it to <sd>/wiiu/earthbound/rom/earthbound.sfc
- *   3. Creates <sd>/wiiu/earthbound/logs and a default config.ini
- *   4. Copies the WUHB to <sd>/wiiu/apps/ if one is given or sits next to ebpatch.
+ *   2. Writes it to <sd>/wiiu/apps/earthbound-wiiu/rom/earthbound.sfc
+ *   3. Creates .../logs and a default .../config.ini in the same folder
+ *   4. Copies the app to <sd>/wiiu/apps/earthbound-wiiu/earthbound-wiiu.wuhb
+ *      (given as 3rd argument, found next to ebpatch, or asked for).
  * The repository and release builds never contain game data.
  */
 #include "rominfo.h"
@@ -18,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dirent.h>
 
 #ifdef _WIN32
 #include <direct.h>
@@ -28,6 +30,7 @@
 #endif
 
 #define WUHB_NAME "earthbound-wiiu.wuhb"
+#define EB_APP_DIR "wiiu/apps/earthbound-wiiu"
 
 static int interactive;
 
@@ -113,6 +116,53 @@ static int file_exists(const char *path)
     return 0;
 }
 
+
+static int has_suffix_ci(const char *s, const char *suf)
+{
+    size_t a = strlen(s), b = strlen(suf);
+    if (a < b) return 0;
+    for (size_t i = 0; i < b; i++) {
+        char c = s[a - b + i];
+        if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+        if (c != suf[i]) return 0;
+    }
+    return 1;
+}
+
+/* Look for a .wuhb in dir, then in its immediate subfolders. */
+static int find_wuhb(const char *dir, char *out, size_t cap)
+{
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    struct dirent *e;
+    char sub[1300];
+    int found = 0;
+    while (!found && (e = readdir(d)) != NULL) {
+        if (has_suffix_ci(e->d_name, ".wuhb")) {
+            snprintf(out, cap, "%s/%s", dir, e->d_name);
+            found = file_exists(out);
+        }
+    }
+    rewinddir(d);
+    while (!found && (e = readdir(d)) != NULL) {
+        if (e->d_name[0] == '.') continue;
+        snprintf(sub, sizeof sub, "%s/%s", dir, e->d_name);
+        DIR *sd = opendir(sub);
+        if (!sd) continue;
+        struct dirent *f;
+        while (!found && (f = readdir(sd)) != NULL) {
+            if (has_suffix_ci(f->d_name, ".wuhb")) {
+                snprintf(out, cap, "%s/%s", sub, f->d_name);
+                found = file_exists(out);
+            }
+        }
+        closedir(sd);
+    }
+    closedir(d);
+    if (!found) out[0] = '\0';
+    return found;
+}
+
 static void prompt(const char *question, char *out, size_t cap)
 {
     printf("%s", question);
@@ -156,17 +206,21 @@ int main(int argc, char **argv)
     if (!sd_root[0]) prompt("\nSD card root (e.g. F:\\): ", sd_root, sizeof sd_root);
     if (!sd_root[0]) { free(data); return fail("no SD card path given", NULL); }
 
-    snprintf(path, sizeof path, "%s/wiiu/earthbound/rom", sd_root);
+    /* Everything lives in one folder: <sd>/wiiu/apps/earthbound-wiiu/ */
+    char app_dir[1100];
+    snprintf(app_dir, sizeof app_dir, "%s/" EB_APP_DIR, sd_root);
+
+    snprintf(path, sizeof path, "%s/rom", app_dir);
     if (mkdir_p(path) != 0) { free(data); return fail("could not create folder", path); }
-    snprintf(path, sizeof path, "%s/wiiu/earthbound/logs", sd_root);
+    snprintf(path, sizeof path, "%s/logs", app_dir);
     if (mkdir_p(path) != 0) { free(data); return fail("could not create folder", path); }
 
-    snprintf(path, sizeof path, "%s/wiiu/earthbound/rom/earthbound.sfc", sd_root);
+    snprintf(path, sizeof path, "%s/rom/earthbound.sfc", app_dir);
     if (write_file(path, data + info.offset, info.size) != 0) { free(data); return fail("could not write", path); }
     printf("\nWrote  %s\n", path);
     free(data);
 
-    snprintf(path, sizeof path, "%s/wiiu/earthbound/config.ini", sd_root);
+    snprintf(path, sizeof path, "%s/config.ini", app_dir);
     if (!file_exists(path)) {
         static const char cfg[] =
             "; EarthBound Wii U settings. Most options will move into the in-game menu.\n"
@@ -178,29 +232,55 @@ int main(int argc, char **argv)
         printf("Wrote  %s\n", path);
     }
 
-    /* WUHB: explicit argument, otherwise look next to this program. */
-    if (!wuhb_path[0] && argv[0]) {
-        char dir[900];
-        snprintf(dir, sizeof dir, "%s", argv[0]);
-        clean_path(dir);
-        char *slash = strrchr(dir, '/');
-        if (slash) { *slash = '\0'; snprintf(wuhb_path, sizeof wuhb_path, "%s/%s", dir, WUHB_NAME); }
-        else snprintf(wuhb_path, sizeof wuhb_path, "%s", WUHB_NAME);
-        if (!file_exists(wuhb_path)) wuhb_path[0] = '\0';
+    /* WUHB: explicit argument, otherwise search next to this program, the
+     * current folder, and one level of subfolders (unzipped CI artifacts). */
+    if (!wuhb_path[0]) {
+        char exe_dir[900] = ".";
+        if (argv[0]) {
+            snprintf(exe_dir, sizeof exe_dir, "%s", argv[0]);
+            clean_path(exe_dir);
+            char *slash = strrchr(exe_dir, '/');
+            if (slash) *slash = '\0'; else snprintf(exe_dir, sizeof exe_dir, ".");
+        }
+        if (!find_wuhb(exe_dir, wuhb_path, sizeof wuhb_path))
+            find_wuhb(".", wuhb_path, sizeof wuhb_path);
+    }
+    if (!wuhb_path[0]) {
+        prompt("\nWUHB file (drag earthbound-wiiu.wuhb here, or just press Enter to skip): ",
+               wuhb_path, sizeof wuhb_path);
     }
     if (wuhb_path[0]) {
         size_t wlen = 0;
         uint8_t *w = read_file(wuhb_path, &wlen);
         if (!w) return fail("could not read WUHB", wuhb_path);
-        snprintf(path, sizeof path, "%s/wiiu/apps", sd_root);
-        mkdir_p(path);
-        snprintf(path, sizeof path, "%s/wiiu/apps/%s", sd_root, WUHB_NAME);
+        if (wlen < 4 || memcmp(w, "WUHB", 4) != 0)
+            printf("Note: %s does not look like a WUHB file; copying anyway.\n", wuhb_path);
+        snprintf(path, sizeof path, "%s/" WUHB_NAME, app_dir);
         int rc = write_file(path, w, wlen);
         free(w);
         if (rc != 0) return fail("could not write", path);
-        printf("Wrote  %s\n", path);
+        printf("Wrote  %s  (from %s)\n", path, wuhb_path);
     } else {
-        printf("(No %s found next to ebpatch; copy it to SD:/wiiu/apps/ yourself.)\n", WUHB_NAME);
+        printf("Skipped the app. Copy %s into %s yourself.\n", WUHB_NAME, app_dir);
+    }
+
+    /* Warn about leftovers that cause duplicate or stale Wii U Menu entries. */
+    static const char *stale[] = {
+        EB_APP_DIR "/earthbound-wiiu.rpx",
+        "wiiu/apps/earthbound-wiiu.wuhb",
+        "wiiu/apps/earthbound-wiiu.rpx",
+        "wiiu/apps/earthbound/earthbound-wiiu.wuhb",
+        "wiiu/apps/earthbound/earthbound-wiiu.rpx",
+        "wiiu/earthbound/rom/earthbound.sfc",
+    };
+    int warned = 0;
+    for (size_t i = 0; i < sizeof stale / sizeof stale[0]; i++) {
+        snprintf(path, sizeof path, "%s/%s", sd_root, stale[i]);
+        if (file_exists(path)) {
+            if (!warned) printf("\nOld files from earlier tests (safe to delete, may show twice on the Wii U Menu):\n");
+            printf("  %s\n", path);
+            warned = 1;
+        }
     }
 
     printf("\nDone. Put the SD card in your Wii U and launch EarthBound from the Wii U Menu.\n");

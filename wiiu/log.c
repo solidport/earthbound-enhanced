@@ -20,6 +20,7 @@ void eb_log_init(void)
     start_ticks = OSGetTime();
 
     mkdir("fs:/vol/external01/wiiu", 0777);
+    mkdir("fs:/vol/external01/wiiu/apps", 0777);
     mkdir(EB_SD_ROOT, 0777);
     mkdir(EB_SD_ROOT "/logs", 0777);
     remove(EB_SD_ROOT "/logs/previous.log");
