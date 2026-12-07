@@ -27,6 +27,15 @@ void eb_settings_defaults(eb_settings *s)
     s->border = EB_BORDER_BLACK;
     s->volume = 10;
     s->show_fps = 0;
+    s->bind[EB_BIND_A] = EB_PBIT(EB_PB_A);
+    s->bind[EB_BIND_B] = EB_PBIT(EB_PB_B);
+    s->bind[EB_BIND_X] = EB_PBIT(EB_PB_X);
+    s->bind[EB_BIND_Y] = EB_PBIT(EB_PB_Y);
+    s->bind[EB_BIND_L] = EB_PBIT(EB_PB_L) | EB_PBIT(EB_PB_ZL);
+    s->bind[EB_BIND_R] = EB_PBIT(EB_PB_R) | EB_PBIT(EB_PB_ZR);
+    s->bind[EB_BIND_START] = EB_PBIT(EB_PB_PLUS);
+    s->bind[EB_BIND_SELECT] = EB_PBIT(EB_PB_MINUS);
+    s->stick_moves = 1;
 }
 
 static const struct { const char *key; size_t off; int count; } keys[] = {
@@ -36,6 +45,15 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "border",       offsetof(eb_settings, border),       EB_BORDER_COUNT },
     { "volume",       offsetof(eb_settings, volume),       11 },
     { "show_fps",     offsetof(eb_settings, show_fps),     2 },
+    { "bind_a",       offsetof(eb_settings, bind[EB_BIND_A]),      1 << EB_PB_COUNT },
+    { "bind_b",       offsetof(eb_settings, bind[EB_BIND_B]),      1 << EB_PB_COUNT },
+    { "bind_x",       offsetof(eb_settings, bind[EB_BIND_X]),      1 << EB_PB_COUNT },
+    { "bind_y",       offsetof(eb_settings, bind[EB_BIND_Y]),      1 << EB_PB_COUNT },
+    { "bind_l",       offsetof(eb_settings, bind[EB_BIND_L]),      1 << EB_PB_COUNT },
+    { "bind_r",       offsetof(eb_settings, bind[EB_BIND_R]),      1 << EB_PB_COUNT },
+    { "bind_start",   offsetof(eb_settings, bind[EB_BIND_START]),  1 << EB_PB_COUNT },
+    { "bind_select",  offsetof(eb_settings, bind[EB_BIND_SELECT]), 1 << EB_PB_COUNT },
+    { "stick_moves",  offsetof(eb_settings, stick_moves),  2 },
 };
 #define NKEYS (int)(sizeof keys / sizeof keys[0])
 
@@ -54,7 +72,7 @@ int eb_settings_load(const char *path)
         *eq = '\0';
         char *k = p, *e = eq - 1;
         while (e >= k && (*e == ' ' || *e == '\t')) *e-- = '\0';
-        int v = atoi(eq + 1);
+        int v = (int)strtol(eq + 1, NULL, 0);
         for (int i = 0; i < NKEYS; i++)
             if (strcmp(k, keys[i].key) == 0 && v >= 0 && v < keys[i].count)
                 *(int *)((char *)&g_settings + keys[i].off) = v;
@@ -191,9 +209,9 @@ void eb_dim(uint16_t *px, size_t n)
 }
 
 /* ----------------------------------------------------------------- menu */
-enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT };
-enum { P_MAIN, P_DISPLAY, P_SOUND, P_INTERFACE, P_ABOUT, P_COUNT };
-enum { A_RESUME, A_BACK };
+enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
+enum { P_MAIN, P_DISPLAY, P_SOUND, P_CONTROLS, P_INTERFACE, P_ABOUT, P_COUNT };
+enum { A_RESUME, A_BACK, A_RESET_CONTROLS };
 
 typedef struct {
     int kind;
@@ -207,7 +225,7 @@ typedef struct {
 
 typedef struct {
     const char *title;
-    item_t items[8];
+    item_t items[12];
     int n;
 } page_t;
 
@@ -219,8 +237,50 @@ void eb_menu_set_info(const char *s)
     snprintf(info_line, sizeof info_line, "%s", s);
 }
 static int active, page, cursor[P_COUNT], anim, held_frames;
-static int editing, edit_old, saved_timer;  /* A on a setting edits it; A again saves */
 static uint16_t prev_pad;
+static int editing, edit_old, saved_timer;  /* A on a setting edits it; A again saves */
+static int capturing, capture_timer, capture_result; /* waiting for a button to assign */
+
+static const char *pb_name(int pb)
+{
+    switch (pb) {
+    case EB_PB_A: return "A";       case EB_PB_B: return "B";
+    case EB_PB_X: return "X";       case EB_PB_Y: return "Y";
+    case EB_PB_MINUS: return "-";   case EB_PB_PLUS: return "+";
+    case EB_PB_LSTICK: return "L-stick";
+    case EB_PB_L: return "L";       case EB_PB_R: return "R";
+    case EB_PB_ZL: return "ZL";     case EB_PB_ZR: return "ZR";
+    default: return "?";
+    }
+}
+
+static void bind_text(int mask, char *out, size_t cap)
+{
+    out[0] = 0;
+    if (!mask) { snprintf(out, cap, "(none)"); return; }
+    for (int pb = 0; pb < EB_PB_COUNT; pb++)
+        if (mask & EB_PBIT(pb)) {
+            size_t n = strlen(out);
+            snprintf(out + n, cap - n, "%s%s", n ? " / " : "", pb_name(pb));
+        }
+}
+
+int eb_menu_capturing(void) { return active && capturing; }
+
+void eb_menu_capture(int pb)
+{
+    if (!capturing) return;
+    /* the D-pad, HOME and the right stick (this menu's button) can't be assigned */
+    if (pb < 0 || pb >= EB_PB_COUNT || pb == EB_PB_HOME || pb == EB_PB_RSTICK || (pb >= 11 && pb <= 20)) return;
+    item_t *it = &pages[page].items[cursor[page]];
+    int bit = EB_PBIT(pb);
+    /* a button does one job: take it away from any other SNES button */
+    for (int i = 0; i < EB_BIND_COUNT; i++) g_settings.bind[i] &= ~bit;
+    *it->value = bit;
+    capturing = 0;
+    capture_result = 1;
+    prev_pad = 0xFFFF;                       /* ignore that press in the menu */
+}
 
 static void build_pages(void)
 {
@@ -231,10 +291,11 @@ static void build_pages(void)
     *p = (page_t){ "Enhanced Options", {
         { K_PAGE, "Display", 0, 0, 0, P_DISPLAY, "Picture size, smoothing and screen effects." },
         { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "Volume." },
+        { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what." },
         { K_PAGE, "Interface", 0, 0, 0, P_INTERFACE, "On-screen information." },
         { K_PAGE, "About", 0, 0, 0, P_ABOUT, "Version and help." },
         { K_ACTION, "Back to the game", 0, 0, 0, A_RESUME, "Close this menu. Settings are saved." },
-    }, 5 };
+    }, 6 };
 
     p = &pages[P_DISPLAY];
     *p = (page_t){ "Display", {
@@ -254,6 +315,21 @@ static void build_pages(void)
         { K_CHOICE, "Volume", &s->volume, 11, volume_names, 0, "Music and sound effects." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
     }, 2 };
+
+    p = &pages[P_CONTROLS];
+    *p = (page_t){ "Controls", {
+        { K_BIND, "A   Menu, OK",       &s->bind[EB_BIND_A], 0, 0, 0, "A, then press the button to use." },
+        { K_BIND, "B   Cancel", &s->bind[EB_BIND_B], 0, 0, 0, "A, then press the button to use." },
+        { K_BIND, "X   Map",            &s->bind[EB_BIND_X], 0, 0, 0, "A, then press the button to use." },
+        { K_BIND, "Y",                  &s->bind[EB_BIND_Y], 0, 0, 0, "A, then press the button to use." },
+        { K_BIND, "L   Talk, Check",    &s->bind[EB_BIND_L], 0, 0, 0, "A, then press the button to use." },
+        { K_BIND, "R   Bicycle bell",   &s->bind[EB_BIND_R], 0, 0, 0, "A, then press the button to use." },
+        { K_BIND, "Start",              &s->bind[EB_BIND_START], 0, 0, 0, "A, then press the button to use." },
+        { K_BIND, "Select",             &s->bind[EB_BIND_SELECT], 0, 0, 0, "A, then press the button to use." },
+        { K_CHOICE, "Left stick walks", &s->stick_moves, 2, onoff_names, 0, "Use the stick as well as the D-pad." },
+        { K_ACTION, "Reset to default", 0, 0, 0, A_RESET_CONTROLS, "Put every button back as it was." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
+    }, 11 };
 
     p = &pages[P_INTERFACE];
     *p = (page_t){ "Interface", {
@@ -298,6 +374,7 @@ void eb_menu_open(void)
 {
     active = 1;
     editing = 0;
+    capturing = 0;
     saved_timer = 0;
     anim = 0;
     prev_pad = 0xFFFF;              /* ignore buttons still held from opening */
@@ -317,6 +394,11 @@ int eb_menu_update(uint16_t pad, int close_pressed)
 {
     if (!active) return 0;
     if (anim < 8) anim++;
+    if (capturing) {
+        if (close_pressed || --capture_timer <= 0) capturing = 0;   /* nothing pressed: keep the old button */
+        return 0;
+    }
+    if (capture_result) { capture_result = 0; saved_timer = 90; return EB_MENU_CHANGED | EB_MENU_SAVE; }
     if (close_pressed) {
         int r = 0;
         if (editing) {                       /* closing mid-edit cancels the edit */
@@ -377,7 +459,18 @@ int eb_menu_update(uint16_t pad, int close_pressed)
         switch (it->kind) {
         case K_CHOICE: editing = 1; edit_old = *it->value; break;
         case K_PAGE: go_page(it->target); break;
-        case K_ACTION: if (it->target == A_RESUME) active = 0; else back(); break;
+        case K_BIND: capturing = 1; capture_timer = 5 * 60; break;
+        case K_ACTION:
+            if (it->target == A_RESUME) active = 0;
+            else if (it->target == A_RESET_CONTROLS) {
+                eb_settings d;
+                eb_settings_defaults(&d);
+                memcpy(g_settings.bind, d.bind, sizeof d.bind);
+                g_settings.stick_moves = d.stick_moves;
+                saved_timer = 90;
+                result |= EB_MENU_CHANGED | EB_MENU_SAVE;
+            } else back();
+            break;
         default: break;
         }
     } else if (press & EBM_B) {
@@ -394,7 +487,7 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
     for (int i = 0; i < EB_SCR_W * EB_SCR_H; i++) out[i] = dim565(game[i], keep);
 
     const page_t *p = &pages[page];
-    const int x = 20, w = 216, row = 14;
+    const int x = 20, w = 216, row = p->n > 9 ? 13 : 14;
     int h = 24 + p->n * row + 6 + 34;
     int y = (EB_SCR_H - h) / 2 - (8 - anim) * 2;
     window(out, x, y, w, h);
@@ -425,6 +518,17 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
             } else {
                 eb_draw_text(out, vx, ty, v, sel ? C_WHITE : C_GREY);
             }
+        } else if (it->kind == K_BIND) {
+            char v[48];
+            if (sel && capturing) snprintf(v, sizeof v, "Press a button... %d", (capture_timer + 59) / 60);
+            else bind_text(*it->value, v, sizeof v);
+            int vx = x + w - 16 - eb_text_width(v);
+            if (sel && capturing) {
+                fill(out, vx - 4, ty - 1, x + w - 6 - (vx - 4), row, C_EDIT);
+                eb_draw_text(out, vx, ty, v, C_GOLD);
+            } else {
+                eb_draw_text(out, vx, ty, v, sel ? C_WHITE : C_GREY);
+            }
         } else if (it->kind == K_PAGE) {
             arrow_right(out, x + w - 14, ty + 2, sel ? C_WHITE : C_DIM);
         }
@@ -437,7 +541,9 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
     if (saved_timer && !editing) eb_draw_text(out, x + 12, hy + 5, "Saved.", C_GOLD);
     else eb_draw_text(out, x + 12, hy + 5, help ? help : "", C_GREY);
     const char *hint;
-    if (editing) hint = "D-pad: Change    A: Save    B: Cancel";
+    if (capturing) hint = "Press the new button (waits 5 seconds)";
+    else if (editing) hint = "D-pad: Change    A: Save    B: Cancel";
+    else if (p->items[cursor[page]].kind == K_BIND) hint = "A: Change button     B: Back";
     else if (p->items[cursor[page]].kind == K_CHOICE) hint = "A: Edit     B: Back";
     else hint = page == P_MAIN ? "A: Choose     B: Close" : "A: Choose     B: Back";
     eb_draw_text(out, x + 12, hy + 18, hint, editing ? C_GREY : C_DIM);

@@ -31,7 +31,23 @@ typedef struct {
     int border;         /* EB_BORDER_* */
     int volume;         /* 0..10 (x10%) */
     int show_fps;       /* 0/1 */
+    int bind[8];        /* EB_BIND_*: which controller buttons press each SNES button (EB_PB_* bits) */
+    int stick_moves;    /* left stick walks, 0/1 */
 } eb_settings;
+
+/* SNES buttons that can be remapped (index into bind[]) */
+enum { EB_BIND_A, EB_BIND_B, EB_BIND_X, EB_BIND_Y, EB_BIND_L, EB_BIND_R, EB_BIND_START, EB_BIND_SELECT, EB_BIND_COUNT };
+
+/* Physical controller buttons, as bits. Numbers 0-14 follow SDL's game
+ * controller buttons; ZL and ZR (analog triggers on most pads) are extra. */
+enum { EB_PB_A = 0, EB_PB_B = 1, EB_PB_X = 2, EB_PB_Y = 3, EB_PB_MINUS = 4, EB_PB_HOME = 5, EB_PB_PLUS = 6,
+       EB_PB_LSTICK = 7, EB_PB_RSTICK = 8, EB_PB_L = 9, EB_PB_R = 10, EB_PB_ZL = 21, EB_PB_ZR = 22, EB_PB_COUNT = 23 };
+#define EB_PBIT(n) (1 << (n))
+
+/* Remapping: while this returns 1 the menu waits for a button; the frontend
+ * passes the first newly pressed physical button (EB_PB_*) to capture. */
+int  eb_menu_capturing(void);
+void eb_menu_capture(int pb);
 
 extern eb_settings g_settings;
 

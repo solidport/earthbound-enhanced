@@ -124,29 +124,47 @@ static void pad_removed(SDL_JoystickID id)
         }
 }
 
+/* Physical buttons held on one controller, as EB_PB_* bits. */
+static uint32_t pad_raw(SDL_GameController *c)
+{
+    uint32_t m = 0;
+    for (int b = 0; b <= SDL_CONTROLLER_BUTTON_DPAD_RIGHT; b++)
+        if (SDL_GameControllerGetButton(c, (SDL_GameControllerButton)b)) m |= 1u << b;
+    if (SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000) m |= EB_PBIT(EB_PB_ZL);
+    if (SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000) m |= EB_PBIT(EB_PB_ZR);
+    return m;
+}
+
+static uint32_t all_pads_raw(void)
+{
+    uint32_t m = 0;
+    for (int i = 0; i < MAX_PADS; i++) if (pads[i]) m |= pad_raw(pads[i]);
+    return m;
+}
+
 static uint16_t read_input(void)
 {
+    static const uint16_t snes_bit[EB_BIND_COUNT] = { J_A, J_B, J_X, J_Y, J_L, J_R, J_START, J_SELECT };
     uint16_t b = 0;
     for (int i = 0; i < MAX_PADS; i++) {
         SDL_GameController *c = pads[i];
         if (!c) continue;
-#define BTN(sdl, bit) if (SDL_GameControllerGetButton(c, sdl)) b |= bit
-        BTN(SDL_CONTROLLER_BUTTON_A, J_A); BTN(SDL_CONTROLLER_BUTTON_B, J_B);
-        BTN(SDL_CONTROLLER_BUTTON_X, J_X); BTN(SDL_CONTROLLER_BUTTON_Y, J_Y);
-        BTN(SDL_CONTROLLER_BUTTON_LEFTSHOULDER, J_L); BTN(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, J_R);
-        BTN(SDL_CONTROLLER_BUTTON_START, J_START); BTN(SDL_CONTROLLER_BUTTON_BACK, J_SELECT);
-        BTN(SDL_CONTROLLER_BUTTON_DPAD_UP, J_UP); BTN(SDL_CONTROLLER_BUTTON_DPAD_DOWN, J_DOWN);
-        BTN(SDL_CONTROLLER_BUTTON_DPAD_LEFT, J_LEFT); BTN(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, J_RIGHT);
-#undef BTN
-        const int dead = 12000;
-        int x = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX);
-        int y = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY);
-        if (x < -dead) b |= J_LEFT;
-        if (x > dead) b |= J_RIGHT;
-        if (y < -dead) b |= J_UP;
-        if (y > dead) b |= J_DOWN;
-        if (SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000) b |= J_L;
-        if (SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000) b |= J_R;
+        uint32_t raw = pad_raw(c);
+        for (int k = 0; k < EB_BIND_COUNT; k++)
+            if (raw & (uint32_t)g_settings.bind[k]) b |= snes_bit[k];
+        if (raw & (1u << SDL_CONTROLLER_BUTTON_DPAD_UP)) b |= J_UP;
+        if (raw & (1u << SDL_CONTROLLER_BUTTON_DPAD_DOWN)) b |= J_DOWN;
+        if (raw & (1u << SDL_CONTROLLER_BUTTON_DPAD_LEFT)) b |= J_LEFT;
+        if (raw & (1u << SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) b |= J_RIGHT;
+        if (g_settings.stick_moves) {
+            const int dead = 12000;
+            int x = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX);
+            int y = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY);
+            if (x < -dead) b |= J_LEFT;
+            if (x > dead) b |= J_RIGHT;
+            if (y < -dead) b |= J_UP;
+            if (y > dead) b |= J_DOWN;
+        }
     }
     const Uint8 *k = SDL_GetKeyboardState(NULL);
     if (k[SDL_SCANCODE_UP]) b |= J_UP;
@@ -202,9 +220,30 @@ static void open_menu(void)
         }
         if (quit_requested) break;
         uint16_t pad = read_input();
+        {   /* the menu always answers to the controller's own A, B and +,
+             * whatever the game buttons are remapped to, so it can't be locked out */
+            uint32_t raw = all_pads_raw();
+            if (raw & EB_PBIT(EB_PB_A)) pad |= J_A;
+            if (raw & EB_PBIT(EB_PB_B)) pad |= J_B;
+            if (raw & EB_PBIT(EB_PB_PLUS)) pad |= J_START;
+        }
         int combo = menu_combo(pad);
         if (combo && !combo_prev) close = 1;
         combo_prev = combo;
+        {   /* remapping: hand the first newly pressed button to the menu */
+            static uint32_t raw_prev;
+            uint32_t raw = all_pads_raw();
+            if (eb_menu_capturing()) {
+                uint32_t fresh = raw & ~raw_prev;
+                for (int pb = 0; pb < EB_PB_COUNT && fresh; pb++)
+                    if (fresh & EB_PBIT(pb)) {
+                        eb_menu_capture(pb);
+                        if (!eb_menu_capturing()) { eb_log("controls: assigned button %d", pb); break; }
+                    }
+                pad = 0;
+            }
+            raw_prev = raw;
+        }
         if (eb_menu_update(combo ? 0 : pad, close) & EB_MENU_SAVE) {
             if (eb_settings_save(EB_SETTINGS_FILE) == 0) eb_log("menu: setting saved");
             else eb_log("menu: ERROR could not write %s", EB_SETTINGS_FILE);
