@@ -186,11 +186,15 @@ static uint16_t read_input(void)
 
 /* The Enhanced Options button: right stick click on any controller, or
  * Select and Start (- and + on Wii U) together. */
+static uint32_t all_pads_raw(void);
 static int menu_combo(uint16_t snes)
 {
-    if ((snes & (J_SELECT | J_START)) == (J_SELECT | J_START)) return 1;
-    for (int i = 0; i < MAX_PADS; i++)
-        if (pads[i] && SDL_GameControllerGetButton(pads[i], SDL_CONTROLLER_BUTTON_RIGHTSTICK)) return 1;
+    (void)snes;
+    /* always the controller's own - and + (or the right stick), whatever the
+     * game buttons are remapped to */
+    uint32_t raw = all_pads_raw();
+    if ((raw & EB_PBIT(EB_PB_MINUS)) && (raw & EB_PBIT(EB_PB_PLUS))) return 1;
+    if (raw & EB_PBIT(EB_PB_RSTICK)) return 1;
     return 0;
 }
 
@@ -219,13 +223,18 @@ static void open_menu(void)
             }
         }
         if (quit_requested) break;
-        uint16_t pad = read_input();
-        {   /* the menu always answers to the controller's own A, B and +,
-             * whatever the game buttons are remapped to, so it can't be locked out */
+        /* The menu uses the controller's own buttons, never the game's
+         * remapping: A is OK, B is back, + closes. Directions come from the
+         * D-pad, stick and keyboard as usual. */
+        uint16_t pad = read_input() & (uint16_t)(J_UP | J_DOWN | J_LEFT | J_RIGHT);
+        {
             uint32_t raw = all_pads_raw();
             if (raw & EB_PBIT(EB_PB_A)) pad |= J_A;
             if (raw & EB_PBIT(EB_PB_B)) pad |= J_B;
             if (raw & EB_PBIT(EB_PB_PLUS)) pad |= J_START;
+            const Uint8 *k = SDL_GetKeyboardState(NULL);
+            if (k[SDL_SCANCODE_X] || k[SDL_SCANCODE_RETURN]) pad |= J_A;
+            if (k[SDL_SCANCODE_Z] || k[SDL_SCANCODE_BACKSPACE]) pad |= J_B;
         }
         int combo = menu_combo(pad);
         if (combo && !combo_prev) close = 1;
