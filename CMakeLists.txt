@@ -132,6 +132,12 @@ if(EB_WIIU)
     target_link_libraries(earthbound-enhanced PRIVATE ${CURL_STATIC_LIBRARIES}
         brotlidec brotlicommon z m)
     target_compile_options(earthbound-enhanced PRIVATE -Wall -O2)
+    # build the modules first: the launcher's symbol table is made from them
+    # (without this, the module link rule can run twice in parallel builds)
+    add_dependencies(earthbound-enhanced engine_module)
+    if(TARGET game_module)
+        add_dependencies(earthbound-enhanced game_module)
+    endif()
     wut_create_rpx(earthbound-enhanced)
     wut_create_wuhb(earthbound-enhanced
         NAME "EarthBound Enhanced"
