@@ -15,6 +15,7 @@
  */
 #include "modload.h"
 #include "crash.h"
+#include "net.h"
 #include "eb_game.h"
 
 #include <SDL.h>     /* main -> SDL_main, as the Wii U SDL port expects */
@@ -140,5 +141,10 @@ int main(int argc, char **argv)
     crash_install(&engine, desc ? &game : NULL);
     *slot = desc;
     if (launcher_version) *launcher_version = EB_LAUNCHER_VERSION;
-    return engine_main(argc, argv);
+    int rc = engine_main(argc, argv);
+    /* leave nothing behind for the system's shutdown: our network thread and
+     * libraries, and the crash handlers (they point into this app) */
+    eb_net_shutdown();
+    crash_uninstall();
+    return rc;
 }

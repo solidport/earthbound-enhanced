@@ -1,16 +1,21 @@
 /* Self-building engine (docs/SELF_BUILD.md, phase B): when there is no
  * game.elf (or it was made for an older engine), make the game code from the
  * player's ROM at start-up, as machine code, and run that. Takes about a
- * second; nothing is written to the SD card. */
+ * second and a half; the result is saved to the SD card (cache/) and reused
+ * until the engine or ROM changes, so later starts take a fraction of that. */
 #include "selfbuild.h"
 #include "platform.h"
+#include "version.h"
 #include "eb_game.h"
 #include "translator.h"
 #include "mc.h"
 #include "jit_rt.h"
 
+#include <stddef.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #ifdef __WIIU__
 #include <coreinit/time.h>
@@ -31,7 +36,123 @@ int eb_selfbuild_possible(void)
 #endif
 }
 
+#ifdef __WIIU__
 static void log_line(void *u, const char *m) { (void)u; eb_log("build: %s", m); }
+
+#ifdef __WIIU__
+/* ---------------------------------------------------------------- cache
+ * The built code is saved to the SD card and reused at the next start, as
+ * long as it was made by this exact engine at the same place in memory from
+ * the same ROM (the code calls the engine's helpers by address). Any update
+ * changes the key, so the code is simply built again once. */
+#define CACHE_DIR  EB_DATA_ROOT "/cache"
+#define CACHE_FILE CACHE_DIR "/game-code.bin"
+
+typedef struct {
+    char magic[4];
+    uint32_t version, engine, helpers, cpu_p, rom;
+    uint32_t code_len, nfuncs, nspc, vec_nmi, vec_irq, vec_reset;
+} cache_hdr_t;
+
+static uint32_t fnv32(const void *p, size_t n, uint32_t h)
+{
+    const uint8_t *b = p;
+    for (size_t i = 0; i < n; i++) { h ^= b[i]; h *= 16777619u; }
+    return h;
+}
+
+static void cache_key(cache_hdr_t *h, const uint8_t *rom, size_t rom_len)
+{
+    static const char build[] = EB_VERSION_STRING " " __DATE__ " " __TIME__;
+    memcpy(h->magic, "EBGC", 4);
+    h->version = 1;
+    h->engine = fnv32(build, sizeof build, fnv32(eb_codemap, eb_codemap_size, 2166136261u));
+    h->helpers = (uint32_t)(uintptr_t)jit_helper("s_tick");
+    h->cpu_p = (uint32_t)(uintptr_t)jit_cpu_p();
+    h->rom = fnv32(rom, rom_len, 2166136261u);
+}
+
+static eb_game_t game;
+
+static int install(uint8_t *code, uint32_t len, const uint32_t *funcs, uint32_t nfuncs, const uint32_t *spc, uint32_t nspc,
+                   uint32_t vn, uint32_t vi, uint32_t vr, uint32_t spc_entry, const char *how)
+{
+#ifdef __WIIU__
+    uint8_t *run = eb_codegen_place(code, len);
+    if (!run) { eb_log("build: no room for %u bytes of code", (unsigned)len); return -1; }
+    eb_func_entry_t *tab = malloc(nfuncs * sizeof *tab);
+    if (!tab) return -1;
+    for (uint32_t i = 0; i < nfuncs; i++) { tab[i].addr = funcs[2 * i]; tab[i].fn = (eb_fn_t)(void *)(run + funcs[2 * i + 1]); }
+    for (uint32_t i = 0; i < nspc; i++) jit_spc_set_code(spc[2 * i], run + spc[2 * i + 1]);
+    game.magic = EB_GAME_MAGIC;
+    game.abi = EB_ABI_HASH;
+    game.functions = tab;
+    game.function_count = nfuncs;
+    game.vec_nmi = vn; game.vec_irq = vi; game.vec_reset = vr;
+    game.spc_exec = (void (*)(void))(void *)(run + spc_entry);
+    game.built = how;
+    g_game = &game;
+    return 0;
+#else
+    (void)code; (void)len; (void)funcs; (void)nfuncs; (void)spc; (void)nspc; (void)vn; (void)vi; (void)vr; (void)spc_entry; (void)how;
+    return -1;
+#endif
+}
+
+/* 0 if the cache was valid and is now running */
+static int cache_load(const uint8_t *rom, size_t rom_len)
+{
+    FILE *f = fopen(CACHE_FILE, "rb");
+    if (!f) return -1;
+    cache_hdr_t want, h;
+    cache_key(&want, rom, rom_len);
+    int rc = -1;
+    uint32_t *funcs = NULL, *spc = NULL;
+    uint8_t *code = NULL;
+    if (fread(&h, sizeof h, 1, f) != 1 || memcmp(&h, &want, offsetof(cache_hdr_t, code_len)) != 0) goto done;
+    if (h.nfuncs < 2 || h.nfuncs > 65536 || h.nspc > 0x10000 || h.code_len > (32u << 20)) goto done;
+    funcs = malloc(h.nfuncs * 8); spc = malloc(h.nspc * 8 + 8); code = malloc(h.code_len);
+    if (!funcs || !spc || !code) goto done;
+    if (fread(funcs, 8, h.nfuncs, f) != h.nfuncs || fread(spc, 8, h.nspc, f) != h.nspc ||
+        fread(code, 1, h.code_len, f) != h.code_len) goto done;
+    /* the last routine is the sound driver */
+    rc = install(code, h.code_len, funcs, h.nfuncs - 1, spc, h.nspc, h.vec_nmi, h.vec_irq, h.vec_reset,
+                 funcs[2 * (h.nfuncs - 1) + 1], "on this console (saved)");
+done:
+    fclose(f);
+    free(funcs); free(spc); free(code);
+    if (rc != 0) eb_log("build: saved game code is from another version; making it again");
+    return rc;
+}
+
+static void cache_save(const uint8_t *rom, size_t rom_len, const mc_buf_t *b, const uint32_t *spc_pairs, uint32_t nspc,
+                       const tr_mc_result_t *res)
+{
+    cache_hdr_t h;
+    cache_key(&h, rom, rom_len);
+    h.code_len = (uint32_t)b->len;
+    h.nfuncs = (uint32_t)b->nfuncs;
+    h.nspc = nspc;
+    h.vec_nmi = res->vec_nmi; h.vec_irq = res->vec_irq; h.vec_reset = res->vec_reset;
+#ifdef _WIN32
+    _mkdir(CACHE_DIR);
+#else
+    mkdir(CACHE_DIR, 0777);
+#endif
+    FILE *f = fopen(CACHE_FILE ".tmp", "wb");
+    if (!f) { eb_log("build: couldn't save the game code (SD card write-locked?)"); return; }
+    int ok = fwrite(&h, sizeof h, 1, f) == 1;
+    for (size_t i = 0; ok && i < b->nfuncs; i++) {
+        uint32_t pair[2] = { b->funcs[i].addr, b->funcs[i].off };
+        ok = fwrite(pair, 8, 1, f) == 1;
+    }
+    ok = ok && fwrite(spc_pairs, 8, nspc, f) == nspc;
+    ok = ok && fwrite(b->code, 1, b->len, f) == b->len;
+    if (fclose(f) != 0) ok = 0;
+    remove(CACHE_FILE);
+    if (!ok || rename(CACHE_FILE ".tmp", CACHE_FILE) != 0) { remove(CACHE_FILE ".tmp"); eb_log("build: couldn't save the game code"); return; }
+    eb_log("build: saved for the next start (%s)", CACHE_FILE);
+}
 
 static uint32_t *spc_off;
 static void spc_code(void *user, unsigned pc, uint32_t label)
@@ -40,12 +161,19 @@ static void spc_code(void *user, unsigned pc, uint32_t label)
     int64_t off = mc_find_label((mc_buf_t *)user, pc);
     spc_off[pc] = off >= 0 ? (uint32_t)off + 1 : 0;
 }
+#endif
+
+#endif
 
 int eb_selfbuild(const uint8_t *rom, size_t rom_len)
 {
 #ifdef __WIIU__
     if (!eb_codegen_place) { eb_log("build: this launcher can't run code built here (needs launcher 6)"); return -1; }
     OSTime t0 = OSGetTime();
+    if (cache_load(rom, rom_len) == 0) {
+        eb_log("build: using the game code saved earlier (%llu ms)", (unsigned long long)OSTicksToMilliseconds(OSGetTime() - t0));
+        return 0;
+    }
     static mc_buf_t b;
     memset(&b, 0, sizeof b);
     b.cap = 16u << 20;
@@ -63,26 +191,21 @@ int eb_selfbuild(const uint8_t *rom, size_t rom_len)
         eb_log("build: failed");
         return -1;
     }
-    uint8_t *run = eb_codegen_place(b.code, (uint32_t)b.len);
-    if (!run) { eb_log("build: no room for %u bytes of code", (unsigned)b.len); return -1; }
+    /* tables as (address, offset) pairs, the same form the cache keeps */
+    uint32_t *funcs = malloc(b.nfuncs * 8), *spc = malloc(0x10000 * 8), nspc = 0;
+    if (!funcs || !spc) return -1;
+    for (size_t i = 0; i < b.nfuncs; i++) { funcs[2 * i] = b.funcs[i].addr; funcs[2 * i + 1] = b.funcs[i].off; }
+    for (unsigned pc = 0; pc < 0x10000; pc++) if (spc_off[pc]) { spc[2 * nspc] = pc; spc[2 * nspc + 1] = spc_off[pc] - 1; nspc++; }
     size_t nf = b.nfuncs - 1;                         /* the last routine is the sound driver */
-    eb_func_entry_t *tab = malloc(nf * sizeof *tab);
-    if (!tab) return -1;
-    for (size_t i = 0; i < nf; i++) { tab[i].addr = b.funcs[i].addr; tab[i].fn = (eb_fn_t)(void *)(run + b.funcs[i].off); }
-    for (unsigned pc = 0; pc < 0x10000; pc++) if (spc_off[pc]) jit_spc_set_code(pc, run + spc_off[pc] - 1);
-    static eb_game_t g;
-    g.magic = EB_GAME_MAGIC;
-    g.abi = EB_ABI_HASH;
-    g.functions = tab;
-    g.function_count = nf;
-    g.vec_nmi = res.vec_nmi; g.vec_irq = res.vec_irq; g.vec_reset = res.vec_reset;
-    g.spc_exec = (void (*)(void))(void *)(run + b.funcs[nf].off);
-    g.built = "on this console";
-    g_game = &g;
+    if (install(b.code, (uint32_t)b.len, funcs, (uint32_t)nf, spc, nspc, res.vec_nmi, res.vec_irq, res.vec_reset,
+                b.funcs[nf].off, "on this console") != 0) return -1;
     eb_log("build: game code made from your ROM: %d routines + sound driver, %u KB, %llu ms",
            res.functions, (unsigned)(b.len / 1024), (unsigned long long)OSTicksToMilliseconds(OSGetTime() - t0));
+    cache_save(rom, rom_len, &b, spc, nspc, &res);
     free(b.code);
     free(spc_off);
+    free(funcs);
+    free(spc);
     mc_free(&b);
     return 0;
 #else

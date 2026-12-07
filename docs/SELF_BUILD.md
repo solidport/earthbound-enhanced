@@ -45,7 +45,7 @@ run, and goes down with the server. GitHub Actions can't be used for it either.
 | Phase | What | Result |
 |---|---|---|
 | A | Translator to C, run on PC, output identical to today's | **done in 0.4.19**: `ebtranslate` + `data/codemap.bin`; no Python, ebsrc or assembler |
-| B | Wii U: PowerPC generator, build on start-up | **done in 0.4.20** (launcher 6): Wii U needs only the ROM; no cache needed (about 1 s) |
+| B | Wii U: PowerPC generator, build on start-up | **done in 0.4.20** (launcher 6): Wii U needs only the ROM; 1.65 s on a real Wii U, saved to `cache/` and reused from 0.4.21 |
 | C | PC game build (Windows/Linux) with x86-64/ARM64 generator | PC needs only the ROM |
 | D | Android (ARM64) | Android needs only the ROM |
 | E | Remove the PC build path for players (developers keep CMake) | |

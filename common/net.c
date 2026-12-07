@@ -23,15 +23,20 @@ static struct {
     char *post;                  /* request body, or NULL for GET */
     size_t post_len;
     char content_type[64];
+    volatile int abort;          /* set when the app closes mid-transfer */
 } job;
 
 static char mem[EB_NET_MEM_MAX + 1];
 static int curl_ready;
+#ifdef __WIIU__
+static int ac_ready;
+#endif
 
 static size_t on_data(void *p, size_t s, size_t n, void *u)
 {
     (void)u;
     size_t k = s * n;
+    if (job.abort) return 0;
     if (job.file) {
         if (fwrite(p, 1, k, job.file) != k) return 0;
     } else {
@@ -47,7 +52,7 @@ static int on_progress(void *u, curl_off_t total, curl_off_t now, curl_off_t ut,
 {
     (void)u; (void)ut; (void)un;
     if (total > 0) job.progress = (int)(now * 100 / total);
-    return 0;
+    return job.abort;
 }
 
 static void fail(const char *msg)
@@ -61,7 +66,7 @@ static void run(void)
 #ifdef __WIIU__
     /* usually connected already; this waits for it if the console is still
      * bringing the network up, and fails cleanly if there is none */
-    ACInitialize();
+    if (!ac_ready) { ACInitialize(); ac_ready = 1; }
     if (NNResult_IsFailure(ACConnect())) { fail("No internet connection"); return; }
 #endif
     if (!curl_ready) {
@@ -168,6 +173,23 @@ static int start(const char *url, const char *path, const char *ca_file, const c
     job.state = EB_NET_BUSY;
     if (start_thread() != 0) { fail("Couldn't start the network thread"); return -1; }
     return 0;
+}
+
+/* When the app closes: stop a transfer in progress, wait for the network
+ * thread, and release curl and the console's connection library, so nothing
+ * of ours is left running while the system shuts down. */
+void eb_net_shutdown(void)
+{
+    job.abort = 1;
+#ifdef __WIIU__
+    if (thread_live) { int rc; OSJoinThread(&thread, &rc); thread_live = 0; }
+#else
+    if (thread) { SDL_WaitThread(thread, NULL); thread = NULL; }
+#endif
+    if (curl_ready) { curl_global_cleanup(); curl_ready = 0; }
+#ifdef __WIIU__
+    if (ac_ready) { ACFinalize(); ac_ready = 0; }
+#endif
 }
 
 int eb_net_begin(const char *url, const char *path, const char *ca_file, const char *user_agent)

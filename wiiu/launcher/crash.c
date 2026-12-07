@@ -47,6 +47,16 @@ static BOOL on_dsi(OSContext *c)     { report("bad memory access", c); return FA
 static BOOL on_isi(OSContext *c)     { report("bad code address", c); return FALSE; }
 static BOOL on_program(OSContext *c) { report("illegal instruction", c); return FALSE; }
 
+/* Remove the handlers when the game ends: they point into this app, which
+ * the system unloads, and must not be called while the console shuts down. */
+void crash_uninstall(void)
+{
+    OSSetExceptionCallbackEx(OS_EXCEPTION_MODE_GLOBAL_ALL_CORES, OS_EXCEPTION_TYPE_DSI, NULL);
+    OSSetExceptionCallbackEx(OS_EXCEPTION_MODE_GLOBAL_ALL_CORES, OS_EXCEPTION_TYPE_ISI, NULL);
+    OSSetExceptionCallbackEx(OS_EXCEPTION_MODE_GLOBAL_ALL_CORES, OS_EXCEPTION_TYPE_PROGRAM, NULL);
+    mods[0] = mods[1] = NULL;
+}
+
 void crash_install(const module_t *engine, const module_t *game)
 {
     mods[0] = engine;

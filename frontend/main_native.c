@@ -230,6 +230,7 @@ static void rerender_frame(void)
 }
 
 static int log_saving;
+static int audio_settle;         /* frames after a pause in which an empty audio buffer is expected */
 
 static void open_menu(void)
 {
@@ -310,6 +311,7 @@ static void open_menu(void)
         if (m != g_wide_margin) { g_wide_margin = m; wide_wait = 1; }
     }
     eb_log("menu: closed");
+    audio_settle = 3;            /* the queue emptied while paused: not an underrun */
     input_hold = 1;
     perf_reset = 1;
     switch (eb_menu_take_request()) {
@@ -614,7 +616,8 @@ static void audio_frame(void)
     rs_last[0] = in[(n - 1) * 2];
     rs_last[1] = in[(n - 1) * 2 + 1];
     if (queued > (Uint32)audio_rate / 3) SDL_ClearQueuedAudio(audio_dev);   /* far too much queued (after a pause): resync */
-    if (queued < 64 && g_hw.frame > 120) {      /* empty at start-up is normal */
+    if (audio_settle > 0) audio_settle--;
+    else if (queued < 64 && g_hw.frame > 120) {      /* empty at start-up and after a pause is normal */
         static Uint32 underruns;
         if ((++underruns & 63) == 1) eb_log("audio: buffer ran dry (%u times)", underruns);
     }

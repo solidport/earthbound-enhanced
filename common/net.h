@@ -32,6 +32,8 @@ int  eb_net_begin(const char *url, const char *path, const char *ca_file, const 
 /* POST body (copied) to url, reply kept in memory. Launcher 4 and later. */
 int  eb_net_post(const char *url, const char *body, size_t len, const char *content_type,
                  const char *ca_file, const char *user_agent);
+/* Close everything down (the launcher, when the app exits). */
+void eb_net_shutdown(void);
 /* Current state; when DONE or FAILED the result stays until the next begin. */
 void eb_net_poll(eb_net_info_t *out);
 

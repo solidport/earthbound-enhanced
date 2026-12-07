@@ -4,6 +4,20 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.21] - 2026-12-08
+### Fixed
+- The console could hang when powering off after playing (from the game or
+  after Exit game). Launcher 7 now cleans up when the app closes: the crash
+  screen handlers are removed (they pointed into the closed app) and the
+  update check's network thread and libraries are shut down.
+- "audio: buffer ran dry" is no longer logged just after closing the menu
+  (the sound queue empties while the game is paused; that is expected).
+### Changed
+- Self-building engine: the game code made from your ROM is saved to
+  `cache/game-code.bin` on the SD card and reused, so "Preparing
+  EarthBound..." takes the full ~1.6 s only the first time and after an
+  update.
+
 ## [0.4.20] - 2026-12-08
 ### Added
 - **Self-building engine, phase B (Wii U):** with launcher 6, the game no

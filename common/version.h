@@ -5,7 +5,7 @@
  * latest GitHub release tag. */
 #define EB_VERSION_MAJOR 0
 #define EB_VERSION_MINOR 4
-#define EB_VERSION_PATCH 20
-#define EB_VERSION_STRING "0.4.20"
+#define EB_VERSION_PATCH 21
+#define EB_VERSION_STRING "0.4.21"
 
 #endif
