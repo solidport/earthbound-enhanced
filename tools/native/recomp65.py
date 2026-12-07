@@ -48,10 +48,26 @@ class Program:
             opc = int(op, 16)
             mnem, mode = OPS[opc]
             self.insn[a] = (int(size), mnem, mode)
+        self._fix_split_immediates()
         self.entries = set()
         self._vectors()
         self._scopes(dbg_path)
         self._call_targets()
+
+    def _fix_split_immediates(self):
+        """ebsrc occasionally writes a 16-bit immediate as an 8-bit one plus a
+        lone $00 byte (to work around the assembler's width tracking). At
+        runtime the CPU executes one 16-bit instruction, so merge them."""
+        for a in sorted(self.insn):
+            if a not in self.insn:
+                continue
+            size, mn, mode = self.insn[a]
+            if mode in ("immM", "immX") and size == 2:
+                nxt = canon(a + 2)
+                n = self.insn.get(nxt)
+                if n and n[0] == 1 and n[1] in ("BRK", "COP", "WDM"):
+                    self.insn[a] = (3, mn, mode)
+                    del self.insn[nxt]
 
     def u8(self, a):
         return self.rom[rom_off(a)]

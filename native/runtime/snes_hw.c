@@ -67,7 +67,7 @@ void rt_hw_event(void)
         }
         if (g_hw.line < VBLANK_LINE) {
             hw_hdma_line(g_hw.line);
-            ppu_render_line((int)g_hw.line);
+            if (!g_hw.skip_render) ppu_render_line((int)g_hw.line);
         }
         /* vertical IRQ */
         if ((g_hw.nmitimen & 0x20) && g_hw.line == g_hw.vtime) {
