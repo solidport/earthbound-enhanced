@@ -32,6 +32,7 @@ string(MD5 _abi_md5 "${_abi}")
 string(SUBSTRING "${_abi_md5}" 0 8 EB_ABI_HEX)
 add_compile_definitions(EB_ABI_HASH=0x${EB_ABI_HEX}u)
 message(STATUS "engine/game interface: ${EB_ABI_HEX}")
+file(WRITE ${CMAKE_BINARY_DIR}/eb_abi.txt "${EB_ABI_HEX}\n")
 
 # Native game: translated code is generated locally from the user's ROM
 # (tools/native) and passed in with -DEB_NATIVE_GEN=<dir>. Never committed.

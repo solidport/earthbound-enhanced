@@ -1,0 +1,105 @@
+# Changelog
+
+All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
+bumps the last number. Each release's notes on GitHub are taken from its
+section here.
+
+## [0.4.12] - 2026-12-07
+### Added
+- Releases are built and published automatically by GitHub Actions when a
+  version tag is pushed: the Wii U launcher, the engine module, the Windows
+  patcher and `latest.json` (the manifest the in-game updater will read).
+  No game code or ROM data is ever included.
+- CHANGELOG.md and an updated README.
+### Fixed
+- The log no longer reports an empty sound buffer at start-up (it is always
+  empty for the first frame and could not be heard).
+
+## [0.4.11] - 2026-12-07
+### Changed
+- The Wii U app is now a small launcher plus two modules loaded at start-up:
+  `modules/engine.elf` (menus, graphics, sound; published in Releases) and
+  `modules/game.elf` (EarthBound's code translated from your ROM; built on
+  your PC, never published). This is what makes in-app updates possible
+  without distributing game code.
+- Engine and game code check they belong together and explain on screen if
+  something is missing or needs rebuilding.
+
+## [0.4.10] - 2026-12-07
+### Fixed
+- The Enhanced Options menu always uses the controller's own A (OK), B (back),
+  + and -, whatever the game buttons are remapped to.
+- A strip of stray pixels on the last line, visible on the GamePad.
+
+## [0.4.9] - 2026-12-07
+### Added
+- Control remapping (Enhanced Options > Controls): press-to-assign, one job per
+  button, left stick on/off, reset to default.
+
+## [0.4.8] - 2026-12-07
+### Fixed
+- Widescreen: screens that stay 4:3 (title, intro, story scenes) get black
+  sides instead of the screen's backdrop colour.
+
+## [0.4.7] - 2026-12-07
+### Fixed
+- Buildings and trees cover the player and other characters again (sprite and
+  background drawing order).
+
+## [0.4.6] - 2026-12-07
+### Changed
+- The picture is drawn about twice as fast, with identical output.
+### Fixed
+- Choppy sound when the game fell slightly behind; playback now bridges small
+  gaps smoothly.
+- Widescreen: people and objects past the right edge of the 4:3 area are drawn.
+- Battles stay widescreen through their closing fade.
+
+## [0.4.5] - 2026-12-07
+### Added
+- Widescreen battles: the battle background fills 16:9.
+### Changed
+- Enhanced Options: A starts editing a setting, the D-pad changes it, A saves
+  it immediately, B cancels.
+
+## [0.4.4] - 2026-12-07
+### Changed
+- The SD card folder is now `wiiu/apps/earthbound-enhanced/`; saves and
+  settings are carried over from the old folder.
+### Fixed
+- An enemy could be invisible in battle with widescreen on.
+
+## [0.4.3] - 2026-12-07
+### Fixed
+- Garbled picture when choosing 16:9 Widescreen from the menu.
+- A black block in the middle of the screen after loading a save in widescreen.
+
+## [0.4.2] - 2026-12-07
+### Added
+- True 16:9 widescreen on the overworld: more of the world is shown, built
+  from the map data the game already has loaded.
+
+## [0.4.1] - 2026-12-07
+### Added
+- Native TV resolution (1080p when the Wii U is set to 1080p); picture sizes
+  scale to it; 16:9 Stretch.
+
+## [0.4.0] - 2026-12-07
+### Added
+- Enhanced Options menu (right stick button, or - and + together): picture
+  size, smoothing, scanlines, ambient side borders, volume, FPS counter.
+  Drawn in EarthBound's own font and window style; saved to `settings.ini`.
+
+## [0.3.0] - 2026-12-06
+### Added
+- Native sound: the game's sound driver translated to native code with a
+  native sound chip implementation.
+
+## [0.2.0] - 2026-12-06
+### Added
+- Native port: EarthBound's code translated to C and compiled for the Wii U.
+  No emulator.
+
+## [0.1.0] - 2026-12-05
+### Added
+- First playable proof of concept (emulator based, now retired).
