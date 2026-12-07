@@ -26,10 +26,6 @@ jobs:
         run: cmake --build build-wiiu --parallel
       - uses: actions/upload-artifact@v4
         with:
-          name: earthbound-wiiu-wuhb
-          path: build-wiiu/earthbound-wiiu.wuhb
-      - uses: actions/upload-artifact@v4
-        with:
           name: earthbound-diagnostics-wuhb
           path: build-wiiu/earthbound-diag.wuhb
 
@@ -60,18 +56,13 @@ jobs:
         with:
           name: ebpatch-linux
           path: build-host/ebpatch
-      - uses: actions/upload-artifact@v4
-        with:
-          name: earthbound-linux
-          path: build-host/earthbound
+
 
   package:
     name: Tester bundle (Windows)
     needs: [wiiu, tools]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
-        with: { name: earthbound-wiiu-wuhb, path: bundle }
       - uses: actions/download-artifact@v4
         with: { name: ebpatch-windows, path: bundle }
       - run: rm -f bundle/*.rpx && ls -l bundle
