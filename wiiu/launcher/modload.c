@@ -57,7 +57,21 @@ static uint8_t *cg_alloc(uint32_t size, uint32_t align)
     return (uint8_t *)p;
 }
 
-int modload(const uint8_t *elf, size_t len, const modsym_t *host, int nhost, module_t *out)
+static int find_global(const module_t *m, const char *name, uint32_t *val)
+{
+    const Sym *syms = (const Sym *)m->syms;
+    for (int s = 1; s < m->nsyms; s++) {
+        int bind = syms[s].info >> 4;
+        if (syms[s].shndx != 0 && (bind == 1 || bind == 2) && strcmp(m->strtab + syms[s].name, name) == 0) {
+            *val = m->symval[s];
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int modload(const uint8_t *elf, size_t len, const modsym_t *host, int nhost,
+            const module_t *const *deps, int ndeps, module_t *out)
 {
     memset(out, 0, sizeof *out);
     if (codegen_init()) return -1;
@@ -81,9 +95,27 @@ int modload(const uint8_t *elf, size_t len, const modsym_t *host, int nhost, mod
         if (sh[i].flags & SHF_WRITE) data_size = (data_size + al - 1) / al * al + sh[i].size;
         else code_size = (code_size + al - 1) / al * al + sh[i].size;
     }
+    /* calls to code outside this module (REL24 to undefined symbols) may be
+     * out of branch range: reserve a 16-byte trampoline for each */
+    const Shdr *symsh0 = NULL;
+    for (int i = 0; i < n; i++) if (sh[i].type == SHT_SYMTAB) symsh0 = &sh[i];
+    uint32_t nven = 0;
+    if (symsh0) {
+        const Sym *sy = (const Sym *)(elf + symsh0->offset);
+        for (int i = 0; i < n; i++) {
+            if (sh[i].type != SHT_RELA || !(sh[sh[i].info].flags & SHF_ALLOC)) continue;
+            const Rela *r = (const Rela *)(elf + sh[i].offset);
+            for (uint32_t k = 0; k < sh[i].size / sizeof(Rela); k++)
+                if ((r[k].info & 0xFF) == 10 && sy[r[k].info >> 8].shndx == 0) nven++;
+        }
+    }
+    uint32_t ven_off = (code_size + 63) & ~63u;
+    code_size = ven_off + nven * 16;
     uint8_t *data = data_size ? MEMAllocFromDefaultHeapEx(data_size, 64) : NULL;
     uint8_t *code_stage = code_size ? MEMAllocFromDefaultHeapEx(code_size, 64) : NULL;
     uint8_t *code_run = code_size ? cg_alloc(code_size, 64) : NULL;
+    uint32_t *ven_target = nven ? calloc(nven, sizeof *ven_target) : NULL;
+    uint32_t ven_used = 0;
     if ((data_size && !data) || (code_size && (!code_stage || !code_run))) {
         snprintf(err, sizeof err, "out of memory (code %u, data %u)", (unsigned)code_size, (unsigned)data_size);
         return -1;
@@ -119,16 +151,20 @@ int modload(const uint8_t *elf, size_t len, const modsym_t *host, int nhost, mod
     for (int s = 1; s < nsyms; s++) {
         const char *name = strtab + syms[s].name;
         uint16_t sx = syms[s].shndx;
-        if (sx == 0) {                                   /* undefined: from the host */
+        if (sx == 0) {                                   /* undefined: host or another module */
             int found = 0;
             for (int h = 0; h < nhost; h++)
                 if (strcmp(host[h].name, name) == 0) { symval[s] = (uint32_t)(uintptr_t)host[h].addr; found = 1; break; }
+            for (int d = 0; !found && d < ndeps; d++) found = find_global(deps[d], name, &symval[s]);
             if (!found && (syms[s].info >> 4) != 2 /* weak */) {
                 snprintf(err, sizeof err, "unresolved symbol %s", name);
                 return -1;
             }
         } else if (sx == 0xFFF1) {                       /* absolute */
             symval[s] = syms[s].value;
+        } else if (sx == 0xFFF2) {
+            snprintf(err, sizeof err, "common symbol %s (build with -fno-common)", name);
+            return -1;
         } else if (sx < n) {
             symval[s] = run[sx] + syms[s].value;
         }
@@ -154,7 +190,19 @@ int modload(const uint8_t *elf, size_t len, const modsym_t *host, int nhost, mod
             case 6:  /* ADDR16_HA */ { uint16_t h = (uint16_t)((v + 0x8000) >> 16); memcpy(P, &h, 2); } break;
             case 10: /* REL24 */ {
                 int32_t d = (int32_t)(v - Prun);
-                if (d < -0x2000000 || d >= 0x2000000) { snprintf(err, sizeof err, "branch out of range"); return -1; }
+                if (d < -0x2000000 || d >= 0x2000000) {
+                    /* too far: go through a trampoline (lis/ori r12; mtctr; bctr) */
+                    uint32_t j = 0;
+                    while (j < ven_used && ven_target[j] != v) j++;
+                    if (j == ven_used) {
+                        if (ven_used >= nven) { snprintf(err, sizeof err, "out of trampolines"); return -1; }
+                        ven_target[ven_used++] = v;
+                        uint32_t t[4] = { 0x3D800000u | (v >> 16), 0x618C0000u | (v & 0xFFFF), 0x7D8903A6u, 0x4E800420u };
+                        memcpy(code_stage + ven_off + j * 16, t, 16);
+                    }
+                    d = (int32_t)((uint32_t)(uintptr_t)code_run + ven_off + j * 16 - Prun);
+                    if (d < -0x2000000 || d >= 0x2000000) { snprintf(err, sizeof err, "branch out of range"); return -1; }
+                }
                 uint32_t ins; memcpy(&ins, P, 4);
                 ins = (ins & 0xFC000003) | ((uint32_t)d & 0x03FFFFFC);
                 memcpy(P, &ins, 4);
@@ -192,7 +240,8 @@ int modload(const uint8_t *elf, size_t len, const modsym_t *host, int nhost, mod
     out->syms = syms; out->nsyms = nsyms; out->strtab = strtab; out->symval = symval;
     out->code = code_run; out->code_size = code_size; out->data = data; out->data_size = data_size;
     out->nrel = nrel;
-    free(run); free(stage);
+    out->nveneer = (int)ven_used;
+    free(run); free(stage); free(ven_target);
     return 0;
 }
 

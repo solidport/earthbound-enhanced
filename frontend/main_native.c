@@ -7,6 +7,7 @@
  * what fixes the "Close Software" hang of 0.1.0).
  */
 #include "snes_hw.h"
+#include "eb_game.h"
 #include "enhanced.h"
 #include "dsp.h"
 #include "platform.h"
@@ -528,11 +529,18 @@ static void audio_frame(void)
 }
 
 /* ------------------------------------------------------------------ main */
-int main(int argc, char **argv)
+/* Engine entry. On Wii U the launcher loads this engine and the game code
+ * as modules and calls it; elsewhere main() below calls it directly. */
+const uint32_t eb_engine_abi = EB_ABI_HASH;   /* checked against the game code */
+int eb_launcher_version;                      /* set by the Wii U launcher, 0 if built in */
+
+int eb_engine_main(int argc, char **argv)
 {
     (void)argc; (void)argv;
     eb_log_init();
     eb_log("native build: translated game code, no emulation");
+    if (eb_launcher_version)
+        eb_log("modules: engine + game code (built %s), launcher v%d", g_game ? g_game->built : "?", eb_launcher_version);
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK) != 0) {
         eb_log("SDL_Init failed: %s", SDL_GetError());
@@ -605,3 +613,10 @@ int main(int argc, char **argv)
     free(rom);
     return 0;
 }
+
+#ifndef EB_ENGINE_MODULE
+int main(int argc, char **argv)
+{
+    return eb_engine_main(argc, argv);
+}
+#endif

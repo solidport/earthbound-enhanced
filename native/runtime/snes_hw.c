@@ -20,7 +20,14 @@ const uint8_t *g_rom;
 ppu_t g_ppu;
 hw_t g_hw;
 
-extern const uint32_t g_vec_nmi, g_vec_irq, g_vec_reset;
+#include "eb_game.h"
+
+const eb_game_t *g_game;
+#ifdef EB_ENGINE_MODULE
+extern const eb_game_t eb_game __attribute__((weak));   /* not linked in: the launcher sets g_game */
+#else
+extern const eb_game_t eb_game;                         /* static build: game code linked in */
+#endif
 
 /* ------------------------------------------------------------- timing ---- */
 #define LINE_CYCLES   145     /* ~48 instructions per scanline */
@@ -63,7 +70,7 @@ void rt_hw_event(void)
             apu_sync();                             /* audio up to this frame */
             hw_frame_hook();                      /* render + present + input */
             if ((g_hw.nmitimen & 0x80) && !g_hw.in_interrupt)
-                fire_interrupt(g_vec_nmi);
+                fire_interrupt(g_game->vec_nmi);
         } else if (g_hw.line >= LINES) {
             g_hw.line = 0;
             {   /* keep the 32-bit counters small (never let them wrap) */
@@ -83,7 +90,7 @@ void rt_hw_event(void)
         /* vertical IRQ */
         if ((g_hw.nmitimen & 0x20) && g_hw.line == g_hw.vtime) {
             g_hw.timeup = 0x80;
-            if (!(cpu.P & FI) && !g_hw.in_interrupt) fire_interrupt(g_vec_irq);
+            if (!(cpu.P & FI) && !g_hw.in_interrupt) fire_interrupt(g_game->vec_irq);
         }
     }
 }
@@ -470,8 +477,6 @@ void bus_wr8(uint32_t a, uint8_t v)
 }
 
 /* ------------------------------------------------------- control flow ---- */
-extern const struct { uint32_t addr; fn_t fn; } g_functions[];
-extern const size_t g_function_count;
 
 uint32_t g_shadow[SHADOW_MAX];
 int g_shadow_sp;
@@ -503,12 +508,13 @@ uint32_t rt_canon(uint32_t a)
 fn_t rt_lookup(uint32_t addr)
 {
     addr = rt_canon(addr);
-    size_t lo = 0, hi = g_function_count;
+    const eb_func_entry_t *t = g_game->functions;
+    size_t n = g_game->function_count, lo = 0, hi = n;
     while (lo < hi) {
         size_t mid = (lo + hi) / 2;
-        if (g_functions[mid].addr < addr) lo = mid + 1; else hi = mid;
+        if (t[mid].addr < addr) lo = mid + 1; else hi = mid;
     }
-    return (lo < g_function_count && g_functions[lo].addr == addr) ? g_functions[lo].fn : NULL;
+    return (lo < n && t[lo].addr == addr) ? t[lo].fn : NULL;
 }
 
 void rt_dispatch(uint32_t addr)
@@ -534,6 +540,7 @@ void rt_stop(uint32_t at)
  * hw_fatal()/hw_request_exit() (longjmp in the frontend). */
 void hw_reset(const uint8_t *rom)
 {
+    if (!g_game && &eb_game) g_game = &eb_game;
     g_rom = rom;
     memset(&cpu, 0, sizeof cpu);
     memset(&g_ppu, 0, sizeof g_ppu);
@@ -550,7 +557,7 @@ void hw_run(void)
 {
     /* The reset routine never returns. If the game "returns" somewhere via a
      * stack trick, keep dispatching to wherever it went. */
-    uint32_t pc = g_vec_reset;
+    uint32_t pc = g_game->vec_reset;
     for (;;) {
         g_ret = 0xFFFFFFFFu;
         rt_dispatch(pc);
