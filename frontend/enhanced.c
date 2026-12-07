@@ -8,7 +8,8 @@
 
 eb_settings g_settings;
 
-const char *const eb_size_names[EB_SIZE_COUNT] = { "4:3 (TV)", "Pixel perfect", "Square pixels", "16:9 Stretch" };
+const char *const eb_size_names[EB_SIZE_COUNT] = { "4:3 (TV)", "Pixel perfect", "Square pixels", "16:9 Stretch",
+                                                   "16:9 Widescreen" };
 const char *const eb_smooth_names[EB_SMOOTH_COUNT] = { "Off", "Sharp", "Soft" };
 static const char *const scan_names[EB_SCAN_COUNT] = { "Off", "Light", "Strong" };
 static const char *const border_names[EB_BORDER_COUNT] = { "Black", "Ambient" };
@@ -101,9 +102,11 @@ int eb_text_width(const char *s)
     return w;
 }
 
+static int draw_w = EB_SCR_W;          /* stride of the picture being drawn on */
+
 static inline void put(uint16_t *buf, int x, int y, uint16_t c)
 {
-    if ((unsigned)x < EB_SCR_W && (unsigned)y < EB_SCR_H) buf[y * EB_SCR_W + x] = c;
+    if ((unsigned)x < (unsigned)draw_w && (unsigned)y < EB_SCR_H) buf[y * draw_w + x] = c;
 }
 
 /* y is the top of the text line; letters occupy roughly y..y+10. */
@@ -169,14 +172,21 @@ static uint16_t dim565(uint16_t p, int keep /* 0..256 */)
     return (uint16_t)((r << 11) | (g << 5) | b);
 }
 
-void eb_draw_fps(uint16_t *buf, double fps)
+void eb_draw_fps(uint16_t *buf, int width, double fps)
 {
     char t[24];
     snprintf(t, sizeof t, "%.1f fps", fps);
     int w = eb_text_width(t);
     for (int j = 2; j < 15; j++)
-        for (int i = 2; i < w + 8; i++) buf[j * EB_SCR_W + i] = dim565(buf[j * EB_SCR_W + i], 90);
+        for (int i = 2; i < w + 8; i++) buf[j * width + i] = dim565(buf[j * width + i], 90);
+    draw_w = width;
     eb_draw_text(buf, 5, 3, t, C_WHITE);
+    draw_w = EB_SCR_W;
+}
+
+void eb_dim(uint16_t *px, size_t n)
+{
+    for (size_t i = 0; i < n; i++) px[i] = dim565(px[i], 112);
 }
 
 /* ----------------------------------------------------------------- menu */
@@ -227,7 +237,7 @@ static void build_pages(void)
     p = &pages[P_DISPLAY];
     *p = (page_t){ "Display", {
         { K_CHOICE, "Picture size", &s->picture_size, EB_SIZE_COUNT, eb_size_names, 0,
-          "4:3 matches a CRT TV. 16:9 fills a widescreen." },
+          "Widescreen shows more of the world at 16:9." },
         { K_CHOICE, "Smoothing", &s->smoothing, EB_SMOOTH_COUNT, eb_smooth_names, 0,
           "Sharp keeps pixels clean with smooth edges." },
         { K_CHOICE, "Scanlines", &s->scanlines, EB_SCAN_COUNT, scan_names, 0,

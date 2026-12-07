@@ -31,7 +31,10 @@ static int perf_reset;
 static SDL_Window *win;
 static SDL_Renderer *ren;
 static SDL_Texture *tex;          /* the game picture, 256x224 */
-static SDL_Texture *tex_sharp;    /* 3x copy for "Sharp" smoothing */
+static SDL_Texture *tex_sharp;    /* whole-number enlargement for "Sharp" smoothing */
+static SDL_Texture *tex_wide;     /* widescreen picture, EB_WIDE_W x 224 */
+static SDL_Texture *tex_sharp_wide;
+static uint16_t wide_buf[EB_WIDE_W * 224];
 static SDL_Texture *tex_glow;     /* tiny copy for the ambient side borders */
 static SDL_Texture *tex_scan;     /* scanline pattern */
 static uint16_t frame_buf[256 * 224];   /* game picture plus overlays */
@@ -170,6 +173,7 @@ static int menu_combo(uint16_t snes)
 
 static void audio_frame(void);
 static void present(const uint16_t *px);
+static void present_game(const uint16_t *center);
 
 static void open_menu(void)
 {
@@ -198,7 +202,7 @@ static void open_menu(void)
         combo_prev = combo;
         eb_menu_update(combo ? 0 : pad, close);
         eb_menu_draw(frame_buf, g_frame);
-        present(frame_buf);
+        present_game(frame_buf);
     }
     if (memcmp(&before, &g_settings, sizeof before) != 0) {
         eb_log("menu: settings changed (size %d, smoothing %d, scanlines %d, border %d, volume %d, fps %d)",
@@ -206,6 +210,7 @@ static void open_menu(void)
                g_settings.volume, g_settings.show_fps);
         if (eb_settings_save(EB_SETTINGS_FILE) != 0) eb_log("menu: ERROR could not write %s", EB_SETTINGS_FILE);
     }
+    g_wide_margin = g_settings.picture_size == EB_SIZE_WIDE ? EB_WIDE_MARGIN : 0;
     eb_log("menu: closed");
     input_hold = 1;
     perf_reset = 1;
@@ -224,6 +229,9 @@ static void make_textures(void)
     if (sharp_factor < 2) sharp_factor = 2;
     if (sharp_factor > 6) sharp_factor = 6;
     tex_sharp = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, 256 * sharp_factor, 224 * sharp_factor);
+    tex_wide = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, EB_WIDE_W, 224);
+    tex_sharp_wide = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET,
+                                       EB_WIDE_W * sharp_factor, 224 * sharp_factor);
     tex_glow = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, 16, 14);
     if (tex_sharp) eb_log("video: sharp smoothing at %dx", sharp_factor);
     else eb_log("video: no render targets (%s); Sharp falls back to Soft", SDL_GetError());
@@ -250,7 +258,8 @@ static SDL_Rect picture_rect(void)
         break;
     }
     case EB_SIZE_SQUARE:  h = out_h; w = out_h * 256 / 224; break;
-    case EB_SIZE_STRETCH: w = out_w; h = out_h; break;
+    case EB_SIZE_STRETCH:
+    case EB_SIZE_WIDE:    w = out_w; h = out_h; break;
     default:              h = out_h; w = out_h * 4 / 3; break;
     }
     if (w > out_w) { h = h * out_w / w; w = out_w; }
@@ -260,7 +269,10 @@ static SDL_Rect picture_rect(void)
 
 static void present(const uint16_t *px)
 {
-    SDL_UpdateTexture(tex, NULL, px, 256 * 2);
+    int wide = g_settings.picture_size == EB_SIZE_WIDE && tex_wide;
+    SDL_Texture *t = wide ? tex_wide : tex;
+    SDL_Texture *ts = wide ? tex_sharp_wide : tex_sharp;
+    SDL_UpdateTexture(t, NULL, px, (wide ? EB_WIDE_W : 256) * 2);
 #ifndef __WIIU__
     SDL_GetRendererOutputSize(ren, &out_w, &out_h);
 #endif
@@ -270,9 +282,9 @@ static void present(const uint16_t *px)
 
     /* ambient side borders: the picture shrunk to 16x14, then blown up softly */
     if (g_settings.border == EB_BORDER_AMBIENT && dst.w < out_w && tex_glow) {
-        SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
+        SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
         if (SDL_SetRenderTarget(ren, tex_glow) == 0) {
-            SDL_RenderCopy(ren, tex, NULL, NULL);
+            SDL_RenderCopy(ren, t, NULL, NULL);
             SDL_SetRenderTarget(ren, NULL);
             SDL_SetTextureScaleMode(tex_glow, SDL_ScaleModeLinear);
             SDL_SetTextureColorMod(tex_glow, 90, 90, 90);
@@ -281,15 +293,15 @@ static void present(const uint16_t *px)
     }
 
     int smooth = g_settings.smoothing;
-    if (smooth == EB_SMOOTH_SHARP && tex_sharp && SDL_SetRenderTarget(ren, tex_sharp) == 0) {
-        SDL_SetTextureScaleMode(tex, SDL_ScaleModeNearest);
-        SDL_RenderCopy(ren, tex, NULL, NULL);
+    if (smooth == EB_SMOOTH_SHARP && ts && SDL_SetRenderTarget(ren, ts) == 0) {
+        SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
+        SDL_RenderCopy(ren, t, NULL, NULL);
         SDL_SetRenderTarget(ren, NULL);
-        SDL_SetTextureScaleMode(tex_sharp, SDL_ScaleModeLinear);
-        SDL_RenderCopy(ren, tex_sharp, NULL, &dst);
+        SDL_SetTextureScaleMode(ts, SDL_ScaleModeLinear);
+        SDL_RenderCopy(ren, ts, NULL, &dst);
     } else {
-        SDL_SetTextureScaleMode(tex, smooth == EB_SMOOTH_OFF ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
-        SDL_RenderCopy(ren, tex, NULL, &dst);
+        SDL_SetTextureScaleMode(t, smooth == EB_SMOOTH_OFF ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+        SDL_RenderCopy(ren, t, NULL, &dst);
     }
 
     if (g_settings.scanlines != EB_SCAN_OFF && tex_scan) {
@@ -297,6 +309,29 @@ static void present(const uint16_t *px)
         SDL_RenderCopy(ren, tex_scan, NULL, &dst);
     }
     SDL_RenderPresent(ren);            /* vsync paces the game at 60 Hz */
+}
+
+/* Shows the game. center is a 256x224 picture (the game, or the game with
+ * the menu drawn on it). In widescreen the sides come from the wide render,
+ * darkened too while the menu is open. */
+static void present_game(const uint16_t *center)
+{
+    if (g_settings.picture_size != EB_SIZE_WIDE || !tex_wide || g_wide_margin != EB_WIDE_MARGIN) {
+        if (g_settings.show_fps && !eb_menu_active()) {
+            if (center != frame_buf) memcpy(frame_buf, center, sizeof frame_buf);
+            eb_draw_fps(frame_buf, 256, fps_now);
+            center = frame_buf;
+        }
+        present(center);
+        return;
+    }
+    memcpy(wide_buf, g_frame_wide, sizeof wide_buf);
+    if (eb_menu_active()) eb_dim(wide_buf, sizeof wide_buf / 2);
+    if (center != g_frame)
+        for (int y = 0; y < 224; y++)
+            memcpy(&wide_buf[y * EB_WIDE_W + EB_WIDE_MARGIN], &center[y * 256], 256 * 2);
+    if (g_settings.show_fps && !eb_menu_active()) eb_draw_fps(wide_buf, EB_WIDE_W, fps_now);
+    present(wide_buf);
 }
 
 /* -------------------------------------------------------------- per frame */
@@ -340,13 +375,7 @@ void hw_frame_hook(void)
     g_hw.pad[0] = pad;
     audio_frame();
 
-    if (g_settings.show_fps) {
-        memcpy(frame_buf, g_frame, sizeof frame_buf);
-        eb_draw_fps(frame_buf, fps_now);
-        present(frame_buf);
-    } else {
-        present(g_frame);
-    }
+    present_game(g_frame);
 
     static Uint32 t30, t0;
     if (perf_reset) { t30 = t0 = 0; perf_reset = 0; }   /* time in the menu is not game time */
@@ -457,6 +486,7 @@ int main(int argc, char **argv)
     if (eb_settings_load(EB_SETTINGS_FILE)) eb_log("settings: loaded %s", EB_SETTINGS_FILE);
     else eb_log("settings: defaults (no %s yet)", EB_SETTINGS_FILE);
     make_textures();
+    g_wide_margin = g_settings.picture_size == EB_SIZE_WIDE ? EB_WIDE_MARGIN : 0;
     audio_open();
 
     uint8_t *rom = NULL;
@@ -488,6 +518,8 @@ int main(int argc, char **argv)
     for (int i = 0; i < MAX_PADS; i++) if (pads[i]) SDL_GameControllerClose(pads[i]);
     if (tex_scan) SDL_DestroyTexture(tex_scan);
     if (tex_glow) SDL_DestroyTexture(tex_glow);
+    if (tex_wide) SDL_DestroyTexture(tex_wide);
+    if (tex_sharp_wide) SDL_DestroyTexture(tex_sharp_wide);
     if (tex_sharp) SDL_DestroyTexture(tex_sharp);
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(ren);

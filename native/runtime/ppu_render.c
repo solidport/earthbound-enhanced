@@ -14,6 +14,14 @@
 #include <string.h>
 
 uint16_t g_frame[256 * 224];
+/* Widescreen: the same picture rendered with extra columns on each side
+ * (screen x from -margin to 255+margin). The SNES only ever showed x 0..255,
+ * so anything outside comes from the parts of the tile maps and sprite list
+ * the game already keeps just off screen. */
+uint16_t g_frame_wide[PPU_WIDE_MAX * 224];
+int g_wide_margin;
+
+#define LB (256 + 2 * PPU_WIDE_MARGIN_MAX)      /* line buffer width */
 
 #define R(r) (g_ppu.reg[(r) & 0x3F])
 
@@ -22,9 +30,11 @@ static const uint8_t bpp_for_mode[8][4] = {
     {8, 2, 0, 0}, {4, 2, 0, 0}, {4, 0, 0, 0}, {8, 0, 0, 0} };
 
 /* line buffers: colour index 0 = transparent */
-static uint8_t bg_col[4][256], bg_pri[4][256];
-static uint8_t obj_col[256], obj_pri[256], obj_math[256];
-static uint8_t win_mask[6][256];          /* BG1-4, OBJ, colour window */
+/* index i = screen x + margin */
+static uint8_t bg_col[4][LB], bg_pri[4][LB];
+static uint8_t obj_col[LB], obj_pri[LB], obj_math[LB];
+static uint8_t win_mask[6][LB];           /* BG1-4, OBJ, colour window */
+static int M, W;                           /* margin and width of this line */
 static uint8_t win_used[6];
 
 /* --------------------------------------------------------------- windows */
@@ -38,7 +48,10 @@ static void build_windows(void)
         win_used[layer] = (w1en || w2en) ? 1 : 0;
         if (!win_used[layer]) continue;
         uint8_t logic = (layer < 4) ? (R(0x2A) >> (layer * 2)) & 3 : (R(0x2B) >> ((layer - 4) * 2)) & 3;
-        for (int x = 0; x < 256; x++) {
+        for (int i = 0; i < W; i++) {
+            int x = i - M;
+            if (x < 0) x = 0;              /* beyond the original edges: extend the edge */
+            if (x > 255) x = 255;
             int in1 = x >= l1 && x <= r1, in2 = x >= l2 && x <= r2;
             if (w1inv) in1 = !in1;
             if (w2inv) in2 = !in2;
@@ -51,7 +64,7 @@ static void build_windows(void)
                 case 2: v = in1 ^ in2; break;
                 default: v = !(in1 ^ in2); break;
             }
-            win_mask[layer][x] = (uint8_t)v;
+            win_mask[layer][i] = (uint8_t)v;
         }
     }
 }
@@ -75,9 +88,9 @@ static void render_bg_line(int bg, int bpp, int mode, int y)
     int palsize = 1 << bpp;
     int hofs = g_ppu.hofs[bg];
 
-    int x = 0;
-    while (x < 256) {
-        int px = (x + hofs) & 0x3FF;
+    int x = 0;                               /* index into the line buffer */
+    while (x < W) {
+        int px = (x - M + hofs) & 0x3FF;
         int tx = (px / tsize) & (mapw - 1);
         uint16_t addr = map_base;
         if (tx >= 32) addr += 0x400;
@@ -90,7 +103,7 @@ static void render_bg_line(int bg, int bpp, int mode, int y)
         int fy = vflip ? tsize - 1 - fy0 : fy0;
         int fx_start = px % tsize;              /* first tile column on screen */
         int run = tsize - fx_start;
-        if (run > 256 - x) run = 256 - x;
+        if (run > W - x) run = W - x;
 
         for (int half = 0; half < (big ? 2 : 1); half++) {
             int lo = half * 8;                   /* screen columns lo..lo+7 of this tile */
@@ -118,6 +131,10 @@ static void render_bg_line(int bg, int bpp, int mode, int y)
         }
         x += run;
     }
+    if (M && !(g_wide_bg_mask & (1 << bg))) {       /* keep this layer inside the original 256 */
+        memset(col, 0, (size_t)M);
+        memset(col + M + 256, 0, (size_t)M);
+    }
 }
 
 /* ---------------------------------------------------------------- sprites */
@@ -135,11 +152,11 @@ static void render_sprites(int y)
         const uint8_t *o = &g_ppu.oam[i * 4];
         uint8_t hi = (uint8_t)(g_ppu.oam[0x200 + i / 4] >> ((i & 3) * 2));
         int sx = o[0] | ((hi & 1) << 8);
-        if (sx >= 256) sx -= 512;
+        if (sx >= 256 + M) sx -= 512;       /* 9-bit X: high values are off the left */
         const uint8_t *sz = sizes[(obsel >> 5) & 7][(hi >> 1) & 1];
         int w = sz[0], h = sz[1];
         int row = (y - o[1]) & 0xFF;
-        if (row >= h || sx + w <= 0 || sx >= 256) continue;
+        if (row >= h || sx + w <= -M || sx >= 256 + M) continue;
         count++;
         int tile = o[2] | ((o[3] & 1) << 8);
         int pal = (o[3] >> 1) & 7, prio = (o[3] >> 4) & 3;
@@ -153,8 +170,8 @@ static void render_sprites(int y)
             uint16_t w0 = g_ppu.vram[addr & 0x7FFF], w1 = g_ppu.vram[(addr + 8) & 0x7FFF];
             for (int k = 0; k < 8; k++) {
                 int cx = tc * 8 + k;
-                int x = sx + (hflip ? w - 1 - cx : cx);
-                if (x < 0 || x >= 256 || obj_col[x]) continue;
+                int x = sx + (hflip ? w - 1 - cx : cx) + M;
+                if (x < 0 || x >= W || obj_col[x]) continue;
                 int b = 7 - k;
                 int c = ((w0 >> b) & 1) | (((w0 >> (b + 8)) & 1) << 1)
                       | (((w1 >> b) & 1) << 2) | (((w1 >> (b + 8)) & 1) << 3);
@@ -212,13 +229,22 @@ static int lut_ready;
 void ppu_render_line(int y)
 {
     if (y < 1 || y > 224) return;
+    if (y == 1) wide_frame_start();
     if (!lut_ready) {
         for (int b = 0; b < 16; b++) for (int v = 0; v < 32; v++) lut5[b][v] = (uint8_t)(v * b / 15);
         lut_ready = 1;
     }
-    uint16_t *out = &g_frame[(y - 1) * 256];
+    M = g_wide_margin;
+    if (M < 0) M = 0;
+    if (M > PPU_WIDE_MARGIN_MAX) M = PPU_WIDE_MARGIN_MAX;
+    W = 256 + 2 * M;
+    uint16_t *out = M ? &g_frame_wide[(y - 1) * W] : &g_frame[(y - 1) * 256];
     uint8_t inidisp = R(0x00);
-    if (inidisp & 0x80) { memset(out, 0, 256 * 2); return; }
+    if (inidisp & 0x80) {
+        memset(out, 0, (size_t)W * 2);
+        if (M) memset(&g_frame[(y - 1) * 256], 0, 256 * 2);
+        return;
+    }
     const uint8_t *lut = lut5[inidisp & 0x0F];
     int mode = R(0x05) & 7;
     uint8_t tm = R(0x2C), ts = R(0x2D), cgwsel = R(0x30), cgadsub = R(0x31);
@@ -233,16 +259,20 @@ void ppu_render_line(int y)
         if (!bpp) break;
         nbg = bg + 1;
         if (layers & (1 << bg)) render_bg_line(bg, bpp, mode, y);
-        else memset(bg_col[bg], 0, 256);
+        else memset(bg_col[bg], 0, (size_t)W);
     }
     if (layers & 0x10) render_sprites(y);
     else memset(obj_col, 0, sizeof obj_col);
+    if (M && !(g_wide_bg_mask & 0x10)) {              /* sprites too stay inside 256 */
+        memset(obj_col, 0, (size_t)M);
+        memset(obj_col + M + 256, 0, (size_t)M);
+    }
 
     uint16_t fixed = (uint16_t)(g_ppu.coldata[0] | g_ppu.coldata[1] << 5 | g_ppu.coldata[2] << 10);
     uint8_t tmw = R(0x2E), tsw = R(0x2F);
     int clip_mode = (cgwsel >> 6) & 3, prevent_mode = (cgwsel >> 4) & 3;
 
-    for (int x = 0; x < 256; x++) {
+    for (int x = 0; x < W; x++) {
         uint16_t c; int math_ok;
         int layer = front(x, tm, tmw, nbg, &c, &math_ok);
         int in_cwin = win_used[5] ? win_mask[5][x] : 0;
@@ -274,4 +304,5 @@ void ppu_render_line(int y)
         int r5 = lut[c & 31], g5 = lut[(c >> 5) & 31], b5 = lut[(c >> 10) & 31];
         out[x] = (uint16_t)(r5 << 11 | (g5 << 1 | g5 >> 4) << 5 | b5);
     }
+    if (M) memcpy(&g_frame[(y - 1) * 256], out + M, 256 * 2);
 }
