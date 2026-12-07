@@ -144,9 +144,9 @@ static void prune(void)
             continue;
         char p[256];
         struct stat st;
-        snprintf(p, sizeof p, EB_LOG_DIR "/%s", e->d_name);
+        memcpy(files[n].name, e->d_name, l + 1);
+        snprintf(p, sizeof p, EB_LOG_DIR "/%s", files[n].name);
         if (stat(p, &st) != 0) continue;
-        snprintf(files[n].name, sizeof files[n].name, "%s", e->d_name);
         files[n].size = (long)st.st_size;
         files[n].when = (long long)st.st_mtime;
         total += st.st_size;
