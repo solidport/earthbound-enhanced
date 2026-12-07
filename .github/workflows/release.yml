@@ -32,16 +32,19 @@ jobs:
         run: |
           cmake -S . -B build-wiiu -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/WiiU.cmake -DCMAKE_BUILD_TYPE=Release
           cmake --build build-wiiu --parallel --target earthbound-enhanced_wuhb
+      - name: Engine still runs on launcher 3
+        run: sh cmake/check_engine_syms.sh $DEVKITPPC/bin/powerpc-eabi-nm build-wiiu/modules/engine.elf
       - name: Collect
         run: |
           mkdir -p out
           cp build-wiiu/earthbound-enhanced.wuhb build-wiiu/modules/engine.elf build-wiiu/eb_abi.txt out/
           sed -n 's/#define EB_LAUNCHER_VERSION \([0-9]*\).*/\1/p' wiiu/launcher/launcher_version.h > out/launcher_version.txt
+          sed -n 's/#define EB_MIN_LAUNCHER \([0-9]*\).*/\1/p' wiiu/launcher/launcher_version.h > out/min_launcher.txt
       - uses: actions/upload-artifact@v4
         with: { name: wiiu, path: out/ }
 
   patcher:
-    name: PC patcher (Windows x64/x86, Linux)
+    name: PC patcher (Windows x64/x86/ARM64, Linux)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -53,6 +56,16 @@ jobs:
           x86_64-w64-mingw32-gcc -O2 -static -Wall -Icommon $SRC -o out/ebpatch-x64.exe
           i686-w64-mingw32-gcc -O2 -static -Wall -Icommon $SRC -o out/ebpatch-x86.exe
           gcc -O2 -static -Wall -Icommon $SRC -o out/ebpatch-linux
+      - name: Windows ARM64 (llvm-mingw)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo mstorsjo/llvm-mingw --pattern 'llvm-mingw-*-ucrt-ubuntu-*-x86_64.tar.xz' --dir /tmp/lm
+          tar -xf "$(ls /tmp/lm/*.tar.xz | head -1)" -C /tmp/lm
+          LM=$(ls -d /tmp/lm/llvm-mingw-*/ | head -1)
+          SRC="tools/patcher/patcher.c common/sha1.c common/rominfo.c common/randomizer.c"
+          ${LM}bin/aarch64-w64-mingw32-clang -O2 -static -Wall -Icommon $SRC -o out/ebpatch-arm64.exe
+          file out/ebpatch-arm64.exe
       - uses: actions/upload-artifact@v4
         with: { name: patcher, path: out/ }
 
@@ -70,7 +83,7 @@ jobs:
           cp dl/wiiu/* dl/patcher/* CHANGELOG.md in/
           cp /etc/ssl/certs/ca-certificates.crt in/cacert.pem
           v=$(sed -n 's/#define EB_VERSION_STRING "\(.*\)"/\1/p' common/version.h)
-          python3 tools/release/make_release.py "$v" "${{ github.repository }}" in rel
+          REPORT_URL="${{ vars.REPORT_URL }}" python3 tools/release/make_release.py "$v" "${{ github.repository }}" in rel
           ls -l rel
       - name: Create release
         env:

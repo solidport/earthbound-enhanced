@@ -96,3 +96,6 @@ memset
 memmove
 memcmp
 abort
+SYSRelaunchTitle
+SYSLaunchMenu
+eb_net_post

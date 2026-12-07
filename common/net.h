@@ -29,6 +29,9 @@ typedef struct {
  * ca_file is a PEM bundle of trusted certificates. Returns 0 if started,
  * -1 if a transfer is already running or the thread could not start. */
 int  eb_net_begin(const char *url, const char *path, const char *ca_file, const char *user_agent);
+/* POST body (copied) to url, reply kept in memory. Launcher 4 and later. */
+int  eb_net_post(const char *url, const char *body, size_t len, const char *content_type,
+                 const char *ca_file, const char *user_agent);
 /* Current state; when DONE or FAILED the result stays until the next begin. */
 void eb_net_poll(eb_net_info_t *out);
 

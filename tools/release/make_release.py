@@ -5,7 +5,10 @@ platform that the in-game updater reads. Run by .github/workflows/release.yml.
   make_release.py <version> <repo> <inputs dir> <out dir>
 
 inputs/: earthbound-enhanced.wuhb engine.elf eb_abi.txt launcher_version.txt
-         cacert.pem ebpatch-x64.exe ebpatch-x86.exe ebpatch-linux CHANGELOG.md
+         min_launcher.txt cacert.pem ebpatch-x64.exe ebpatch-x86.exe
+         ebpatch-arm64.exe ebpatch-linux CHANGELOG.md
+Environment: REPORT_URL (optional) - the problem-report relay, put in every
+version file so the game can find it.
 ZIPs are stored (not compressed) so the Wii U can unpack them without a
 decompressor. No game code or ROM data is ever packed."""
 import hashlib, json, os, re, sys, zipfile
@@ -43,6 +46,8 @@ def pack(plat, files, extra="", more=None):
     manifest = {"platform": plat, "version": version, "tag": tag,
                 "zip": {"url": base + name, "size": len(data), "sha1": sha1(data)}}
     manifest.update(more or {})
+    if os.environ.get("REPORT_URL"):
+        manifest["report_url"] = os.environ["REPORT_URL"]
     manifest["notes"] = notes[:2000]
     with open(os.path.join(out, f"EarthBound-Enhanced-{plat}.json"), "w") as f:
         json.dump(manifest, f, indent=2)
@@ -55,16 +60,19 @@ pack("WiiU",
      [(app + "earthbound-enhanced.wuhb", rd("earthbound-enhanced.wuhb")),
       (app + "modules/engine.elf", engine),
       (app + "cacert.pem", rd("cacert.pem"))],
-     extra="Unzip onto the root of your SD card. The game code (modules/game.elf)\n"
-           "is built from your ROM on your PC by the patcher.\n",
+     extra="Unzip onto the root of your SD card. Updating: this replaces the launcher\n"
+           "(earthbound-enhanced.wuhb) and the engine; your game code, saves and\n"
+           "settings are kept. First install: the game code (modules/game.elf) is\n"
+           "built from your ROM on your PC; see the README on GitHub.\n",
      more={"engine_path": app + "modules/engine.elf", "engine_sha1": sha1(engine),
            "abi": rd("eb_abi.txt").decode().strip(),
-           "min_launcher": int(rd("launcher_version.txt").decode().strip()),
+           "min_launcher": int(rd("min_launcher.txt").decode().strip()),
            "launcher_version": int(rd("launcher_version.txt").decode().strip())})
 
 # PC: the patcher for now (the PC game follows in a later milestone)
 for plat, exe, arc in [("Windows-x64", "ebpatch-x64.exe", "ebpatch.exe"),
                        ("Windows-x86", "ebpatch-x86.exe", "ebpatch.exe"),
+                       ("Windows-ARM64", "ebpatch-arm64.exe", "ebpatch.exe"),
                        ("Linux-x64", "ebpatch-linux", "ebpatch")]:
     pack(plat, [(arc, rd(exe))],
          extra="Contains the patcher (verifies your ROM and prepares the Wii U SD card).\n"

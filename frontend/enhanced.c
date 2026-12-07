@@ -2,6 +2,7 @@
 #include "enhanced.h"
 #include "version.h"
 #include "updater.h"
+#include "report.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,6 +39,8 @@ void eb_settings_defaults(eb_settings *s)
     s->bind[EB_BIND_SELECT] = EB_PBIT(EB_PB_MINUS);
     s->stick_moves = 1;
     s->check_updates = 1;
+    s->save_logs = 1;
+    s->send_reports = 0;
 }
 
 static const struct { const char *key; size_t off; int count; } keys[] = {
@@ -57,6 +60,8 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "bind_select",  offsetof(eb_settings, bind[EB_BIND_SELECT]), 1 << EB_PB_COUNT },
     { "stick_moves",  offsetof(eb_settings, stick_moves),  2 },
     { "check_updates", offsetof(eb_settings, check_updates), 2 },
+    { "save_logs",    offsetof(eb_settings, save_logs),    2 },
+    { "send_reports", offsetof(eb_settings, send_reports), 2 },
 };
 #define NKEYS (int)(sizeof keys / sizeof keys[0])
 
@@ -223,8 +228,9 @@ void eb_dim(uint16_t *px, size_t n)
 
 /* ----------------------------------------------------------------- menu */
 enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
-enum { P_MAIN, P_DISPLAY, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ABOUT, P_COUNT };
-enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE };
+enum { P_MAIN, P_DISPLAY, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_COUNT };
+enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE, A_RESTART, A_EXIT,
+       A_CONFIRM_YES, A_SEND_REPORT };
 
 typedef struct {
     int kind;
@@ -246,6 +252,11 @@ static page_t pages[P_COUNT];
 static char info_line[64] = "Picture output: unknown";
 static char updates_label[32] = "Updates";
 static char update_line[96] = "";
+static char launcher_line[64] = "";
+static char report_line[96] = "";
+static char restart_label[32] = "Restart game";
+static char confirm_title[32] = "", confirm_line1[48] = "", confirm_line2[48] = "";
+static int confirm_action, request, can_relaunch;
 static const char installed_line[] = "Installed version: " EB_VERSION_STRING;
 
 /* refresh the lines that show the updater's state */
@@ -254,6 +265,20 @@ static void refresh_update_lines(void)
     const upd_status_t *u = upd_status();
     snprintf(updates_label, sizeof updates_label, u->state == UPD_AVAILABLE ? "Updates   (new version!)" : "Updates");
     snprintf(update_line, sizeof update_line, "%s", upd_status_text());
+    snprintf(launcher_line, sizeof launcher_line, "%s",
+             upd_newer_launcher() ? "New launcher: copy it from the Wii U ZIP" : "");
+    snprintf(report_line, sizeof report_line, "%s", report_status_text());
+    snprintf(restart_label, sizeof restart_label, "%s",
+             u->state == UPD_INSTALLED && can_relaunch ? "Restart and update" : "Restart game");
+}
+
+void eb_menu_set_can_relaunch(int yes) { can_relaunch = yes; }
+
+int eb_menu_take_request(void)
+{
+    int r = request;
+    request = EB_REQ_NONE;
+    return r;
 }
 
 void eb_menu_set_info(const char *s)
@@ -318,9 +343,12 @@ static void build_pages(void)
         { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what." },
         { K_PAGE, "Interface", 0, 0, 0, P_INTERFACE, "On-screen information." },
         { K_PAGE, updates_label, 0, 0, 0, P_UPDATES, "Check for and install new versions." },
+        { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Logs and problem reports." },
         { K_PAGE, "About", 0, 0, 0, P_ABOUT, "Version and help." },
         { K_ACTION, "Back to the game", 0, 0, 0, A_RESUME, "Close this menu. Settings are saved." },
-    }, 7 };
+        { K_ACTION, restart_label, 0, 0, 0, A_RESTART, "Start again from the title screen." },
+        { K_ACTION, "Exit game", 0, 0, 0, A_EXIT, "Close EarthBound Enhanced." },
+    }, 10 };
 
     p = &pages[P_DISPLAY];
     *p = (page_t){ "Display", {
@@ -364,8 +392,30 @@ static void build_pages(void)
         { K_ACTION, "Download and install", 0, 0, 0, A_INSTALL_UPDATE,
           "Your game code, saves and settings are kept." },
         { K_CHOICE, "Check at start-up", &s->check_updates, 2, onoff_names, 0, "Look for updates each time you play." },
+        { K_TEXT, launcher_line, 0, 0, 0, 0, "" },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
-    }, 6 };
+    }, 7 };
+
+    p = &pages[P_ADVANCED];
+    *p = (page_t){ "Advanced", {
+#ifdef __WIIU__
+        { K_CHOICE, "Save logs to SD card", &s->save_logs, 2, onoff_names, 0, "logs folder, kept under 4 MB." },
+#else
+        { K_CHOICE, "Save logs to disk", &s->save_logs, 2, onoff_names, 0, "logs folder, kept under 4 MB." },
+#endif
+        { K_CHOICE, "Send problem reports", &s->send_reports, 2, onoff_names, 0, "After a crash, send the log (GitHub)." },
+        { K_TEXT, report_line, 0, 0, 0, 0, "" },
+        { K_ACTION, "Send a report now", 0, 0, 0, A_SEND_REPORT, "Send this session's log to the developer." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
+    }, 5 };
+
+    p = &pages[P_CONFIRM];
+    *p = (page_t){ confirm_title, {
+        { K_TEXT, confirm_line1, 0, 0, 0, 0, "" },
+        { K_TEXT, confirm_line2, 0, 0, 0, 0, "" },
+        { K_ACTION, "No", 0, 0, 0, A_BACK, "" },
+        { K_ACTION, "Yes", 0, 0, 0, A_CONFIRM_YES, "" },
+    }, 4 };
 
     p = &pages[P_INTERFACE];
     *p = (page_t){ "Interface", {
@@ -500,6 +550,24 @@ int eb_menu_update(uint16_t pad, int close_pressed)
             if (it->target == A_RESUME) active = 0;
             else if (it->target == A_CHECK_UPDATE) upd_check();
             else if (it->target == A_INSTALL_UPDATE) upd_install();
+            else if (it->target == A_SEND_REPORT) report_send_now();
+            else if (it->target == A_RESTART || it->target == A_EXIT) {
+                confirm_action = it->target;
+                int restart = it->target == A_RESTART;
+                snprintf(confirm_title, sizeof confirm_title, "%s", restart ? "Restart the game?" : "Exit the game?");
+                snprintf(confirm_line1, sizeof confirm_line1, "Progress since your last save is lost.");
+                if (restart && upd_status()->state == UPD_INSTALLED && !can_relaunch)
+                    snprintf(confirm_line2, sizeof confirm_line2, "(The update needs Exit and start again.)");
+                else if (restart && upd_status()->state == UPD_INSTALLED)
+                    snprintf(confirm_line2, sizeof confirm_line2, "The new version starts after.");
+                else
+                    confirm_line2[0] = 0;
+                cursor[P_CONFIRM] = 2;                    /* "No" */
+                page = P_CONFIRM;
+            } else if (it->target == A_CONFIRM_YES) {
+                request = confirm_action == A_RESTART ? EB_REQ_RESTART : EB_REQ_EXIT;
+                active = 0;
+            }
             else if (it->target == A_RESET_CONTROLS) {
                 eb_settings d;
                 eb_settings_defaults(&d);

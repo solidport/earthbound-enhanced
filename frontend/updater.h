@@ -31,6 +31,8 @@ void upd_check(void);              /* starts a background check */
 void upd_install(void);            /* starts download + install (state must be AVAILABLE) */
 void upd_tick(void);              /* call once a frame: advances checks and installs */
 const upd_status_t *upd_status(void);
+/* a newer launcher exists (only installable from the release ZIP or the PC) */
+int upd_newer_launcher(void);
 const char *upd_status_text(void); /* one line for the menu */
 
 #endif

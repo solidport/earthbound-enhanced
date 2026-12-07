@@ -3,6 +3,7 @@
 
 #include <curl/curl.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifdef __WIIU__
@@ -19,6 +20,9 @@ static struct {
     volatile size_t bytes;
     char error[96];
     FILE *file;
+    char *post;                  /* request body, or NULL for GET */
+    size_t post_len;
+    char content_type[64];
 } job;
 
 static char mem[EB_NET_MEM_MAX + 1];
@@ -83,7 +87,17 @@ static void run(void)
     curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, on_data);
     curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
     curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, on_progress);
+    struct curl_slist *hdr = NULL;
+    if (job.post) {
+        char h[96];
+        snprintf(h, sizeof h, "Content-Type: %s", job.content_type);
+        hdr = curl_slist_append(hdr, h);
+        curl_easy_setopt(c, CURLOPT_HTTPHEADER, hdr);
+        curl_easy_setopt(c, CURLOPT_POSTFIELDS, job.post);
+        curl_easy_setopt(c, CURLOPT_POSTFIELDSIZE, (long)job.post_len);
+    }
     CURLcode r = curl_easy_perform(c);
+    if (hdr) curl_slist_free_all(hdr);
     long code = 0;
     curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &code);
     job.http_code = code;
@@ -127,9 +141,21 @@ static int start_thread(void)
 }
 #endif
 
-int eb_net_begin(const char *url, const char *path, const char *ca_file, const char *user_agent)
+static int start(const char *url, const char *path, const char *ca_file, const char *user_agent,
+                 const char *body, size_t len, const char *content_type)
 {
     if (job.state == EB_NET_BUSY) return -1;
+    free(job.post);
+    job.post = NULL;
+    job.post_len = 0;
+    if (body) {
+        job.post = malloc(len + 1);
+        if (!job.post) return -1;
+        memcpy(job.post, body, len);
+        job.post[len] = 0;
+        job.post_len = len;
+        snprintf(job.content_type, sizeof job.content_type, "%s", content_type ? content_type : "application/json");
+    }
     snprintf(job.url, sizeof job.url, "%s", url);
     snprintf(job.path, sizeof job.path, "%s", path ? path : "");
     snprintf(job.ca, sizeof job.ca, "%s", ca_file ? ca_file : "");
@@ -142,6 +168,17 @@ int eb_net_begin(const char *url, const char *path, const char *ca_file, const c
     job.state = EB_NET_BUSY;
     if (start_thread() != 0) { fail("Couldn't start the network thread"); return -1; }
     return 0;
+}
+
+int eb_net_begin(const char *url, const char *path, const char *ca_file, const char *user_agent)
+{
+    return start(url, path, ca_file, user_agent, NULL, 0, NULL);
+}
+
+int eb_net_post(const char *url, const char *body, size_t len, const char *content_type,
+                const char *ca_file, const char *user_agent)
+{
+    return start(url, NULL, ca_file, user_agent, body, len, content_type);
 }
 
 void eb_net_poll(eb_net_info_t *out)

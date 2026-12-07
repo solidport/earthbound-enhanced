@@ -20,6 +20,8 @@ jobs:
         run: cmake -S . -B build-wiiu -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/WiiU.cmake -DCMAKE_BUILD_TYPE=Release
       - name: Build
         run: cmake --build build-wiiu --parallel
+      - name: Engine still runs on launcher 3
+        run: sh cmake/check_engine_syms.sh $DEVKITPPC/bin/powerpc-eabi-nm build-wiiu/modules/engine.elf
       - name: Compile-check native runtime + frontend (stub game, not shipped)
         run: |
           cmake -S . -B build-stub -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/WiiU.cmake -DEB_NATIVE_GEN=$PWD/native/stub

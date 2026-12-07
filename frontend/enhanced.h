@@ -34,6 +34,8 @@ typedef struct {
     int bind[8];        /* EB_BIND_*: which controller buttons press each SNES button (EB_PB_* bits) */
     int stick_moves;    /* left stick walks, 0/1 */
     int check_updates;  /* look for a new version at start-up, 0/1 */
+    int save_logs;      /* write logs/latest.log, 0/1 */
+    int send_reports;   /* send the log to the developer after a crash, 0/1 */
 } eb_settings;
 
 /* SNES buttons that can be remapped (index into bind[]) */
@@ -71,6 +73,12 @@ int  eb_menu_active(void);
 #define EB_MENU_CHANGED 1
 #define EB_MENU_SAVE    2
 int  eb_menu_update(uint16_t pad, int close_pressed);
+/* Restart / Exit, chosen and confirmed in the menu (the menu has closed).
+ * eb_menu_take_request returns one of these once, then EB_REQ_NONE. */
+enum { EB_REQ_NONE, EB_REQ_RESTART, EB_REQ_EXIT };
+int  eb_menu_take_request(void);
+/* whether Restart can also start a newly installed update (a full relaunch) */
+void eb_menu_set_can_relaunch(int yes);
 /* Draws the dimmed game picture plus the menu into out. */
 void eb_menu_draw(uint16_t *out, const uint16_t *game);
 

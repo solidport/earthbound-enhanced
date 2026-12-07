@@ -4,6 +4,31 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.16] - 2026-12-07
+### Added
+- **Restart game** and **Exit game** in Enhanced Options, each asking "Are you
+  sure?" (No / Yes, No selected). Restart starts again from power-on; saves
+  are kept. After an update was installed it reads **Restart and update** and
+  restarts the whole app so the new version starts (needs launcher 4; with
+  launcher 3 the game restarts and the update starts the next time you open
+  it).
+- **Advanced** page: "Save logs to SD card" (on by default) and "Send problem
+  reports" (off by default), plus "Send a report now". Reports go to a small
+  relay that files them as GitHub issues (tools/report-relay); the game holds
+  no GitHub key. After a session that ended unexpectedly, its log is sent at
+  the next start if reports are on.
+- Log retention: one log per session (`logs/session-<date>.log`, current one
+  `logs/latest.log`), at most 1 MB each, and the logs folder is kept under
+  4 MB by removing the oldest.
+- Windows ARM64 release ZIP (patcher).
+- Launcher 4: problem-report sending, Restart and update, Exit through the
+  system. The Updates page says when a newer launcher is available (copy it
+  from the Wii U ZIP: a running launcher can't replace itself).
+### Changed
+- Engines now state the oldest launcher they work on (min_launcher 3), so
+  in-game updates keep working on launcher 3. CI checks that every engine
+  only needs what launcher 3 provides.
+
 ## [0.4.15] - 2026-12-07
 ### Fixed
 - Switching the picture size to or from 16:9 widescreen in Enhanced Options

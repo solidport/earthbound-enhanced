@@ -10,6 +10,7 @@
 #include "eb_game.h"
 #include "enhanced.h"
 #include "updater.h"
+#include "report.h"
 #include "dsp.h"
 #include "platform.h"
 #include "rominfo.h"
@@ -45,6 +46,17 @@ static int input_hold;            /* ignore the pad until all buttons are let go
 static double fps_now = 60.0;
 static jmp_buf exit_jmp;
 static int quit_requested;
+static int system_exit;          /* Wii U: the system was asked to close the app; wait for it */
+
+/* Wii U system calls that newer launchers provide (NULL with older ones).
+ * Restart without them is done inside the game; Exit then leaves it to SDL. */
+#ifdef __WIIU__
+extern int32_t SYSRelaunchTitle(uint32_t argc, char *argv[]) __attribute__((weak));
+extern void SYSLaunchMenu(void) __attribute__((weak));
+#endif
+#define JMP_QUIT    1
+#define JMP_ERROR   2
+#define JMP_RESTART 3
 static uint8_t sram_copy[sizeof g_sram];
 
 /* --------------------------------------------------------------- logging */
@@ -217,6 +229,8 @@ static void rerender_frame(void)
     }
 }
 
+static int log_saving;
+
 static void open_menu(void)
 {
     eb_settings before = g_settings;
@@ -280,7 +294,9 @@ static void open_menu(void)
                 wide_wait = 0;
             }
         }
+        if (g_settings.save_logs != log_saving) { log_saving = g_settings.save_logs; eb_log_set_saving(log_saving); }
         upd_tick();
+        report_tick((int)g_hw.frame);
         eb_menu_draw(frame_buf, g_frame);
         present_game(frame_buf);
     }
@@ -297,7 +313,30 @@ static void open_menu(void)
     eb_log("menu: closed");
     input_hold = 1;
     perf_reset = 1;
-    if (quit_requested) longjmp(exit_jmp, 1);
+    switch (eb_menu_take_request()) {
+    case EB_REQ_EXIT:
+        eb_log("menu: exit chosen");
+#ifdef __WIIU__
+        if (SYSLaunchMenu) { SYSLaunchMenu(); system_exit = 1; }
+#endif
+        quit_requested = 1;
+        break;
+    case EB_REQ_RESTART:
+#ifdef __WIIU__
+        if (upd_status()->state == UPD_INSTALLED && SYSRelaunchTitle) {
+            eb_log("menu: restarting the app to start the update");
+            sram_flush();
+            SYSRelaunchTitle(0, NULL);
+            system_exit = 1;
+            quit_requested = 1;
+            break;
+        }
+#endif
+        eb_log("menu: restarting the game");
+        longjmp(exit_jmp, JMP_RESTART);
+    default: break;
+    }
+    if (quit_requested) longjmp(exit_jmp, JMP_QUIT);
 }
 
 /* ---------------------------------------------------------------- video */
@@ -470,8 +509,12 @@ void hw_frame_hook(void)
 
     /* updates: look once, a few seconds in (the network connects in the
      * background at start-up), and say so briefly if there is one */
-    if (g_hw.frame == 300 && g_settings.check_updates) upd_check();
+    {   /* once per run (not again after Restart game) */
+        static int checked;
+        if (!checked && g_hw.frame >= 300) { checked = 1; if (g_settings.check_updates) upd_check(); }
+    }
     upd_tick();
+    report_tick((int)g_hw.frame);
     {
         static int last_state = -1;
         int sstate = upd_status()->state;
@@ -613,6 +656,11 @@ int eb_engine_main(int argc, char **argv)
     else if (eb_settings_load(EB_OLD_DATA_ROOT "/settings.ini")) eb_log("settings: from the old earthbound-wiiu folder");
 #endif
     else eb_log("settings: defaults (no %s yet)", EB_SETTINGS_FILE);
+    log_saving = g_settings.save_logs;
+    eb_log_start_file(log_saving);
+#ifdef __WIIU__
+    eb_menu_set_can_relaunch(SYSRelaunchTitle != NULL);
+#endif
     make_textures();
     g_wide_margin = g_settings.picture_size == EB_SIZE_WIDE ? EB_WIDE_MARGIN : 0;
     audio_open();
@@ -629,11 +677,25 @@ int eb_engine_main(int argc, char **argv)
             if (!eb_menu_init(rom + info.offset, info.size)) eb_log("menu: font not found");
             upd_init(EB_VERSION_STRING, g_game ? g_game->abi : 0, eb_launcher_version);
             for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) pad_added(i);
+            report_init();
             hw_reset(rom + info.offset);
             sram_load();
-            int why = setjmp(exit_jmp);
-            if (why == 0) hw_run();
-            eb_log("leaving game (%s) after %u frames", why == 1 ? "quit" : "error", g_hw.frame);
+            for (;;) {
+                int why = setjmp(exit_jmp);
+                if (why == 0) hw_run();
+                if (why == JMP_RESTART) {          /* Restart game: from power-on, saves kept */
+                    sram_flush();
+                    if (audio_dev) SDL_ClearQueuedAudio(audio_dev);
+                    hw_reset(rom + info.offset);
+                    sram_load();
+                    input_hold = 1;
+                    perf_reset = 1;
+                    toast_frames = 0;
+                    continue;
+                }
+                eb_log("leaving game (%s) after %u frames", why == JMP_QUIT ? "quit" : "error", g_hw.frame);
+                break;
+            }
             sram_flush();
         } else {
             eb_log("ROM is not EarthBound (USA)");
@@ -643,6 +705,19 @@ int eb_engine_main(int argc, char **argv)
         eb_log("ROM not found at %s - run ebpatch on your PC", EB_ROM_FILE);
     }
 
+    if (system_exit) {
+        /* Exit / restart asked the system to close the app: keep answering
+         * it (SDL does, while polling) until it says we may go */
+        Uint32 t0 = SDL_GetTicks();
+        int done = 0;
+        while (!done && SDL_GetTicks() - t0 < 10000) {
+            SDL_Event e;
+            while (SDL_PollEvent(&e)) if (e.type == SDL_QUIT) done = 1;
+            SDL_RenderClear(ren);
+            SDL_RenderPresent(ren);
+        }
+        eb_log("closing: %s", done ? "the system is ready" : "timed out waiting for the system");
+    }
     if (audio_dev) SDL_CloseAudioDevice(audio_dev);
     for (int i = 0; i < MAX_PADS; i++) if (pads[i]) SDL_GameControllerClose(pads[i]);
     if (tex_scan) SDL_DestroyTexture(tex_scan);

@@ -77,7 +77,7 @@ if(EB_WIIU)
     pkg_check_modules(CURL REQUIRED libcurl)
 
     add_library(eb_engine_obj OBJECT ${EB_RT_SOURCES}
-                frontend/main_native.c frontend/enhanced.c frontend/log.c frontend/updater.c
+                frontend/main_native.c frontend/enhanced.c frontend/log.c frontend/updater.c frontend/report.c
                 common/sha1.c common/rominfo.c common/randomizer.c)
     target_include_directories(eb_engine_obj PRIVATE frontend common native/runtime)
     target_compile_definitions(eb_engine_obj PRIVATE EB_ENGINE_MODULE EB_HAVE_NET)
@@ -155,6 +155,10 @@ else()
     target_include_directories(test_updater PRIVATE frontend common)
     target_link_libraries(test_updater PRIVATE ebcommon)
     add_test(NAME updater COMMAND test_updater)
+    add_executable(test_log tests/test_log.c)
+    target_include_directories(test_log PRIVATE frontend common)
+    file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/logtest)
+    add_test(NAME log COMMAND test_log WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/logtest)
 
     if(EB_NATIVE_GEN)
         add_executable(widetest native/test/widetest.c)

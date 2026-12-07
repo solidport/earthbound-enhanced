@@ -12,6 +12,7 @@
  */
 #include "updater.h"
 #include "platform.h"
+#include "report.h"
 #include "sha1.h"
 #include "version.h"
 
@@ -41,7 +42,9 @@ MAYBE_UNUSED static int cur_launcher;
 /* what the manifest says */
 MAYBE_UNUSED static char zip_url[300], zip_sha1[48], engine_path[160], engine_sha1[48], new_abi[16];
 MAYBE_UNUSED static long zip_size;
-MAYBE_UNUSED static int min_launcher;
+MAYBE_UNUSED static int min_launcher, latest_launcher;
+
+int upd_newer_launcher(void) { return latest_launcher > cur_launcher && cur_launcher > 0; }
 
 static void set_state(int s, const char *msg)
 {
@@ -177,6 +180,12 @@ static void finish_check(const char *json)
     }
     json_get(json, "min_launcher", ml, sizeof ml);
     json_get(json, "size", zs, sizeof zs);
+    {
+        char ru[256] = "", lv[16] = "0";
+        if (json_get(json, "report_url", ru, sizeof ru)) report_set_url(ru);
+        json_get(json, "launcher_version", lv, sizeof lv);
+        latest_launcher = atoi(lv);
+    }
     min_launcher = atoi(ml);
     zip_size = atol(zs);
     snprintf(st.latest, sizeof st.latest, "%s", v);

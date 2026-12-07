@@ -549,6 +549,7 @@ void hw_reset(const uint8_t *rom)
     cpu.E = 1; cpu.P = 0x34; cpu.S = 0x01FF;
     g_cycles = 0;
     g_cycle_base = 0;
+    g_shadow_sp = 0;                       /* also used by Restart game */
     spc_reset();
     schedule();
 }

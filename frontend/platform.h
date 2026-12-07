@@ -15,8 +15,26 @@
 #define EB_LOG_DIR   EB_DATA_ROOT "/logs"
 #define EB_SETTINGS_FILE EB_DATA_ROOT "/settings.ini"
 
+#include <stddef.h>
+
+/* Logging. Lines are kept in memory from the start (for problem reports);
+ * once the settings are known, eb_log_start_file decides whether they are
+ * also written to logs/latest.log on the SD card / disk.
+ * Retention: each session's log is at most 1 MB, and the logs folder is kept
+ * under 4 MB by deleting the oldest session logs. */
+#define EB_LOG_SESSION_MAX (1024 * 1024)
+#define EB_LOG_FOLDER_MAX  (4 * 1024 * 1024)
+#define EB_LOG_MEMORY      (64 * 1024)
+
 void eb_log_init(void);
+void eb_log_start_file(int save);          /* after settings load */
+void eb_log_set_saving(int save);          /* the menu toggle */
 void eb_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void eb_log_shutdown(void);
+/* the last EB_LOG_MEMORY bytes of this session's log */
+const char *eb_log_memory(size_t *len);
+/* The previous session's log if it ended without shutting down cleanly
+ * (crash or power off); NULL otherwise. Valid after eb_log_start_file. */
+const char *eb_log_unclean_previous(void);
 
 #endif
