@@ -26,13 +26,32 @@
 #include "mc.h"
 #include "jit_rt.h"
 #include <sys/mman.h>
+#ifdef JIT_PPC
+#include "ppcsim.h"
+static uint32_t a32(mc_buf_t *b, const void *p) { (void)b; return ppcsim_addr32(p); }
+/* host-callable stubs: mov edi, ppc address; mov rax, ppcsim_call; jmp rax */
+static uint8_t *stubs;
+static size_t nstub;
+static void *stub(uint32_t ppc)
+{
+    uint8_t *p = stubs + 32 * nstub++;
+    p[0] = 0xBF; memcpy(p + 1, &ppc, 4);
+    p[5] = 0x48; p[6] = 0xB8; uint64_t f = (uint64_t)(uintptr_t)ppcsim_call; memcpy(p + 7, &f, 8);
+    p[15] = 0xFF; p[16] = 0xE0;
+    return p;
+}
+#endif
 static mc_buf_t mb;
 static void spc_code(void *u, unsigned pc, uint32_t label)
 {
     (void)u;
     (void)label;
     int64_t off = mc_find_label(&mb, pc);
+#ifdef JIT_PPC
+    jit_spc_set_code(pc, off >= 0 ? (void *)(uintptr_t)ppcsim_code_addr((uint32_t)off) : NULL);
+#else
     jit_spc_set_code(pc, off >= 0 ? mb.code + off : NULL);
+#endif
 }
 #endif
 
@@ -109,7 +128,14 @@ static int build_jit(const uint8_t *rom, size_t rl, const char *cm_path)
     if (b->code == MAP_FAILED) return -1;
     b->cpu_p = jit_cpu_p();
     mc_backend_t be;
+#ifdef JIT_PPC
+    b->addr32 = a32;
+    ppcsim_init(b->code, 0, jit_cpu_p());
+    mc_ppc_backend(b, &be);
+    stubs = mmap(NULL, 1 << 20, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+#else
     mc_x64_backend(b, &be);
+#endif
     tr_out_t out = { NULL, log_line, NULL };
     tr_mc_result_t res;
     clock_t t0 = clock();
@@ -119,11 +145,20 @@ static int build_jit(const uint8_t *rom, size_t rl, const char *cm_path)
     fprintf(stderr, "machine code: %d routines + sound driver, %zu bytes, %.2f s\n", res.functions, b->len, (double)(clock() - t0) / CLOCKS_PER_SEC);
     size_t nf = b->nfuncs - 1;                       /* the last one is the sound driver */
     eb_func_entry_t *tab = malloc(nf * sizeof *tab);
+#ifdef JIT_PPC
+    ppcsim_init(b->code, b->len, jit_cpu_p());
+    for (size_t i = 0; i < nf; i++) { tab[i].addr = b->funcs[i].addr; tab[i].fn = (eb_fn_t)stub(ppcsim_code_addr(b->funcs[i].off)); }
+#else
     for (size_t i = 0; i < nf; i++) { tab[i].addr = b->funcs[i].addr; tab[i].fn = (eb_fn_t)(void *)(b->code + b->funcs[i].off); }
+#endif
     static eb_game_t g;
     g.magic = EB_GAME_MAGIC; g.abi = EB_ABI_HASH; g.functions = tab; g.function_count = nf;
     g.vec_nmi = res.vec_nmi; g.vec_irq = res.vec_irq; g.vec_reset = res.vec_reset;
+#ifdef JIT_PPC
+    g.spc_exec = (void (*)(void))stub(ppcsim_code_addr(b->funcs[nf].off));
+#else
     g.spc_exec = (void (*)(void))(void *)(b->code + b->funcs[nf].off);
+#endif
     g.built = "in memory";
     g_game = &g;
     return 0;

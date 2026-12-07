@@ -20,6 +20,9 @@ typedef struct mc_buf {
     mc_label_t *funcs; size_t nfuncs, funcs_cap;        /* routine entry -> offset */
     mc_fixup_t *calls; size_t ncalls, calls_cap;
     int (*link_call)(struct mc_buf *b, uint32_t pos, uint32_t func_off);
+    /* 32-bit back ends: the address code will use for a helper / &cpu.P
+     * (on the console simply the pointer; a test harness may map them) */
+    uint32_t (*addr32)(struct mc_buf *b, const void *p);
     void *backend_state;
 } mc_buf_t;
 
