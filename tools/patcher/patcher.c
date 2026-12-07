@@ -259,7 +259,7 @@ int main(int argc, char **argv)
     char rom_path[1024] = "", sd_root[1024] = "", wuhb_path[1024] = "";
     char path[1200];
 
-    printf("EarthBound Wii U - SD card patcher v%s\n", EB_VERSION_STRING);
+    printf("EarthBound Enhanced - SD card patcher v%s\n", EB_VERSION_STRING);
     printf("You must supply your own legally obtained EarthBound (USA) ROM.\n\n");
 
     char detected[1024] = "";

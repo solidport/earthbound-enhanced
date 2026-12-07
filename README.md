@@ -1,4 +1,4 @@
-# EarthBound Wii U (Enhanced)
+# EarthBound Enhanced
 
 An unofficial native port of EarthBound (SNES) for Wii U (Aroma), with an
 optional Enhanced Mode, 3D view modes and an online shared world. PC, Linux

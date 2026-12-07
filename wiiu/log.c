@@ -27,7 +27,7 @@ void eb_log_init(void)
     rename(EB_SD_ROOT "/logs/latest.log", EB_SD_ROOT "/logs/previous.log");
     log_file = fopen(EB_SD_ROOT "/logs/latest.log", "w");
 
-    eb_log("EarthBound Wii U %s (built " __DATE__ " " __TIME__ ")", EB_VERSION_STRING);
+    eb_log("EarthBound Enhanced %s (built " __DATE__ " " __TIME__ ")", EB_VERSION_STRING);
     if (!log_file) eb_log("WARNING: could not open SD log file; is the SD card write-locked?");
 }
 

@@ -58,8 +58,8 @@ if(EB_WIIU)
         target_compile_options(earthbound-wiiu PRIVATE -Wall -O2)
         wut_create_rpx(earthbound-wiiu)
         wut_create_wuhb(earthbound-wiiu
-            NAME "EarthBound (Enhanced)"
-            SHORTNAME "EarthBound"
+            NAME "EarthBound Enhanced"
+            SHORTNAME "EarthBound+"
             AUTHOR "solidport")
     endif()
 
@@ -69,8 +69,8 @@ if(EB_WIIU)
     target_compile_options(earthbound-diag PRIVATE -Wall -O2)
     wut_create_rpx(earthbound-diag)
     wut_create_wuhb(earthbound-diag
-        NAME "EarthBound Diagnostics"
-        SHORTNAME "EB Diagnostics"
+        NAME "EarthBound Enhanced Diagnostics"
+        SHORTNAME "EB+ Diagnostics"
         AUTHOR "solidport")
 else()
     # ---- Host: patcher + tests (Windows, Linux, macOS) -------------------
