@@ -7,7 +7,7 @@ off in the original mode, and lives under Enhanced Mode.
 |---|---|---|
 | **M0** | Toolchain, CI, patcher, debug logging, Wii U diagnostics app (ROM + controllers) | done |
 | **M1** | **Native** game runs 1:1 on Wii U and PC: translated game code, native PPU renderer, native audio, saves (see NATIVE.md) | in progress: ROM rebuilt from source and code map done; 0.1.0 Snes9x proof of concept on `poc-snes9x` |
-| **M2** | Enhanced Options: resolution/scaling/widescreen, filters, remapping, QoL toggles, auto-updater, New Game+ | in progress: menu, picture size, smoothing, scanlines, ambient borders, volume, FPS counter done |
+| **M2** | Enhanced Options: resolution/scaling/widescreen, filters, remapping, QoL toggles, auto-updater, New Game+ | in progress: menu, native TV resolution (1080p), picture size incl. 16:9, smoothing, scanlines, ambient borders, volume, FPS counter done |
 | **M3** | Item Randomizer (Enhanced Mode, locked per profile; see RANDOMIZER.md) | data layer done, UI with menus |
 | **M4** | 3D mode: 2.5D renderer over the same game state; top-down, third-person, first-person cameras | planned |
 | **M5** | Online Mode: host/join, LAN, direct connect, Diablo II style (see ONLINE.md) | planned |

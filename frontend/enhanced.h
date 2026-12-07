@@ -42,6 +42,7 @@ enum { EBM_R = 0x0010, EBM_L = 0x0020, EBM_X = 0x0040, EBM_A = 0x0080,
 /* rom: the verified, headerless ROM image. Returns 0 if the font is missing. */
 int  eb_menu_init(const uint8_t *rom, size_t size);
 void eb_menu_open(void);
+void eb_menu_set_info(const char *line);   /* shown on the About page */
 int  eb_menu_active(void);
 /* One frame of menu input. Returns 1 when a setting changed this frame. */
 int  eb_menu_update(uint16_t pad, int close_pressed);

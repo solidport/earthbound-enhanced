@@ -8,7 +8,7 @@
 
 eb_settings g_settings;
 
-const char *const eb_size_names[EB_SIZE_COUNT] = { "4:3 (TV)", "Pixel perfect", "Square pixels", "Stretch" };
+const char *const eb_size_names[EB_SIZE_COUNT] = { "4:3 (TV)", "Pixel perfect", "Square pixels", "16:9 Stretch" };
 const char *const eb_smooth_names[EB_SMOOTH_COUNT] = { "Off", "Sharp", "Soft" };
 static const char *const scan_names[EB_SCAN_COUNT] = { "Off", "Light", "Strong" };
 static const char *const border_names[EB_BORDER_COUNT] = { "Black", "Ambient" };
@@ -201,6 +201,12 @@ typedef struct {
 } page_t;
 
 static page_t pages[P_COUNT];
+static char info_line[64] = "Picture output: unknown";
+
+void eb_menu_set_info(const char *s)
+{
+    snprintf(info_line, sizeof info_line, "%s", s);
+}
 static int active, page, cursor[P_COUNT], anim, held_frames;
 static uint16_t prev_pad;
 
@@ -221,7 +227,7 @@ static void build_pages(void)
     p = &pages[P_DISPLAY];
     *p = (page_t){ "Display", {
         { K_CHOICE, "Picture size", &s->picture_size, EB_SIZE_COUNT, eb_size_names, 0,
-          "4:3 matches a CRT TV. Pixel perfect is crispest." },
+          "4:3 matches a CRT TV. 16:9 fills a widescreen." },
         { K_CHOICE, "Smoothing", &s->smoothing, EB_SMOOTH_COUNT, eb_smooth_names, 0,
           "Sharp keeps pixels clean with smooth edges." },
         { K_CHOICE, "Scanlines", &s->scanlines, EB_SCAN_COUNT, scan_names, 0,
@@ -248,10 +254,11 @@ static void build_pages(void)
         { K_TEXT, "EarthBound Enhanced " EB_VERSION_STRING, 0, 0, 0, 0, "" },
         { K_TEXT, "Native port: the game runs as real code,", 0, 0, 0, 0, "" },
         { K_TEXT, "not in an emulator.", 0, 0, 0, 0, "" },
+        { K_TEXT, info_line, 0, 0, 0, 0, "" },
         { K_TEXT, "Open this menu any time with the right", 0, 0, 0, 0, "" },
         { K_TEXT, "stick button, or - and + together.", 0, 0, 0, 0, "" },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
-    }, 6 };
+    }, 7 };
 }
 
 int eb_menu_init(const uint8_t *rom, size_t size)

@@ -331,7 +331,7 @@ int main(int argc, char **argv)
     snprintf(path, sizeof path, "%s/config.ini", app_dir);
     if (!file_exists(path)) {
         static const char cfg[] =
-            "; EarthBound Wii U settings. Most options will move into the in-game menu.\n"
+            "; EarthBound Enhanced debug settings. Game options are in the in-game menu (settings.ini).\n"
             "[debug]\n"
             "log_file = 1\n"
             "log_udp = 1\n"
