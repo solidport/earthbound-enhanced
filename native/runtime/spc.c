@@ -2,6 +2,7 @@
  * and the boot-loader handoff. Runs the translated driver (spc_exec) in
  * time slices so it stays in step with the main CPU. */
 #include "spc_cpu.h"
+#include "eb_game.h"
 #include "dsp.h"
 #include "snes_hw.h"
 
@@ -110,7 +111,7 @@ void spc_run_until(uint64_t target)
     if (target <= spc.cyc) return;
     if (spc.running && !spc.halted) {
         spc.target = target;
-        while (spc.cyc < target && spc.running && !spc.halted) spc_exec();
+        while (spc.cyc < target && spc.running && !spc.halted) g_game->spc_exec();
     }
     if (spc.cyc < target) spc.cyc = target;     /* idle (loader / halted) */
     timers_catch_up();

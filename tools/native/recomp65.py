@@ -375,13 +375,16 @@ def main():
             f.write('#include "game.h"\n\n')
             f.write("\n\n".join(funcs) + "\n")
     with open(os.path.join(out_dir, "dispatch.c"), "w") as f:
-        f.write('#include "game.h"\n#include <stddef.h>\n\n')
-        f.write("const struct { uint32_t addr; fn_t fn; } g_functions[] = {\n")
+        f.write('#include "game.h"\n#include "eb_game.h"\n#include <stddef.h>\n\n')
+        f.write("void spc_exec(void);\n")
+        f.write("const eb_func_entry_t g_functions[] = {\n")
         for e in sorted(prog.entries):
             f.write("    { 0x%06Xu, %s },\n" % (e, fname(e)))
-        f.write("};\nconst size_t g_function_count = %d;\n" % len(prog.entries))
-        for k, v in prog.vectors.items():
-            f.write("const uint32_t g_vec_%s = 0x%06Xu;\n" % (k, v))
+        f.write("};\n")
+        f.write("const eb_game_t eb_game = {\n")
+        f.write("    EB_GAME_MAGIC, EB_ABI_HASH, g_functions, %d,\n" % len(prog.entries))
+        f.write("    0x%06Xu, 0x%06Xu, 0x%06Xu,\n" % (prog.vectors["nmi"], prog.vectors["irq"], prog.vectors["reset"]))
+        f.write("    spc_exec, __DATE__ \" \" __TIME__\n};\n")
     total = sum(len(v) for v in by_bank.values())
     print("generated %d functions in %d files; %d unresolved instruction references"
           % (total, len(by_bank), unknown))

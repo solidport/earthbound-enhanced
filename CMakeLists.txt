@@ -19,11 +19,29 @@ if(NOT EB_WIIU)
     set_target_properties(ebcore_ref PROPERTIES CXX_STANDARD 17)
 endif()
 
+# Engine <-> game code interface version: a hash of the headers both sides
+# compile against. The engine refuses game code built for another version.
+set(EB_ABI_FILES native/runtime/cpu65.h native/runtime/spc_cpu.h native/runtime/snes_hw.h native/runtime/eb_game.h)
+set(_abi "")
+foreach(f ${EB_ABI_FILES})
+    file(READ ${CMAKE_CURRENT_SOURCE_DIR}/${f} _c)
+    string(REPLACE "\r" "" _c "${_c}")
+    string(APPEND _abi "${_c}")
+endforeach()
+string(MD5 _abi_md5 "${_abi}")
+string(SUBSTRING "${_abi_md5}" 0 8 EB_ABI_HEX)
+add_compile_definitions(EB_ABI_HASH=0x${EB_ABI_HEX}u)
+message(STATUS "engine/game interface: ${EB_ABI_HEX}")
+
 # Native game: translated code is generated locally from the user's ROM
 # (tools/native) and passed in with -DEB_NATIVE_GEN=<dir>. Never committed.
 set(EB_NATIVE_GEN "" CACHE PATH "Directory with generated native game code")
+set(EB_RT_SOURCES native/runtime/snes_hw.c native/runtime/ppu_render.c native/runtime/widescreen.c
+                  native/runtime/spc.c native/runtime/dsp.c)
 if(EB_NATIVE_GEN)
     file(GLOB EB_GEN_SOURCES ${EB_NATIVE_GEN}/*.c)
+endif()
+if(EB_NATIVE_GEN AND NOT EB_WIIU)
     add_library(ebgame STATIC ${EB_GEN_SOURCES} native/runtime/snes_hw.c native/runtime/ppu_render.c native/runtime/widescreen.c native/runtime/spc.c native/runtime/dsp.c)
     target_include_directories(ebgame PUBLIC native/runtime ${EB_NATIVE_GEN})
     # generated code is huge and goto-heavy: favour build time over warnings
@@ -40,45 +58,73 @@ if(EB_WIIU)
     # ---- Wii U (devkitPro + wut toolchain + wiiu-sdl2) -------------------
     find_package(SDL2 REQUIRED)
 
-    # The native game: needs code generated from the user's ROM
-    # (-DEB_NATIVE_GEN=<dir>, see docs/NATIVE.md). CI builds it against a
-    # stub to check that everything compiles; that build is never shipped.
+    # The app is a small launcher plus two modules it loads at run time
+    # (see wiiu/launcher/main.c):
+    #   modules/engine.elf  everything except the game code (published)
+    #   modules/game.elf    the game code, generated from the user's ROM
+    #                       (-DEB_NATIVE_GEN=<dir>); never published
+    set(EB_MODULE_FLAGS -O2 -msdata=none -G 0 -fno-common)
+    set(EB_MODULE_DIR ${CMAKE_BINARY_DIR}/modules)
+    file(MAKE_DIRECTORY ${EB_MODULE_DIR})
+
+    function(eb_partial_link name objlib)
+        set(out ${EB_MODULE_DIR}/${name}.elf)
+        add_custom_command(OUTPUT ${out}
+            COMMAND ${CMAKE_C_COMPILER} -nostdlib -r -o ${out} $<TARGET_OBJECTS:${objlib}> -lgcc
+            COMMAND ${CMAKE_OBJCOPY} --strip-debug ${out}
+            DEPENDS ${objlib} $<TARGET_OBJECTS:${objlib}>
+            COMMAND_EXPAND_LISTS
+            COMMENT "Linking module ${name}.elf")
+        add_custom_target(${name}_module ALL DEPENDS ${out})
+    endfunction()
+
+    add_library(eb_engine_obj OBJECT ${EB_RT_SOURCES}
+                frontend/main_native.c frontend/enhanced.c frontend/log.c
+                common/sha1.c common/rominfo.c common/randomizer.c)
+    target_include_directories(eb_engine_obj PRIVATE frontend common native/runtime)
+    target_compile_definitions(eb_engine_obj PRIVATE EB_ENGINE_MODULE)
+    target_compile_options(eb_engine_obj PRIVATE ${EB_MODULE_FLAGS} -Wall)
+    if(TARGET SDL2::SDL2)
+        target_link_libraries(eb_engine_obj PRIVATE SDL2::SDL2)
+    else()
+        target_link_libraries(eb_engine_obj PRIVATE SDL2::SDL2-static)
+    endif()
+    eb_partial_link(engine eb_engine_obj)
+    set(EB_HOST_GAME "")
     if(EB_NATIVE_GEN)
-        add_executable(earthbound-enhanced frontend/main_native.c frontend/enhanced.c frontend/log.c)
-        target_include_directories(earthbound-enhanced PRIVATE frontend)
-        target_link_libraries(earthbound-enhanced PRIVATE ebgame ebcommon)
-        if(TARGET SDL2::SDL2main)
-            target_link_libraries(earthbound-enhanced PRIVATE SDL2::SDL2main)
-        endif()
-        if(TARGET SDL2::SDL2)
-            target_link_libraries(earthbound-enhanced PRIVATE SDL2::SDL2)
-        else()
-            target_link_libraries(earthbound-enhanced PRIVATE SDL2::SDL2-static)
-        endif()
-        target_compile_options(earthbound-enhanced PRIVATE -Wall -O2)
-        wut_create_rpx(earthbound-enhanced)
-        wut_create_wuhb(earthbound-enhanced
-            NAME "EarthBound Enhanced"
-            SHORTNAME "EarthBound+"
-            AUTHOR "solidport")
+        add_library(eb_game_obj OBJECT ${EB_GEN_SOURCES})
+        target_include_directories(eb_game_obj PRIVATE native/runtime ${EB_NATIVE_GEN})
+        target_compile_options(eb_game_obj PRIVATE ${EB_MODULE_FLAGS} -w)
+        eb_partial_link(game eb_game_obj)
+        set(EB_HOST_GAME -DGAME=${EB_MODULE_DIR}/game.elf)
+        set(EB_HOST_GAME_DEP ${EB_MODULE_DIR}/game.elf)
     endif()
 
-    # Feasibility test for loading separately built modules (engine/game split)
-    add_executable(ebspiketest wiiu/spike/main.c wiiu/spike/modload.c)
-    target_compile_options(ebspiketest PRIVATE -Wall -O2)
-    wut_create_rpx(ebspiketest)
-    wut_create_wuhb(ebspiketest NAME "EB+ Module Test" SHORTNAME "EB+ Test" AUTHOR "solidport")
-    add_executable(ebspike_rpl wiiu/spike/ebspike_rpl.c)
-    set_target_properties(ebspike_rpl PROPERTIES OUTPUT_NAME ebspike)
-    wut_add_exports(ebspike_rpl wiiu/spike/ebspike.def)
-    wut_create_rpl(ebspike_rpl)
-    # relocatable test module for our own loader
-    add_library(testmod_obj OBJECT wiiu/spike/testmod.c)
-    target_compile_options(testmod_obj PRIVATE -O2 -mlongcall -msdata=none -G 0 -fno-common)
-    add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/testmod.elf
-        COMMAND ${CMAKE_C_COMPILER} -nostdlib -r -o ${CMAKE_BINARY_DIR}/testmod.elf $<TARGET_OBJECTS:testmod_obj>
-        DEPENDS testmod_obj $<TARGET_OBJECTS:testmod_obj> COMMAND_EXPAND_LISTS)
-    add_custom_target(testmod DEPENDS ${CMAKE_BINARY_DIR}/testmod.elf)
+    # launcher: system libraries + the symbol table the modules link against
+    add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/host_syms.c
+        COMMAND ${CMAKE_COMMAND} -DNM=${CMAKE_NM} -DENGINE=${EB_MODULE_DIR}/engine.elf ${EB_HOST_GAME}
+                -DEXTRA=${CMAKE_CURRENT_SOURCE_DIR}/cmake/host_extra.txt -DOUT=${CMAKE_BINARY_DIR}/host_syms.c
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/gen_host_syms.cmake
+        DEPENDS ${EB_MODULE_DIR}/engine.elf ${EB_HOST_GAME_DEP} cmake/gen_host_syms.cmake cmake/host_extra.txt
+        COMMENT "Generating launcher symbol table")
+    set_source_files_properties(${CMAKE_BINARY_DIR}/host_syms.c PROPERTIES COMPILE_OPTIONS "-w;-fno-builtin")
+    add_executable(earthbound-enhanced wiiu/launcher/main.c wiiu/launcher/modload.c ${CMAKE_BINARY_DIR}/host_syms.c)
+    target_include_directories(earthbound-enhanced PRIVATE wiiu/launcher native/runtime)
+    if(TARGET SDL2::SDL2main)
+        target_link_libraries(earthbound-enhanced PRIVATE SDL2::SDL2main)
+    endif()
+    if(TARGET SDL2::SDL2)
+        target_link_libraries(earthbound-enhanced PRIVATE SDL2::SDL2)
+    else()
+        target_link_libraries(earthbound-enhanced PRIVATE SDL2::SDL2-static)
+    endif()
+    target_link_libraries(earthbound-enhanced PRIVATE m)
+    target_compile_options(earthbound-enhanced PRIVATE -Wall -O2)
+    wut_create_rpx(earthbound-enhanced)
+    wut_create_wuhb(earthbound-enhanced
+        NAME "EarthBound Enhanced"
+        SHORTNAME "EarthBound+"
+        AUTHOR "solidport")
 
     # M0 controller/ROM diagnostics, kept as a separate app for testing
     add_executable(earthbound-diag wiiu/main.c wiiu/log.c)
