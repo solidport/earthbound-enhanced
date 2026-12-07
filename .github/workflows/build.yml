@@ -53,6 +53,11 @@ jobs:
           sudo apt-get install -y gcc-mingw-w64-x86-64
           sh tools/release/build_pc_windows.sh
           ls -la out/
+          mkdir -p out/rom && echo "Copy your EarthBound (USA) ROM into this folder (any name ending in .sfc)" > out/rom/PUT-YOUR-ROM-HERE.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: earthbound-enhanced-pc-windows-x64
+          path: out/
       - name: Windows patcher (mingw-w64, static)
         run: |
           sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
