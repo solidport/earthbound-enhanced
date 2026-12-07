@@ -11,9 +11,10 @@
  *  - Its own LOAD_MAP_COLUMN_VRAM / LOAD_MAP_ROW_VRAM turn those into tile
  *    map entries for BG1 (and BG2, the layer drawn over the player).
  *
- * Here we do the same thing for the few extra columns on each side, writing
- * straight into the tile maps once per frame. The game never reads these
- * columns, so its behaviour is unchanged; only more of the picture is shown.
+ * The renderer asks wide_map_entry() for tiles that lie wholly outside the
+ * original 256 pixels and builds them the same way the game would. The
+ * game's VRAM is never written, so its behaviour and picture are unchanged;
+ * only more of the world is shown.
  *
  * On other screens (menus, title, battles, cut scenes) only layers that are
  * known to repeat seamlessly are widened; the rest stay inside the original
@@ -53,14 +54,16 @@ static inline uint16_t vram_index(uint16_t base, int tx, int ty)
     return (uint16_t)(base + (cx >= 32 ? 0x400 : 0) + cy * 32 + (cx & 31));
 }
 
-static void fill_column(int tx, int ty0, int rows, int bg2)
+/* Tile map entry for a map tile just outside the original screen, for BG1
+ * (bg 0) or BG2 (bg 1). Only the low bits of tx and ty matter, so the
+ * renderer can pass its wrapped tile-map coordinates. Nothing is written to
+ * VRAM: the game's own tile maps are never touched. */
+uint16_t wide_map_entry(int bg, int tx, int ty)
 {
-    for (int ty = ty0; ty < ty0 + rows; ty++) {
-        uint16_t e = map_entry(tx, ty);
-        g_ppu.vram[vram_index(OW_BG1_MAP, tx, ty) & 0x7FFF] = e;
-        if (bg2)
-            g_ppu.vram[vram_index(OW_BG2_MAP, tx, ty) & 0x7FFF] = (uint16_t)(((e & 0x3FF) < 384) ? (e | 0x2000) : 0);
-    }
+    uint16_t e = map_entry(tx, ty);
+    if (bg == 0) return e;
+    if (g_wram[PHOTO_MAP_MODE]) return 0;
+    return (uint16_t)(((e & 0x3FF) < 384) ? (e | 0x2000) : 0);
 }
 
 /* For tests: how many visible tiles match what the game itself wrote. */
@@ -96,13 +99,6 @@ void wide_frame_start(void)
 
     if (g_wide_overworld) {
         g_wide_bg_mask = 0x13;                       /* map layers and sprites; BG3 is text and windows */
-        int cols = (g_wide_margin + 7) / 8 + 1;
-        int left = g_ppu.hofs[0] >> 3, top = (g_ppu.vofs[0] >> 3) - 1;
-        int bg2 = g_wram[PHOTO_MAP_MODE] == 0;
-        for (int k = 1; k <= cols; k++) {
-            fill_column(left - k, top, 30, bg2);
-            fill_column(left + 32 + k, top, 30, bg2);
-        }
     } else {
         g_wide_bg_mask = 0x00;                       /* unknown screen: keep it 4:3 */
     }

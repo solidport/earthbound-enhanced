@@ -57,6 +57,6 @@ Until 1.0.0, every build bumps only the last number (0.4.2, 0.4.3, ...).
 "16:9 Widescreen" draws 42 extra columns on each side (340x224) instead of
 stretching. On the overworld the extra columns are filled from the map blocks
 the game already keeps loaded around the camera (see native/runtime/widescreen.c),
-so you really see more of the world. Text windows stay where they were. Other
+so you really see more of the world. The renderer reads those tiles directly from the map data; the game's VRAM is never written. Text windows stay where they were. Other
 screens (title, menus, battles, cut scenes) stay 4:3 in the middle until each
 is checked; the log lists every screen type seen ("widescreen: screen mode ...").
