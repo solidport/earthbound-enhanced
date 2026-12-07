@@ -2,6 +2,7 @@
 #ifndef EB_SNES_HW_H
 #define EB_SNES_HW_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -29,7 +30,8 @@ typedef struct {
     uint32_t wmaddr;
     uint8_t  dma[8][16];
     uint8_t  hdma_lines[8], hdma_done[8], hdma_first[8];
-    uint8_t  apu_booted, apu_state, apu_jump_pending, apu_last_idx, apu_clear_after_echo, apu_in[4], apu_out[4];
+    uint8_t  apu_booted, apu_state, apu_pending, apu_last_idx, apu_in[4], apu_out[4];
+    uint16_t apu_addr;
     uint8_t  sram_dirty;
     int      in_interrupt;
     int      skip_render;          /* profiling only */
@@ -44,6 +46,14 @@ void hw_run(void);                 /* runs the game; leaves via longjmp */
 void hw_hdma_init(void);
 void hw_hdma_line(unsigned line);
 void ppu_render_line(int y);
+void hw_apu_enter_ipl(void);
+size_t hw_audio_read(int16_t *out, size_t max_frames);   /* 32 kHz stereo */
+
+/* sound processor (spc.c) */
+extern uint8_t g_spc_in[4], g_spc_out[4];
+void spc_reset(void);
+void spc_start(uint16_t pc);
+void spc_run_until(uint64_t target);
 extern uint16_t g_frame[256 * 224];  /* RGB565, last completed lines */
 
 /* provided by the frontend */

@@ -5,6 +5,8 @@
  */
 #include "snes_hw.h"
 #include "cpu65.h"
+#include "spc_cpu.h"
+#include "dsp.h"
 
 #include <setjmp.h>
 #include <stdio.h>
@@ -26,6 +28,8 @@ extern const uint32_t g_vec_nmi, g_vec_irq, g_vec_reset;
 #define LINES         262
 
 static void schedule(void) { g_next_event = g_cycles + LINE_CYCLES; }
+extern uint64_t g_cycle_base;
+static void apu_sync(void);
 
 static void fire_interrupt(uint32_t vector)
 {
@@ -56,11 +60,18 @@ void rt_hw_event(void)
                 g_hw.joy[1] = g_hw.pad[1];
             }
             g_hw.frame++;
+            apu_sync();                             /* audio up to this frame */
             hw_frame_hook();                      /* render + present + input */
             if ((g_hw.nmitimen & 0x80) && !g_hw.in_interrupt)
                 fire_interrupt(g_vec_nmi);
         } else if (g_hw.line >= LINES) {
             g_hw.line = 0;
+            {   /* keep the 32-bit counters small (never let them wrap) */
+                int32_t ahead = (int32_t)(g_next_event - g_cycles);
+                g_cycle_base += g_cycles;
+                g_cycles = 0;
+                g_next_event = ahead > 0 ? (uint32_t)ahead : 0;
+            }
             g_hw.vblank = 0;
             g_hw.rdnmi = 0;
             hw_hdma_init();
@@ -206,14 +217,52 @@ static uint8_t ppu_read(uint8_t r)
 }
 
 /* ----------------------------------------------------------------- APU ---- *
- * Stand-in for the sound chip until the native sound driver lands. It speaks
- * the same port protocol the game uses:
- *   IPL    : boot loader idle, ports read $AA $BB
- *   UPLOAD : game streams data, every port write is echoed back
- *   DRIVER : sound driver running, ports read 0; writing $FF to port 0 asks
- *            it to return to the loader (used before every new upload)
- * The uploaded driver and music data are kept for the native audio engine. */
+ * Ports between the main CPU and the sound processor.
+ *   IPL    : the boot loader (implemented natively here): the game streams
+ *            data into sound RAM and finally tells it where to jump.
+ *   DRIVER : the game's own sound driver runs (translated, see spc.c); the
+ *            sound processor is advanced to the CPU's current time before
+ *            every port access so both sides see each other in order.
+ * The driver returns to the loader by jumping to $FFC0. */
 enum { APU_IPL, APU_UPLOAD, APU_DRIVER };
+
+#define SPC_PER_CPU_NUM 65            /* ~1.024 MHz sound clock vs our line timing */
+#define SPC_PER_CPU_DEN LINE_CYCLES
+uint64_t g_cycle_base;                /* CPU cycles before the last rebase */
+
+static void apu_sync(void)
+{
+    uint64_t cpu_total = g_cycle_base + g_cycles;
+    spc_run_until(cpu_total * SPC_PER_CPU_NUM / SPC_PER_CPU_DEN);
+}
+
+void hw_apu_enter_ipl(void)
+{
+    g_hw.apu_state = APU_IPL;
+    g_hw.apu_in[0] = 0xAA; g_hw.apu_in[1] = 0xBB;
+}
+
+static void ipl_commit(void)
+{
+    /* a write the loader has acknowledged: store data or act on a command */
+    if (!g_hw.apu_pending) return;
+    if (g_hw.apu_pending == 1) {                          /* data byte */
+        g_aram[g_hw.apu_addr++] = g_hw.apu_out[1];
+    } else {                                              /* command */
+        uint16_t target = (uint16_t)(g_hw.apu_out[2] | g_hw.apu_out[3] << 8);
+        if (g_hw.apu_out[1] == 0) {
+            g_hw.apu_state = APU_DRIVER;
+            g_spc_out[0] = g_hw.apu_in[0]; g_spc_out[1] = g_hw.apu_in[1];
+            g_spc_out[2] = g_hw.apu_in[2]; g_spc_out[3] = g_hw.apu_in[3];
+            apu_sync();
+            spc_start(target);
+        } else {
+            g_hw.apu_addr = target;
+            g_hw.apu_last_idx = 0xFF;
+        }
+    }
+    g_hw.apu_pending = 0;
+}
 
 static uint8_t apu_read(uint8_t port)
 {
@@ -222,52 +271,41 @@ static uint8_t apu_read(uint8_t port)
         return port == 0 ? 0xAA : port == 1 ? 0xBB : 0;
     case APU_UPLOAD: {
         uint8_t v = g_hw.apu_in[port];
-        if (port == 0 && g_hw.apu_jump_pending) {
-            /* A command (index not last+1) is complete once the game reads the
-             * echo: port 1 = 0 means "jump to the driver", else a new block. */
-            g_hw.apu_jump_pending = 0;
-            if (g_hw.apu_out[1] == 0) {
-                g_hw.apu_state = APU_DRIVER;
-                memset(g_hw.apu_in, 0, sizeof g_hw.apu_in);
-                g_hw.apu_in[0] = v;          /* the echo itself is still seen */
-                g_hw.apu_clear_after_echo = 1;
-            } else {
-                g_hw.apu_last_idx = 0xFF;    /* next block starts at index 0 */
-            }
-        }
+        if (port == 0) ipl_commit();
         return v;
     }
-    default: {
-        uint8_t v = g_hw.apu_in[port];
-        if (g_hw.apu_clear_after_echo && port == 0) { g_hw.apu_clear_after_echo = 0; g_hw.apu_in[0] = 0; }
-        return v;
-    }
+    default:
+        apu_sync();
+        return g_spc_out[port];
     }
 }
 
 static void apu_write(uint8_t port, uint8_t v)
 {
-#ifdef EB_TRACE
-    static unsigned n;
-    if (g_hw.apu_state != APU_UPLOAD || port != 0 || (n++ % 4096) == 0 || g_hw.apu_out[1] == 0)
-        if (n < 400) hw_log("apu: f%u state %d port%d <- %02X (p1=%02X)", g_hw.frame, g_hw.apu_state, port, v, g_hw.apu_out[1]);
-#endif
     g_hw.apu_out[port] = v;
     switch (g_hw.apu_state) {
     case APU_IPL:
-        if (port == 0 && v == 0xCC) { g_hw.apu_state = APU_UPLOAD; g_hw.apu_booted = 1; g_hw.apu_last_idx = 0xFF; }
         g_hw.apu_in[port] = v;
-        break;
-    case APU_UPLOAD:
-        g_hw.apu_in[port] = v;              /* echo */
-        if (port == 0) {
-            if (v != (uint8_t)(g_hw.apu_last_idx + 1)) g_hw.apu_jump_pending = 1;
-            else g_hw.apu_last_idx = v;
+        if (port == 0 && v == 0xCC) {
+            g_hw.apu_state = APU_UPLOAD;
+            g_hw.apu_booted = 1;
+            g_hw.apu_last_idx = 0xFF;
+            g_hw.apu_addr = (uint16_t)(g_hw.apu_out[2] | g_hw.apu_out[3] << 8);
+            g_hw.apu_pending = 0;
         }
         break;
+    case APU_UPLOAD:
+        if (port == 0) {
+            ipl_commit();                                  /* previous write, if unread */
+            g_hw.apu_pending = (v == (uint8_t)(g_hw.apu_last_idx + 1)) ? 1 : 2;
+            if (g_hw.apu_pending == 1) g_hw.apu_last_idx = v;
+        }
+        g_hw.apu_in[port] = v;                             /* loader echoes */
+        break;
     default:
-        if (port == 0 && v == 0xFF) { g_hw.apu_state = APU_IPL; break; }
-        break;                               /* commands: handled by native audio later */
+        apu_sync();
+        g_spc_in[port] = v;
+        break;
     }
 }
 
@@ -503,6 +541,8 @@ void hw_reset(const uint8_t *rom)
     memset(g_wram, 0x55, sizeof g_wram);   /* typical power-on pattern */
     cpu.E = 1; cpu.P = 0x34; cpu.S = 0x01FF;
     g_cycles = 0;
+    g_cycle_base = 0;
+    spc_reset();
     schedule();
 }
 
@@ -518,3 +558,5 @@ void hw_run(void)
         pc = g_ret;
     }
 }
+
+size_t hw_audio_read(int16_t *out, size_t max_frames) { return dsp_audio_read(out, max_frames); }
