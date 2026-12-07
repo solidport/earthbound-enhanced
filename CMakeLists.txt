@@ -64,7 +64,7 @@ if(EB_WIIU)
     endif()
 
     # Feasibility test for loading separately built modules (engine/game split)
-    add_executable(ebspiketest wiiu/spike/main.c)
+    add_executable(ebspiketest wiiu/spike/main.c wiiu/spike/modload.c)
     target_compile_options(ebspiketest PRIVATE -Wall -O2)
     wut_create_rpx(ebspiketest)
     wut_create_wuhb(ebspiketest NAME "EB+ Module Test" SHORTNAME "EB+ Test" AUTHOR "solidport")
@@ -72,6 +72,13 @@ if(EB_WIIU)
     set_target_properties(ebspike_rpl PROPERTIES OUTPUT_NAME ebspike)
     wut_add_exports(ebspike_rpl wiiu/spike/ebspike.def)
     wut_create_rpl(ebspike_rpl)
+    # relocatable test module for our own loader
+    add_library(testmod_obj OBJECT wiiu/spike/testmod.c)
+    target_compile_options(testmod_obj PRIVATE -O2 -mlongcall -msdata=none -G 0 -fno-common)
+    add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/testmod.elf
+        COMMAND ${CMAKE_C_COMPILER} -nostdlib -r -o ${CMAKE_BINARY_DIR}/testmod.elf $<TARGET_OBJECTS:testmod_obj>
+        DEPENDS testmod_obj $<TARGET_OBJECTS:testmod_obj> COMMAND_EXPAND_LISTS)
+    add_custom_target(testmod DEPENDS ${CMAKE_BINARY_DIR}/testmod.elf)
 
     # M0 controller/ROM diagnostics, kept as a separate app for testing
     add_executable(earthbound-diag wiiu/main.c wiiu/log.c)

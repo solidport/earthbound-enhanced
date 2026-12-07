@@ -11,6 +11,8 @@
 #include <whb/log.h>
 #include <whb/log_console.h>
 #include <whb/proc.h>
+#include <coreinit/core.h>
+#include "modload.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -18,6 +20,9 @@
 
 #define APP "fs:/vol/external01/wiiu/apps/earthbound-enhanced"
 static FILE *lf;
+int host_value = 100;
+static void say(const char *fmt, ...);
+void host_say(const char *msg, int value) { say("  [module] %s %d", msg, value); }
 
 static void say(const char *fmt, ...)
 {
@@ -29,35 +34,6 @@ static void say(const char *fmt, ...)
     WHBLogPrint(b);
     WHBLogConsoleDraw();
     if (lf) { fprintf(lf, "%s\n", b); fflush(lf); }
-}
-
-static void try_module(const char *name)
-{
-    OSDynLoad_Module m = NULL;
-    OSDynLoad_Error e = OSDynLoad_Acquire(name, &m);
-    say("Acquire(\"%s\") -> %d", name, (int)e);
-    if (e != OS_DYNLOAD_OK || !m) return;
-    int (*add)(int, int) = NULL;
-    int *val = NULL;
-    OSDynLoad_Error e1 = OSDynLoad_FindExport(m, OS_DYNLOAD_EXPORT_FUNC, "spike_add", (void **)&add);
-    OSDynLoad_Error e2 = OSDynLoad_FindExport(m, OS_DYNLOAD_EXPORT_DATA, "spike_value", (void **)&val);
-    say("  exports: func %d, data %d", (int)e1, (int)e2);
-    if (add) say("  spike_add(1,2) = %d (expect 1003)", add(1, 2));
-    if (val) say("  spike_value = %d (expect 4242)", *val);
-    OSDynLoad_Release(m);
-}
-
-static int copy_file(const char *from, const char *to)
-{
-    FILE *a = fopen(from, "rb"), *b = a ? fopen(to, "wb") : NULL;
-    if (!a || !b) { if (a) fclose(a); return -1; }
-    static char buf[65536];
-    size_t n;
-    int ok = 0;
-    while ((n = fread(buf, 1, sizeof buf, a)) > 0) if (fwrite(buf, 1, n, b) != n) { ok = -1; break; }
-    fclose(a);
-    if (fclose(b) != 0) ok = -1;
-    return ok;
 }
 
 int main(int argc, char **argv)
@@ -74,37 +50,47 @@ int main(int argc, char **argv)
     OSGetCodegenVirtAddrRange(&cg, &cgsize);
     say("1. codegen area: %p, %u bytes", cg, (unsigned)cgsize);
 
-    /* 2. RPL modules from the SD card and from the app bundle */
-    say("2. loading a module:");
-    try_module(APP "/ebspike.rpl");
-    try_module("/vol/external01/wiiu/apps/earthbound-enhanced/ebspike.rpl");
-    try_module("ebspike");
+    say("   codegen core %d, this thread on core %d", (int)OSGetCodegenCore(), (int)OSGetCoreId());
 
-    /* 3. can a running app replace its own .wuhb? */
-    say("3. replacing this app's own file:");
-    const char *self = APP "/ebspiketest.wuhb";
-    int c = copy_file(self, APP "/ebspiketest.tmp");
-    say("  copy self -> tmp: %d", c);
-    int r1 = rename(self, APP "/ebspiketest.bak");
-    say("  rename self -> bak: %d", r1);
-    int r2 = rename(APP "/ebspiketest.tmp", self);
-    say("  rename tmp -> self: %d", r2);
-    int r3 = remove(APP "/ebspiketest.bak");
-    say("  remove bak: %d", r3);
-    if (r1 != 0) remove(APP "/ebspiketest.tmp");
+    /* 2. our own loader: a separately built module, loaded into the codegen
+     *    area and run (this is how the game code would be loaded) */
+    say("2. own module loader:");
+    FILE *f = fopen(APP "/testmod.elf", "rb");
+    if (!f) {
+        say("  testmod.elf not found");
+    } else {
+        fseek(f, 0, SEEK_END); long n = ftell(f); rewind(f);
+        static uint8_t elfbuf[256 * 1024];
+        size_t got = (n > 0 && n <= (long)sizeof elfbuf) ? fread(elfbuf, 1, (size_t)n, f) : 0;
+        fclose(f);
+        static const modsym_t host[] = { { "host_say", (void *)host_say }, { "host_value", (void *)&host_value } };
+        module_t m;
+        if (modload(elfbuf, got, host, 2, &m) != 0) {
+            say("  load FAILED: %s", modload_error());
+        } else {
+            say("  loaded: code %u bytes at %p, data %u bytes, %d relocations", (unsigned)m.code_size, m.code,
+                (unsigned)m.data_size, m.nrel);
+            int (*run)(int) = (int (*)(int))modload_find(&m, "testmod_run");
+            int *counter = (int *)modload_find(&m, "counter");
+            say("  calling testmod_run(5) on core %d...", (int)OSGetCoreId());
+            int r = run ? run(5) : -1;
+            say("  result %d (expect 12054), counter %d (expect 12), host_value %d (expect 101)",
+                r, counter ? *counter : -1, host_value);
+            say("  %s", r == 12054 && host_value == 101 ? "MODULE LOADING WORKS" : "module result wrong");
+        }
+    }
 
-    /* 4. run code from ordinary memory (last: may crash the app) */
-    say("4. running code from normal memory (may freeze; that is a result too)...");
-    uint32_t *code = MEMAllocFromDefaultHeapEx(64, 64);
-    if (code) {
-        code[0] = 0x3860002A;   /* li r3, 42 */
-        code[1] = 0x4E800020;   /* blr */
-        DCFlushRange(code, 64);
-        ICInvalidateRange(code, 64);
-        int (*fn)(void) = (int (*)(void))code;
-        int v = fn();
-        say("  result %d (expect 42): normal memory CAN run code", v);
-        MEMFreeToDefaultHeap(code);
+    /* 3. can a running app write into its own .wuhb in place? (writes the
+     *    first byte back unchanged) */
+    say("3. writing to this app's own file in place:");
+    FILE *self = fopen(APP "/ebspiketest.wuhb", "r+b");
+    if (!self) say("  open for update: FAILED");
+    else {
+        int ch = fgetc(self);
+        fseek(self, 0, SEEK_SET);
+        int w = fputc(ch, self);
+        int c = fclose(self);
+        say("  open ok, write %s, close %d", w == ch ? "ok" : "FAILED", c);
     }
     say("");
     say("Done. Press HOME to exit. (Log: logs/spike.log)");
