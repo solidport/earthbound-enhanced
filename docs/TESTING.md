@@ -2,8 +2,8 @@
 
 ## One-time setup
 1. Wii U running **Aroma** (https://wiiu.hacks.guide).
-2. From the latest GitHub Actions run, download **`earthbound-wiiu-tester-bundle`**
-   and unzip it. It contains `ebpatch.exe` and `earthbound-wiiu.wuhb`.
+2. From the latest GitHub Actions run, download **`earthbound-enhanced-tester-bundle`**
+   and unzip it. It contains `ebpatch.exe` and `earthbound-enhanced.wuhb`.
 
 ## Each build
 1. Put the Wii U's SD card in your PC.
@@ -16,8 +16,8 @@
 
 Everything goes in one folder on the SD card:
 ```
-SD:/wiiu/apps/earthbound-wiiu/
-  earthbound-wiiu.wuhb   the app (shows on the Wii U Menu)
+SD:/wiiu/apps/earthbound-enhanced/
+  earthbound-enhanced.wuhb   the app (shows on the Wii U Menu)
   config.ini             settings
   rom/earthbound.sfc     your verified ROM
   logs/latest.log        this run's log (previous.log = the run before)
@@ -25,7 +25,7 @@ SD:/wiiu/apps/earthbound-wiiu/
 Only copy the `.wuhb`; an extra `.rpx` makes the app appear twice on the menu.
 
 ## Sending results
-- Log file: `SD:/wiiu/apps/earthbound-wiiu/logs/latest.log` (the run before is
+- Log file: `SD:/wiiu/apps/earthbound-enhanced/logs/latest.log` (the run before is
   `previous.log`). Copy it somewhere on your PC to send.
 - Live log over Wi-Fi: on your PC run `nc -ul 4405` (or devkitPro's
   `udplogserver`) while the app runs.

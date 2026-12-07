@@ -4,7 +4,7 @@
 #   cd /path/to/your/folder && ./build_wiiu_native.sh
 #
 # Uses repo/ (the project source) and native-gen/ (game code generated from
-# your ROM; it stays on your PC). Output: earthbound-wiiu.wuhb in this folder.
+# your ROM; it stays on your PC). Output: earthbound-enhanced.wuhb in this folder.
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE"
@@ -27,8 +27,8 @@ command -v cmake >/dev/null || { echo "MISSING: cmake. Run: pacman -S --needed c
 cmake -S repo -B build-wiiu -G "Unix Makefiles" \
   -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/WiiU.cmake" \
   -DEB_NATIVE_GEN="$HERE/native-gen" -DCMAKE_BUILD_TYPE=Release
-cmake --build build-wiiu --parallel 4 --target earthbound-wiiu_wuhb || cmake --build build-wiiu --parallel 4
-cp build-wiiu/earthbound-wiiu.wuhb "$HERE/earthbound-wiiu.wuhb"
+cmake --build build-wiiu --parallel 4 --target earthbound-enhanced_wuhb || cmake --build build-wiiu --parallel 4
+cp build-wiiu/earthbound-enhanced.wuhb "$HERE/earthbound-enhanced.wuhb"
 echo
-echo "== Done: $HERE/earthbound-wiiu.wuhb"
-echo "Copy it to SD:/wiiu/apps/earthbound-wiiu/ (replace the old one), or run ebpatch."
+echo "== Done: $HERE/earthbound-enhanced.wuhb"
+echo "Copy it to SD:/wiiu/apps/earthbound-enhanced/ (replace the old one), or run ebpatch."

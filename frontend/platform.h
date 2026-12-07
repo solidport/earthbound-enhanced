@@ -3,7 +3,8 @@
 #define EB_PLATFORM_H
 
 #ifdef __WIIU__
-#define EB_DATA_ROOT "fs:/vol/external01/wiiu/apps/earthbound-wiiu"
+#define EB_DATA_ROOT "fs:/vol/external01/wiiu/apps/earthbound-enhanced"
+#define EB_OLD_DATA_ROOT "fs:/vol/external01/wiiu/apps/earthbound-wiiu"   /* before 0.4.4 */
 #else
 #define EB_DATA_ROOT "."   /* PC: folder the game is run from */
 #endif

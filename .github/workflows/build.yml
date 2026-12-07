@@ -27,7 +27,7 @@ jobs:
       - name: Compile-check native runtime + frontend (stub game, not shipped)
         run: |
           cmake -S . -B build-stub -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/WiiU.cmake -DEB_NATIVE_GEN=$PWD/native/stub
-          cmake --build build-stub --parallel --target earthbound-wiiu
+          cmake --build build-stub --parallel --target earthbound-enhanced
       - uses: actions/upload-artifact@v4
         with:
           name: earthbound-diagnostics-wuhb
@@ -72,5 +72,5 @@ jobs:
       - run: rm -f bundle/*.rpx && ls -l bundle
       - uses: actions/upload-artifact@v4
         with:
-          name: earthbound-wiiu-tester-bundle
+          name: earthbound-enhanced-tester-bundle
           path: bundle/
