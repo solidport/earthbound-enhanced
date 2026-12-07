@@ -1,33 +1,77 @@
 # EarthBound Enhanced
 
-An unofficial native port of EarthBound (SNES) for Wii U (Aroma), with an
-optional Enhanced Mode, 3D view modes and an online shared world. PC, Linux
-and Android builds follow.
+An unofficial **native port** of EarthBound (SNES) for the Wii U (Aroma), with
+an optional Enhanced Mode. EarthBound's own code is translated to C and
+compiled for the console: no emulator. PC, Linux and Android builds follow.
 
-**This repository contains no game data.** You need your own EarthBound (USA)
-ROM (SHA-1 `d67a8ef36ef616bc39306aa1b486e1bd3047815a`). The `ebpatch` tool
-verifies it and sets up your SD card. Not affiliated with Nintendo, APE or
-HAL Laboratory. Not for sale.
+**This repository and its releases contain no game data or game code.** You
+need your own EarthBound (USA) ROM (SHA-1
+`d67a8ef36ef616bc39306aa1b486e1bd3047815a`). The game code is built from it
+on your PC and stays there. Not affiliated with Nintendo, APE or HAL
+Laboratory. Not for sale.
+
+## Features
+- Plays the original game 1:1 at 60 fps with native sound and saves.
+- **Enhanced Options** (right stick button, or **-** and **+** together):
+  - Display: native TV resolution (1080p), 4:3, pixel perfect, square pixels,
+    16:9 stretch and **true 16:9 widescreen** (more of the world on the
+    overworld and in battles), smoothing (off / sharp / soft), scanlines,
+    ambient side borders
+  - Sound: volume
+  - Controls: remap every game button, left stick on/off
+  - Interface: FPS counter
+- Updates through GitHub Releases (in-game updater in progress).
+
+Planned: randomizer, New Game+, 3D view modes, online co-op with a live
+server browser. See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## How it fits together (Wii U)
+```
+SD:/wiiu/apps/earthbound-enhanced/
+  earthbound-enhanced.wuhb   launcher (from Releases)
+  modules/engine.elf         engine: menus, graphics, sound... (from Releases)
+  modules/game.elf           game code, built from YOUR ROM on your PC
+  rom/earthbound.sfc         your ROM (verified copy)
+  saves/  logs/  settings.ini
+```
+The launcher loads both modules at start-up. Updating the engine never
+touches your game code or saves.
 
 ## Status
-Milestone **M0**: diagnostics app (ROM check + controller test + logging).
-See [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TESTING.md](docs/TESTING.md).
+| Milestone | |
+|---|---|
+| M0 Repo, CI, patcher, logging, controller test | done |
+| M1 Native game, sound, saves on Wii U | done |
+| M2 Enhanced Options, widescreen, remapping, updater, NG+ | in progress |
+| M3 Randomizer | data layer done |
+| M4 3D view modes | planned |
+| M5 Online co-op | designed ([docs/ONLINE.md](docs/ONLINE.md)) |
+| M6 One-click PC builder, WUP, Linux, Android | planned |
 
-## Building
-- **Wii U**: devkitPro with `wiiu-dev`, then
-  `cmake -S . -B build-wiiu -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/WiiU.cmake && cmake --build build-wiiu`
-- **Patcher/tests (host)**: `cmake -S . -B build && cmake --build build && ctest --test-dir build`
-- Every push builds both in GitHub Actions; artifacts are on the run page.
+Changes per version: [CHANGELOG.md](CHANGELOG.md).
+
+## Building (developers)
+- **Wii U**: devkitPro with `wiiu-dev`, `wiiu-sdl2`, `wiiu-cmake`.
+  - Launcher + engine (what Releases ship):
+    `cmake -S . -B build-wiiu -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/WiiU.cmake && cmake --build build-wiiu`
+  - Game module: generate the game code from your ROM with `tools/native`
+    (see [docs/NATIVE.md](docs/NATIVE.md)), then add `-DEB_NATIVE_GEN=<dir>`.
+- **Host tools and tests**: `cmake -S . -B build && cmake --build build && ctest --test-dir build`
+- **Releases**: push a tag `vX.Y.Z` matching `common/version.h`; GitHub
+  Actions builds and publishes the launcher, engine, patcher and `latest.json`.
 
 ## Layout
 ```
-common/          shared code (SHA-1, ROM identification, version)
-wiiu/            Wii U app (wut)
-tools/patcher/   ebpatch: verify ROM, prepare SD card
-tests/           host tests
-docs/            roadmap, online design, testing guide
+frontend/        engine front end: video, audio, input, Enhanced Options
+native/runtime/  native hardware layer: CPU helpers, picture, sound chip, widescreen
+wiiu/launcher/   Wii U launcher and module loader
+tools/native/    translators that turn the game's code into C (run on your ROM)
+tools/patcher/   ebpatch: verify ROM, prepare the SD card
+common/          shared code (SHA-1, ROM identification, randomizer, version)
+docs/            roadmap, native port, online design, testing guide
 ```
 
 ## Credits
-- ebsrc disassembly by Herringway and contributors (reference for M1+)
-- wut / devkitPro, Aroma by Maschell
+- ebsrc disassembly by Herringway and contributors
+- wut / devkitPro, Aroma by Maschell, SDL2 Wii U port
+- reference core (development reference only, never shipped)

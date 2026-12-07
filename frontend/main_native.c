@@ -521,7 +521,7 @@ static void audio_frame(void)
     rs_last[0] = in[(n - 1) * 2];
     rs_last[1] = in[(n - 1) * 2 + 1];
     if (queued > (Uint32)audio_rate / 3) SDL_ClearQueuedAudio(audio_dev);   /* far too much queued (after a pause): resync */
-    if (queued < 64) {
+    if (queued < 64 && g_hw.frame > 120) {      /* empty at start-up is normal */
         static Uint32 underruns;
         if ((++underruns & 63) == 1) eb_log("audio: buffer ran dry (%u times)", underruns);
     }

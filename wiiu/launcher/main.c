@@ -35,7 +35,7 @@
 extern const modsym_t eb_host_syms[];     /* generated: everything the modules may call */
 extern const int eb_host_sym_count;
 
-#define LAUNCHER_VERSION 1
+#include "launcher_version.h"
 
 static uint8_t *read_all(const char *path, size_t *len)
 {
@@ -108,6 +108,6 @@ int main(int argc, char **argv)
                     "Rebuild the game code: run the patcher on your PC (the new version needs it).");
     }
     *slot = desc;
-    if (launcher_version) *launcher_version = LAUNCHER_VERSION;
+    if (launcher_version) *launcher_version = EB_LAUNCHER_VERSION;
     return engine_main(argc, argv);
 }
