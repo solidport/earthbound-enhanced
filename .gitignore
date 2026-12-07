@@ -1,0 +1,18 @@
+# Never commit game data
+*.sfc
+*.smc
+*.fig
+*.swc
+rom/
+assets/extracted/
+
+# Build output
+build*/
+*.rpx
+*.wuhb
+*.elf
+*.exe
+
+# Logs from testers
+logs/
+*.log

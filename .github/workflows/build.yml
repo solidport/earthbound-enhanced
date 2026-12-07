@@ -1,0 +1,76 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  wiiu:
+    name: Wii U (WUHB)
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitppc:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Check Wii U SDL2 (preinstalled in the devkitPro image)
+        run: |
+          ls $DEVKITPRO/portlibs/wiiu/lib | grep -i sdl || true
+          ls $DEVKITPRO/portlibs/wiiu/lib/cmake 2>/dev/null || true
+      - name: Ensure CMake
+        run: command -v cmake || (apt-get update && apt-get install -y cmake)
+      - name: Configure
+        run: cmake -S . -B build-wiiu -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/WiiU.cmake -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build-wiiu --parallel
+      - name: Compile-check native runtime + frontend (stub game, not shipped)
+        run: |
+          cmake -S . -B build-stub -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/WiiU.cmake -DEB_NATIVE_GEN=$PWD/native/stub
+          cmake --build build-stub --parallel --target earthbound-wiiu
+      - uses: actions/upload-artifact@v4
+        with:
+          name: earthbound-diagnostics-wuhb
+          path: build-wiiu/earthbound-diag.wuhb
+
+  tools:
+    name: Patcher (Windows + Linux) and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Install SDL2
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
+      - name: Host build and tests
+        run: |
+          cmake -S . -B build-host -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-host --parallel
+          ctest --test-dir build-host --output-on-failure
+      - name: Windows patcher (mingw-w64, static)
+        run: |
+          sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+          x86_64-w64-mingw32-gcc -O2 -static -Wall -Icommon \
+            tools/patcher/patcher.c common/sha1.c common/rominfo.c common/randomizer.c -o ebpatch.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ebpatch-windows
+          path: ebpatch.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ebpatch-linux
+          path: build-host/ebpatch
+
+
+  package:
+    name: Tester bundle (Windows)
+    needs: [wiiu, tools]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: ebpatch-windows, path: bundle }
+      - run: rm -f bundle/*.rpx && ls -l bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: earthbound-wiiu-tester-bundle
+          path: bundle/
