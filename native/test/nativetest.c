@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <math.h>
 
 static jmp_buf stop_jmp;
 
@@ -65,6 +66,14 @@ static void trace_report(void)
 static unsigned target_frames, first_mismatch_frame;
 static uint8_t *ref_wram_frames;      /* reference WRAM for each frame */
 static uint16_t *ref_video_frames;    /* reference picture for each frame */
+static double *ref_rms, *nat_rms;      /* audio loudness per frame */
+
+static double rms_of(const int16_t *buf, size_t frames)
+{
+    double acc = 0;
+    for (size_t i = 0; i < frames * 2; i++) acc += (double)buf[i] * buf[i];
+    return frames ? sqrt(acc / (frames * 2)) : 0;
+}
 static unsigned ref_frames;
 static unsigned best_offset;
 
@@ -108,6 +117,11 @@ void hw_frame_hook(void)
         if (best > 64 && !first_mismatch_frame) first_mismatch_frame = f;
     }
     g_hw.pad[0] = script_pad(f);
+    {
+        static int16_t abuf[8192 * 2];
+        size_t n = hw_audio_read(abuf, 8192);
+        if (nat_rms && f <= target_frames) nat_rms[f - 1] = rms_of(abuf, n);
+    }
     if (f >= target_frames) { trace_report(); longjmp(stop_jmp, 1); }
     memset(trace_count, 0, sizeof trace_count);
     memset(io_reads, 0, sizeof io_reads);
@@ -136,12 +150,19 @@ int main(int argc, char **argv)
     ref_frames = perf ? 1 : target_frames + 4;
     ref_wram_frames = malloc((size_t)ref_frames * 0x20000);
     ref_video_frames = malloc((size_t)ref_frames * 256 * 224 * 2);
+    ref_rms = calloc(ref_frames + 8, sizeof(double));
+    nat_rms = calloc(target_frames + 8, sizeof(double));
     eb_core_init(ref_log);
     eb_core_load(image, info.size);
     for (unsigned f = 1; f <= ref_frames; f++) {
         eb_core_set_input(0, to_ref_pad(script_pad(f)));
         eb_core_run_frame();
         memcpy(ref_wram_frames + (size_t)(f - 1) * 0x20000, eb_core_wram(), 0x20000);
+        {
+            static int16_t abuf[8192 * 2];
+            size_t n = eb_core_audio_read(abuf, 8192);
+            ref_rms[f - 1] = rms_of(abuf, n);
+        }
         unsigned w, h; size_t pitch;
         const uint16_t *px = eb_core_frame(&w, &h, &pitch);
         for (unsigned y = 0; y < 224; y++)
@@ -159,6 +180,34 @@ int main(int argc, char **argv)
     double secs = (double)(clock() - t0) / CLOCKS_PER_SEC;
     printf("\nnative: %u frames in %.2f s (%.0f fps), stopped %s\n", g_hw.frame, secs,
            g_hw.frame / (secs > 0 ? secs : 1), r == 1 ? "normally" : "on an error");
+    if (getenv("EB_RMS_DUMP")) {          /* loudness numbers only, for analysis */
+        FILE *o = fopen(getenv("EB_RMS_DUMP"), "w");
+        for (unsigned f = 0; f < target_frames && f < ref_frames; f++) fprintf(o, "%.1f %.1f\n", nat_rms[f], ref_rms[f]);
+        fclose(o);
+    }
+    if (!perf) {
+        /* audio: compare loudness envelopes (aligned within +-3 frames) */
+        unsigned from = 300, to = g_hw.frame < target_frames ? g_hw.frame : target_frames;
+        double best_corr = -2; int best_k = 0; double sn = 0, sr = 0;
+        for (int k = -3; k <= 3; k++) {
+            double mx = 0, my = 0, sxy = 0, sxx = 0, syy = 0; unsigned cnt = 0;
+            for (unsigned f = from; f < to; f++) {
+                int rf = (int)f + k; if (rf < 0 || rf >= (int)ref_frames) continue;
+                mx += nat_rms[f]; my += ref_rms[rf]; cnt++;
+            }
+            if (!cnt) continue;
+            mx /= cnt; my /= cnt;
+            for (unsigned f = from; f < to; f++) {
+                int rf = (int)f + k; if (rf < 0 || rf >= (int)ref_frames) continue;
+                double dx = nat_rms[f] - mx, dy = ref_rms[rf] - my;
+                sxy += dx * dy; sxx += dx * dx; syy += dy * dy;
+            }
+            double c = (sxx > 0 && syy > 0) ? sxy / sqrt(sxx * syy) : 0;
+            if (c > best_corr) { best_corr = c; best_k = k; sn = mx; sr = my; }
+        }
+        printf("audio: loudness envelope correlation with reference %.3f (offset %d), mean level native %.0f vs reference %.0f\n",
+               best_corr, best_k, sn, sr);
+    }
     printf("vram words set: %u, apu booted: %d\n",
            (unsigned)({ unsigned c = 0; for (int i = 0; i < 0x8000; i++) c += g_ppu.vram[i] != 0; c; }), g_hw.apu_booted);
     (void)best_offset;

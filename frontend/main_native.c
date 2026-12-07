@@ -7,6 +7,7 @@
  * what fixes the "Close Software" hang of 0.1.0).
  */
 #include "snes_hw.h"
+#include "dsp.h"
 #include "platform.h"
 #include "rominfo.h"
 #include "version.h"
@@ -170,6 +171,7 @@ void hw_frame_hook(void)
     uint16_t pad = read_input();
     if (pad != last) { eb_log("input: %04X", pad); last = pad; }
     g_hw.pad[0] = pad;
+    audio_frame();
 
     SDL_UpdateTexture(tex, NULL, g_frame, 256 * 2);
     int dh = WIN_H, dw = WIN_H * 4 / 3;
@@ -189,26 +191,60 @@ void hw_frame_hook(void)
 }
 
 /* ----------------------------------------------------------------- audio */
-/* Until the native sound engine lands, open the audio device and play
- * silence. Owning the audio output also stops the Wii U Menu music from
- * continuing in the background. */
+/* The native sound chip produces 32 kHz stereo. Each frame we resample it
+ * to the device rate and queue it. The resampling ratio is nudged by how
+ * full the queue is, so small clock differences (the game runs at 60.1 Hz,
+ * the TV at 60 Hz) never cause gaps or a growing delay. */
 static SDL_AudioDeviceID audio_dev;
-
-static void audio_silence(void *ud, Uint8 *stream, int len)
-{
-    (void)ud;
-    memset(stream, 0, (size_t)len);
-}
+static int audio_rate = 48000;
+static double rs_pos;                    /* fractional read position */
+static int16_t rs_last[2];
 
 static void audio_open(void)
 {
     SDL_AudioSpec want, have;
     SDL_zero(want);
     want.freq = 48000; want.format = AUDIO_S16SYS; want.channels = 2; want.samples = 1024;
-    want.callback = audio_silence;
-    audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
-    if (audio_dev) { SDL_PauseAudioDevice(audio_dev, 0); eb_log("audio: open (%d Hz), silent until native sound lands", have.freq); }
-    else eb_log("audio: unavailable (%s)", SDL_GetError());
+    audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
+    if (audio_dev) {
+        audio_rate = have.freq;
+        SDL_PauseAudioDevice(audio_dev, 0);
+        eb_log("audio: open (%d Hz)", have.freq);
+    } else {
+        eb_log("audio: unavailable (%s)", SDL_GetError());
+    }
+}
+
+static void audio_frame(void)
+{
+    static int16_t in[4096 * 2];
+    static int16_t out[8192 * 2];
+    size_t n = hw_audio_read(in, 4096);
+    if (!audio_dev || n == 0) return;
+
+    Uint32 queued = SDL_GetQueuedAudioSize(audio_dev) / 4;       /* frames */
+    Uint32 target = (Uint32)(audio_rate / 15);                    /* ~66 ms */
+    double adjust = 1.0 + 0.005 * ((double)target - (double)queued) / (double)target;
+    if (adjust < 0.99) adjust = 0.99;
+    if (adjust > 1.01) adjust = 1.01;
+    double step = (double)DSP_RATE / (double)audio_rate / adjust;   /* input frames per output frame */
+
+    size_t o = 0;
+    while (rs_pos < (double)n && o < 8192) {
+        size_t i = (size_t)rs_pos;
+        double f = rs_pos - (double)i;
+        const int16_t *p0 = i == 0 ? rs_last : &in[(i - 1) * 2];
+        const int16_t *p1 = &in[i * 2];
+        out[o * 2] = (int16_t)(p0[0] + (p1[0] - p0[0]) * f);
+        out[o * 2 + 1] = (int16_t)(p0[1] + (p1[1] - p0[1]) * f);
+        o++;
+        rs_pos += step;
+    }
+    rs_pos -= (double)n;
+    rs_last[0] = in[(n - 1) * 2];
+    rs_last[1] = in[(n - 1) * 2 + 1];
+    if (queued > (Uint32)audio_rate / 4) SDL_ClearQueuedAudio(audio_dev);   /* fell far behind: resync */
+    SDL_QueueAudio(audio_dev, out, (Uint32)(o * 4));
 }
 
 /* ------------------------------------------------------------------ main */

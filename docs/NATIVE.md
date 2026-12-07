@@ -26,8 +26,9 @@ never part of a shipped build.
 5. **Native hardware layer**: PPU renderer, DMA, HDMA, maths unit, timing
    (`native/runtime`). Status: **working**: title/attract frames are 99.9%
    pixel-identical to the reference and game RAM matches to within ~25 bytes
-   (timing counters). Sound: the port protocol is modelled; the native sound
-   driver and mixer are next. GX2 renderer for higher resolutions later. These are console chips, not game code, so they
+   (timing counters). Sound: the game's SPC700 sound driver is translated to C
+   (`recomp_spc.py`, ~8,200 instructions) and runs on a native S-DSP
+   (`dsp.c`): 8 voices, BRR, ADSR/GAIN, echo FIR, noise, pitch modulation. GX2 renderer for higher resolutions later. These are console chips, not game code, so they
    are written natively; this is where widescreen, resolution and 3D hook in.
 6. **Compile** with the toolchain bundled in the patcher and package WUHB/WUP,
    Windows, Linux, Android.

@@ -28,3 +28,5 @@ if [ "$SUM" != "d67a8ef36ef616bc39306aa1b486e1bd3047815a" ]; then
 fi
 echo "rebuilt ROM matches your cartridge byte for byte"
 python3 "$HERE/codemap.py" . build/earthbound.dbg "$ROM" build/codemap.tsv
+python3 "$HERE/recomp65.py" "$ROM" build/codemap.tsv build/earthbound.dbg build/native-gen
+python3 "$HERE/recomp_spc.py" "$ROM" build/native-gen
