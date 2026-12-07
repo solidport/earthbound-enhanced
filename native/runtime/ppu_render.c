@@ -315,6 +315,9 @@ void ppu_render_line(int y)
     W = 256 + 2 * M;
     uint16_t *out = M ? &g_frame_wide[(y - 1) * W] : &g_frame[(y - 1) * 256];
     uint8_t inidisp = R(0x00);
+    /* Line 224 often holds leftovers from the tile maps (EarthBound never
+     * clears that row); TVs hid it in the overscan, the GamePad shows it. */
+    if (y == 224) inidisp |= 0x80;
     if (inidisp & 0x80) {
         memset(out, 0, (size_t)W * 2);
         if (M) memset(&g_frame[(y - 1) * 256], 0, 256 * 2);
