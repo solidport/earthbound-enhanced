@@ -14,7 +14,12 @@
 #define EB_SCR_W 256
 #define EB_SCR_H 224
 
-enum { EB_SIZE_4_3, EB_SIZE_PIXEL, EB_SIZE_SQUARE, EB_SIZE_STRETCH, EB_SIZE_COUNT };
+enum { EB_SIZE_4_3, EB_SIZE_PIXEL, EB_SIZE_SQUARE, EB_SIZE_STRETCH, EB_SIZE_WIDE, EB_SIZE_COUNT };
+
+/* Widescreen: 42 extra columns each side, 340x224 shown at 16:9 with the
+ * same pixel shape as 4:3 mode. */
+#define EB_WIDE_MARGIN 42
+#define EB_WIDE_W (256 + 2 * EB_WIDE_MARGIN)
 enum { EB_SMOOTH_OFF, EB_SMOOTH_SHARP, EB_SMOOTH_SOFT, EB_SMOOTH_COUNT };
 enum { EB_SCAN_OFF, EB_SCAN_LIGHT, EB_SCAN_STRONG, EB_SCAN_COUNT };
 enum { EB_BORDER_BLACK, EB_BORDER_AMBIENT, EB_BORDER_COUNT };
@@ -52,7 +57,9 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game);
 /* Small text helpers, also used for the FPS counter. */
 int  eb_text_width(const char *s);
 void eb_draw_text(uint16_t *buf, int x, int y, const char *s, uint16_t color);
-void eb_draw_fps(uint16_t *buf, double fps);
+void eb_draw_fps(uint16_t *buf, int width, double fps);   /* width: 256 or EB_WIDE_W */
+/* Darkens a picture the way the open menu does (for widescreen sides). */
+void eb_dim(uint16_t *px, size_t n);
 
 extern const char *const eb_size_names[EB_SIZE_COUNT];
 extern const char *const eb_smooth_names[EB_SMOOTH_COUNT];

@@ -56,6 +56,16 @@ void spc_start(uint16_t pc);
 void spc_run_until(uint64_t target);
 extern uint16_t g_frame[256 * 224];  /* RGB565, last completed lines */
 
+/* Widescreen rendering (see ppu_render.c). Width is 256 + 2 * g_wide_margin. */
+#define PPU_WIDE_MARGIN_MAX 64
+#define PPU_WIDE_MAX (256 + 2 * PPU_WIDE_MARGIN_MAX)
+extern uint16_t g_frame_wide[PPU_WIDE_MAX * 224];
+extern int g_wide_margin;
+extern uint8_t g_wide_bg_mask;       /* BG layers widened this frame (widescreen.c) */
+extern int g_wide_overworld;
+void wide_frame_start(void);
+int  wide_check_visible(int *total);
+
 /* provided by the frontend */
 void hw_frame_hook(void);          /* once per frame at vblank start */
 void hw_log(const char *fmt, ...);

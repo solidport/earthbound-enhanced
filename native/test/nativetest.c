@@ -121,7 +121,7 @@ static void menu_shots(const char *dir)
     eb_menu_init(shot_rom, shot_rom_size);
     save_ppm(dir, "game", g_frame);
     memcpy(out, g_frame, sizeof out);
-    eb_draw_fps(out, 59.9);
+    eb_draw_fps(out, 256, 59.9);
     save_ppm(dir, "fps", out);
     eb_menu_open();
     for (int i = 0; i < 10; i++) eb_menu_update(0, 0);
