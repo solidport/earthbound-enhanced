@@ -33,7 +33,7 @@ mkdir -p "$HERE/modules"
 cp build-wiiu/modules/engine.elf build-wiiu/modules/game.elf "$HERE/modules/"
 ls -l "$HERE/modules"
 # optional test apps (never needed to play): list targets in build_extra.txt
-[ -z "$EB_EXTRA" ] && [ -f build_extra.txt ] && EB_EXTRA="$(cat build_extra.txt)"
+[ -z "$EB_EXTRA" ] && [ -f build_extra.txt ] && EB_EXTRA="$(grep -v '^#' build_extra.txt | tr '\n' ' ' | xargs)"
 if [ -n "$EB_EXTRA" ]; then
   cmake --build build-wiiu --parallel 4 --target $EB_EXTRA && echo "== extra targets built: $EB_EXTRA"
 fi
