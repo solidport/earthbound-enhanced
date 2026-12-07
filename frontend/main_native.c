@@ -21,8 +21,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define WIN_W 1280
-#define WIN_H 720
+/* Output size. On Wii U this is the TV mode set in System Settings
+ * (1920x1080, 1280x720 or 854x480), so a 1080p TV gets a true 1080p picture.
+ * On PC it follows the window (and the desktop when full screen). */
+static int out_w = 1280, out_h = 720;
+static int sharp_factor = 3;
+static int perf_reset;
 
 static SDL_Window *win;
 static SDL_Renderer *ren;
@@ -204,6 +208,7 @@ static void open_menu(void)
     }
     eb_log("menu: closed");
     input_hold = 1;
+    perf_reset = 1;
     if (quit_requested) longjmp(exit_jmp, 1);
 }
 
@@ -211,9 +216,17 @@ static void open_menu(void)
 static void make_textures(void)
 {
     tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, 256, 224);
-    tex_sharp = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, 256 * 3, 224 * 3);
+    /* Sharp smoothing: blow the picture up by a whole number first (crisp),
+     * then let the GPU smooth only the last, fractional step. */
+    SDL_DisplayMode dm;
+    int max_h = (SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.h > out_h) ? dm.h : out_h;
+    sharp_factor = (max_h + 223) / 224;
+    if (sharp_factor < 2) sharp_factor = 2;
+    if (sharp_factor > 6) sharp_factor = 6;
+    tex_sharp = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, 256 * sharp_factor, 224 * sharp_factor);
     tex_glow = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, 16, 14);
-    if (!tex_sharp) eb_log("video: no render targets (%s); Sharp falls back to Soft", SDL_GetError());
+    if (tex_sharp) eb_log("video: sharp smoothing at %dx", sharp_factor);
+    else eb_log("video: no render targets (%s); Sharp falls back to Soft", SDL_GetError());
 
     /* scanlines: one transparent row, one dark row, per game line */
     tex_scan = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STATIC, 1, 448);
@@ -230,24 +243,33 @@ static SDL_Rect picture_rect(void)
 {
     int w, h;
     switch (g_settings.picture_size) {
-    case EB_SIZE_PIXEL:   w = 256 * 3; h = 224 * 3; break;
-    case EB_SIZE_SQUARE:  h = WIN_H; w = WIN_H * 256 / 224; break;
-    case EB_SIZE_STRETCH: w = WIN_W; h = WIN_H; break;
-    default:              h = WIN_H; w = WIN_H * 4 / 3; break;
+    case EB_SIZE_PIXEL: {
+        int k = out_w / 256 < out_h / 224 ? out_w / 256 : out_h / 224;
+        if (k < 1) k = 1;
+        w = 256 * k; h = 224 * k;               /* 4x (1024x896) on a 1080p TV */
+        break;
     }
-    SDL_Rect r = { (WIN_W - w) / 2, (WIN_H - h) / 2, w, h };
+    case EB_SIZE_SQUARE:  h = out_h; w = out_h * 256 / 224; break;
+    case EB_SIZE_STRETCH: w = out_w; h = out_h; break;
+    default:              h = out_h; w = out_h * 4 / 3; break;
+    }
+    if (w > out_w) { h = h * out_w / w; w = out_w; }
+    SDL_Rect r = { (out_w - w) / 2, (out_h - h) / 2, w, h };
     return r;
 }
 
 static void present(const uint16_t *px)
 {
     SDL_UpdateTexture(tex, NULL, px, 256 * 2);
+#ifndef __WIIU__
+    SDL_GetRendererOutputSize(ren, &out_w, &out_h);
+#endif
     SDL_Rect dst = picture_rect();
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
 
     /* ambient side borders: the picture shrunk to 16x14, then blown up softly */
-    if (g_settings.border == EB_BORDER_AMBIENT && dst.w < WIN_W && tex_glow) {
+    if (g_settings.border == EB_BORDER_AMBIENT && dst.w < out_w && tex_glow) {
         SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
         if (SDL_SetRenderTarget(ren, tex_glow) == 0) {
             SDL_RenderCopy(ren, tex, NULL, NULL);
@@ -326,7 +348,8 @@ void hw_frame_hook(void)
         present(g_frame);
     }
 
-    static Uint32 t30;
+    static Uint32 t30, t0;
+    if (perf_reset) { t30 = t0 = 0; perf_reset = 0; }   /* time in the menu is not game time */
     if ((g_hw.frame % 30) == 0) {
         Uint32 now = SDL_GetTicks();
         if (t30 && now > t30) fps_now = 30000.0 / (now - t30);
@@ -334,7 +357,6 @@ void hw_frame_hook(void)
     }
     if ((g_hw.frame % 60) == 0) {
         sram_flush();
-        static Uint32 t0;
         Uint32 now = SDL_GetTicks();
         if (t0 && (g_hw.frame % 600) == 0) eb_log("perf: %.1f fps", 600000.0 / (now - t0));
         if ((g_hw.frame % 600) == 0) t0 = now;
@@ -416,10 +438,22 @@ int main(int argc, char **argv)
         return 1;
     }
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
-    win = SDL_CreateWindow("EarthBound Enhanced", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, WIN_W, WIN_H, SDL_WINDOW_RESIZABLE);
+#ifdef __WIIU__
+    {
+        SDL_DisplayMode dm;
+        if (SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.w > 0 && dm.h > 0) { out_w = dm.w; out_h = dm.h; }
+    }
+#endif
+    win = SDL_CreateWindow("EarthBound Enhanced", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, out_w, out_h, SDL_WINDOW_RESIZABLE);
     ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC) : NULL;
     if (!ren) { eb_log("renderer failed: %s", SDL_GetError()); SDL_Quit(); eb_log_shutdown(); return 1; }
-    SDL_RenderSetLogicalSize(ren, WIN_W, WIN_H);
+    SDL_GetRendererOutputSize(ren, &out_w, &out_h);
+    eb_log("video: output %dx%d", out_w, out_h);
+    {
+        char info[64];
+        snprintf(info, sizeof info, "Picture output: %d x %d", out_w, out_h);
+        eb_menu_set_info(info);
+    }
     if (eb_settings_load(EB_SETTINGS_FILE)) eb_log("settings: loaded %s", EB_SETTINGS_FILE);
     else eb_log("settings: defaults (no %s yet)", EB_SETTINGS_FILE);
     make_textures();
