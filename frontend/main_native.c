@@ -688,6 +688,7 @@ int eb_engine_main(int argc, char **argv)
 #endif
     win = SDL_CreateWindow("EarthBound Enhanced", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, out_w, out_h, SDL_WINDOW_RESIZABLE);
     ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC) : NULL;
+    if (win && !ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);   /* no graphics driver: still play */
     if (!ren) { eb_log("renderer failed: %s", SDL_GetError()); SDL_Quit(); eb_log_shutdown(); return 1; }
     SDL_GetRendererOutputSize(ren, &out_w, &out_h);
     eb_log("video: output %dx%d", out_w, out_h);
