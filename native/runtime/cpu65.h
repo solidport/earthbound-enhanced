@@ -298,6 +298,7 @@ extern int g_shadow_sp;
 #define SHADOW_PUSH(a) do { if (g_shadow_sp < SHADOW_MAX) g_shadow[g_shadow_sp] = (a); g_shadow_sp++; } while (0)
 #define SHADOW_POP()   do { if (g_shadow_sp > 0) g_shadow_sp--; } while (0)
 void rt_return(uint32_t target);
+void eb_hook_oam_xhigh(void);       /* widescreen.c */
 void rt_wait_interrupt(void);               /* WAI */
 void rt_stop(uint32_t at);                  /* STP / BRK / COP */
 
