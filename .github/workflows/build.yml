@@ -39,7 +39,7 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
           x86_64-w64-mingw32-gcc -O2 -static -Wall -Icommon \
-            tools/patcher/patcher.c common/sha1.c common/rominfo.c -o ebpatch.exe
+            tools/patcher/patcher.c common/sha1.c common/rominfo.c common/randomizer.c -o ebpatch.exe
       - uses: actions/upload-artifact@v4
         with:
           name: ebpatch-windows

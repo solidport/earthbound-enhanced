@@ -5,7 +5,7 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
 # Code shared by the game, the patcher and the tests. No game data.
-add_library(ebcommon STATIC common/sha1.c common/rominfo.c)
+add_library(ebcommon STATIC common/sha1.c common/rominfo.c common/randomizer.c)
 target_include_directories(ebcommon PUBLIC common)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "CafeOS" OR WIIU OR NINTENDO_WIIU)

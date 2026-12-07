@@ -185,37 +185,65 @@ static int dir_exists(const char *path)
     return 0;
 }
 
-/* Windows: list removable drives so the user can just press Enter. Returns
- * the drive letter of the only removable drive, or 0 if none/several. */
-static char list_removable_drives(void)
+/* Find likely SD cards and print them. Writes the best guess into `best`
+ * (empty if none). Preference: a removable drive that already has a /wiiu
+ * folder (an Aroma SD card), then the only removable drive. Some USB card
+ * readers report as fixed disks, so fixed drives with /wiiu count too.
+ * Linux: removable media mounted under /media or /run/media. */
+static void detect_sd_cards(char *best, size_t cap)
 {
+    char wiiu_hit[1024] = "", only[1024] = "";
+    int count = 0;
+    best[0] = '\0';
 #ifdef _WIN32
     DWORD mask = GetLogicalDrives();
-    char only = 0;
-    int count = 0;
     for (int i = 2; i < 26; i++) {           /* skip A: and B: */
         if (!(mask & (1u << i))) continue;
         char root[4] = { (char)('A' + i), ':', '\\', '\0' };
-        if (GetDriveTypeA(root) != DRIVE_REMOVABLE) continue;
-        char label[MAX_PATH + 1] = "";
-        char fs[MAX_PATH + 1] = "";
+        UINT type = GetDriveTypeA(root);
+        if (type != DRIVE_REMOVABLE && type != DRIVE_FIXED) continue;
+        char label[MAX_PATH + 1] = "", fs[MAX_PATH + 1] = "";
         DWORD serial = 0, maxlen = 0, flags = 0;
         if (!GetVolumeInformationA(root, label, sizeof label, &serial, &maxlen, &flags, fs, sizeof fs))
             continue;                        /* empty card reader slot */
+        char letter[3] = { (char)('A' + i), ':', '\0' };
+        char probe[16];
+        snprintf(probe, sizeof probe, "%s/wiiu", letter);
+        int has_wiiu = dir_exists(probe);
+        if (type == DRIVE_FIXED && !has_wiiu) continue;   /* ordinary hard disk */
         ULARGE_INTEGER total;
         total.QuadPart = 0;
         GetDiskFreeSpaceExA(root, NULL, &total, NULL);
-        if (count == 0) printf("\nRemovable drives found:\n");
-        printf("  %c:  %-16s %s, %.1f GB\n", 'A' + i, label[0] ? label : "(no label)", fs,
-               (double)total.QuadPart / (1024.0 * 1024.0 * 1024.0));
-        only = (char)('A' + i);
+        if (count == 0) printf("SD cards found:\n");
+        printf("  %s  %-16s %-6s %6.1f GB%s\n", letter, label[0] ? label : "(no label)", fs,
+               (double)total.QuadPart / (1024.0 * 1024.0 * 1024.0),
+               has_wiiu ? "   <- Wii U SD card" : "");
+        if (has_wiiu && !wiiu_hit[0]) snprintf(wiiu_hit, sizeof wiiu_hit, "%s", letter);
+        snprintf(only, sizeof only, "%s", letter);
         count++;
     }
-    if (count == 0) printf("\nNo removable drives found. Is the SD card inserted?\n");
-    return count == 1 ? only : 0;
 #else
-    return 0;
+    FILE *m = fopen("/proc/mounts", "r");
+    char line[2048];
+    while (m && fgets(line, sizeof line, m)) {
+        char dev[512], dir[1024], fs[64];
+        if (sscanf(line, "%511s %1023s %63s", dev, dir, fs) != 3) continue;
+        if (strncmp(dir, "/media/", 7) != 0 && strncmp(dir, "/run/media/", 11) != 0) continue;
+        if (strcmp(fs, "vfat") != 0 && strcmp(fs, "exfat") != 0 && strcmp(fs, "fuseblk") != 0) continue;
+        char probe[1100];
+        snprintf(probe, sizeof probe, "%s/wiiu", dir);
+        int has_wiiu = dir_exists(probe);
+        if (count == 0) printf("SD cards found:\n");
+        printf("  %s (%s)%s\n", dir, fs, has_wiiu ? "   <- Wii U SD card" : "");
+        if (has_wiiu && !wiiu_hit[0]) snprintf(wiiu_hit, sizeof wiiu_hit, "%s", dir);
+        snprintf(only, sizeof only, "%s", dir);
+        count++;
+    }
+    if (m) fclose(m);
 #endif
+    if (count == 0) printf("No SD card found yet. Insert it now if you like; you can still type a drive.\n");
+    if (wiiu_hit[0]) snprintf(best, cap, "%s", wiiu_hit);
+    else if (count == 1) snprintf(best, cap, "%s", only);
 }
 
 static void prompt(const char *question, char *out, size_t cap)
@@ -233,6 +261,12 @@ int main(int argc, char **argv)
 
     printf("EarthBound Wii U - SD card patcher v%s\n", EB_VERSION_STRING);
     printf("You must supply your own legally obtained EarthBound (USA) ROM.\n\n");
+
+    char detected[1024] = "";
+    if (argc < 3) {   /* interactive: look for the SD card straight away */
+        detect_sd_cards(detected, sizeof detected);
+        printf("\n");
+    }
 
     if (argc >= 2) { snprintf(rom_path, sizeof rom_path, "%s", argv[1]); clean_path(rom_path); }
     if (argc >= 3) { snprintf(sd_root, sizeof sd_root, "%s", argv[2]); clean_path(sd_root); }
@@ -259,15 +293,17 @@ int main(int argc, char **argv)
     }
 
     while (!sd_root[0]) {
-        char suggested = list_removable_drives();
-        if (suggested)
-            printf("\nSD card drive letter [press Enter for %c]: ", suggested);
+        if (detected[0])
+            printf("\nSD card [press Enter for %s, or type a drive letter like F]: ", detected);
         else
             printf("\nSD card drive letter (e.g. F): ");
         fflush(stdout);
         if (!fgets(sd_root, sizeof sd_root, stdin)) { free(data); return fail("no SD card given", NULL); }
         clean_path(sd_root);
-        if (!sd_root[0] && suggested) { sd_root[0] = suggested; sd_root[1] = '\0'; }
+        if (!sd_root[0]) {
+            if (detected[0]) snprintf(sd_root, sizeof sd_root, "%s", detected);
+            else { detect_sd_cards(detected, sizeof detected); continue; }   /* re-scan */
+        }
         normalize_sd_root(sd_root);
         if (sd_root[0] && !dir_exists(sd_root)) {
             printf("Can't open %s - check the letter and that the card is inserted.\n", sd_root);

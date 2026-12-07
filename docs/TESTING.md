@@ -7,8 +7,10 @@
 
 ## Each build
 1. Put the Wii U's SD card in your PC.
-2. Run `ebpatch.exe`, drag in your ROM and press Enter. It lists removable drives;
-   press Enter to accept the SD card, or type its letter (`F`, `F:` and `F:\` all work).
+2. Run `ebpatch.exe`. It looks for your SD card straight away (a card with a
+   `wiiu` folder is marked as the Wii U SD card). Drag in your ROM, press Enter,
+   then press Enter again to use the detected card, or type a letter
+   (`F`, `F:` and `F:\` all work).
    Or from a terminal: `ebpatch.exe "path\to\EarthBound (USA).sfc" F:\`
 3. Put the SD card back and launch **EarthBound** from the Wii U Menu.
 
@@ -38,6 +40,7 @@ Only copy the `.wuhb`; an extra `.rpx` makes the app appear twice on the menu.
 - [ ] Each wireless controller you own shows the right type and buttons:
       Wii Remote, + Nunchuk, + Classic Controller, Pro Controller
 - [ ] (If you use HID-to-VPAD) USB/Bluetooth pads show up
+- [x] (0.0.3) HOME Menu works
 - [ ] HOME opens the HOME Menu instantly on every controller; closing it returns to the app
 - [ ] Closing the app from the HOME Menu returns to the Wii U Menu
 - [ ] `latest.log` exists and lists your button presses
