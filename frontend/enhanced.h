@@ -49,7 +49,10 @@ int  eb_menu_init(const uint8_t *rom, size_t size);
 void eb_menu_open(void);
 void eb_menu_set_info(const char *line);   /* shown on the About page */
 int  eb_menu_active(void);
-/* One frame of menu input. Returns 1 when a setting changed this frame. */
+/* One frame of menu input. Returns EB_MENU_CHANGED when a setting's value
+ * changed (preview it), EB_MENU_SAVE when the player confirmed it with A. */
+#define EB_MENU_CHANGED 1
+#define EB_MENU_SAVE    2
 int  eb_menu_update(uint16_t pad, int close_pressed);
 /* Draws the dimmed game picture plus the menu into out. */
 void eb_menu_draw(uint16_t *out, const uint16_t *game);

@@ -129,8 +129,11 @@ static void menu_shots(const char *dir)
     /* Display page, cursor on smoothing */
     eb_menu_update(EBM_A, 0); eb_menu_update(0, 0);
     eb_menu_update(EBM_DOWN, 0); eb_menu_update(0, 0);
+    eb_menu_update(EBM_A, 0); eb_menu_update(0, 0);
     eb_menu_update(EBM_RIGHT, 0); eb_menu_update(0, 0);
     eb_menu_draw(out, g_frame); save_ppm(dir, "menu_display", out);
+    eb_menu_update(EBM_A, 0); eb_menu_update(0, 0);
+    eb_menu_draw(out, g_frame); save_ppm(dir, "menu_saved", out);
     eb_menu_update(EBM_B, 0); eb_menu_update(0, 0);
     eb_menu_update(EBM_DOWN, 0); eb_menu_update(0, 0);
     eb_menu_update(EBM_DOWN, 0); eb_menu_update(0, 0);
