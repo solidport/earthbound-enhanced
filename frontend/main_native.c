@@ -147,6 +147,8 @@ static uint16_t read_input(void)
     return b;
 }
 
+static void audio_frame(void);
+
 /* -------------------------------------------------------------- per frame */
 void hw_frame_hook(void)
 {
