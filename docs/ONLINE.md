@@ -7,7 +7,7 @@ dedicated server to run 24/7.
 ## Main menu flow
 ```
 ONLINE MODE
- |- Host Game      -> Online Settings -> pick online character -> world loads
+ |- Host Game      -> Online Settings -> pick a character -> world loads
  |- Join Game
  |   |- LAN games       (found automatically on your network)
  |   |- Internet games  (optional public list, see "Game browser")
