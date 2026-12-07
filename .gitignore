@@ -1,18 +1,19 @@
-# Never commit game data
-*.sfc
-*.smc
-*.fig
-*.swc
-rom/
-assets/extracted/
 
 # Build output
-build*/
-*.rpx
-*.wuhb
+# Logs from testers
+# Never commit game data
 *.elf
 *.exe
-
-# Logs from testers
-logs/
+*.fig
 *.log
+*.pyc
+*.rpx
+*.sfc
+*.smc
+*.swc
+*.wuhb
+__pycache__/
+assets/extracted/
+build*/
+logs/
+rom/
