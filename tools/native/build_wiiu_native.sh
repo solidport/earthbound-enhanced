@@ -29,6 +29,11 @@ cmake -S repo -B build-wiiu -G "Unix Makefiles" \
   -DEB_NATIVE_GEN="$HERE/native-gen" -DCMAKE_BUILD_TYPE=Release
 cmake --build build-wiiu --parallel 4 --target earthbound-enhanced_wuhb || cmake --build build-wiiu --parallel 4
 cp build-wiiu/earthbound-enhanced.wuhb "$HERE/earthbound-enhanced.wuhb"
+# optional test apps (never needed to play): list targets in build_extra.txt
+[ -z "$EB_EXTRA" ] && [ -f build_extra.txt ] && EB_EXTRA="$(cat build_extra.txt)"
+if [ -n "$EB_EXTRA" ]; then
+  cmake --build build-wiiu --parallel 4 --target $EB_EXTRA && echo "== extra targets built: $EB_EXTRA"
+fi
 echo
 echo "== Done: $HERE/earthbound-enhanced.wuhb"
 echo "Copy it to SD:/wiiu/apps/earthbound-enhanced/ (replace the old one), or run ebpatch."
