@@ -35,6 +35,11 @@ static void log_line(void *user, const char *msg) { (void)user; puts(msg); }
 
 int main(int argc, char **argv)
 {
+    if (argc == 3 && !strcmp(argv[1], "--spc-helpers")) {      /* developers: regenerate native/runtime/jit_spc.c */
+        sbuf_t b = { 0 };
+        if (tr_gen_spc_helpers(&b) != 0) return 1;
+        return write_file(".", argv[2], b.p, b.n);
+    }
     if (argc != 4) { fprintf(stderr, "usage: ebtranslate <rom.sfc> <codemap.bin> <out-dir>\n"); return 2; }
     size_t rl, cl;
     uint8_t *rom = slurp(argv[1], &rl), *cm = slurp(argv[2], &cl);

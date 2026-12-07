@@ -39,4 +39,41 @@ typedef struct {
 int tr_translate_65816(const uint8_t *rom, size_t rom_len, const uint8_t *codemap, size_t cm_len, const tr_out_t *out);
 int tr_translate_spc(const uint8_t *rom, size_t rom_len, const tr_out_t *out);
 
+
+/* ---------------------------------------------------- machine code (phase B)
+ * The same translation, written as machine code through a back end
+ * (mc_x64.c, mc_ppc.c). Each game instruction becomes calls to the engine's
+ * helpers (native/runtime/jit_rt.c) plus native branches and calls. */
+typedef struct mc_backend {
+    void *ctx;
+    void (*func_begin)(void *ctx, uint32_t entry);
+    void (*insn)(void *ctx, uint32_t addr);                   /* code for this 65816 address starts here */
+    void (*call)(void *ctx, const void *fn, uint32_t a, uint32_t b, uint32_t c);
+    void (*call_routine)(void *ctx, uint32_t entry);          /* another generated routine */
+    void (*branch_p)(void *ctx, uint8_t mask, int if_set, uint32_t target);
+    void (*jump)(void *ctx, uint32_t target);
+    void (*return_if)(void *ctx);                             /* return if the last call gave nonzero */
+    void (*branch_result)(void *ctx, int if_nonzero, uint32_t target);  /* on the last call's result */
+    void (*jump_to_result)(void *ctx);                        /* jump to the code address the last call returned; 0 = return */
+    void (*ret)(void *ctx);
+    int  (*func_end)(void *ctx);                              /* nonzero = error */
+} mc_backend_t;
+
+typedef struct {
+    uint32_t vec_nmi, vec_irq, vec_reset;
+    int functions;
+} tr_mc_result_t;
+
+/* helper lookup (the engine's jit_helper) */
+typedef const void *(*tr_helper_fn)(const char *name);
+int tr_gen_spc_helpers(sbuf_t *b);   /* writes native/runtime/jit_spc.c */
+/* The sound driver as one machine-code routine (label 0xFF000000). After
+ * linking, spc_code(user, pc, offset) is called for every driver address
+ * so the engine can fill its address -> code table. */
+#define TR_SPC_ROUTINE 0xFF000000u
+int tr_build_spc_mc(const uint8_t *rom, size_t rom_len, const mc_backend_t *be, tr_helper_fn helper, const tr_out_t *out,
+                    void (*spc_code)(void *user, unsigned pc, uint32_t label), void *user);
+int tr_build_65816_mc(const uint8_t *rom, size_t rom_len, const uint8_t *codemap, size_t cm_len,
+                      const mc_backend_t *be, tr_helper_fn helper, const tr_out_t *out, tr_mc_result_t *res);
+
 #endif

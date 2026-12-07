@@ -8,6 +8,7 @@
 #include <string.h>
 
 #define SPACE (1u << 24)
+enum { FC_ = 0x01, FZ_ = 0x02, FV_ = 0x40, FN_ = 0x80 };   /* 65816 flags */
 enum { F_ENTRY = 1, F_SEEN = 2, F_LABEL = 4, F_BODY = 8 };
 
 typedef struct {
@@ -329,8 +330,12 @@ static int ends_function(const char *last)
     return strstr(last, " goto L_") && !strstr(last, " if (");
 }
 
-/* builds and renders one function into b; returns the number of unknown references, or -1 */
-static int gen_function(prog_t *p, uint32_t entry, sbuf_t *b, const tr_out_t *out)
+static int emit_mc(prog_t *p, uint32_t entry, uint32_t a, int unknown, int hook, const mc_backend_t *be, tr_helper_fn helper,
+                   const tr_out_t *out);
+
+/* builds and renders one function into b (C) or through be (machine code);
+ * returns the number of unknown references, or -1 */
+static int gen_function(prog_t *p, uint32_t entry, sbuf_t *b, const tr_out_t *out, const mc_backend_t *be, tr_helper_fn helper)
 {
     static uint32_t *touched, *work;
     static line_t *lines;
@@ -398,6 +403,17 @@ static int gen_function(prog_t *p, uint32_t entry, sbuf_t *b, const tr_out_t *ou
     }
     TOUCH(entry);
     p->fl[entry] |= F_LABEL;
+    if (be) {
+        be->func_begin(be->ctx, entry);
+        be->jump(be->ctx, entry);
+        for (size_t i = 0; i < nl; i++) {
+            be->insn(be->ctx, lines[i].a);
+            if (emit_mc(p, entry, lines[i].a, lines[i].unknown, lines[i].hook, be, helper, out) != 0) { rc = -1; goto done; }
+            if (fall[i] != ~0u) be->jump(be->ctx, fall[i]);
+        }
+        if (be->func_end(be->ctx) != 0) { rc = -1; goto done; }
+        goto done;
+    }
     sb_printf(b, "void f_%06X(void)\n{\n    RT_ENTER(0x%06Xu);\n    goto L_%06X;", entry, entry, entry);
     for (size_t i = 0; i < nl; i++) {
         uint32_t a = lines[i].a;
@@ -441,7 +457,7 @@ int tr_translate_65816(const uint8_t *rom, size_t rom_len, const uint8_t *codema
             if (!(p.fl[a] & F_ENTRY)) continue;
             if (first) { sb_put(&bank, "#include \"game.h\"\n\n"); first = 0; }
             else sb_put(&bank, "\n\n");
-            int u = gen_function(&p, a, &bank, out);
+            int u = gen_function(&p, a, &bank, out, NULL, NULL);
             if (u < 0) goto done;
             unknown += u;
         }
@@ -464,6 +480,127 @@ int tr_translate_65816(const uint8_t *rom, size_t rom_len, const uint8_t *codema
     rc = 0;
 done:
     sb_free(&hdr); sb_free(&bank); sb_free(&disp);
+    free(p.size); free(p.fl);
+    return rc;
+}
+
+/* ------------------------------------------------------- machine code */
+static const void *need(tr_helper_fn helper, const char *name, const tr_out_t *out)
+{
+    const void *f = helper(name);
+    if (!f && out->log) {
+        char m[96];
+        snprintf(m, sizeof m, "machine code: the engine has no helper %s", name);
+        out->log(out->user, m);
+    }
+    return f;
+}
+
+#define CALL(name, x, y) do { const void *f_ = need(helper, name, out); if (!f_) return -1; be->call(be->ctx, f_, (x), (y), 0); } while (0)
+
+/* the same decisions as emit(), as calls and branches */
+static int emit_mc(prog_t *p, uint32_t entry, uint32_t a, int unknown, int hook, const mc_backend_t *be, tr_helper_fn helper,
+                   const tr_out_t *out)
+{
+    if (unknown) { CALL("o_unknown", a, entry); be->ret(be->ctx); return 0; }
+    int size = p->size[a];
+    const char *mn = opinfo(p, a)->mn, *mode = opinfo(p, a)->mode;
+    uint32_t nxt = canon(a + size);
+    uint32_t o = size > 1 ? operand(p, a, size - 1) : 0;
+    uint32_t bank = a & 0xFF0000;
+    char name[32], lo[8];
+    if (hook) CALL("s_hook_oam", 0, 0);
+    static const struct { const char *mn; uint8_t mask; int if_set; } BR[] = {
+        { "BPL", FN_, 0 }, { "BMI", FN_, 1 }, { "BVC", FV_, 0 }, { "BVS", FV_, 1 },
+        { "BCC", FC_, 0 }, { "BCS", FC_, 1 }, { "BNE", FZ_, 0 }, { "BEQ", FZ_, 1 } };
+    for (int i = 0; i < COUNT(BR); i++)
+        if (is(mn, BR[i].mn)) {
+            int32_t rel = o >= 0x80 ? (int32_t)o - 0x100 : (int32_t)o;
+            CALL("s_tick", 0, 0);
+            be->branch_p(be->ctx, BR[i].mask, BR[i].if_set, canon(bank | ((uint32_t)((int32_t)a + 2 + rel) & 0xFFFF)));
+            return 0;
+        }
+    if (is(mn, "BRA") || is(mn, "BRL")) {
+        int32_t rel = is(mn, "BRA") ? (o >= 0x80 ? (int32_t)o - 0x100 : (int32_t)o) : (o >= 0x8000 ? (int32_t)o - 0x10000 : (int32_t)o);
+        CALL("s_tick", 0, 0);
+        be->jump(be->ctx, canon(bank | ((uint32_t)((int32_t)a + (is(mn, "BRA") ? 2 : 3) + rel) & 0xFFFF)));
+        return 0;
+    }
+    if ((is(mn, "JMP") || is(mn, "JML")) && (is(mode, "abs") || is(mode, "long"))) {
+        int ab = is(mode, "abs");
+        uint32_t t = ab ? canon(bank | o) : canon(o);
+        CALL("s_tick", 0, 0);
+        if (!ab) CALL("o_set_pb", o >> 16, 0);
+        if ((p->fl[t] & F_ENTRY) && t != entry) { be->call_routine(be->ctx, t); be->ret(be->ctx); }
+        else be->jump(be->ctx, t);
+        return 0;
+    }
+    if (is(mn, "JMP") && is(mode, "ind")) { CALL("s_tick", 0, 0); CALL("o_jmp_ind", o, 0); be->ret(be->ctx); return 0; }
+    if (is(mn, "JMP") && is(mode, "indx")) { CALL("s_tick", 0, 0); CALL("o_jmp_indx", o, 0); be->ret(be->ctx); return 0; }
+    if (is(mn, "JML") && is(mode, "indl")) { CALL("s_tick", 0, 0); CALL("o_jml_indl", o, 0); be->ret(be->ctx); return 0; }
+    if (is(mn, "JSR") || is(mn, "JSL")) {
+        CALL("s_tick", 0, 0);
+        uint32_t t;
+        if (is(mn, "JSR")) { CALL("c_jsr_pre", (a + 2) & 0xFFFF, nxt); t = is(mode, "abs") ? canon(bank | o) : ~0u; }
+        else { CALL("c_jsl_pre", ((a + 3) & 0xFFFF) | (o & 0xFF0000), nxt); t = canon(o); }
+        if (t == ~0u) CALL("o_jsr_indx", o, 0);
+        else if (p->fl[t] & F_ENTRY) be->call_routine(be->ctx, t);
+        else CALL("o_dispatch", t, 0);
+        CALL("c_post", nxt, 0);
+        be->return_if(be->ctx);
+        return 0;
+    }
+    if (is(mn, "RTS") || is(mn, "RTL") || is(mn, "RTI")) {
+        lower(mn, lo);
+        snprintf(name, sizeof name, "s_%s", lo);
+        CALL("s_tick", 0, 0);
+        CALL(name, 0, 0);
+        be->ret(be->ctx);
+        return 0;
+    }
+    if (is(mn, "STP") || is(mn, "BRK") || is(mn, "COP")) { CALL("o_stop", a, 0); be->ret(be->ctx); return 0; }
+    if (is(mn, "WDM") || is(mn, "NOP")) return 0;
+    if (is(mn, "REP") || is(mn, "SEP") || is(mn, "MVN") || is(mn, "MVP") || is(mn, "PEI")) {
+        lower(mn, lo);
+        snprintf(name, sizeof name, "o_%s", lo);
+        CALL(name, o, 0);
+        return 0;
+    }
+    if (is(mn, "PEA")) { CALL("o_push16", o, 0); return 0; }
+    if (is(mn, "PER")) {
+        int32_t rel = o >= 0x8000 ? (int32_t)o - 0x10000 : (int32_t)o;
+        CALL("o_push16", (uint32_t)((int32_t)a + 3 + rel) & 0xFFFF, 0);
+        return 0;
+    }
+    lower(mn, lo);
+    if (is(mode, "acc")) snprintf(name, sizeof name, "s_acc_%s", lo);
+    else if (is(mode, "immM") || is(mode, "immX")) snprintf(name, sizeof name, "i_%s%s", lo, size == 3 ? "16" : "8");
+    else if (is(mode, "imp")) snprintf(name, sizeof name, "s_%s", lo);
+    else snprintf(name, sizeof name, "m_%s_%s", lo, mode);
+    CALL(name, o, 0);
+    return 0;
+}
+
+int tr_build_65816_mc(const uint8_t *rom, size_t rom_len, const uint8_t *codemap, size_t cm_len,
+                      const mc_backend_t *be, tr_helper_fn helper, const tr_out_t *out, tr_mc_result_t *res)
+{
+    prog_t p = { rom, rom_len, calloc(SPACE, 1), calloc(SPACE, 1), 0, { 0 } };
+    int rc = -1, n = 0;
+    uint32_t oam = 0;
+    if (!p.size || !p.fl) goto done;
+    if (rom_len < 0x10000) goto done;
+    if (load_codemap(&p, codemap, cm_len, &oam, out) != 0) goto done;
+    find_entries(&p);
+    find_hooks(&p, oam ? canon(oam) : 0, out);
+    for (uint32_t a = 0; a < SPACE; a++) {
+        if (!(p.fl[a] & F_ENTRY)) continue;
+        if (gen_function(&p, a, NULL, out, be, helper) < 0) goto done;
+        n++;
+    }
+    res->vec_nmi = p.vec[0]; res->vec_irq = p.vec[1]; res->vec_reset = p.vec[2];
+    res->functions = n;
+    rc = 0;
+done:
     free(p.size); free(p.fl);
     return rc;
 }
