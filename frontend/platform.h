@@ -12,6 +12,7 @@
 #define EB_SAVE_DIR  EB_DATA_ROOT "/saves"
 #define EB_SRAM_FILE EB_SAVE_DIR "/earthbound.srm"
 #define EB_LOG_DIR   EB_DATA_ROOT "/logs"
+#define EB_SETTINGS_FILE EB_DATA_ROOT "/settings.ini"
 
 void eb_log_init(void);
 void eb_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));

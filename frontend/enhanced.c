@@ -1,0 +1,389 @@
+/* Enhanced Options: settings file and the in-game options menu. */
+#include "enhanced.h"
+#include "version.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+eb_settings g_settings;
+
+const char *const eb_size_names[EB_SIZE_COUNT] = { "4:3 (TV)", "Pixel perfect", "Square pixels", "Stretch" };
+const char *const eb_smooth_names[EB_SMOOTH_COUNT] = { "Off", "Sharp", "Soft" };
+static const char *const scan_names[EB_SCAN_COUNT] = { "Off", "Light", "Strong" };
+static const char *const border_names[EB_BORDER_COUNT] = { "Black", "Ambient" };
+static const char *const onoff_names[2] = { "Off", "On" };
+static const char *const volume_names[11] = { "Mute", "10%", "20%", "30%", "40%", "50%",
+                                              "60%", "70%", "80%", "90%", "100%" };
+
+/* ------------------------------------------------------------- settings */
+void eb_settings_defaults(eb_settings *s)
+{
+    memset(s, 0, sizeof *s);
+    s->picture_size = EB_SIZE_4_3;
+    s->smoothing = EB_SMOOTH_OFF;
+    s->scanlines = EB_SCAN_OFF;
+    s->border = EB_BORDER_BLACK;
+    s->volume = 10;
+    s->show_fps = 0;
+}
+
+static const struct { const char *key; size_t off; int count; } keys[] = {
+    { "picture_size", offsetof(eb_settings, picture_size), EB_SIZE_COUNT },
+    { "smoothing",    offsetof(eb_settings, smoothing),    EB_SMOOTH_COUNT },
+    { "scanlines",    offsetof(eb_settings, scanlines),    EB_SCAN_COUNT },
+    { "border",       offsetof(eb_settings, border),       EB_BORDER_COUNT },
+    { "volume",       offsetof(eb_settings, volume),       11 },
+    { "show_fps",     offsetof(eb_settings, show_fps),     2 },
+};
+#define NKEYS (int)(sizeof keys / sizeof keys[0])
+
+int eb_settings_load(const char *path)
+{
+    eb_settings_defaults(&g_settings);
+    FILE *f = fopen(path, "r");
+    if (!f) return 0;
+    char line[256];
+    while (fgets(line, sizeof line, f)) {
+        char *p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p == ';' || *p == '#' || *p == '[' || !*p) continue;
+        char *eq = strchr(p, '=');
+        if (!eq) continue;
+        *eq = '\0';
+        char *k = p, *e = eq - 1;
+        while (e >= k && (*e == ' ' || *e == '\t')) *e-- = '\0';
+        int v = atoi(eq + 1);
+        for (int i = 0; i < NKEYS; i++)
+            if (strcmp(k, keys[i].key) == 0 && v >= 0 && v < keys[i].count)
+                *(int *)((char *)&g_settings + keys[i].off) = v;
+    }
+    fclose(f);
+    return 1;
+}
+
+int eb_settings_save(const char *path)
+{
+    char tmp[512];
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    FILE *f = fopen(tmp, "w");
+    if (!f) return -1;
+    fprintf(f, "; EarthBound Enhanced settings. Change these in the game:\n"
+               "; open Enhanced Options with the right stick button, or - and + together.\n"
+               "[enhanced]\n");
+    for (int i = 0; i < NKEYS; i++)
+        fprintf(f, "%s = %d\n", keys[i].key, *(const int *)((const char *)&g_settings + keys[i].off));
+    int bad = ferror(f);
+    if (fclose(f) != 0 || bad) { remove(tmp); return -1; }
+    remove(path);
+    return rename(tmp, path) == 0 ? 0 : -1;
+}
+
+/* ----------------------------------------------------------------- font */
+/* EarthBound's main font: 96 glyphs of 16x16 at 1 bit per pixel (0 = ink),
+ * left half then right half, plus a width table. Offsets are for the
+ * verified US ROM without a copier header. */
+#define FONT_GFX_OFF   0x210CDA
+#define FONT_WIDTH_OFF 0x210C7A
+static const uint8_t *font_gfx, *font_w;
+
+static int glyph_index(char c)
+{
+    int g = (unsigned char)c - 0x20;
+    return (g < 0 || g >= 96) ? 0 : g;
+}
+
+int eb_text_width(const char *s)
+{
+    int w = 0;
+    if (!font_w) return 0;
+    for (; *s; s++) w += font_w[glyph_index(*s)] + 1;
+    return w;
+}
+
+static inline void put(uint16_t *buf, int x, int y, uint16_t c)
+{
+    if ((unsigned)x < EB_SCR_W && (unsigned)y < EB_SCR_H) buf[y * EB_SCR_W + x] = c;
+}
+
+/* y is the top of the text line; letters occupy roughly y..y+10. */
+void eb_draw_text(uint16_t *buf, int x, int y, const char *s, uint16_t color)
+{
+    if (!font_gfx) return;
+    for (; *s; s++) {
+        int g = glyph_index(*s);
+        const uint8_t *c = font_gfx + g * 32;
+        int w = font_w[g] + 1;
+        for (int r = 0; r < 16; r++)
+            for (int b = 0; b < w && b < 16; b++) {
+                uint8_t byte = b < 8 ? c[r] : c[16 + r];
+                if (!((byte >> (7 - (b & 7))) & 1)) put(buf, x + b, y + r - 2, color);
+            }
+        x += w;
+    }
+}
+
+/* ------------------------------------------------------------- drawing */
+#define RGB(r, g, b) (uint16_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3))
+#define C_WHITE   RGB(248, 248, 248)
+#define C_GREY    RGB(150, 150, 160)
+#define C_DIM     RGB(100, 100, 112)
+#define C_GOLD    RGB(248, 216, 120)
+#define C_WIN     RGB(16, 16, 24)
+#define C_EDGE    RGB(200, 200, 208)
+#define C_SEL     RGB(48, 56, 88)
+
+static void fill(uint16_t *buf, int x, int y, int w, int h, uint16_t c)
+{
+    for (int j = y; j < y + h; j++)
+        for (int i = x; i < x + w; i++) put(buf, i, j, c);
+}
+
+/* An EarthBound-style window: dark inside, light double border, round corners. */
+static void window(uint16_t *buf, int x, int y, int w, int h)
+{
+    fill(buf, x + 2, y, w - 4, h, C_EDGE);
+    fill(buf, x, y + 2, w, h - 4, C_EDGE);
+    fill(buf, x + 1, y + 1, w - 2, h - 2, C_EDGE);
+    fill(buf, x + 2, y + 2, w - 4, h - 4, C_WIN);
+    fill(buf, x + 3, y + 3, w - 6, 1, C_DIM);
+    fill(buf, x + 3, y + h - 4, w - 6, 1, C_DIM);
+    fill(buf, x + 3, y + 3, 1, h - 6, C_DIM);
+    fill(buf, x + w - 4, y + 3, 1, h - 6, C_DIM);
+}
+
+/* Small arrows drawn as pixels (the game font has no arrow glyphs). */
+static void arrow_right(uint16_t *buf, int x, int y, uint16_t c)
+{
+    for (int i = 0; i < 4; i++) fill(buf, x + i, y + i, 1, 7 - 2 * i, c);
+}
+static void arrow_left(uint16_t *buf, int x, int y, uint16_t c)
+{
+    for (int i = 0; i < 4; i++) fill(buf, x + 3 - i, y + i, 1, 7 - 2 * i, c);
+}
+
+static uint16_t dim565(uint16_t p, int keep /* 0..256 */)
+{
+    int r = (p >> 11) & 31, g = (p >> 5) & 63, b = p & 31;
+    r = r * keep >> 8; g = g * keep >> 8; b = b * keep >> 8;
+    return (uint16_t)((r << 11) | (g << 5) | b);
+}
+
+void eb_draw_fps(uint16_t *buf, double fps)
+{
+    char t[24];
+    snprintf(t, sizeof t, "%.1f fps", fps);
+    int w = eb_text_width(t);
+    for (int j = 2; j < 15; j++)
+        for (int i = 2; i < w + 8; i++) buf[j * EB_SCR_W + i] = dim565(buf[j * EB_SCR_W + i], 90);
+    eb_draw_text(buf, 5, 3, t, C_WHITE);
+}
+
+/* ----------------------------------------------------------------- menu */
+enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT };
+enum { P_MAIN, P_DISPLAY, P_SOUND, P_INTERFACE, P_ABOUT, P_COUNT };
+enum { A_RESUME, A_BACK };
+
+typedef struct {
+    int kind;
+    const char *label;
+    int *value;                     /* K_CHOICE */
+    int count;
+    const char *const *names;
+    int target;                     /* K_PAGE page / K_ACTION action */
+    const char *help;
+} item_t;
+
+typedef struct {
+    const char *title;
+    item_t items[8];
+    int n;
+} page_t;
+
+static page_t pages[P_COUNT];
+static int active, page, cursor[P_COUNT], anim, held_frames;
+static uint16_t prev_pad;
+
+static void build_pages(void)
+{
+    eb_settings *s = &g_settings;
+    page_t *p;
+
+    p = &pages[P_MAIN];
+    *p = (page_t){ "Enhanced Options", {
+        { K_PAGE, "Display", 0, 0, 0, P_DISPLAY, "Picture size, smoothing and screen effects." },
+        { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "Volume." },
+        { K_PAGE, "Interface", 0, 0, 0, P_INTERFACE, "On-screen information." },
+        { K_PAGE, "About", 0, 0, 0, P_ABOUT, "Version and help." },
+        { K_ACTION, "Back to the game", 0, 0, 0, A_RESUME, "Close this menu. Settings are saved." },
+    }, 5 };
+
+    p = &pages[P_DISPLAY];
+    *p = (page_t){ "Display", {
+        { K_CHOICE, "Picture size", &s->picture_size, EB_SIZE_COUNT, eb_size_names, 0,
+          "4:3 matches a CRT TV. Pixel perfect is crispest." },
+        { K_CHOICE, "Smoothing", &s->smoothing, EB_SMOOTH_COUNT, eb_smooth_names, 0,
+          "Sharp keeps pixels clean with smooth edges." },
+        { K_CHOICE, "Scanlines", &s->scanlines, EB_SCAN_COUNT, scan_names, 0,
+          "Dark lines between rows, like an old TV." },
+        { K_CHOICE, "Side borders", &s->border, EB_BORDER_COUNT, border_names, 0,
+          "Ambient fills the sides with a soft glow." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
+    }, 5 };
+
+    p = &pages[P_SOUND];
+    *p = (page_t){ "Sound", {
+        { K_CHOICE, "Volume", &s->volume, 11, volume_names, 0, "Music and sound effects." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
+    }, 2 };
+
+    p = &pages[P_INTERFACE];
+    *p = (page_t){ "Interface", {
+        { K_CHOICE, "FPS counter", &s->show_fps, 2, onoff_names, 0, "Frames per second, top left." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
+    }, 2 };
+
+    p = &pages[P_ABOUT];
+    *p = (page_t){ "About", {
+        { K_TEXT, "EarthBound Enhanced " EB_VERSION_STRING, 0, 0, 0, 0, "" },
+        { K_TEXT, "Native port: the game runs as real code,", 0, 0, 0, 0, "" },
+        { K_TEXT, "not in an emulator.", 0, 0, 0, 0, "" },
+        { K_TEXT, "Open this menu any time with the right", 0, 0, 0, 0, "" },
+        { K_TEXT, "stick button, or - and + together.", 0, 0, 0, 0, "" },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
+    }, 6 };
+}
+
+int eb_menu_init(const uint8_t *rom, size_t size)
+{
+    build_pages();
+    if (!rom || size < FONT_GFX_OFF + 96 * 32) return 0;
+    font_gfx = rom + FONT_GFX_OFF;
+    font_w = rom + FONT_WIDTH_OFF;
+    return 1;
+}
+
+static int first_selectable(int pg)
+{
+    for (int i = 0; i < pages[pg].n; i++) if (pages[pg].items[i].kind != K_TEXT) return i;
+    return 0;
+}
+
+static void go_page(int pg)
+{
+    page = pg;
+    if (pages[pg].items[cursor[pg]].kind == K_TEXT) cursor[pg] = first_selectable(pg);
+}
+
+void eb_menu_open(void)
+{
+    active = 1;
+    anim = 0;
+    prev_pad = 0xFFFF;              /* ignore buttons still held from opening */
+    cursor[P_MAIN] = 0;
+    go_page(P_MAIN);
+}
+
+int eb_menu_active(void) { return active; }
+
+static void back(void)
+{
+    if (page == P_MAIN) active = 0;
+    else go_page(P_MAIN);
+}
+
+int eb_menu_update(uint16_t pad, int close_pressed)
+{
+    if (!active) return 0;
+    if (anim < 8) anim++;
+    if (close_pressed) { active = 0; return 0; }
+
+    /* After opening, ignore everything until the buttons are let go. */
+    if (prev_pad == 0xFFFF) {
+        if (pad) return 0;
+        prev_pad = 0;
+    }
+    uint16_t press = pad & (uint16_t)~prev_pad;
+    if (pad && pad == prev_pad) {
+        held_frames++;
+        if (held_frames > 18 && (held_frames % 5) == 0)
+            press |= pad & (EBM_UP | EBM_DOWN | EBM_LEFT | EBM_RIGHT);
+    } else {
+        held_frames = 0;
+    }
+    prev_pad = pad;
+
+    page_t *p = &pages[page];
+    int *cur = &cursor[page];
+    item_t *it = &p->items[*cur];
+    int changed = 0;
+
+    if (press & EBM_UP) {
+        do *cur = (*cur + p->n - 1) % p->n; while (p->items[*cur].kind == K_TEXT);
+    } else if (press & EBM_DOWN) {
+        do *cur = (*cur + 1) % p->n; while (p->items[*cur].kind == K_TEXT);
+    } else if ((press & (EBM_LEFT | EBM_RIGHT)) && it->kind == K_CHOICE) {
+        int d = (press & EBM_RIGHT) ? 1 : -1;
+        *it->value = (*it->value + d + it->count) % it->count;
+        changed = 1;
+    } else if (press & EBM_A) {
+        switch (it->kind) {
+        case K_CHOICE: *it->value = (*it->value + 1) % it->count; changed = 1; break;
+        case K_PAGE: go_page(it->target); break;
+        case K_ACTION: if (it->target == A_RESUME) active = 0; else back(); break;
+        default: break;
+        }
+    } else if (press & EBM_B) {
+        back();
+    } else if (press & EBM_START) {
+        active = 0;
+    }
+    return changed;
+}
+
+void eb_menu_draw(uint16_t *out, const uint16_t *game)
+{
+    int keep = 256 - anim * 18;                 /* fade the game to ~44% */
+    for (int i = 0; i < EB_SCR_W * EB_SCR_H; i++) out[i] = dim565(game[i], keep);
+
+    const page_t *p = &pages[page];
+    const int x = 20, w = 216, row = 14;
+    int h = 24 + p->n * row + 6 + 34;
+    int y = (EB_SCR_H - h) / 2 - (8 - anim) * 2;
+    window(out, x, y, w, h);
+
+    /* title */
+    eb_draw_text(out, x + 12, y + 7, p->title, C_GOLD);
+    fill(out, x + 8, y + 21, w - 16, 1, C_DIM);
+
+    int ty = y + 26;
+    for (int i = 0; i < p->n; i++, ty += row) {
+        const item_t *it = &p->items[i];
+        int sel = i == cursor[page];
+        if (sel) {
+            fill(out, x + 6, ty - 1, w - 12, row, C_SEL);
+            arrow_right(out, x + 9, ty + 2, C_WHITE);
+        }
+        uint16_t col = it->kind == K_TEXT ? C_GREY : C_WHITE;
+        eb_draw_text(out, x + (it->kind == K_TEXT ? 12 : 18), ty, it->label, col);
+        if (it->kind == K_CHOICE) {
+            const char *v = it->names[*it->value];
+            int vw = eb_text_width(v);
+            int vx = x + w - 16 - vw;
+            eb_draw_text(out, vx, ty, v, sel ? C_GOLD : C_GREY);
+            if (sel) {
+                arrow_left(out, vx - 8, ty + 2, C_GOLD);
+                arrow_right(out, x + w - 13, ty + 2, C_GOLD);
+            }
+        } else if (it->kind == K_PAGE) {
+            arrow_right(out, x + w - 14, ty + 2, sel ? C_WHITE : C_DIM);
+        }
+    }
+
+    /* help line and button hints */
+    int hy = y + h - 36;
+    fill(out, x + 8, hy, w - 16, 1, C_DIM);
+    const char *help = p->items[cursor[page]].help;
+    eb_draw_text(out, x + 12, hy + 5, help ? help : "", C_GREY);
+    eb_draw_text(out, x + 12, hy + 18, page == P_MAIN ? "A: Choose     B: Close" : "A: Choose     B: Back", C_DIM);
+}

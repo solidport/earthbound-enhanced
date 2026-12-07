@@ -5,6 +5,7 @@
  *   nativetest <rom.sfc> [frames]
  */
 #include "snes_hw.h"
+#include "enhanced.h"
 #include "cpu65.h"
 #include "ebcore.h"
 #include "rominfo.h"
@@ -95,6 +96,50 @@ static unsigned diff_bytes(const uint8_t *a, const uint8_t *b)
     return d;
 }
 
+/* Pictures of the game and of each Enhanced Options page (EB_SHOT_DIR). */
+static const uint8_t *shot_rom;
+static size_t shot_rom_size;
+static void save_ppm(const char *dir, const char *name, const uint16_t *px)
+{
+    char path[512];
+    snprintf(path, sizeof path, "%s/%s.ppm", dir, name);
+    FILE *o = fopen(path, "wb");
+    if (!o) return;
+    fprintf(o, "P6 256 224 255\n");
+    for (int i = 0; i < 256 * 224; i++) {
+        uint16_t p = px[i];
+        uint8_t rgb[3] = { (uint8_t)(((p >> 11) & 31) * 255 / 31), (uint8_t)(((p >> 5) & 63) * 255 / 63),
+                           (uint8_t)((p & 31) * 255 / 31) };
+        fwrite(rgb, 1, 3, o);
+    }
+    fclose(o);
+}
+static void menu_shots(const char *dir)
+{
+    static uint16_t out[256 * 224];
+    eb_settings_defaults(&g_settings);
+    eb_menu_init(shot_rom, shot_rom_size);
+    save_ppm(dir, "game", g_frame);
+    memcpy(out, g_frame, sizeof out);
+    eb_draw_fps(out, 59.9);
+    save_ppm(dir, "fps", out);
+    eb_menu_open();
+    for (int i = 0; i < 10; i++) eb_menu_update(0, 0);
+    eb_menu_draw(out, g_frame); save_ppm(dir, "menu_main", out);
+    /* Display page, cursor on smoothing */
+    eb_menu_update(EBM_A, 0); eb_menu_update(0, 0);
+    eb_menu_update(EBM_DOWN, 0); eb_menu_update(0, 0);
+    eb_menu_update(EBM_RIGHT, 0); eb_menu_update(0, 0);
+    eb_menu_draw(out, g_frame); save_ppm(dir, "menu_display", out);
+    eb_menu_update(EBM_B, 0); eb_menu_update(0, 0);
+    eb_menu_update(EBM_DOWN, 0); eb_menu_update(0, 0);
+    eb_menu_update(EBM_DOWN, 0); eb_menu_update(0, 0);
+    eb_menu_update(EBM_DOWN, 0); eb_menu_update(0, 0);
+    eb_menu_update(EBM_A, 0); eb_menu_update(0, 0);
+    eb_menu_draw(out, g_frame); save_ppm(dir, "menu_about", out);
+    printf("menu shots written; smoothing now %d\n", g_settings.smoothing);
+}
+
 void hw_frame_hook(void)
 {
     unsigned f = g_hw.frame;
@@ -122,7 +167,10 @@ void hw_frame_hook(void)
         size_t n = hw_audio_read(abuf, 8192);
         if (nat_rms && f <= target_frames) nat_rms[f - 1] = rms_of(abuf, n);
     }
-    if (f >= target_frames) { trace_report(); longjmp(stop_jmp, 1); }
+    if (f >= target_frames) {
+        if (getenv("EB_SHOT_DIR")) menu_shots(getenv("EB_SHOT_DIR"));
+        trace_report(); longjmp(stop_jmp, 1);
+    }
     memset(trace_count, 0, sizeof trace_count);
     memset(io_reads, 0, sizeof io_reads);
 }
@@ -144,6 +192,7 @@ int main(int argc, char **argv)
     eb_rom_info info;
     if (!eb_rom_identify(rom, (size_t)n, &info)) { printf("unsupported ROM\n"); return 1; }
     const uint8_t *image = rom + info.offset;
+    shot_rom = image; shot_rom_size = info.size;
 
     int perf = getenv("EB_PERF") != NULL;
     /* reference run */
