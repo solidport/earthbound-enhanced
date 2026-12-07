@@ -44,11 +44,41 @@ run, and goes down with the server. GitHub Actions can't be used for it either.
 ## Phases
 | Phase | What | Result |
 |---|---|---|
-| A | Translator to C, run on PC, output identical to today's | same game.elf, no Python |
+| A | Translator to C, run on PC, output identical to today's | **done in 0.4.19**: `ebtranslate` + `data/codemap.bin`; no Python, ebsrc or assembler |
 | B | Wii U: PowerPC generator + cache, build on first start | **Wii U needs only the ROM** |
 | C | PC game build (Windows/Linux) with x86-64/ARM64 generator | PC needs only the ROM |
 | D | Android (ARM64) | Android needs only the ROM |
 | E | Remove the PC build path for players (developers keep CMake) | |
+
+### Phase A (done)
+- `native/translator/`: the 65816 and SPC700 translators in C (library + the
+  `ebtranslate` command). Output is byte-identical to the Python translators
+  (`tools/native/check_translator.sh`), about 70x faster (0.1 s).
+- `data/codemap.bin`: instruction addresses/lengths and entry labels from
+  ebsrc, no game bytes; the only input besides the ROM.
+- Release PC ZIPs contain `ebtranslate` and `codemap.bin`; the Wii U build
+  script translates automatically from `rom/`.
+
+### Phase B plan (Wii U builds its own code)
+The translator already decides everything per instruction (what it does,
+where control goes, which routine is called). Phase B swaps the C text it
+writes for machine code:
+1. **Helpers.** Every C snippet the translator emits today (op_lda(ea),
+   alu_adc16(v), push16(v), SHADOW_PUSH...) becomes a call to a small engine
+   function with the operand in registers (`li r3, operand; bl h_lda_abs`).
+   The engine is compiled by GCC as now, so the 65816 semantics stay in one
+   tested place.
+2. **Control flow natively.** Branches become PowerPC branches on cpu.P
+   tested in registers; routine calls become `bl f_xxxxxx`; the g_ret checks
+   and returns become compare-and-branch to the routine's epilogue.
+3. **Layout.** Routines are laid out in the codegen area (32 MB, plenty);
+   addresses of routines and helpers are known before writing, so no
+   relocation step. The function table (g_functions) is filled the same way.
+4. **Cache.** Written to `cache/game-<rom sha1>-<translator version>.bin` on
+   the SD card and loaded like game.elf today.
+5. **Proof first on PC.** The same emitter with an x86-64 back end runs in
+   the PC test harness, where every frame's RAM can be compared with the
+   compiled C version before anything runs on the console.
 
 Things to measure in phase B: build time on the Wii U, speed of the
 generated code compared with today's compiled game.elf (EarthBound needs

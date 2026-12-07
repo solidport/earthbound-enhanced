@@ -47,8 +47,9 @@ touches your game code or saves.
 ### What you need to provide
 The ROM alone is not enough yet: the game code (`modules/game.elf`) is
 translated from your ROM and compiled **on your PC** (it can't be published),
-which today needs devkitPro and the scripts in `tools/native`
-([docs/NATIVE.md](docs/NATIVE.md)). The `ebpatch` tool in the Windows/Linux
+which today needs devkitPro. The translation step itself is now a single
+small program, `ebtranslate` (in the Windows/Linux ZIPs, with `codemap.bin`):
+no Python or disassembly sources needed ([docs/NATIVE.md](docs/NATIVE.md)). The `ebpatch` tool in the Windows/Linux
 ZIPs verifies your ROM and copies it and the app to the SD card.
 **Next milestone (M2B): the self-building engine.** Players will only supply
 their `.sfc`: the game translates and builds its own code on first start and
@@ -99,7 +100,9 @@ Changes per version: [CHANGELOG.md](CHANGELOG.md).
 frontend/        engine front end: video, audio, input, Enhanced Options
 native/runtime/  native hardware layer: CPU helpers, picture, sound chip, widescreen
 wiiu/launcher/   Wii U launcher and module loader
-tools/native/    translators that turn the game's code into C (run on your ROM)
+native/translator/ ebtranslate: the game's code -> C from your ROM + data/codemap.bin
+tools/native/    developer tools (Python translators, code map export)
+data/            codemap.bin (instruction addresses and lengths; no game bytes)
 tools/patcher/   ebpatch: verify ROM, prepare the SD card
 common/          shared code (SHA-1, ROM identification, randomizer, version)
 docs/            roadmap, native port, online design, testing guide

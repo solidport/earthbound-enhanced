@@ -56,6 +56,11 @@ jobs:
           x86_64-w64-mingw32-gcc -O2 -static -Wall -Icommon $SRC -o out/ebpatch-x64.exe
           i686-w64-mingw32-gcc -O2 -static -Wall -Icommon $SRC -o out/ebpatch-x86.exe
           gcc -O2 -static -Wall -Icommon $SRC -o out/ebpatch-linux
+          TR="native/translator/ebtranslate.c native/translator/recomp65.c native/translator/recomp_spc.c native/translator/optables.c native/translator/sbuf.c"
+          x86_64-w64-mingw32-gcc -O2 -static -Wall -Inative/translator $TR -o out/ebtranslate-x64.exe
+          i686-w64-mingw32-gcc -O2 -static -Wall -Inative/translator $TR -o out/ebtranslate-x86.exe
+          gcc -O2 -static -Wall -Inative/translator $TR -o out/ebtranslate-linux
+          cp data/codemap.bin out/
       - name: Windows ARM64 (llvm-mingw)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -65,6 +70,8 @@ jobs:
           LM=$(ls -d /tmp/lm/llvm-mingw-*/ | head -1)
           SRC="tools/patcher/patcher.c common/sha1.c common/rominfo.c common/randomizer.c"
           ${LM}bin/aarch64-w64-mingw32-clang -O2 -static -Wall -Icommon $SRC -o out/ebpatch-arm64.exe
+          TR="native/translator/ebtranslate.c native/translator/recomp65.c native/translator/recomp_spc.c native/translator/optables.c native/translator/sbuf.c"
+          ${LM}bin/aarch64-w64-mingw32-clang -O2 -static -Wall -Inative/translator $TR -o out/ebtranslate-arm64.exe
           file out/ebpatch-arm64.exe
       - uses: actions/upload-artifact@v4
         with: { name: patcher, path: out/ }

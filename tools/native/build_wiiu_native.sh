@@ -3,8 +3,8 @@
 #
 #   cd /path/to/your/folder && ./build_wiiu_native.sh
 #
-# Uses repo/ (the project source) and native-gen/ (game code generated from
-# your ROM; it stays on your PC). Output: earthbound-enhanced.wuhb in this folder.
+# Uses repo/ (the project source), rom/ (your ROM) and native-gen/ (game code
+# made from your ROM by ebtranslate; it stays on your PC). Output: earthbound-enhanced.wuhb in this folder.
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE"
@@ -22,7 +22,18 @@ for need in "$DEVKITPRO/cmake/WiiU.cmake" "$DEVKITPRO/portlibs/wiiu/lib/libSDL2.
   fi
 done
 command -v cmake >/dev/null || { echo "MISSING: cmake. Run: pacman -S --needed cmake make"; exit 1; }
-[ -f native-gen/dispatch.c ] || { echo "MISSING: native-gen/ (game code). Ask Claude to generate it."; exit 1; }
+# game code: made from your ROM by ebtranslate (from the Windows/Linux release
+# ZIP, or built from repo/native/translator) unless native-gen/ already exists
+if [ ! -f native-gen/dispatch.c ] || [ -n "$EB_RETRANSLATE" ]; then
+  TR=""
+  for t in ./ebtranslate.exe ./ebtranslate "$(command -v ebtranslate 2>/dev/null)"; do [ -n "$t" ] && [ -x "$t" ] && TR="$t" && break; done
+  ROM="$(ls rom/*.sfc rom/*.SFC 2>/dev/null | head -1)"
+  [ -n "$TR" ] || { echo "MISSING: ebtranslate (put ebtranslate.exe from the Windows release ZIP here)"; exit 1; }
+  [ -n "$ROM" ] || { echo "MISSING: your ROM in rom/ (EarthBound USA .sfc)"; exit 1; }
+  echo "== translating the game code from $ROM"
+  mkdir -p native-gen
+  "$TR" "$ROM" repo/data/codemap.bin native-gen
+fi
 
 cmake -S repo -B build-wiiu -G "Unix Makefiles" \
   -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/WiiU.cmake" \

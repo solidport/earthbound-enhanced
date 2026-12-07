@@ -39,6 +39,14 @@ repository or CI artifacts. The repo holds only the tools.
   picture, sound loudness) against the original hardware's behaviour; any
   difference is reported with the routine responsible.
 
+## Translating without Python (0.4.19 and later)
+`ebtranslate <rom.sfc> data/codemap.bin <out-dir>` (native/translator) does
+steps 2-4 from the ROM alone: `data/codemap.bin` holds what the ebsrc debug
+build provided (instruction addresses and lengths, entry labels; no game
+bytes). The Python tools remain for developers and for regenerating the code
+map (`tools/native/export_codemap.py`); `tools/native/check_translator.sh`
+proves both translators agree byte for byte.
+
 ## Building the native Wii U app today (interim, until the patcher does it)
 1. Install devkitPro (Windows installer, select Wii U), open "MSYS2 (devkitPro)".
 2. `pacman -S --needed wiiu-dev wiiu-sdl2 wiiu-cmake cmake make`

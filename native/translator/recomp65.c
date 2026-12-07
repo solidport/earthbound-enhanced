@@ -1,0 +1,469 @@
+/* 65816 -> C, the same translation as tools/native/recomp65.py (see there
+ * for the model). Output must stay byte-identical to the Python version;
+ * tests/test_translator.sh checks it on a developer's machine. */
+#include "translator.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define SPACE (1u << 24)
+enum { F_ENTRY = 1, F_SEEN = 2, F_LABEL = 4, F_BODY = 8 };
+
+typedef struct {
+    const uint8_t *rom;
+    size_t rom_len;
+    uint8_t *size;      /* instruction length at a canonical address, 0 = none */
+    uint8_t *fl;
+    uint32_t hook_at;   /* 0 = none */
+    uint32_t vec[5];
+} prog_t;
+
+static uint32_t canon(uint32_t a)
+{
+    uint32_t bank = a >> 16, off = a & 0xFFFF;
+    if ((bank & 0x7F) < 0x40 && off >= 0x8000) return 0xC00000 | ((bank & 0x3F) << 16) | off;
+    if (bank >= 0x40 && bank < 0x7E) return 0xC00000 | ((bank & 0x3F) << 16) | off;
+    if (bank >= 0x80 && bank < 0xC0) return canon(a & 0x7FFFFF);
+    return a & 0xFFFFFF;
+}
+
+static uint8_t rom8(const prog_t *p, uint32_t a)
+{
+    uint32_t o = canon(a) & 0x3FFFFF;
+    return o < p->rom_len ? p->rom[o] : 0;
+}
+
+static uint32_t operand(const prog_t *p, uint32_t a, int n)
+{
+    uint32_t v = 0;
+    for (int i = 0; i < n; i++) v |= (uint32_t)rom8(p, a + 1 + i) << (8 * i);
+    return v;
+}
+
+static const op65_t *opinfo(const prog_t *p, uint32_t a) { return &tr_ops65[rom8(p, a)]; }
+static int is(const char *a, const char *b) { return strcmp(a, b) == 0; }
+
+/* ------------------------------------------------------------ code map */
+static uint32_t rd32(const uint8_t *b) { return b[0] | b[1] << 8 | b[2] << 16 | (uint32_t)b[3] << 24; }
+
+static int load_codemap(prog_t *p, const uint8_t *cm, size_t n, uint32_t *oam_sym, const tr_out_t *out)
+{
+    if (n < 12 || memcmp(cm, "EBCM", 4) || (cm[4] | cm[5] << 8) != 1) {
+        if (out->log) out->log(out->user, "code map: not a version 1 code map");
+        return -1;
+    }
+    size_t k = 8;
+#define NEED(x) do { if (k + (x) > n) goto bad; } while (0)
+    NEED(4);
+    uint32_t runs = rd32(cm + k); k += 4;
+    for (uint32_t r = 0; r < runs; r++) {
+        NEED(8);
+        uint32_t a = rd32(cm + k), count = rd32(cm + k + 4);
+        k += 8;
+        NEED((count + 3) / 4);
+        for (uint32_t i = 0; i < count; i++) {
+            int s = ((cm[k + i / 4] >> (2 * (i % 4))) & 3) + 1;
+            if (a >= SPACE) goto bad;
+            p->size[a] = (uint8_t)s;
+            a = canon(a + s);
+        }
+        k += (count + 3) / 4;
+    }
+    NEED(4);
+    uint32_t labels = rd32(cm + k); k += 4;
+    NEED((size_t)labels * 4);
+    for (uint32_t i = 0; i < labels; i++) {
+        uint32_t a = rd32(cm + k + 4 * i);
+        if (a < SPACE && p->size[a]) p->fl[a] |= F_ENTRY;
+    }
+    k += (size_t)labels * 4;
+    NEED(4);
+    uint32_t syms = rd32(cm + k); k += 4;
+    for (uint32_t i = 0; i < syms; i++) {
+        NEED(1);
+        int l = cm[k++];
+        NEED((size_t)l + 4);
+        if (l == 20 && !memcmp(cm + k, "RENDER_SPRITE_TO_OAM", 20)) *oam_sym = rd32(cm + k + l);
+        k += (size_t)l + 4;
+    }
+    return 0;
+bad:
+    if (out->log) out->log(out->user, "code map: file is damaged");
+    return -1;
+#undef NEED
+}
+
+static void find_entries(prog_t *p)
+{
+    static const uint32_t at[5] = { 0xFFEA, 0xFFEE, 0xFFFC, 0xFFFA, 0xFFFE };   /* nmi irq reset emu_nmi emu_irq */
+    for (int i = 0; i < 5; i++) {
+        uint32_t v = p->rom[at[i]] | p->rom[at[i] + 1] << 8;
+        uint32_t a = canon(v);
+        p->vec[i] = a;
+        if (p->size[a]) p->fl[a] |= F_ENTRY;
+    }
+    for (uint32_t a = 0; a < SPACE; a++) {
+        if (!p->size[a]) continue;
+        const char *mn = opinfo(p, a)->mn, *mode = opinfo(p, a)->mode;
+        uint32_t t;
+        if (is(mn, "PEA")) {
+            t = canon((a & 0xFF0000) | ((operand(p, a, 2) + 1) & 0xFFFF));
+            if (p->size[t]) p->fl[t] |= F_ENTRY;
+        }
+        if (is(mn, "PER")) {
+            int32_t o = (int32_t)operand(p, a, 2);
+            int32_t rel = o >= 0x8000 ? o - 0x10000 : o;
+            t = canon((a & 0xFF0000) | ((uint32_t)((int32_t)a + 3 + rel + 1) & 0xFFFF));
+            if (p->size[t]) p->fl[t] |= F_ENTRY;
+        }
+        if (is(mn, "JSR") && is(mode, "abs")) t = canon((a & 0xFF0000) | operand(p, a, 2));
+        else if (is(mn, "JSL")) t = canon(operand(p, a, 3));
+        else continue;
+        if (p->size[t]) p->fl[t] |= F_ENTRY;
+    }
+}
+
+static void find_hooks(prog_t *p, uint32_t start, const tr_out_t *out)
+{
+    char m[96];
+    if (!start) { if (out->log) out->log(out->user, "warning: RENDER_SPRITE_TO_OAM not found, widescreen sprite hook skipped"); return; }
+    uint32_t seq[80];
+    int n = 0;
+    uint32_t a = start;
+    for (int i = 0; i < 80; i++) {
+        if (!p->size[a]) break;
+        seq[n++] = a;
+        a = canon(a + p->size[a]);
+    }
+    for (int i = 0; i + 2 < n; i++) {
+        if (is(opinfo(p, seq[i])->mn, "XBA") && is(opinfo(p, seq[i + 1])->mn, "BEQ") &&
+            is(opinfo(p, seq[i + 2])->mn, "CMP") && is(opinfo(p, seq[i + 2])->mode, "immM")) {
+            p->hook_at = seq[i + 2];
+            snprintf(m, sizeof m, "hook oam_xhigh at %06X", (unsigned)seq[i + 2]);
+            if (out->log) out->log(out->user, m);
+            return;
+        }
+    }
+    if (out->log) out->log(out->user, "warning: widescreen sprite hook pattern not found");
+}
+
+/* ------------------------------------------------------------- emitting */
+static const char *mode_ea(const char *mode, uint32_t o, char *b, size_t n)
+{
+    if (is(mode, "dp"))    snprintf(b, n, "(uint16_t)(cpu.D + 0x%02X)", o);
+    else if (is(mode, "dpx"))   snprintf(b, n, "(uint16_t)(cpu.D + 0x%02X + cpu.X)", o);
+    else if (is(mode, "dpy"))   snprintf(b, n, "(uint16_t)(cpu.D + 0x%02X + cpu.Y)", o);
+    else if (is(mode, "idp"))   snprintf(b, n, "((uint32_t)cpu.DB << 16 | rd16b0((uint16_t)(cpu.D + 0x%02X)))", o);
+    else if (is(mode, "idpx"))  snprintf(b, n, "((uint32_t)cpu.DB << 16 | rd16b0((uint16_t)(cpu.D + 0x%02X + cpu.X)))", o);
+    else if (is(mode, "idpy"))  snprintf(b, n, "(((uint32_t)cpu.DB << 16 | rd16b0((uint16_t)(cpu.D + 0x%02X))) + cpu.Y)", o);
+    else if (is(mode, "ildp"))  snprintf(b, n, "rd24b0((uint16_t)(cpu.D + 0x%02X))", o);
+    else if (is(mode, "ildpy")) snprintf(b, n, "(rd24b0((uint16_t)(cpu.D + 0x%02X)) + cpu.Y)", o);
+    else if (is(mode, "sr"))    snprintf(b, n, "(uint16_t)(cpu.S + 0x%02X)", o);
+    else if (is(mode, "isry"))  snprintf(b, n, "(((uint32_t)cpu.DB << 16 | rd16b0((uint16_t)(cpu.S + 0x%02X))) + cpu.Y)", o);
+    else if (is(mode, "abs"))   snprintf(b, n, "((uint32_t)cpu.DB << 16 | 0x%04X)", o);
+    else if (is(mode, "absx"))  snprintf(b, n, "(((uint32_t)cpu.DB << 16 | 0x%04X) + cpu.X)", o);
+    else if (is(mode, "absy"))  snprintf(b, n, "(((uint32_t)cpu.DB << 16 | 0x%04X) + cpu.Y)", o);
+    else if (is(mode, "long"))  snprintf(b, n, "0x%06Xu", o);
+    else if (is(mode, "longx")) snprintf(b, n, "(0x%06Xu + cpu.X)", o);
+    else return NULL;
+    return b;
+}
+
+static const struct { const char *mn, *cond; } BRANCH[] = {
+    { "BPL", "!(cpu.P & FN)" }, { "BMI", "(cpu.P & FN)" }, { "BVC", "!(cpu.P & FV)" }, { "BVS", "(cpu.P & FV)" },
+    { "BCC", "!(cpu.P & FC)" }, { "BCS", "(cpu.P & FC)" }, { "BNE", "!(cpu.P & FZ)" }, { "BEQ", "(cpu.P & FZ)" },
+    { "BRA", "1" } };
+static const struct { const char *mn, *c; } FLAG_OPS[] = {
+    { "CLC", "cpu.P &= ~FC;" }, { "SEC", "cpu.P |= FC;" }, { "CLI", "cpu.P &= ~FI;" }, { "SEI", "cpu.P |= FI;" },
+    { "CLV", "cpu.P &= ~FV;" }, { "CLD", "cpu.P &= ~FD;" }, { "SED", "cpu.P |= FD;" } };
+static const struct { const char *mn, *c; } SIMPLE[] = {
+    { "TAX", "op_tax();" }, { "TAY", "op_tay();" }, { "TXA", "op_txa();" }, { "TYA", "op_tya();" }, { "TXS", "op_txs();" },
+    { "TSX", "op_tsx();" }, { "TXY", "op_txy();" }, { "TYX", "op_tyx();" }, { "TCD", "op_tcd();" }, { "TDC", "op_tdc();" },
+    { "TCS", "op_tcs();" }, { "TSC", "op_tsc();" }, { "INX", "op_inx();" }, { "INY", "op_iny();" }, { "DEX", "op_dex();" },
+    { "DEY", "op_dey();" }, { "XBA", "op_xba();" }, { "XCE", "op_xce();" }, { "NOP", "" }, { "PHA", "op_pha();" },
+    { "PLA", "op_pla();" }, { "PHX", "op_phx();" }, { "PLX", "op_plx();" }, { "PHY", "op_phy();" }, { "PLY", "op_ply();" },
+    { "PHP", "push8(cpu.P);" }, { "PLP", "op_plp();" }, { "PHB", "push8(cpu.DB);" }, { "PLB", "op_plb();" },
+    { "PHD", "push16(cpu.D);" }, { "PLD", "op_pld();" }, { "PHK", "push8(cpu.PB);" }, { "WAI", "rt_wait_interrupt();" } };
+static const char *const MEM[] = { "LDA", "LDX", "LDY", "STA", "STX", "STY", "STZ", "ORA", "AND", "EOR", "ADC", "SBC",
+    "CMP", "CPX", "CPY", "BIT", "INC", "DEC", "ASL", "LSR", "ROL", "ROR", "TSB", "TRB" };
+#define COUNT(x) (int)(sizeof x / sizeof x[0])
+
+static void lower(const char *s, char *o) { while (*s) { *o++ = (char)(*s >= 'A' && *s <= 'Z' ? *s + 32 : *s); s++; } *o = 0; }
+
+typedef struct {
+    prog_t *p;
+    uint32_t entry;
+    char code[512];
+    uint32_t next;      /* jump target to follow, or ~0 */
+    int falls;
+} em_t;
+
+static void target_call(prog_t *p, uint32_t t, char *b, size_t n)
+{
+    if (p->fl[t] & F_ENTRY) snprintf(b, n, "f_%06X();", t);
+    else snprintf(b, n, "rt_dispatch(0x%06Xu);", t);
+}
+
+/* returns 0, or -1 for an instruction the translator doesn't know */
+static int emit(em_t *e, uint32_t a, int size, const char *mn, const char *mode)
+{
+    prog_t *p = e->p;
+    uint32_t nxt = canon(a + size);
+    const char *tick = "TICK(3);";
+    uint32_t o = size > 1 ? operand(p, a, size - 1) : 0;
+    uint32_t bank = a & 0xFF0000;
+    char *c = e->code;
+    size_t cn = sizeof e->code;
+    char t1[160], t2[160];
+    e->next = ~0u;
+    e->falls = 1;
+    c[0] = 0;
+    for (int i = 0; i < COUNT(BRANCH); i++)
+        if (is(mn, BRANCH[i].mn)) {
+            int32_t rel = o >= 0x80 ? (int32_t)o - 0x100 : (int32_t)o;
+            uint32_t t = canon(bank | ((uint32_t)((int32_t)a + 2 + rel) & 0xFFFF));
+            e->next = t;
+            if (is(mn, "BRA")) { snprintf(c, cn, "%s goto L_%06X;", tick, t); e->falls = 0; }
+            else snprintf(c, cn, "%s if (%s) goto L_%06X;", tick, BRANCH[i].cond, t);
+            return 0;
+        }
+    if (is(mn, "BRL")) {
+        int32_t rel = o >= 0x8000 ? (int32_t)o - 0x10000 : (int32_t)o;
+        uint32_t t = canon(bank | ((uint32_t)((int32_t)a + 3 + rel) & 0xFFFF));
+        snprintf(c, cn, "%s goto L_%06X;", tick, t);
+        e->next = t; e->falls = 0;
+        return 0;
+    }
+    if ((is(mn, "JMP") || is(mn, "JML")) && (is(mode, "abs") || is(mode, "long"))) {
+        int ab = is(mode, "abs");
+        uint32_t t = ab ? canon(bank | o) : canon(o);
+        char setpb[32] = "";
+        if (!ab) snprintf(setpb, sizeof setpb, "cpu.PB = 0x%02X; ", o >> 16);
+        e->falls = 0;
+        if ((p->fl[t] & F_ENTRY) && t != e->entry) {
+            target_call(p, t, t1, sizeof t1);
+            snprintf(c, cn, "%s %s%s return;", tick, setpb, t1);
+        } else {
+            snprintf(c, cn, "%s %sgoto L_%06X;", tick, setpb, t);
+            e->next = t;
+        }
+        return 0;
+    }
+    if (is(mn, "JMP") && is(mode, "ind")) { snprintf(c, cn, "%s rt_dispatch((uint32_t)cpu.PB << 16 | rd16(0x%04X)); return;", tick, o); e->falls = 0; return 0; }
+    if (is(mn, "JMP") && is(mode, "indx")) { snprintf(c, cn, "%s rt_dispatch((uint32_t)cpu.PB << 16 | rd16((uint32_t)cpu.PB << 16 | (uint16_t)(0x%04X + cpu.X))); return;", tick, o); e->falls = 0; return 0; }
+    if (is(mn, "JML") && is(mode, "indl")) {
+        snprintf(c, cn, "%s { uint32_t t = rd16(0x%04X) | (uint32_t)rd8(0x%04X) << 16; cpu.PB = (uint8_t)(t >> 16); rt_dispatch(t); } return;", tick, o, (o + 2) & 0xFFFF);
+        e->falls = 0;
+        return 0;
+    }
+    if (is(mn, "JSR")) {
+        uint32_t ret = (a + 2) & 0xFFFF;
+        if (is(mode, "abs")) target_call(p, canon(bank | o), t1, sizeof t1);
+        else snprintf(t1, sizeof t1, "rt_dispatch((uint32_t)cpu.PB << 16 | rd16((uint32_t)cpu.PB << 16 | (uint16_t)(0x%04X + cpu.X)));", o);
+        snprintf(c, cn, "%s push16(0x%04X); SHADOW_PUSH(0x%06Xu); %s SHADOW_POP(); if (g_ret != 0x%06Xu) return;", tick, ret, nxt, t1, nxt);
+        return 0;
+    }
+    if (is(mn, "JSL")) {
+        uint32_t ret = (a + 3) & 0xFFFF;
+        target_call(p, canon(o), t1, sizeof t1);
+        snprintf(c, cn, "%s push8(cpu.PB); push16(0x%04X); cpu.PB = 0x%02X; SHADOW_PUSH(0x%06Xu); %s SHADOW_POP(); if (g_ret != 0x%06Xu) return;",
+                 tick, ret, o >> 16, nxt, t1, nxt);
+        return 0;
+    }
+    e->falls = 0;
+    if (is(mn, "RTS")) { snprintf(c, cn, "%s { uint16_t r = pull16(); rt_return(rt_canon((uint32_t)cpu.PB << 16 | (uint16_t)(r + 1))); } return;", tick); return 0; }
+    if (is(mn, "RTL")) { snprintf(c, cn, "%s { uint16_t r = pull16(); cpu.PB = pull8(); rt_return(rt_canon((uint32_t)cpu.PB << 16 | (uint16_t)(r + 1))); } return;", tick); return 0; }
+    if (is(mn, "RTI")) { snprintf(c, cn, "%s { cpu.P = pull8(); fix_p(); uint16_t r = pull16(); if (!cpu.E) cpu.PB = pull8(); g_ret = rt_canon((uint32_t)cpu.PB << 16 | r); } return;", tick); return 0; }
+    if (is(mn, "STP") || is(mn, "BRK") || is(mn, "COP")) { snprintf(c, cn, "rt_stop(0x%06Xu); return;", a); return 0; }
+    e->falls = 1;
+    if (is(mn, "WDM")) return 0;
+    for (int i = 0; i < COUNT(FLAG_OPS); i++) if (is(mn, FLAG_OPS[i].mn)) { snprintf(c, cn, "%s", FLAG_OPS[i].c); return 0; }
+    for (int i = 0; i < COUNT(SIMPLE); i++) if (is(mn, SIMPLE[i].mn)) { snprintf(c, cn, "%s", SIMPLE[i].c); return 0; }
+    if (is(mn, "REP")) { snprintf(c, cn, "op_rep(0x%02X);", o); return 0; }
+    if (is(mn, "SEP")) { snprintf(c, cn, "op_sep(0x%02X);", o); return 0; }
+    if (is(mn, "MVN") || is(mn, "MVP")) { lower(mn, t1); snprintf(c, cn, "op_%s(0x%02X, 0x%02X);", t1, o & 0xFF, o >> 8); return 0; }
+    if (is(mn, "PEA")) { snprintf(c, cn, "push16(0x%04X);", o); return 0; }
+    if (is(mn, "PEI")) { snprintf(c, cn, "push16(rd16b0((uint16_t)(cpu.D + 0x%02X)));", o); return 0; }
+    if (is(mn, "PER")) {
+        int32_t rel = o >= 0x8000 ? (int32_t)o - 0x10000 : (int32_t)o;
+        snprintf(c, cn, "push16(0x%04X);", (uint32_t)((int32_t)a + 3 + rel) & 0xFFFF);
+        return 0;
+    }
+    if (is(mode, "acc")) { lower(mn, t1); snprintf(c, cn, "acc_%s();", t1); return 0; }
+    if (is(mode, "immM") || is(mode, "immX")) {
+        const char *w = size == 3 ? "16" : "8";
+        lower(mn, t1);
+        if (is(mn, "ORA") || is(mn, "AND") || is(mn, "EOR") || is(mn, "ADC") || is(mn, "SBC")) snprintf(c, cn, "alu_%s%s(0x%X);", t1, w, o);
+        else if (is(mn, "LDA") || is(mn, "LDX") || is(mn, "LDY")) snprintf(c, cn, "imm_%s%s(0x%X);", t1, w, o);
+        else if (is(mn, "CMP")) snprintf(c, cn, "cmp%s((uint%s_t)cpu.A, 0x%X);", w, w, o);
+        else if (is(mn, "CPX")) snprintf(c, cn, "cmp%s((uint%s_t)cpu.X, 0x%X);", w, w, o);
+        else if (is(mn, "CPY")) snprintf(c, cn, "cmp%s((uint%s_t)cpu.Y, 0x%X);", w, w, o);
+        else if (is(mn, "BIT")) snprintf(c, cn, "bit%s(0x%X, 1);", w, o);
+        else return -1;
+        return 0;
+    }
+    for (int i = 0; i < COUNT(MEM); i++)
+        if (is(mn, MEM[i])) {
+            lower(mn, t1);
+            if (!mode_ea(mode, o, t2, sizeof t2)) return -1;
+            snprintf(c, cn, "op_%s(%s);", t1, t2);
+            return 0;
+        }
+    return -1;
+}
+
+/* ------------------------------------------------------------ functions */
+typedef struct { uint32_t a; char *code; int hook; int unknown; } line_t;
+
+static int cmp_line(const void *x, const void *y)
+{
+    uint32_t a = ((const line_t *)x)->a, b = ((const line_t *)y)->a;
+    return a < b ? -1 : a > b;
+}
+
+static int ends_function(const char *last)
+{
+    size_t l = strlen(last);
+    if (l >= 7 && !strcmp(last + l - 7, "return;")) return 1;
+    return strstr(last, " goto L_") && !strstr(last, " if (");
+}
+
+/* builds and renders one function into b; returns the number of unknown references, or -1 */
+static int gen_function(prog_t *p, uint32_t entry, sbuf_t *b, const tr_out_t *out)
+{
+    static uint32_t *touched, *work;
+    static line_t *lines;
+    static size_t cap;
+    if (!cap) { cap = 1 << 16; touched = malloc(cap * 4); work = malloc(cap * 4); lines = malloc(cap * sizeof *lines); }
+    size_t nt = 0, nw = 0, nl = 0;
+    int unknown = 0, rc = 0;
+#define TOUCH(x) do { if (!(p->fl[x] & (F_SEEN | F_LABEL | F_BODY))) { if (nt >= cap) { rc = -1; goto done; } touched[nt++] = (x); } } while (0)
+    em_t e = { p, entry, "", 0, 0 };
+    work[nw++] = entry;
+    while (nw) {
+        uint32_t a = work[--nw];
+        while (!(p->fl[a] & F_SEEN)) {
+            TOUCH(a);
+            p->fl[a] |= F_SEEN | F_BODY;
+            if (nl >= cap) { rc = -1; goto done; }
+            line_t *L = &lines[nl++];
+            L->a = a; L->hook = 0; L->unknown = 0;
+            if (!p->size[a]) {
+                char u[80];
+                snprintf(u, sizeof u, "rt_unknown(0x%06Xu, 0x%06Xu); return;", a, entry);
+                L->code = strdup(u);
+                L->unknown = 1;
+                unknown++;
+                break;
+            }
+            int size = p->size[a];
+            const op65_t *op = opinfo(p, a);
+            if (emit(&e, a, size, op->mn, op->mode) != 0) {
+                char m[96];
+                snprintf(m, sizeof m, "unhandled %s %s at %06X", op->mn, op->mode, a);
+                if (out->log) out->log(out->user, m);
+                rc = -1;
+                goto done;
+            }
+            L->code = strdup(e.code);
+            L->hook = a == p->hook_at;
+            if (e.next != ~0u) {
+                TOUCH(e.next);
+                p->fl[e.next] |= F_LABEL;
+                if (!(p->fl[e.next] & F_SEEN)) { if (nw >= cap) { rc = -1; goto done; } work[nw++] = e.next; }
+            }
+            if (!e.falls) break;
+            a = canon(a + size);
+            if (p->fl[a] & F_SEEN) { TOUCH(a); p->fl[a] |= F_LABEL; }
+        }
+    }
+    qsort(lines, nl, sizeof *lines, cmp_line);
+    /* fall-through gotos where the next instruction isn't the next line */
+    static uint32_t *fall;
+    static size_t fcap;
+    if (fcap < cap) { free(fall); fall = malloc(cap * 4); fcap = cap; }
+    for (size_t i = 0; i < nl; i++) {
+        fall[i] = ~0u;
+        uint32_t a = lines[i].a;
+        int size = lines[i].unknown ? 0 : p->size[a];
+        if (size && !ends_function(lines[i].code)) {
+            uint32_t nx = canon(a + size);
+            if (i + 1 >= nl || lines[i + 1].a != nx) {
+                fall[i] = nx;
+                TOUCH(nx);
+                p->fl[nx] |= F_LABEL;
+            }
+        }
+    }
+    TOUCH(entry);
+    p->fl[entry] |= F_LABEL;
+    sb_printf(b, "void f_%06X(void)\n{\n    RT_ENTER(0x%06Xu);\n    goto L_%06X;", entry, entry, entry);
+    for (size_t i = 0; i < nl; i++) {
+        uint32_t a = lines[i].a;
+        sb_put(b, "\n    ");
+        if (p->fl[a] & F_LABEL) sb_printf(b, "L_%06X: ", a);
+        const char *c = lines[i].code;
+        if (lines[i].hook) { sb_put(b, "eb_hook_oam_xhigh();"); if (*c) { sb_put(b, " "); sb_put(b, c); } }
+        else sb_put(b, *c ? c : ";");
+        if (fall[i] != ~0u) sb_printf(b, "\n    goto L_%06X;", fall[i]);
+    }
+    sb_put(b, "\n}");
+done:
+    for (size_t i = 0; i < nl; i++) free(lines[i].code);
+    for (size_t i = 0; i < nt; i++) p->fl[touched[i]] &= (uint8_t)~(F_SEEN | F_LABEL | F_BODY);
+    return rc < 0 ? rc : unknown;
+#undef TOUCH
+}
+
+int tr_translate_65816(const uint8_t *rom, size_t rom_len, const uint8_t *codemap, size_t cm_len, const tr_out_t *out)
+{
+    prog_t p = { rom, rom_len, calloc(SPACE, 1), calloc(SPACE, 1), 0, { 0 } };
+    int rc = -1;
+    char m[160];
+    sbuf_t hdr = { 0 }, bank = { 0 }, disp = { 0 };
+    uint32_t oam = 0;
+    if (!p.size || !p.fl) goto done;
+    if (rom_len < 0x10000) { if (out->log) out->log(out->user, "ROM too small"); goto done; }
+    if (load_codemap(&p, codemap, cm_len, &oam, out) != 0) goto done;
+    find_entries(&p);
+    find_hooks(&p, oam ? canon(oam) : 0, out);
+
+    int nent = 0, unknown = 0;
+    for (uint32_t a = 0; a < SPACE; a++) if (p.fl[a] & F_ENTRY) nent++;
+    sb_put(&hdr, "#include \"cpu65.h\"\nuint32_t rt_canon(uint32_t a);\n");
+    for (uint32_t a = 0; a < SPACE; a++) if (p.fl[a] & F_ENTRY) sb_printf(&hdr, "void f_%06X(void);\n", a);
+    int nfiles = 0;
+    for (uint32_t bk = 0; bk < 256; bk++) {
+        int first = 1;
+        bank.n = 0;
+        for (uint32_t a = bk << 16; a < (bk + 1) << 16; a++) {
+            if (!(p.fl[a] & F_ENTRY)) continue;
+            if (first) { sb_put(&bank, "#include \"game.h\"\n\n"); first = 0; }
+            else sb_put(&bank, "\n\n");
+            int u = gen_function(&p, a, &bank, out);
+            if (u < 0) goto done;
+            unknown += u;
+        }
+        if (first) continue;
+        sb_put(&bank, "\n");
+        char name[32];
+        snprintf(name, sizeof name, "bank_%02X.c", bk);
+        if (out->write(out->user, name, bank.p, bank.n) != 0) goto done;
+        nfiles++;
+    }
+    if (out->write(out->user, "game.h", hdr.p, hdr.n) != 0) goto done;
+    sb_put(&disp, "#include \"game.h\"\n#include \"eb_game.h\"\n#include <stddef.h>\n\nvoid spc_exec(void);\nconst eb_func_entry_t g_functions[] = {\n");
+    for (uint32_t a = 0; a < SPACE; a++) if (p.fl[a] & F_ENTRY) sb_printf(&disp, "    { 0x%06Xu, f_%06X },\n", a, a);
+    sb_printf(&disp, "};\nconst eb_game_t eb_game = {\n    EB_GAME_MAGIC, EB_ABI_HASH, g_functions, %d,\n", nent);
+    sb_printf(&disp, "    0x%06Xu, 0x%06Xu, 0x%06Xu,\n", p.vec[0], p.vec[1], p.vec[2]);
+    sb_put(&disp, "    spc_exec, __DATE__ \" \" __TIME__\n};\n");
+    if (out->write(out->user, "dispatch.c", disp.p, disp.n) != 0) goto done;
+    snprintf(m, sizeof m, "generated %d functions in %d files; %d unresolved instruction references", nent, nfiles, unknown);
+    if (out->log) out->log(out->user, m);
+    rc = 0;
+done:
+    sb_free(&hdr); sb_free(&bank); sb_free(&disp);
+    free(p.size); free(p.fl);
+    return rc;
+}

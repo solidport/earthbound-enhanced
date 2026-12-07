@@ -4,6 +4,18 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.19] - 2026-12-08
+### Added
+- Self-building engine, phase A: the translator is now a small C program,
+  `ebtranslate`, in the Windows (x64, x86, ARM64) and Linux ZIPs. From your
+  ROM and `codemap.bin` it makes the game code in about a tenth of a second,
+  byte-for-byte the same as before, with no Python, disassembly sources or
+  assembler needed. The Wii U build script runs it automatically from `rom/`.
+- `data/codemap.bin`: where the game's instructions are (addresses and
+  lengths only; no game bytes).
+- docs/SELF_BUILD.md: the plan for phase B (the Wii U builds its own code on
+  first start).
+
 ## [0.4.18] - 2026-12-08
 ### Fixed
 - After an update installs, the menu now says how to start it. With
