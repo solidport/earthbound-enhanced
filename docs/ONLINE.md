@@ -12,16 +12,31 @@ ONLINE MODE
  |   |- LAN games       (found automatically on your network)
  |   |- Internet games  (optional public list, see "Game browser")
  |   '- Connect to...   (hostname/DNS or IP:port, recent hosts remembered)
- '- Online Characters  (create / view / delete)
 ```
 
-## Online characters
-- Online play uses **separate character slots** from your offline saves, as in
-  Diablo II. Your offline story save can never be changed by someone else's
-  world.
-- A character keeps its levels, EXP, items and money between sessions.
-- **World state belongs to the host**: story flags, defeated bosses, opened
-  paths and puzzles come from the host's save. Joiners play in the host's world.
+## Characters and progress (Diablo II / PSO style)
+One character works in both Offline and Online modes. Internally each save is
+split into two parts:
+
+| Character (travels with you) | World (stays with the save that owns it) |
+|---|---|
+| Levels, EXP, HP/PP, stats, PSI | Story/event flags, defeated bosses |
+| Equipment, normal items, money, ATM balance | Key items (e.g. Pencil Eraser, Sound Stone) |
+| Name, appearance | Which party members have joined, phone/teleport unlocks, location |
+
+- **Offline**: character + your own world = exactly the original game.
+- **Hosting**: you play your own character in your own world; your friends join it.
+- **Joining**: your character enters the host's world. While online, story
+  progress, key items and available party members all come from the host.
+  Party members not yet recruited in the host's world sit out (their stats are kept).
+- **Back offline**: you keep everything the character earned (levels, EXP,
+  items, money). Your offline world is untouched: no story flags or key items
+  carry over, so nothing can skip or repeat an event.
+- **Story triggers** (cutscenes, event bosses, puzzles) are run by the host;
+  other players see the result in sync. Repeatable boss fights after the
+  respawn timer are open to everyone.
+- **Inventory overflow**: if host key items don't fit beside your items, the
+  extras go to a temporary online storage box and come back when you leave.
 
 ## Online Settings (set before hosting)
 | Setting | Default | Notes |
@@ -82,8 +97,10 @@ ONLINE MODE
   friends; there is no anti-cheat.
 - **NAT**: some routers (many mobile networks) cannot accept incoming
   connections. Those players can join but not host over the internet.
-- **Online changes gameplay** (shared EXP, scaling, respawns), so all of it is
-  limited to Online Mode and online characters.
+- **Online changes gameplay** (shared EXP, scaling, respawns): it only applies
+  while online, but EXP and items earned online stay with the character.
+- **Save splitting** relies on ebsrc's map of the save data; every field will
+  be classified and tested before M5 ships.
 
 ## Milestones
 - M5a: LAN host/join, see each other move, chat
