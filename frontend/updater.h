@@ -29,6 +29,7 @@ typedef struct {
 void upd_init(const char *current_version, uint32_t game_abi, int launcher_version);
 void upd_check(void);              /* starts a background check */
 void upd_install(void);            /* starts download + install (state must be AVAILABLE) */
+void upd_tick(void);              /* call once a frame: advances checks and installs */
 const upd_status_t *upd_status(void);
 const char *upd_status_text(void); /* one line for the menu */
 

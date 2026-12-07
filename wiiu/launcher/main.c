@@ -14,6 +14,7 @@
  * does not allow).
  */
 #include "modload.h"
+#include "crash.h"
 #include "eb_game.h"
 
 #include <SDL.h>     /* main -> SDL_main, as the Wii U SDL port expects */
@@ -128,6 +129,7 @@ int main(int argc, char **argv)
         return fail("the game code was built for a different engine version", d,
                     "Rebuild the game code: run the patcher on your PC (the new version needs it).");
     }
+    crash_install(&engine, &game);
     *slot = desc;
     if (launcher_version) *launcher_version = EB_LAUNCHER_VERSION;
     return engine_main(argc, argv);

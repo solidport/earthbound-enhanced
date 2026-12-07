@@ -259,6 +259,7 @@ static void open_menu(void)
             if (eb_settings_save(EB_SETTINGS_FILE) == 0) eb_log("menu: setting saved");
             else eb_log("menu: ERROR could not write %s", EB_SETTINGS_FILE);
         }
+        upd_tick();
         eb_menu_draw(frame_buf, g_frame);
         present_game(frame_buf);
     }
@@ -449,6 +450,7 @@ void hw_frame_hook(void)
     /* updates: look once, a few seconds in (the network connects in the
      * background at start-up), and say so briefly if there is one */
     if (g_hw.frame == 300 && g_settings.check_updates) upd_check();
+    upd_tick();
     {
         static int last_state = -1;
         int sstate = upd_status()->state;

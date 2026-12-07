@@ -7,7 +7,8 @@
  *    check that too, and swap it in:
  *      engine.elf -> engine.old, engine.new -> engine.elf
  *    The launcher falls back to engine.old if the new one ever fails to load.
- * Network work runs on a background thread so the game and menu keep going.
+ * Transfers run on the platform's network thread (common/net.c; on Wii U
+ * inside the launcher); the engine only starts them and polls once a frame.
  */
 #include "updater.h"
 #include "platform.h"
@@ -157,70 +158,22 @@ MAYBE_UNUSED static int zip_extract(const char *zip, const char *name, const cha
 }
 
 /* ------------------------------------------------------------ network */
-#ifdef EB_HAVE_CURL
-#include <curl/curl.h>
-#include <SDL.h>
+#ifdef EB_HAVE_NET
+#include "net.h"
 
-static size_t to_file(void *p, size_t s, size_t n, void *f) { return fwrite(p, s, n, (FILE *)f) * s; }
+#define UA "EarthBound-Enhanced/" EB_VERSION_STRING
+#define ZIP_FILE MODULE_DIR "/update.zip"
 
-typedef struct { char *buf; size_t len, cap; } membuf_t;
-static size_t to_mem(void *p, size_t s, size_t n, void *u)
+static int install_pending;   /* download finished: install on the next tick */
+
+static void finish_check(const char *json)
 {
-    membuf_t *m = (membuf_t *)u;
-    size_t k = s * n;
-    if (m->len + k + 1 > m->cap) return 0;
-    memcpy(m->buf + m->len, p, k);
-    m->len += k;
-    m->buf[m->len] = 0;
-    return k;
-}
-
-static int on_progress(void *u, curl_off_t total, curl_off_t now, curl_off_t ut, curl_off_t un)
-{
-    (void)u; (void)ut; (void)un;
-    if (total > 0) st.progress = (int)(now * 100 / total);
-    return 0;
-}
-
-static CURL *easy(const char *url)
-{
-    CURL *c = curl_easy_init();
-    if (!c) return NULL;
-    curl_easy_setopt(c, CURLOPT_URL, url);
-    curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
-    curl_easy_setopt(c, CURLOPT_USERAGENT, "EarthBound-Enhanced/" EB_VERSION_STRING);
-    curl_easy_setopt(c, CURLOPT_CAINFO, CA_FILE);
-    curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 15L);
-    curl_easy_setopt(c, CURLOPT_FAILONERROR, 1L);
-    return c;
-}
-
-static int check_thread(void *arg)
-{
-    (void)arg;
-    static char json[16384];
-    membuf_t m = { json, 0, sizeof json };
-    json[0] = 0;
-    CURL *c = easy(MANIFEST_URL);
-    if (!c) { set_state(UPD_ERROR, "Network not ready"); return 0; }
-    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, to_mem);
-    curl_easy_setopt(c, CURLOPT_WRITEDATA, &m);
-    curl_easy_setopt(c, CURLOPT_TIMEOUT, 30L);
-    CURLcode r = curl_easy_perform(c);
-    curl_easy_cleanup(c);
-    if (r != CURLE_OK) {
-        char e[96];
-        snprintf(e, sizeof e, "Can't reach GitHub (%s)", curl_easy_strerror(r));
-        eb_log("updater: check failed: %s", curl_easy_strerror(r));
-        set_state(UPD_ERROR, e);
-        return 0;
-    }
     char v[32] = "", ml[16] = "0", zs[24] = "0";
     if (!json_get(json, "version", v, sizeof v) || !json_get(json, "url", zip_url, sizeof zip_url) ||
         !json_get(json, "sha1", zip_sha1, sizeof zip_sha1) || !json_get(json, "engine_path", engine_path, sizeof engine_path) ||
         !json_get(json, "engine_sha1", engine_sha1, sizeof engine_sha1) || !json_get(json, "abi", new_abi, sizeof new_abi)) {
         set_state(UPD_ERROR, "Update information not understood");
-        return 0;
+        return;
     }
     json_get(json, "min_launcher", ml, sizeof ml);
     json_get(json, "size", zs, sizeof zs);
@@ -233,48 +186,24 @@ static int check_thread(void *arg)
     else if (abi != cur_abi) set_state(UPD_NEEDS_REBUILD, NULL);
     else if (min_launcher > cur_launcher) set_state(UPD_NEEDS_LAUNCHER, NULL);
     else set_state(UPD_AVAILABLE, NULL);
-    return 0;
 }
 
-static int install_thread(void *arg)
+static void finish_install(void)
 {
-    (void)arg;
-    const char *zip = MODULE_DIR "/update.zip";
-    FILE *f = fopen(zip, "wb");
-    if (!f) { set_state(UPD_ERROR, "Can't write to the SD card"); return 0; }
-    st.progress = 0;
-    CURL *c = easy(zip_url);
-    CURLcode r = CURLE_FAILED_INIT;
-    if (c) {
-        curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, to_file);
-        curl_easy_setopt(c, CURLOPT_WRITEDATA, f);
-        curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
-        curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, on_progress);
-        curl_easy_setopt(c, CURLOPT_TIMEOUT, 600L);
-        r = curl_easy_perform(c);
-        curl_easy_cleanup(c);
-    }
-    fclose(f);
-    if (r != CURLE_OK) {
-        eb_log("updater: download failed: %s", curl_easy_strerror(r));
-        set_state(UPD_ERROR, "Download failed");
-        remove(zip);
-        return 0;
-    }
     char h[41];
-    if (sha1_file(zip, h) != 0 || strcmp(h, zip_sha1) != 0) {
+    if (sha1_file(ZIP_FILE, h) != 0 || strcmp(h, zip_sha1) != 0) {
         eb_log("updater: download damaged (sha1 %s, expected %s)", h, zip_sha1);
         set_state(UPD_ERROR, "Download damaged: try again");
-        remove(zip);
-        return 0;
+        remove(ZIP_FILE);
+        return;
     }
     const char *neu = MODULE_DIR "/engine.new";
-    if (zip_extract(zip, engine_path, neu) != 0 || sha1_file(neu, h) != 0 || strcmp(h, engine_sha1) != 0) {
+    if (zip_extract(ZIP_FILE, engine_path, neu) != 0 || sha1_file(neu, h) != 0 || strcmp(h, engine_sha1) != 0) {
         eb_log("updater: engine missing or damaged in the download");
         set_state(UPD_ERROR, "Update package damaged");
         remove(neu);
-        remove(zip);
-        return 0;
+        remove(ZIP_FILE);
+        return;
     }
     /* newer certificates travel with each release */
     char ca_in_zip[200];
@@ -282,36 +211,57 @@ static int install_thread(void *arg)
     char *slash = strstr(ca_in_zip, "/modules/");
     if (slash) {
         strcpy(slash, "/cacert.pem");
-        if (zip_extract(zip, ca_in_zip, CA_FILE ".new") == 0) { remove(CA_FILE); rename(CA_FILE ".new", CA_FILE); }
+        if (zip_extract(ZIP_FILE, ca_in_zip, CA_FILE ".new") == 0) { remove(CA_FILE); rename(CA_FILE ".new", CA_FILE); }
     }
-    remove(zip);
+    remove(ZIP_FILE);
     /* swap: the running engine is already in memory, so its file is free */
     remove(MODULE_DIR "/engine.old");
     if (rename(MODULE_DIR "/engine.elf", MODULE_DIR "/engine.old") != 0 ||
         rename(neu, MODULE_DIR "/engine.elf") != 0) {
         rename(MODULE_DIR "/engine.old", MODULE_DIR "/engine.elf");
         set_state(UPD_ERROR, "Couldn't install: SD card busy?");
-        return 0;
+        return;
     }
     eb_log("updater: installed engine %s (restart to use it)", st.latest);
     set_state(UPD_INSTALLED, NULL);
-    return 0;
+}
+
+void upd_tick(void)
+{
+    if (install_pending) { install_pending = 0; finish_install(); return; }
+    if (st.state != UPD_CHECKING && st.state != UPD_DOWNLOADING) return;
+    eb_net_info_t n;
+    eb_net_poll(&n);
+    if (st.state == UPD_DOWNLOADING) st.progress = n.progress;
+    if (n.state == EB_NET_BUSY) return;
+    if (n.state == EB_NET_FAILED) {
+        char e[96];
+        eb_log("updater: %s failed: %s (HTTP %ld)", st.state == UPD_CHECKING ? "check" : "download", n.error, n.http_code);
+        snprintf(e, sizeof e, "%s", st.state == UPD_CHECKING ? "Can't reach GitHub: check the internet connection" : "Download failed");
+        if (st.state == UPD_DOWNLOADING) remove(ZIP_FILE);
+        set_state(UPD_ERROR, e);
+        return;
+    }
+    if (n.state != EB_NET_DONE) return;
+    if (st.state == UPD_CHECKING) finish_check(n.data);
+    else { set_state(UPD_DOWNLOADING, "Installing..."); st.progress = 100; install_pending = 1; }
 }
 
 void upd_check(void)
 {
     if (st.state == UPD_CHECKING || st.state == UPD_DOWNLOADING || st.state == UPD_INSTALLED) return;
+    eb_log("updater: checking %s", MANIFEST_URL);
     set_state(UPD_CHECKING, "");
-    SDL_Thread *t = SDL_CreateThread(check_thread, "eb-update-check", NULL);
-    if (t) SDL_DetachThread(t); else set_state(UPD_ERROR, "Couldn't start the check");
+    if (eb_net_begin(MANIFEST_URL, NULL, CA_FILE, UA) != 0) set_state(UPD_ERROR, "Couldn't start the check");
 }
 
 void upd_install(void)
 {
     if (st.state != UPD_AVAILABLE) return;
+    eb_log("updater: downloading %s", zip_url);
     set_state(UPD_DOWNLOADING, "");
-    SDL_Thread *t = SDL_CreateThread(install_thread, "eb-update-install", NULL);
-    if (t) SDL_DetachThread(t); else set_state(UPD_ERROR, "Couldn't start the download");
+    st.progress = 0;
+    if (eb_net_begin(zip_url, ZIP_FILE, CA_FILE, UA) != 0) set_state(UPD_ERROR, "Couldn't start the download");
 }
 
 void upd_init(const char *current_version, uint32_t game_abi, int launcher_version)
@@ -319,7 +269,6 @@ void upd_init(const char *current_version, uint32_t game_abi, int launcher_versi
     snprintf(cur_version, sizeof cur_version, "%s", current_version);
     cur_abi = game_abi;
     cur_launcher = launcher_version;
-    curl_global_init(CURL_GLOBAL_DEFAULT);
     set_state(UPD_IDLE, "");
 }
 
@@ -327,4 +276,5 @@ void upd_init(const char *current_version, uint32_t game_abi, int launcher_versi
 void upd_init(const char *v, uint32_t a, int l) { (void)v; (void)a; (void)l; set_state(UPD_UNAVAILABLE, ""); }
 void upd_check(void) {}
 void upd_install(void) {}
+void upd_tick(void) {}
 #endif

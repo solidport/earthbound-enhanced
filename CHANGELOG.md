@@ -4,6 +4,23 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.14] - 2026-12-07
+### Fixed
+- Crash (frozen screen) about five seconds after start-up, around the APE
+  logo, when "Check at start-up" was on: the update check ran on a thread
+  the engine module could not safely run network code on. All network work
+  now runs on a dedicated thread inside the launcher with its own large
+  stack, and the engine only starts transfers and checks on them once a
+  frame. The check also waits for the console's internet connection and
+  fails cleanly with a message when there is none.
+### Added
+- Crash screen: if anything ever crashes, the Wii U shows where (module and
+  offset) instead of freezing, so it can be photographed and reported.
+- Launcher 3 (needed by this engine; the updater says so on older ones).
+### Removed
+- Every remaining trace of the retired reference emulator, including in the
+  project's Git history and branches.
+
 ## [0.4.13] - 2026-12-07
 ### Added
 - In-game updater: Enhanced Options > Updates shows the installed version and
@@ -18,7 +35,7 @@ section here.
 - Launcher 2: HTTPS support for the updater, and automatic fallback to the
   previous engine if a new one ever fails to load.
 ### Removed
-- The development-only reference emulator and everything tied to it.
+- The development-only reference core and everything tied to it.
 
 ## [0.4.12] - 2026-12-07
 ### Added

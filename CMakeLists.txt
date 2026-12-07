@@ -70,8 +70,9 @@ if(EB_WIIU)
         add_custom_target(${name}_module ALL DEPENDS ${out})
     endfunction()
 
-    # HTTPS for the updater (wiiu-curl + mbedtls): linked into the launcher,
-    # used by the engine through the launcher's symbol table
+    # HTTPS for the updater (wiiu-curl + mbedtls): the network thread and curl
+    # live in the launcher (common/net.c); the engine calls eb_net_* through
+    # the launcher's symbol table and never runs network code itself
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(CURL REQUIRED libcurl)
 
@@ -79,8 +80,7 @@ if(EB_WIIU)
                 frontend/main_native.c frontend/enhanced.c frontend/log.c frontend/updater.c
                 common/sha1.c common/rominfo.c common/randomizer.c)
     target_include_directories(eb_engine_obj PRIVATE frontend common native/runtime)
-    target_compile_definitions(eb_engine_obj PRIVATE EB_ENGINE_MODULE EB_HAVE_CURL)
-    target_include_directories(eb_engine_obj PRIVATE ${CURL_INCLUDE_DIRS})
+    target_compile_definitions(eb_engine_obj PRIVATE EB_ENGINE_MODULE EB_HAVE_NET)
     target_compile_options(eb_engine_obj PRIVATE ${EB_MODULE_FLAGS} -Wall)
     if(TARGET SDL2::SDL2)
         target_link_libraries(eb_engine_obj PRIVATE SDL2::SDL2)
@@ -106,8 +106,9 @@ if(EB_WIIU)
         DEPENDS ${EB_MODULE_DIR}/engine.elf ${EB_HOST_GAME_DEP} cmake/gen_host_syms.cmake cmake/host_extra.txt
         COMMENT "Generating launcher symbol table")
     set_source_files_properties(${CMAKE_BINARY_DIR}/host_syms.c PROPERTIES COMPILE_OPTIONS "-w;-fno-builtin")
-    add_executable(earthbound-enhanced wiiu/launcher/main.c wiiu/launcher/modload.c ${CMAKE_BINARY_DIR}/host_syms.c)
-    target_include_directories(earthbound-enhanced PRIVATE wiiu/launcher native/runtime)
+    add_executable(earthbound-enhanced wiiu/launcher/main.c wiiu/launcher/modload.c wiiu/launcher/crash.c
+                common/net.c ${CMAKE_BINARY_DIR}/host_syms.c)
+    target_include_directories(earthbound-enhanced PRIVATE wiiu/launcher native/runtime common ${CURL_INCLUDE_DIRS})
     if(TARGET SDL2::SDL2main)
         target_link_libraries(earthbound-enhanced PRIVATE SDL2::SDL2main)
     endif()
