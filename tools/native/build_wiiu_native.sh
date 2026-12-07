@@ -8,9 +8,7 @@
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE"
-LOG="$HERE/logs/build-wiiu.log"
 mkdir -p logs
-exec > >(tee "$LOG") 2>&1
 echo "== EarthBound native Wii U build  $(date)"
 
 if [ -z "$DEVKITPRO" ]; then DEVKITPRO=/opt/devkitpro; fi
