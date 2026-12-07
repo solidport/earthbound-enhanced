@@ -64,6 +64,7 @@ split into two parts:
 - **Puzzles and map blocks** (e.g. the Pencil and Eraser obstacles, road
   blocks, doors) follow the host's flags for everyone, in sync.
 - Chat (game/party/whisper), emotes, player list with ping, party HUD.
+- Chat text entry: Wii U uses the system keyboard on the GamePad touchscreen (wiiu-sdl2 supports it through SDL text input) plus an on-screen keyboard in the game's own style for TV-only, Pro Controller and Wii Remote players; PC uses the physical keyboard; Android uses its own keyboard. Quick-chat phrases are always available.
 
 ## Networking
 - **Host-authoritative**: the host's game is the source of truth for world
