@@ -72,9 +72,19 @@ static int fail(const char *what, const char *detail, const char *fix)
     return 1;
 }
 
+static int file_exists(const char *p)
+{
+    FILE *f = fopen(p, "rb");
+    if (f) fclose(f);
+    return f != NULL;
+}
+
 int main(int argc, char **argv)
 {
     size_t elen = 0, glen = 0;
+    /* an update that was interrupted half way: put the previous engine back */
+    if (!file_exists(MODULE_DIR "/engine.elf") && file_exists(MODULE_DIR "/engine.old"))
+        rename(MODULE_DIR "/engine.old", MODULE_DIR "/engine.elf");
     uint8_t *engine_elf = read_all(MODULE_DIR "/engine.elf", &elen);
     if (!engine_elf)
         return fail("the engine is missing", MODULE_DIR "/engine.elf",
@@ -85,9 +95,20 @@ int main(int argc, char **argv)
                     "Run the patcher on your PC with your EarthBound ROM.");
 
     static module_t engine, game;
-    if (modload(engine_elf, elen, eb_host_syms, eb_host_sym_count, NULL, 0, &engine) != 0)
-        return fail("the engine could not be loaded", modload_error(),
-                    "This launcher may be too old for this engine: run the patcher on your PC.");
+    if (modload(engine_elf, elen, eb_host_syms, eb_host_sym_count, NULL, 0, &engine) != 0) {
+        /* a freshly installed engine that does not load: go back to the last one */
+        char why[160];
+        snprintf(why, sizeof why, "%s", modload_error());
+        size_t olen = 0;
+        uint8_t *old = read_all(MODULE_DIR "/engine.old", &olen);
+        if (!old || modload(old, olen, eb_host_syms, eb_host_sym_count, NULL, 0, &engine) != 0)
+            return fail("the engine could not be loaded", why,
+                        "This launcher may be too old for this engine: run the patcher on your PC.");
+        remove(MODULE_DIR "/engine.elf");
+        rename(MODULE_DIR "/engine.old", MODULE_DIR "/engine.elf");
+        FILE *lf = fopen(APP_DIR "/logs/launcher.log", "w");
+        if (lf) { fprintf(lf, "launcher: new engine failed (%s); restored the previous one\n", why); fclose(lf); }
+    }
     const module_t *deps[] = { &engine };
     if (modload(game_elf, glen, eb_host_syms, eb_host_sym_count, deps, 1, &game) != 0)
         return fail("the game code could not be loaded", modload_error(),

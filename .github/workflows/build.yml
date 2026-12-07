@@ -12,12 +12,8 @@ jobs:
     container: devkitpro/devkitppc:latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
-      - name: Check Wii U SDL2 (preinstalled in the devkitPro image)
-        run: |
-          ls $DEVKITPRO/portlibs/wiiu/lib | grep -i sdl || true
-          ls $DEVKITPRO/portlibs/wiiu/lib/cmake 2>/dev/null || true
+      - name: Ensure wiiu-curl (HTTPS for the updater)
+        run: ls $DEVKITPRO/portlibs/wiiu/lib | grep -q libcurl || dkp-pacman -Sy --noconfirm wiiu-curl
       - name: Ensure CMake
         run: command -v cmake || (apt-get update && apt-get install -y cmake)
       - name: Configure
@@ -38,10 +34,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
-      - name: Install SDL2
-        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
       - name: Host build and tests
         run: |
           cmake -S . -B build-host -DCMAKE_BUILD_TYPE=Release

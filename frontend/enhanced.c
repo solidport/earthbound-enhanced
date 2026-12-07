@@ -1,6 +1,7 @@
 /* Enhanced Options: settings file and the in-game options menu. */
 #include "enhanced.h"
 #include "version.h"
+#include "updater.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,6 +37,7 @@ void eb_settings_defaults(eb_settings *s)
     s->bind[EB_BIND_START] = EB_PBIT(EB_PB_PLUS);
     s->bind[EB_BIND_SELECT] = EB_PBIT(EB_PB_MINUS);
     s->stick_moves = 1;
+    s->check_updates = 1;
 }
 
 static const struct { const char *key; size_t off; int count; } keys[] = {
@@ -54,6 +56,7 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "bind_start",   offsetof(eb_settings, bind[EB_BIND_START]),  1 << EB_PB_COUNT },
     { "bind_select",  offsetof(eb_settings, bind[EB_BIND_SELECT]), 1 << EB_PB_COUNT },
     { "stick_moves",  offsetof(eb_settings, stick_moves),  2 },
+    { "check_updates", offsetof(eb_settings, check_updates), 2 },
 };
 #define NKEYS (int)(sizeof keys / sizeof keys[0])
 
@@ -203,6 +206,16 @@ void eb_draw_fps(uint16_t *buf, int width, double fps)
     draw_w = EB_SCR_W;
 }
 
+void eb_draw_toast(uint16_t *buf, int width, const char *text)
+{
+    int w = eb_text_width(text) + 12, x0 = (width - w) / 2, y0 = EB_SCR_H - 22;
+    for (int j = y0; j < y0 + 16; j++)
+        for (int i = x0; i < x0 + w; i++) buf[j * width + i] = dim565(buf[j * width + i], 70);
+    draw_w = width;
+    eb_draw_text(buf, x0 + 6, y0 + 3, text, C_GOLD);
+    draw_w = EB_SCR_W;
+}
+
 void eb_dim(uint16_t *px, size_t n)
 {
     for (size_t i = 0; i < n; i++) px[i] = dim565(px[i], 112);
@@ -210,8 +223,8 @@ void eb_dim(uint16_t *px, size_t n)
 
 /* ----------------------------------------------------------------- menu */
 enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
-enum { P_MAIN, P_DISPLAY, P_SOUND, P_CONTROLS, P_INTERFACE, P_ABOUT, P_COUNT };
-enum { A_RESUME, A_BACK, A_RESET_CONTROLS };
+enum { P_MAIN, P_DISPLAY, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ABOUT, P_COUNT };
+enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE };
 
 typedef struct {
     int kind;
@@ -231,6 +244,17 @@ typedef struct {
 
 static page_t pages[P_COUNT];
 static char info_line[64] = "Picture output: unknown";
+static char updates_label[32] = "Updates";
+static char update_line[96] = "";
+static const char installed_line[] = "Installed version: " EB_VERSION_STRING;
+
+/* refresh the lines that show the updater's state */
+static void refresh_update_lines(void)
+{
+    const upd_status_t *u = upd_status();
+    snprintf(updates_label, sizeof updates_label, u->state == UPD_AVAILABLE ? "Updates   (new version!)" : "Updates");
+    snprintf(update_line, sizeof update_line, "%s", upd_status_text());
+}
 
 void eb_menu_set_info(const char *s)
 {
@@ -293,9 +317,10 @@ static void build_pages(void)
         { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "Volume." },
         { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what." },
         { K_PAGE, "Interface", 0, 0, 0, P_INTERFACE, "On-screen information." },
+        { K_PAGE, updates_label, 0, 0, 0, P_UPDATES, "Check for and install new versions." },
         { K_PAGE, "About", 0, 0, 0, P_ABOUT, "Version and help." },
         { K_ACTION, "Back to the game", 0, 0, 0, A_RESUME, "Close this menu. Settings are saved." },
-    }, 6 };
+    }, 7 };
 
     p = &pages[P_DISPLAY];
     *p = (page_t){ "Display", {
@@ -330,6 +355,17 @@ static void build_pages(void)
         { K_ACTION, "Reset to default", 0, 0, 0, A_RESET_CONTROLS, "Put every button back as it was." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
     }, 11 };
+
+    p = &pages[P_UPDATES];
+    *p = (page_t){ "Updates", {
+        { K_TEXT, installed_line, 0, 0, 0, 0, "" },
+        { K_TEXT, update_line, 0, 0, 0, 0, "" },
+        { K_ACTION, "Check now", 0, 0, 0, A_CHECK_UPDATE, "Ask GitHub for the newest version." },
+        { K_ACTION, "Download and install", 0, 0, 0, A_INSTALL_UPDATE,
+          "Your game code, saves and settings are kept." },
+        { K_CHOICE, "Check at start-up", &s->check_updates, 2, onoff_names, 0, "Look for updates each time you play." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
+    }, 6 };
 
     p = &pages[P_INTERFACE];
     *p = (page_t){ "Interface", {
@@ -462,6 +498,8 @@ int eb_menu_update(uint16_t pad, int close_pressed)
         case K_BIND: capturing = 1; capture_timer = 5 * 60; break;
         case K_ACTION:
             if (it->target == A_RESUME) active = 0;
+            else if (it->target == A_CHECK_UPDATE) upd_check();
+            else if (it->target == A_INSTALL_UPDATE) upd_install();
             else if (it->target == A_RESET_CONTROLS) {
                 eb_settings d;
                 eb_settings_defaults(&d);
@@ -483,6 +521,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
 
 void eb_menu_draw(uint16_t *out, const uint16_t *game)
 {
+    refresh_update_lines();
     int keep = 256 - anim * 18;                 /* fade the game to ~44% */
     for (int i = 0; i < EB_SCR_W * EB_SCR_H; i++) out[i] = dim565(game[i], keep);
 

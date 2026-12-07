@@ -20,7 +20,8 @@ Laboratory. Not for sale.
   - Sound: volume
   - Controls: remap every game button, left stick on/off
   - Interface: FPS counter
-- Updates through GitHub Releases (in-game updater in progress).
+  - Updates: check for and install new versions from GitHub Releases
+- Each release has one ZIP per platform; the Wii U one unzips onto the SD card.
 
 Planned: randomizer, New Game+, 3D view modes, online co-op with a live
 server browser. See [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -29,7 +30,8 @@ server browser. See [docs/ROADMAP.md](docs/ROADMAP.md).
 ```
 SD:/wiiu/apps/earthbound-enhanced/
   earthbound-enhanced.wuhb   launcher (from Releases)
-  modules/engine.elf         engine: menus, graphics, sound... (from Releases)
+  modules/engine.elf         engine: menus, graphics, sound... (from Releases; the updater replaces it)
+  cacert.pem                 certificates for secure downloads (from Releases)
   modules/game.elf           game code, built from YOUR ROM on your PC
   rom/earthbound.sfc         your ROM (verified copy)
   saves/  logs/  settings.ini
@@ -57,8 +59,9 @@ Changes per version: [CHANGELOG.md](CHANGELOG.md).
   - Game module: generate the game code from your ROM with `tools/native`
     (see [docs/NATIVE.md](docs/NATIVE.md)), then add `-DEB_NATIVE_GEN=<dir>`.
 - **Host tools and tests**: `cmake -S . -B build && cmake --build build && ctest --test-dir build`
-- **Releases**: push a tag `vX.Y.Z` matching `common/version.h`; GitHub
-  Actions builds and publishes the launcher, engine, patcher and `latest.json`.
+- **Releases**: bump `common/version.h`, add a `CHANGELOG.md` section, then run
+  the `release` workflow (Actions tab) or push a tag `vX.Y.Z`. It publishes one
+  ZIP and one version file (`EarthBound-Enhanced-<Platform>.json`) per platform.
 
 ## Layout
 ```
@@ -74,4 +77,3 @@ docs/            roadmap, native port, online design, testing guide
 ## Credits
 - ebsrc disassembly by Herringway and contributors
 - wut / devkitPro, Aroma by Maschell, SDL2 Wii U port
-- reference core (development reference only, never shipped)

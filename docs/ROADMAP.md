@@ -6,7 +6,7 @@ off in the original mode, and lives under Enhanced Mode.
 | Milestone | Goal | Status |
 |---|---|---|
 | **M0** | Toolchain, CI, patcher, debug logging, Wii U diagnostics app (ROM + controllers) | done |
-| **M1** | **Native** game runs 1:1 on Wii U and PC: translated game code, native PPU renderer, native audio, saves (see NATIVE.md) | in progress: ROM rebuilt from source and code map done; 0.1.0 reference core proof of concept on `poc-reference core` |
+| **M1** | **Native** game runs 1:1 on Wii U and PC: translated game code, native PPU renderer, native audio, saves (see NATIVE.md) | done |
 | **M2** | Enhanced Options: resolution/scaling/widescreen, filters, remapping, QoL toggles, auto-updater, New Game+ | in progress: engine/game split, automatic releases, menu, control remapping, native TV resolution (1080p), picture size incl. 16:9 stretch and true widescreen (overworld), smoothing, scanlines, ambient borders, volume, FPS counter done |
 | **M3** | Item Randomizer (Enhanced Mode, locked per profile; see RANDOMIZER.md) | data layer done, UI with menus |
 | **M4** | 3D mode: 2.5D renderer over the same game state; top-down, third-person, first-person cameras | planned |
@@ -31,7 +31,7 @@ patches, which Aroma provides.
 ## Architecture
 - **Game logic** is EarthBound's own code translated ahead of time to C
   (static recompilation guided by the ebsrc disassembly) and compiled
-  natively. No emulation in shipped builds. reference core is a dev-only reference.
+  natively. No emulation in shipped builds.
 - **Renderers** read game state (maps, sprites, camera) from RAM using ebsrc's
   symbol names. 2D = original look; 3D = extruded tiles + billboard sprites.
 - **Platform layer**: wut on Wii U, SDL2 on PC/Linux/Android.

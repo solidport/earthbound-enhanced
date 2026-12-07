@@ -4,6 +4,22 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.13] - 2026-12-07
+### Added
+- In-game updater: Enhanced Options > Updates shows the installed version and
+  whether a newer one exists, with "Check now", "Download and install" and
+  "Check at start-up". The download is verified (SHA-1) and installed for the
+  next start; your game code, saves and settings are kept. A short notice
+  appears in game when an update is found. If a new version needs the game
+  code rebuilt or a newer launcher, it says so instead of installing.
+- Releases now come as one ZIP per platform (Wii U, Windows x64, Windows x86,
+  Linux x64), each with its own version file for the updater. The Wii U ZIP
+  unzips straight onto the SD card.
+- Launcher 2: HTTPS support for the updater, and automatic fallback to the
+  previous engine if a new one ever fails to load.
+### Removed
+- The development-only reference emulator and everything tied to it.
+
 ## [0.4.12] - 2026-12-07
 ### Added
 - Releases are built and published automatically by GitHub Actions when a
