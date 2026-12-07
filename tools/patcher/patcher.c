@@ -256,6 +256,25 @@ static void prompt(const char *question, char *out, size_t cap)
     clean_path(out);
 }
 
+/* the first .sfc/.smc in dir (the release ZIP's rom/ folder) */
+static int find_rom(const char *dir, char *out, size_t cap)
+{
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    struct dirent *e;
+    int found = 0;
+    while (!found && (e = readdir(d))) {
+        size_t l = strlen(e->d_name);
+        if (l > 4 && (!strcmp(e->d_name + l - 4, ".sfc") || !strcmp(e->d_name + l - 4, ".SFC") ||
+                      !strcmp(e->d_name + l - 4, ".smc") || !strcmp(e->d_name + l - 4, ".SMC"))) {
+            snprintf(out, cap, "%s/%s", dir, e->d_name);
+            found = 1;
+        }
+    }
+    closedir(d);
+    return found;
+}
+
 int main(int argc, char **argv)
 {
     char rom_path[1024] = "", sd_root[1024] = "", wuhb_path[1024] = "";
@@ -275,6 +294,7 @@ int main(int argc, char **argv)
     if (argc >= 4) { snprintf(wuhb_path, sizeof wuhb_path, "%s", argv[3]); clean_path(wuhb_path); }
     if (argc < 3) interactive = 1;
 
+    if (!rom_path[0] && find_rom("rom", rom_path, sizeof rom_path)) printf("ROM found in the rom folder: %s\n", rom_path);
     if (!rom_path[0]) prompt("ROM file (drag it here, then press Enter): ", rom_path, sizeof rom_path);
     if (!rom_path[0]) return fail("no ROM given", NULL);
 

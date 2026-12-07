@@ -9,8 +9,11 @@ section here.
 - The Wii U is the primary platform; Windows, Linux and Android versions
   follow (milestone M7). Releases keep one ZIP per platform.
 - README rewritten for players: install in four steps (unzip, add your ROM,
-  open), updating, what is on the SD card, what to do about problems. The
-  Wii U ZIP has a `rom/` folder ready for the ROM.
+  open), PC tools, updating, what is on the SD card, what to do about
+  problems.
+- Every ZIP (Wii U and PC) has a `rom` folder for your ROM. `ebpatch` and
+  `ebtranslate` find the ROM there by themselves (run them with no
+  arguments).
 ### Testing
 - Automatic launcher updates without plugins (M2C): hand-over test published
   as the pre-release "handover-test".

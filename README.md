@@ -27,6 +27,18 @@ The first time (and after an update), the game shows **"Preparing
 EarthBound..."** for about two seconds while it makes its code from your ROM.
 It saves the result on the SD card, so later starts are quicker.
 
+## PC tools (Windows / Linux)
+The Windows (x64, x86, ARM64) and Linux ZIPs hold the PC tools for now; the
+PC game follows (milestone M7).
+
+1. Unzip the ZIP for your PC into a folder.
+2. Copy your EarthBound (USA) ROM into its **`rom`** folder (any name ending
+   in `.sfc`).
+3. Run **`ebpatch`**: it finds the ROM in `rom/`, checks it, and copies it to
+   your Wii U SD card (an alternative to step 3 of the Wii U install).
+4. Developers: **`ebtranslate`** with no arguments makes the game code from
+   the ROM in `rom/` into `game-code/`.
+
 ## Updating
 - The game checks for a new version when it starts (you can turn this off)
   and tells you when one is ready.
@@ -53,8 +65,9 @@ It saves the result on the SD card, so later starts are quicker.
   - Restart game and Exit game (each asks "Are you sure?")
 - A crash shows where it happened instead of freezing.
 - Releases: one ZIP per platform (Wii U, Windows x64 / x86 / ARM64, Linux
-  x64). The PC ZIPs currently hold the tools (`ebpatch` checks a ROM,
-  `ebtranslate` makes the game code from it); the PC game follows.
+  x64), each with a `rom` folder for your ROM. The PC ZIPs currently hold the
+  tools (`ebpatch` checks a ROM and copies it to the SD card, `ebtranslate`
+  makes the game code from it); the PC game follows.
 
 Planned: randomizer, New Game+, 3D view modes, online co-op with a live
 server browser. See [docs/ROADMAP.md](docs/ROADMAP.md).

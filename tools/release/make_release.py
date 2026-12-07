@@ -73,13 +73,17 @@ for plat, sfx, ext in [("Windows-x64", "x64", ".exe"), ("Windows-x86", "x86", ".
                        ("Windows-ARM64", "arm64", ".exe"), ("Linux-x64", "linux", "")]:
     pack(plat, [("ebpatch" + ext, rd("ebpatch-%s%s" % (sfx, ext))),
                 ("ebtranslate" + ext, rd("ebtranslate-%s%s" % (sfx, ext))),
-                ("codemap.bin", rd("codemap.bin"))],
-         extra="ebpatch: verifies your ROM and prepares the Wii U SD card.\n"
-               "ebtranslate: makes the game code from your ROM (ebtranslate rom.sfc codemap.bin out-dir).\n"
-               "The PC version of the game follows in a later release.\n")
+                ("codemap.bin", rd("codemap.bin")),
+                ("rom/PUT-YOUR-ROM-HERE.txt", b"Copy your EarthBound (USA) ROM into this folder (any name ending in .sfc)\n")],
+         extra="1. Unzip this ZIP into a folder.\n"
+               "2. Copy your EarthBound (USA) ROM into the rom folder (any name ending in .sfc).\n"
+               "3. Run ebpatch: it checks your ROM and copies it to your Wii U SD card\n"
+               "   (it finds the ROM in the rom folder by itself).\n"
+               "   ebtranslate (developers): makes the game code from the ROM in rom/ into game-code/.\n"
+               "The PC version of the game follows in a later release (milestone M7).\n")
 
 with open(os.path.join(out, "notes.md"), "w", encoding="utf-8") as f:
     f.write((notes or "See CHANGELOG.md.") +
             "\n\n---\n**Downloads**: one ZIP per platform. Wii U: unzip onto the root of the SD card.\n\n"
-            "No game code or ROM data is included. You need your own EarthBound (USA) ROM; "
-            "the game code is built from it on your PC.\n")
+            "No game code or ROM data is included. You need your own EarthBound (USA) ROM: "
+            "put it in the ZIP's `rom` folder. On the Wii U the game makes its code from it.\n")

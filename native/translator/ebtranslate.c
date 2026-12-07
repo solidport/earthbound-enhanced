@@ -33,8 +33,46 @@ static int write_file(void *user, const char *name, const char *data, size_t len
 
 static void log_line(void *user, const char *msg) { (void)user; puts(msg); }
 
+#include <dirent.h>
+#include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#define MKDIR(p) _mkdir(p)
+#else
+#define MKDIR(p) mkdir((p), 0777)
+#endif
+
+/* the first .sfc/.smc in rom/ (the release ZIP's rom folder) */
+static int find_rom(char *out, size_t cap)
+{
+    DIR *d = opendir("rom");
+    if (!d) return 0;
+    struct dirent *e;
+    int found = 0;
+    while (!found && (e = readdir(d))) {
+        size_t l = strlen(e->d_name);
+        const char *x = l > 4 ? e->d_name + l - 4 : "";
+        if (!strcmp(x, ".sfc") || !strcmp(x, ".SFC") || !strcmp(x, ".smc") || !strcmp(x, ".SMC")) {
+            snprintf(out, cap, "rom/%s", e->d_name);
+            found = 1;
+        }
+    }
+    closedir(d);
+    return found;
+}
+
 int main(int argc, char **argv)
 {
+    char rom_found[512];
+    char *defaults[4];
+    if (argc == 1 && find_rom(rom_found, sizeof rom_found)) {
+        /* no arguments: rom/<your rom> + codemap.bin -> game-code/ */
+        MKDIR("game-code");
+        defaults[0] = argv[0]; defaults[1] = rom_found; defaults[2] = "codemap.bin"; defaults[3] = "game-code";
+        printf("using %s, writing game-code/\n", rom_found);
+        argc = 4;
+        argv = defaults;
+    }
     if (argc == 3 && !strcmp(argv[1], "--spc-helpers")) {      /* developers: regenerate native/runtime/jit_spc.c */
         sbuf_t b = { 0 };
         if (tr_gen_spc_helpers(&b) != 0) return 1;
