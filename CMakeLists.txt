@@ -117,7 +117,10 @@ if(EB_WIIU)
         target_link_libraries(earthbound-enhanced PRIVATE SDL2::SDL2-static)
     endif()
     target_link_directories(earthbound-enhanced PRIVATE ${CURL_STATIC_LIBRARY_DIRS})
-    target_link_libraries(earthbound-enhanced PRIVATE ${CURL_STATIC_LIBRARIES} m)
+    # pkg-config's static list for wiiu-curl can miss the brotli decoder, so
+    # name the compression libs explicitly after curl (order matters).
+    target_link_libraries(earthbound-enhanced PRIVATE ${CURL_STATIC_LIBRARIES}
+        brotlidec brotlicommon z m)
     target_compile_options(earthbound-enhanced PRIVATE -Wall -O2)
     wut_create_rpx(earthbound-enhanced)
     wut_create_wuhb(earthbound-enhanced
