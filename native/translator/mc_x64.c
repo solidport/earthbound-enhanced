@@ -1,4 +1,5 @@
-/* x86-64 back end (System V: Linux, macOS) for the machine-code translator.
+/* x86-64 back end (System V: Linux, macOS; and Windows x64 when built for
+ * Windows) for the machine-code translator.
  * Used for the PC game and to prove the machine-code path against the
  * compiled C game on a PC before the Wii U back end runs on a console. */
 #include "mc.h"
@@ -23,7 +24,11 @@ static void func_begin(void *c, uint32_t entry)
     mc_buf_t *b = c;
     mc_mark_func(b, entry);
     b->nlabels = b->nlocal = 0;
+#ifdef _WIN32
+    u8(b, 0x48); u8(b, 0x83); u8(b, 0xEC); u8(b, 0x28);   /* sub rsp, 40: shadow space + alignment */
+#else
     u8(b, 0x53);                                    /* push rbx: aligns the stack for calls */
+#endif
 }
 
 static void insn(void *c, uint32_t addr) { mc_add_label(c, addr); }
@@ -31,9 +36,15 @@ static void insn(void *c, uint32_t addr) { mc_add_label(c, addr); }
 static void call(void *c, const void *fn, uint32_t a, uint32_t x, uint32_t y)
 {
     mc_buf_t *b = c;
+#ifdef _WIN32
+    u8(b, 0xB9); u32(b, a);                         /* mov ecx, a */
+    u8(b, 0xBA); u32(b, x);                         /* mov edx, b */
+    u8(b, 0x41); u8(b, 0xB8); u32(b, y);            /* mov r8d, c */
+#else
     u8(b, 0xBF); u32(b, a);                         /* mov edi, a */
     u8(b, 0xBE); u32(b, x);                         /* mov esi, b */
-    if (y) { u8(b, 0xBA); u32(b, y); }              /* mov edx, c */
+    u8(b, 0xBA); u32(b, y);                         /* mov edx, c */
+#endif
     u8(b, 0x48); u8(b, 0xB8); u64(b, (uint64_t)(uintptr_t)fn);   /* mov rax, fn */
     u8(b, 0xFF); u8(b, 0xD0);                       /* call rax */
 }
@@ -65,17 +76,27 @@ static void jump(void *c, uint32_t target)
     u32(b, 0);
 }
 
+#ifdef _WIN32
+#define RET_LEN 5
+#else
+#define RET_LEN 2
+#endif
 static void ret(void *c)
 {
     mc_buf_t *b = c;
+#ifdef _WIN32
+    u8(b, 0x48); u8(b, 0x83); u8(b, 0xC4); u8(b, 0x28);   /* add rsp, 40 */
+    u8(b, 0xC3);
+#else
     u8(b, 0x5B); u8(b, 0xC3);                       /* pop rbx; ret */
+#endif
 }
 
 static void return_if(void *c)
 {
     mc_buf_t *b = c;
     u8(b, 0x85); u8(b, 0xC0);                       /* test eax, eax */
-    u8(b, 0x74); u8(b, 0x02);                       /* jz +2 */
+    u8(b, 0x74); u8(b, RET_LEN);                    /* jz over the return */
     ret(c);
 }
 
@@ -92,7 +113,7 @@ static void jump_to_result(void *c)
 {
     mc_buf_t *b = c;
     u8(b, 0x48); u8(b, 0x85); u8(b, 0xC0);          /* test rax, rax */
-    u8(b, 0x75); u8(b, 0x02);                       /* jnz +2 */
+    u8(b, 0x75); u8(b, RET_LEN);                    /* jnz over the return */
     ret(c);
     u8(b, 0xFF); u8(b, 0xE0);                       /* jmp rax */
 }

@@ -23,6 +23,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dirent.h>
+#ifndef __WIIU__
+#ifdef _WIN32
+#include <direct.h>
+#define chdir _chdir
+#else
+#include <unistd.h>
+#endif
+#endif
 
 /* Output size. On Wii U this is the TV mode set in System Settings
  * (1920x1080, 1280x720 or 854x480), so a 1080p TV gets a true 1080p picture.
@@ -627,12 +636,39 @@ static void audio_frame(void)
 /* ------------------------------------------------------------------ main */
 /* Engine entry. On Wii U the launcher loads this engine and the game code
  * as modules and calls it; elsewhere main() below calls it directly. */
+/* The ROM: rom/earthbound.sfc, or else the first .sfc/.smc in rom/ (players
+ * may keep whatever name their file has). */
+static FILE *open_rom(char *path, size_t cap)
+{
+    snprintf(path, cap, "%s", EB_ROM_FILE);
+    FILE *f = fopen(path, "rb");
+    if (f) return f;
+    DIR *d = opendir(EB_DATA_ROOT "/rom");
+    if (!d) return NULL;
+    struct dirent *e;
+    while (!f && (e = readdir(d))) {
+        size_t l = strlen(e->d_name);
+        const char *x = l > 4 ? e->d_name + l - 4 : "";
+        if (strcmp(x, ".sfc") && strcmp(x, ".SFC") && strcmp(x, ".smc") && strcmp(x, ".SMC")) continue;
+        snprintf(path, cap, "%s/rom/%s", EB_DATA_ROOT, e->d_name);
+        f = fopen(path, "rb");
+    }
+    closedir(d);
+    return f;
+}
+
 const uint32_t eb_engine_abi = EB_ABI_HASH;   /* checked against the game code */
 int eb_launcher_version;                      /* set by the Wii U launcher, 0 if built in */
 
 int eb_engine_main(int argc, char **argv)
 {
     (void)argc; (void)argv;
+#ifndef __WIIU__
+    {   /* PC: everything (rom/, saves/, logs/) lives next to the program */
+        char *base = SDL_GetBasePath();
+        if (base) { if (chdir(base) != 0) { /* keep the current folder */ } SDL_free(base); }
+    }
+#endif
     eb_log_init();
     eb_log("native build: translated game code, no emulation");
     if (eb_launcher_version)
@@ -675,7 +711,8 @@ int eb_engine_main(int argc, char **argv)
     audio_open();
 
     uint8_t *rom = NULL;
-    FILE *f = fopen(EB_ROM_FILE, "rb");
+    char rom_path[512];
+    FILE *f = open_rom(rom_path, sizeof rom_path);
     long n = 0;
     if (f) { fseek(f, 0, SEEK_END); n = ftell(f); rewind(f); }
     if (f && n > 0 && n < 8 * 1024 * 1024 && (rom = malloc((size_t)n)) && fread(rom, 1, (size_t)n, f) == (size_t)n) {
@@ -729,12 +766,20 @@ int eb_engine_main(int argc, char **argv)
             }
             sram_flush();
         } else {
-            eb_log("ROM is not EarthBound (USA)");
+            eb_log("ROM is not EarthBound (USA): %s", rom_path);
+#ifndef __WIIU__
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "EarthBound Enhanced",
+                "The file in the \"rom\" folder is not EarthBound (USA). Please use your own EarthBound (USA) ROM.", win);
+#endif
         }
 no_game:;
     } else {
         if (f) fclose(f);
-        eb_log("ROM not found at %s - run ebpatch on your PC", EB_ROM_FILE);
+        eb_log("ROM not found: put your EarthBound (USA) ROM in the rom folder (%s/rom/)", EB_DATA_ROOT);
+#ifndef __WIIU__
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "EarthBound Enhanced",
+            "Put your EarthBound (USA) ROM in the \"rom\" folder next to this program (any name ending in .sfc), then start the game again.", win);
+#endif
     }
 
     if (system_exit) {

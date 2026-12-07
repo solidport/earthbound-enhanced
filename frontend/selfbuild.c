@@ -21,6 +21,42 @@
 #include <coreinit/time.h>
 /* launcher 6 and later: copies code into the codegen area */
 extern void *eb_codegen_place(const void *src, uint32_t size) __attribute__((weak));
+#define SB_CAN 1
+static uint64_t now_ms(void) { return (uint64_t)OSTicksToMilliseconds(OSGetTime()); }
+static uint8_t *place(const void *src, uint32_t size) { return eb_codegen_place ? eb_codegen_place(src, size) : NULL; }
+#define BACKEND mc_ppc_backend
+#elif defined(__x86_64__) || defined(_M_X64)
+/* PC: executable memory from the system; built fresh at every start (a
+ * tenth of a second), so nothing is saved */
+#include <SDL.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <sys/mman.h>
+#endif
+#define SB_CAN 1
+static uint64_t now_ms(void) { return (uint64_t)SDL_GetTicks64(); }
+static uint8_t *place(const void *src, uint32_t size)
+{
+#ifdef _WIN32
+    uint8_t *p = VirtualAlloc(NULL, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!p) return NULL;
+    memcpy(p, src, size);
+    DWORD old;
+    if (!VirtualProtect(p, size, PAGE_EXECUTE_READ, &old)) return NULL;
+    FlushInstructionCache(GetCurrentProcess(), p, size);
+    return p;
+#else
+    uint8_t *p = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (p == MAP_FAILED) return NULL;
+    memcpy(p, src, size);
+    if (mprotect(p, size, PROT_READ | PROT_EXEC) != 0) return NULL;
+    return p;
+#endif
+}
+#define BACKEND mc_x64_backend
+#else
+#define SB_CAN 0
 #endif
 
 const int eb_engine_selfbuild = 1;            /* tells the launcher this engine can */
@@ -32,11 +68,11 @@ int eb_selfbuild_possible(void)
 #ifdef __WIIU__
     return eb_codegen_place != NULL;
 #else
-    return 0;
+    return SB_CAN;
 #endif
 }
 
-#ifdef __WIIU__
+#if SB_CAN
 static void log_line(void *u, const char *m) { (void)u; eb_log("build: %s", m); }
 
 #ifdef __WIIU__
@@ -72,13 +108,14 @@ static void cache_key(cache_hdr_t *h, const uint8_t *rom, size_t rom_len)
     h->rom = fnv32(rom, rom_len, 2166136261u);
 }
 
+#endif   /* __WIIU__ cache key */
+
 static eb_game_t game;
 
 static int install(uint8_t *code, uint32_t len, const uint32_t *funcs, uint32_t nfuncs, const uint32_t *spc, uint32_t nspc,
                    uint32_t vn, uint32_t vi, uint32_t vr, uint32_t spc_entry, const char *how)
 {
-#ifdef __WIIU__
-    uint8_t *run = eb_codegen_place(code, len);
+    uint8_t *run = place(code, len);
     if (!run) { eb_log("build: no room for %u bytes of code", (unsigned)len); return -1; }
     eb_func_entry_t *tab = malloc(nfuncs * sizeof *tab);
     if (!tab) return -1;
@@ -93,12 +130,9 @@ static int install(uint8_t *code, uint32_t len, const uint32_t *funcs, uint32_t 
     game.built = how;
     g_game = &game;
     return 0;
-#else
-    (void)code; (void)len; (void)funcs; (void)nfuncs; (void)spc; (void)nspc; (void)vn; (void)vi; (void)vr; (void)spc_entry; (void)how;
-    return -1;
-#endif
 }
 
+#ifdef __WIIU__
 /* 0 if the cache was valid and is now running */
 static int cache_load(const uint8_t *rom, size_t rom_len)
 {
@@ -153,6 +187,7 @@ static void cache_save(const uint8_t *rom, size_t rom_len, const mc_buf_t *b, co
     if (!ok || rename(CACHE_FILE ".tmp", CACHE_FILE) != 0) { remove(CACHE_FILE ".tmp"); eb_log("build: couldn't save the game code"); return; }
     eb_log("build: saved for the next start (%s)", CACHE_FILE);
 }
+#endif   /* __WIIU__ cache */
 
 static uint32_t *spc_off;
 static void spc_code(void *user, unsigned pc, uint32_t label)
@@ -161,19 +196,20 @@ static void spc_code(void *user, unsigned pc, uint32_t label)
     int64_t off = mc_find_label((mc_buf_t *)user, pc);
     spc_off[pc] = off >= 0 ? (uint32_t)off + 1 : 0;
 }
-#endif
 
 #endif
 
 int eb_selfbuild(const uint8_t *rom, size_t rom_len)
 {
+#if SB_CAN
+    if (!eb_selfbuild_possible()) { eb_log("build: this launcher can't run code built here (needs launcher 6)"); return -1; }
+    uint64_t t0 = now_ms();
 #ifdef __WIIU__
-    if (!eb_codegen_place) { eb_log("build: this launcher can't run code built here (needs launcher 6)"); return -1; }
-    OSTime t0 = OSGetTime();
     if (cache_load(rom, rom_len) == 0) {
-        eb_log("build: using the game code saved earlier (%llu ms)", (unsigned long long)OSTicksToMilliseconds(OSGetTime() - t0));
+        eb_log("build: using the game code saved earlier (%llu ms)", (unsigned long long)(now_ms() - t0));
         return 0;
     }
+#endif
     static mc_buf_t b;
     memset(&b, 0, sizeof b);
     b.cap = 16u << 20;
@@ -183,7 +219,7 @@ int eb_selfbuild(const uint8_t *rom, size_t rom_len)
     memset(spc_off, 0, 0x10000 * sizeof *spc_off);
     b.cpu_p = jit_cpu_p();
     mc_backend_t be;
-    mc_ppc_backend(&b, &be);
+    BACKEND(&b, &be);
     tr_out_t out = { NULL, log_line, NULL };
     tr_mc_result_t res;
     if (tr_build_65816_mc(rom, rom_len, eb_codemap, eb_codemap_size, &be, jit_helper, &out, &res) != 0 ||
@@ -198,10 +234,12 @@ int eb_selfbuild(const uint8_t *rom, size_t rom_len)
     for (unsigned pc = 0; pc < 0x10000; pc++) if (spc_off[pc]) { spc[2 * nspc] = pc; spc[2 * nspc + 1] = spc_off[pc] - 1; nspc++; }
     size_t nf = b.nfuncs - 1;                         /* the last routine is the sound driver */
     if (install(b.code, (uint32_t)b.len, funcs, (uint32_t)nf, spc, nspc, res.vec_nmi, res.vec_irq, res.vec_reset,
-                b.funcs[nf].off, "on this console") != 0) return -1;
+                b.funcs[nf].off, "on this machine") != 0) return -1;
     eb_log("build: game code made from your ROM: %d routines + sound driver, %u KB, %llu ms",
-           res.functions, (unsigned)(b.len / 1024), (unsigned long long)OSTicksToMilliseconds(OSGetTime() - t0));
+           res.functions, (unsigned)(b.len / 1024), (unsigned long long)(now_ms() - t0));
+#ifdef __WIIU__
     cache_save(rom, rom_len, &b, spc, nspc, &res);
+#endif
     free(b.code);
     free(spc_off);
     free(funcs);
@@ -210,6 +248,7 @@ int eb_selfbuild(const uint8_t *rom, size_t rom_len)
     return 0;
 #else
     (void)rom; (void)rom_len;
+    eb_log("build: making the game code is not available on this processor yet");
     return -1;
 #endif
 }

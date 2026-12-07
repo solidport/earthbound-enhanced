@@ -32,15 +32,27 @@ jobs:
           path: build-wiiu/earthbound-diag.wuhb
 
   tools:
-    name: Patcher (Windows + Linux) and tests
+    name: Patcher (Windows + Linux), PC game, tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: SDL2 (for the PC game)
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev
       - name: Host build and tests
         run: |
           cmake -S . -B build-host -DCMAKE_BUILD_TYPE=Release
           cmake --build build-host --parallel
           ctest --test-dir build-host --output-on-failure
+      - name: PC game starts and reports a missing ROM (no display needed)
+        run: |
+          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy timeout 20 build-host/earthbound-enhanced || true
+          cat build-host/logs/latest.log
+          grep -q "ROM not found" build-host/logs/latest.log
+      - name: PC game for Windows x64 (mingw-w64)
+        run: |
+          sudo apt-get install -y gcc-mingw-w64-x86-64
+          sh tools/release/build_pc_windows.sh
+          ls -la out/
       - name: Windows patcher (mingw-w64, static)
         run: |
           sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64

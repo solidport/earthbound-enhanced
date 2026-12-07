@@ -23,7 +23,9 @@ hw_t g_hw;
 #include "eb_game.h"
 
 const eb_game_t *g_game;
-#ifdef EB_ENGINE_MODULE
+#if defined(EB_SELFBUILD)
+/* PC: the engine makes the game code itself and sets g_game */
+#elif defined(EB_ENGINE_MODULE)
 extern const eb_game_t eb_game __attribute__((weak));   /* not linked in: the launcher sets g_game */
 #else
 extern const eb_game_t eb_game;                         /* static build: game code linked in */
@@ -540,7 +542,9 @@ void rt_stop(uint32_t at)
  * hw_fatal()/hw_request_exit() (longjmp in the frontend). */
 void hw_reset(const uint8_t *rom)
 {
+#ifndef EB_SELFBUILD
     if (!g_game && &eb_game) g_game = &eb_game;
+#endif
     g_rom = rom;
     memset(&cpu, 0, sizeof cpu);
     memset(&g_ppu, 0, sizeof g_ppu);

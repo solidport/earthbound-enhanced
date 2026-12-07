@@ -188,5 +188,41 @@ else()
         target_link_libraries(widetest PRIVATE ebgame ebcommon m)
     endif()
 
+    # ---- PC game (Windows / Linux, x86-64): the self-building engine ------
+    # Finds your ROM in rom/ next to the program, makes the game code from it
+    # at start-up (about a tenth of a second) and plays. Needs SDL2.
+    find_package(SDL2 QUIET)
+    if(SDL2_FOUND AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64")
+        add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/codemap_data.c
+            COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_CURRENT_SOURCE_DIR}/data/codemap.bin -DOUT=${CMAKE_BINARY_DIR}/codemap_data.c
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_codemap.cmake
+            DEPENDS data/codemap.bin cmake/embed_codemap.cmake)
+        add_executable(earthbound-enhanced WIN32 ${EB_RT_SOURCES}
+            frontend/main_native.c frontend/enhanced.c frontend/log.c frontend/updater.c frontend/selfbuild.c
+            native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
+            ${EB_TRANSLATOR_SOURCES} native/translator/mc.c native/translator/mc_x64.c
+            ${CMAKE_BINARY_DIR}/codemap_data.c)
+        target_compile_definitions(earthbound-enhanced PRIVATE EB_SELFBUILD)
+        target_include_directories(earthbound-enhanced PRIVATE frontend common native/runtime native/translator)
+        if(TARGET SDL2::SDL2main)
+            target_link_libraries(earthbound-enhanced PRIVATE SDL2::SDL2main)
+        endif()
+        if(TARGET SDL2::SDL2)
+            target_link_libraries(earthbound-enhanced PRIVATE SDL2::SDL2)
+        else()
+            target_include_directories(earthbound-enhanced PRIVATE ${SDL2_INCLUDE_DIRS})
+            target_link_libraries(earthbound-enhanced PRIVATE ${SDL2_LIBRARIES})
+        endif()
+        target_link_libraries(earthbound-enhanced PRIVATE ebcommon)
+        if(NOT WIN32)
+            target_link_libraries(earthbound-enhanced PRIVATE m)
+        else()
+            target_link_options(earthbound-enhanced PRIVATE -static-libgcc)
+        endif()
+        message(STATUS "PC game: yes (SDL2 ${SDL2_VERSION})")
+    else()
+        message(STATUS "PC game: no (needs SDL2 and an x86-64 PC)")
+    endif()
+
 
 endif()
