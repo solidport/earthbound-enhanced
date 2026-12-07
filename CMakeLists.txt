@@ -44,7 +44,7 @@ if(EB_WIIU)
     # (-DEB_NATIVE_GEN=<dir>, see docs/NATIVE.md). CI builds it against a
     # stub to check that everything compiles; that build is never shipped.
     if(EB_NATIVE_GEN)
-        add_executable(earthbound-wiiu frontend/main_native.c frontend/log.c)
+        add_executable(earthbound-wiiu frontend/main_native.c frontend/enhanced.c frontend/log.c)
         target_include_directories(earthbound-wiiu PRIVATE frontend)
         target_link_libraries(earthbound-wiiu PRIVATE ebgame ebcommon)
         if(TARGET SDL2::SDL2main)
@@ -87,7 +87,8 @@ else()
     add_test(NAME common COMMAND test_common)
 
     if(EB_NATIVE_GEN)
-        add_executable(nativetest native/test/nativetest.c)
+        add_executable(nativetest native/test/nativetest.c frontend/enhanced.c)
+        target_include_directories(nativetest PRIVATE frontend)
         target_link_libraries(nativetest PRIVATE ebgame ebcore_ref ebcommon)
         target_compile_definitions(nativetest PRIVATE EB_TRACE)
         target_link_libraries(nativetest PRIVATE m)

@@ -7,6 +7,7 @@
  * what fixes the "Close Software" hang of 0.1.0).
  */
 #include "snes_hw.h"
+#include "enhanced.h"
 #include "dsp.h"
 #include "platform.h"
 #include "rominfo.h"
@@ -25,7 +26,13 @@
 
 static SDL_Window *win;
 static SDL_Renderer *ren;
-static SDL_Texture *tex;
+static SDL_Texture *tex;          /* the game picture, 256x224 */
+static SDL_Texture *tex_sharp;    /* 3x copy for "Sharp" smoothing */
+static SDL_Texture *tex_glow;     /* tiny copy for the ambient side borders */
+static SDL_Texture *tex_scan;     /* scanline pattern */
+static uint16_t frame_buf[256 * 224];   /* game picture plus overlays */
+static int input_hold;            /* ignore the pad until all buttons are let go */
+static double fps_now = 60.0;
 static jmp_buf exit_jmp;
 static int quit_requested;
 static uint8_t sram_copy[sizeof g_sram];
@@ -147,11 +154,133 @@ static uint16_t read_input(void)
     return b;
 }
 
+/* The Enhanced Options button: right stick click on any controller, or
+ * Select and Start (- and + on Wii U) together. */
+static int menu_combo(uint16_t snes)
+{
+    if ((snes & (J_SELECT | J_START)) == (J_SELECT | J_START)) return 1;
+    for (int i = 0; i < MAX_PADS; i++)
+        if (pads[i] && SDL_GameControllerGetButton(pads[i], SDL_CONTROLLER_BUTTON_RIGHTSTICK)) return 1;
+    return 0;
+}
+
 static void audio_frame(void);
+static void present(const uint16_t *px);
+
+static void open_menu(void)
+{
+    eb_settings before = g_settings;
+    eb_log("menu: Enhanced Options opened");
+    eb_menu_open();
+    int combo_prev = 1;
+    while (eb_menu_active()) {
+        int close = 0;
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            switch (e.type) {
+            case SDL_QUIT: quit_requested = 1; break;
+            case SDL_CONTROLLERDEVICEADDED: pad_added(e.cdevice.which); break;
+            case SDL_CONTROLLERDEVICEREMOVED: pad_removed(e.cdevice.which); break;
+            case SDL_KEYDOWN:
+                if (e.key.keysym.scancode == SDL_SCANCODE_F1 || e.key.keysym.scancode == SDL_SCANCODE_ESCAPE) close = 1;
+                break;
+            default: break;
+            }
+        }
+        if (quit_requested) break;
+        uint16_t pad = read_input();
+        int combo = menu_combo(pad);
+        if (combo && !combo_prev) close = 1;
+        combo_prev = combo;
+        eb_menu_update(combo ? 0 : pad, close);
+        eb_menu_draw(frame_buf, g_frame);
+        present(frame_buf);
+    }
+    if (memcmp(&before, &g_settings, sizeof before) != 0) {
+        eb_log("menu: settings changed (size %d, smoothing %d, scanlines %d, border %d, volume %d, fps %d)",
+               g_settings.picture_size, g_settings.smoothing, g_settings.scanlines, g_settings.border,
+               g_settings.volume, g_settings.show_fps);
+        if (eb_settings_save(EB_SETTINGS_FILE) != 0) eb_log("menu: ERROR could not write %s", EB_SETTINGS_FILE);
+    }
+    eb_log("menu: closed");
+    input_hold = 1;
+    if (quit_requested) longjmp(exit_jmp, 1);
+}
+
+/* ---------------------------------------------------------------- video */
+static void make_textures(void)
+{
+    tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, 256, 224);
+    tex_sharp = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, 256 * 3, 224 * 3);
+    tex_glow = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, 16, 14);
+    if (!tex_sharp) eb_log("video: no render targets (%s); Sharp falls back to Soft", SDL_GetError());
+
+    /* scanlines: one transparent row, one dark row, per game line */
+    tex_scan = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STATIC, 1, 448);
+    if (tex_scan) {
+        static Uint32 px[448];
+        for (int i = 0; i < 448; i++) px[i] = (i & 1) ? 0x000000FF : 0x00000000;
+        SDL_UpdateTexture(tex_scan, NULL, px, 4);
+        SDL_SetTextureBlendMode(tex_scan, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(tex_scan, SDL_ScaleModeNearest);
+    }
+}
+
+static SDL_Rect picture_rect(void)
+{
+    int w, h;
+    switch (g_settings.picture_size) {
+    case EB_SIZE_PIXEL:   w = 256 * 3; h = 224 * 3; break;
+    case EB_SIZE_SQUARE:  h = WIN_H; w = WIN_H * 256 / 224; break;
+    case EB_SIZE_STRETCH: w = WIN_W; h = WIN_H; break;
+    default:              h = WIN_H; w = WIN_H * 4 / 3; break;
+    }
+    SDL_Rect r = { (WIN_W - w) / 2, (WIN_H - h) / 2, w, h };
+    return r;
+}
+
+static void present(const uint16_t *px)
+{
+    SDL_UpdateTexture(tex, NULL, px, 256 * 2);
+    SDL_Rect dst = picture_rect();
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+    SDL_RenderClear(ren);
+
+    /* ambient side borders: the picture shrunk to 16x14, then blown up softly */
+    if (g_settings.border == EB_BORDER_AMBIENT && dst.w < WIN_W && tex_glow) {
+        SDL_SetTextureScaleMode(tex, SDL_ScaleModeLinear);
+        if (SDL_SetRenderTarget(ren, tex_glow) == 0) {
+            SDL_RenderCopy(ren, tex, NULL, NULL);
+            SDL_SetRenderTarget(ren, NULL);
+            SDL_SetTextureScaleMode(tex_glow, SDL_ScaleModeLinear);
+            SDL_SetTextureColorMod(tex_glow, 90, 90, 90);
+            SDL_RenderCopy(ren, tex_glow, NULL, NULL);
+        }
+    }
+
+    int smooth = g_settings.smoothing;
+    if (smooth == EB_SMOOTH_SHARP && tex_sharp && SDL_SetRenderTarget(ren, tex_sharp) == 0) {
+        SDL_SetTextureScaleMode(tex, SDL_ScaleModeNearest);
+        SDL_RenderCopy(ren, tex, NULL, NULL);
+        SDL_SetRenderTarget(ren, NULL);
+        SDL_SetTextureScaleMode(tex_sharp, SDL_ScaleModeLinear);
+        SDL_RenderCopy(ren, tex_sharp, NULL, &dst);
+    } else {
+        SDL_SetTextureScaleMode(tex, smooth == EB_SMOOTH_OFF ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+        SDL_RenderCopy(ren, tex, NULL, &dst);
+    }
+
+    if (g_settings.scanlines != EB_SCAN_OFF && tex_scan) {
+        SDL_SetTextureAlphaMod(tex_scan, g_settings.scanlines == EB_SCAN_LIGHT ? 70 : 140);
+        SDL_RenderCopy(ren, tex_scan, NULL, &dst);
+    }
+    SDL_RenderPresent(ren);            /* vsync paces the game at 60 Hz */
+}
 
 /* -------------------------------------------------------------- per frame */
 void hw_frame_hook(void)
 {
+    int want_menu = 0;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         switch (e.type) {
@@ -163,6 +292,7 @@ void hw_frame_hook(void)
                 Uint32 fl = SDL_GetWindowFlags(win);
                 SDL_SetWindowFullscreen(win, (fl & SDL_WINDOW_FULLSCREEN_DESKTOP) ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
             }
+            if (e.key.keysym.scancode == SDL_SCANCODE_F1 || e.key.keysym.scancode == SDL_SCANCODE_ESCAPE) want_menu = 1;
             break;
         default: break;
         }
@@ -170,19 +300,38 @@ void hw_frame_hook(void)
     if (quit_requested) longjmp(exit_jmp, 1);
 
     static uint16_t last;
+    static int combo_prev;
     uint16_t pad = read_input();
+    int combo = menu_combo(pad);
+    if (combo && !combo_prev) want_menu = 1;
+    combo_prev = combo;
+    if (want_menu) {
+        open_menu();
+        pad = 0;
+    }
+    if (input_hold) {
+        if (read_input() == 0 && !menu_combo(0)) input_hold = 0;
+        pad = 0;
+    }
+    if (combo) pad &= (uint16_t)~(J_SELECT | J_START);
     if (pad != last) { eb_log("input: %04X", pad); last = pad; }
     g_hw.pad[0] = pad;
     audio_frame();
 
-    SDL_UpdateTexture(tex, NULL, g_frame, 256 * 2);
-    int dh = WIN_H, dw = WIN_H * 4 / 3;
-    SDL_Rect dst = { (WIN_W - dw) / 2, 0, dw, dh };
-    SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
-    SDL_RenderClear(ren);
-    SDL_RenderCopy(ren, tex, NULL, &dst);
-    SDL_RenderPresent(ren);            /* vsync paces the game at 60 Hz */
+    if (g_settings.show_fps) {
+        memcpy(frame_buf, g_frame, sizeof frame_buf);
+        eb_draw_fps(frame_buf, fps_now);
+        present(frame_buf);
+    } else {
+        present(g_frame);
+    }
 
+    static Uint32 t30;
+    if ((g_hw.frame % 30) == 0) {
+        Uint32 now = SDL_GetTicks();
+        if (t30 && now > t30) fps_now = 30000.0 / (now - t30);
+        t30 = now;
+    }
     if ((g_hw.frame % 60) == 0) {
         sram_flush();
         static Uint32 t0;
@@ -243,6 +392,11 @@ static void audio_frame(void)
         rs_pos += step;
     }
     rs_pos -= (double)n;
+    int vol = g_settings.volume;
+    if (vol < 10) {
+        int gain = vol * vol * 256 / 100;          /* gentle curve: 50% sounds like half */
+        for (size_t k = 0; k < o * 2; k++) out[k] = (int16_t)(out[k] * gain >> 8);
+    }
     rs_last[0] = in[(n - 1) * 2];
     rs_last[1] = in[(n - 1) * 2 + 1];
     if (queued > (Uint32)audio_rate / 4) SDL_ClearQueuedAudio(audio_dev);   /* fell far behind: resync */
@@ -266,7 +420,9 @@ int main(int argc, char **argv)
     ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC) : NULL;
     if (!ren) { eb_log("renderer failed: %s", SDL_GetError()); SDL_Quit(); eb_log_shutdown(); return 1; }
     SDL_RenderSetLogicalSize(ren, WIN_W, WIN_H);
-    tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, 256, 224);
+    if (eb_settings_load(EB_SETTINGS_FILE)) eb_log("settings: loaded %s", EB_SETTINGS_FILE);
+    else eb_log("settings: defaults (no %s yet)", EB_SETTINGS_FILE);
+    make_textures();
     audio_open();
 
     uint8_t *rom = NULL;
@@ -278,6 +434,7 @@ int main(int argc, char **argv)
         eb_rom_info info;
         if (eb_rom_identify(rom, (size_t)n, &info)) {
             eb_log("ROM: verified");
+            if (!eb_menu_init(rom + info.offset, info.size)) eb_log("menu: font not found");
             for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) pad_added(i);
             hw_reset(rom + info.offset);
             sram_load();
@@ -295,6 +452,9 @@ int main(int argc, char **argv)
 
     if (audio_dev) SDL_CloseAudioDevice(audio_dev);
     for (int i = 0; i < MAX_PADS; i++) if (pads[i]) SDL_GameControllerClose(pads[i]);
+    if (tex_scan) SDL_DestroyTexture(tex_scan);
+    if (tex_glow) SDL_DestroyTexture(tex_glow);
+    if (tex_sharp) SDL_DestroyTexture(tex_sharp);
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(ren);
     SDL_DestroyWindow(win);

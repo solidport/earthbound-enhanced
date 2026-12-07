@@ -1,0 +1,59 @@
+/* Enhanced Options: settings and the in-game options menu.
+ *
+ * This part has no SDL in it. It draws into a 256x224 RGB565 picture (the
+ * same size as the game's own) using EarthBound's main font, read from the
+ * user's ROM, so the menu looks like part of the game. The frontend decides
+ * how to show the picture and applies the settings.
+ */
+#ifndef EB_ENHANCED_H
+#define EB_ENHANCED_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define EB_SCR_W 256
+#define EB_SCR_H 224
+
+enum { EB_SIZE_4_3, EB_SIZE_PIXEL, EB_SIZE_SQUARE, EB_SIZE_STRETCH, EB_SIZE_COUNT };
+enum { EB_SMOOTH_OFF, EB_SMOOTH_SHARP, EB_SMOOTH_SOFT, EB_SMOOTH_COUNT };
+enum { EB_SCAN_OFF, EB_SCAN_LIGHT, EB_SCAN_STRONG, EB_SCAN_COUNT };
+enum { EB_BORDER_BLACK, EB_BORDER_AMBIENT, EB_BORDER_COUNT };
+
+typedef struct {
+    int picture_size;   /* EB_SIZE_*   */
+    int smoothing;      /* EB_SMOOTH_* */
+    int scanlines;      /* EB_SCAN_*   */
+    int border;         /* EB_BORDER_* */
+    int volume;         /* 0..10 (x10%) */
+    int show_fps;       /* 0/1 */
+} eb_settings;
+
+extern eb_settings g_settings;
+
+void eb_settings_defaults(eb_settings *s);
+int  eb_settings_load(const char *path);          /* 1 if a file was read */
+int  eb_settings_save(const char *path);          /* 0 on success */
+
+/* SNES pad bits (same layout as $4218) used to drive the menu. */
+enum { EBM_R = 0x0010, EBM_L = 0x0020, EBM_X = 0x0040, EBM_A = 0x0080,
+       EBM_RIGHT = 0x0100, EBM_LEFT = 0x0200, EBM_DOWN = 0x0400, EBM_UP = 0x0800,
+       EBM_START = 0x1000, EBM_SELECT = 0x2000, EBM_Y = 0x4000, EBM_B = 0x8000 };
+
+/* rom: the verified, headerless ROM image. Returns 0 if the font is missing. */
+int  eb_menu_init(const uint8_t *rom, size_t size);
+void eb_menu_open(void);
+int  eb_menu_active(void);
+/* One frame of menu input. Returns 1 when a setting changed this frame. */
+int  eb_menu_update(uint16_t pad, int close_pressed);
+/* Draws the dimmed game picture plus the menu into out. */
+void eb_menu_draw(uint16_t *out, const uint16_t *game);
+
+/* Small text helpers, also used for the FPS counter. */
+int  eb_text_width(const char *s);
+void eb_draw_text(uint16_t *buf, int x, int y, const char *s, uint16_t color);
+void eb_draw_fps(uint16_t *buf, double fps);
+
+extern const char *const eb_size_names[EB_SIZE_COUNT];
+extern const char *const eb_smooth_names[EB_SMOOTH_COUNT];
+
+#endif
