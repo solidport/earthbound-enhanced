@@ -29,12 +29,14 @@
 #define LOADED_MAP_BLOCKS 0xF000           /* $7E:F000, 16x16 words */
 #define ARRANGEMENTS      0x18000          /* $7F:8000 (BUFFER + $8000) */
 #define PHOTO_MAP_MODE    0xB4EF           /* $7E:B4EF */
+#define BATTLE_MODE_FLAG  0x9643           /* $7E:9643, set by MAIN_BATTLE_ROUTINE */
 
 #define OW_BG1_MAP 0x3800                  /* VRAM word address, 64x32 */
 #define OW_BG2_MAP 0x5800
 
 uint8_t g_wide_bg_mask = 0x1F;             /* BG1-4 (bits 0-3) and sprites (bit 4) widened */
 int g_wide_overworld;
+int g_wide_battle;
 int wide_debug;
 
 static inline uint16_t wram16(uint32_t a) { return (uint16_t)(g_wram[a] | g_wram[a + 1] << 8); }
@@ -86,19 +88,27 @@ void wide_frame_start(void)
 {
     uint8_t mode = g_ppu.reg[0x05] & 7;
     g_wide_overworld = mode == 1 && g_ppu.reg[0x07] == 0x39 && g_ppu.reg[0x08] == 0x59;
+    /* Battles (LOAD_ENEMY_BATTLE_SPRITES): BG1 and BG2 hold the animated
+     * battle background, 32x32-tile maps that repeat seamlessly, so they can
+     * simply continue into the sides. BG3 is the text and HP/PP windows. */
+    g_wide_battle = mode == 1 && g_wram[BATTLE_MODE_FLAG] && g_ppu.reg[0x07] == 0x58 &&
+                    g_ppu.reg[0x08] == 0x5C && g_ppu.reg[0x09] == 0x7C;
     if (!g_wide_margin) { g_wide_bg_mask = 0x1F; return; }
 
     /* log each new kind of screen, to learn which ones can be widened */
     static uint32_t last_sig;
     uint32_t sig = (uint32_t)mode | (uint32_t)g_ppu.reg[0x07] << 8 | (uint32_t)g_ppu.reg[0x08] << 16 | (uint32_t)g_ppu.reg[0x09] << 24;
+    sig ^= (uint32_t)g_wide_battle << 3;
     if (sig != last_sig) {
         hw_log("widescreen: screen mode %d, maps %02X %02X %02X %02X, layers %02X%s", mode, g_ppu.reg[0x07], g_ppu.reg[0x08],
-               g_ppu.reg[0x09], g_ppu.reg[0x0A], g_ppu.reg[0x2C], g_wide_overworld ? " (overworld: widened)" : " (kept 4:3)");
+               g_ppu.reg[0x09], g_ppu.reg[0x0A], g_ppu.reg[0x2C], g_wide_overworld ? " (overworld: widened)" : g_wide_battle ? " (battle: background widened)" : " (kept 4:3)");
         last_sig = sig;
     }
 
     if (g_wide_overworld) {
         g_wide_bg_mask = 0x13;                       /* map layers and sprites; BG3 is text and windows */
+    } else if (g_wide_battle) {
+        g_wide_bg_mask = 0x03;                       /* battle background; enemies stay as they were */
     } else {
         g_wide_bg_mask = 0x00;                       /* unknown screen: keep it 4:3 */
     }

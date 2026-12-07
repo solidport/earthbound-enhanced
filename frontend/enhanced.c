@@ -135,6 +135,7 @@ void eb_draw_text(uint16_t *buf, int x, int y, const char *s, uint16_t color)
 #define C_WIN     RGB(16, 16, 24)
 #define C_EDGE    RGB(200, 200, 208)
 #define C_SEL     RGB(48, 56, 88)
+#define C_EDIT    RGB(88, 64, 24)
 
 static void fill(uint16_t *buf, int x, int y, int w, int h, uint16_t c)
 {
@@ -218,6 +219,7 @@ void eb_menu_set_info(const char *s)
     snprintf(info_line, sizeof info_line, "%s", s);
 }
 static int active, page, cursor[P_COUNT], anim, held_frames;
+static int editing, edit_old, saved_timer;  /* A on a setting edits it; A again saves */
 static uint16_t prev_pad;
 
 static void build_pages(void)
@@ -295,6 +297,8 @@ static void go_page(int pg)
 void eb_menu_open(void)
 {
     active = 1;
+    editing = 0;
+    saved_timer = 0;
     anim = 0;
     prev_pad = 0xFFFF;              /* ignore buttons still held from opening */
     cursor[P_MAIN] = 0;
@@ -313,7 +317,17 @@ int eb_menu_update(uint16_t pad, int close_pressed)
 {
     if (!active) return 0;
     if (anim < 8) anim++;
-    if (close_pressed) { active = 0; return 0; }
+    if (close_pressed) {
+        int r = 0;
+        if (editing) {                       /* closing mid-edit cancels the edit */
+            item_t *e = &pages[page].items[cursor[page]];
+            if (*e->value != edit_old) r = EB_MENU_CHANGED;
+            *e->value = edit_old;
+            editing = 0;
+        }
+        active = 0;
+        return r;
+    }
 
     /* After opening, ignore everything until the buttons are let go. */
     if (prev_pad == 0xFFFF) {
@@ -333,19 +347,35 @@ int eb_menu_update(uint16_t pad, int close_pressed)
     page_t *p = &pages[page];
     int *cur = &cursor[page];
     item_t *it = &p->items[*cur];
-    int changed = 0;
+    int result = 0;
+    if (saved_timer) saved_timer--;
+
+    if (editing) {
+        /* Editing one setting: D-pad changes it (shown live), A keeps it,
+         * B puts the old value back. */
+        if (press & (EBM_LEFT | EBM_RIGHT | EBM_UP | EBM_DOWN)) {
+            int d = (press & (EBM_RIGHT | EBM_DOWN)) ? 1 : -1;
+            *it->value = (*it->value + d + it->count) % it->count;
+            result |= EB_MENU_CHANGED;
+        } else if (press & EBM_A) {
+            editing = 0;
+            saved_timer = 90;
+            result |= EB_MENU_SAVE;
+        } else if (press & (EBM_B | EBM_START)) {
+            if (*it->value != edit_old) result |= EB_MENU_CHANGED;
+            *it->value = edit_old;
+            editing = 0;
+        }
+        return result;
+    }
 
     if (press & EBM_UP) {
         do *cur = (*cur + p->n - 1) % p->n; while (p->items[*cur].kind == K_TEXT);
     } else if (press & EBM_DOWN) {
         do *cur = (*cur + 1) % p->n; while (p->items[*cur].kind == K_TEXT);
-    } else if ((press & (EBM_LEFT | EBM_RIGHT)) && it->kind == K_CHOICE) {
-        int d = (press & EBM_RIGHT) ? 1 : -1;
-        *it->value = (*it->value + d + it->count) % it->count;
-        changed = 1;
     } else if (press & EBM_A) {
         switch (it->kind) {
-        case K_CHOICE: *it->value = (*it->value + 1) % it->count; changed = 1; break;
+        case K_CHOICE: editing = 1; edit_old = *it->value; break;
         case K_PAGE: go_page(it->target); break;
         case K_ACTION: if (it->target == A_RESUME) active = 0; else back(); break;
         default: break;
@@ -355,7 +385,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
     } else if (press & EBM_START) {
         active = 0;
     }
-    return changed;
+    return result;
 }
 
 void eb_menu_draw(uint16_t *out, const uint16_t *game)
@@ -387,10 +417,13 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
             const char *v = it->names[*it->value];
             int vw = eb_text_width(v);
             int vx = x + w - 16 - vw;
-            eb_draw_text(out, vx, ty, v, sel ? C_GOLD : C_GREY);
-            if (sel) {
+            if (sel && editing) {            /* value box with arrows while editing */
+                fill(out, vx - 12, ty - 1, x + w - 6 - (vx - 12), row, C_EDIT);
+                eb_draw_text(out, vx, ty, v, C_GOLD);
                 arrow_left(out, vx - 8, ty + 2, C_GOLD);
                 arrow_right(out, x + w - 13, ty + 2, C_GOLD);
+            } else {
+                eb_draw_text(out, vx, ty, v, sel ? C_WHITE : C_GREY);
             }
         } else if (it->kind == K_PAGE) {
             arrow_right(out, x + w - 14, ty + 2, sel ? C_WHITE : C_DIM);
@@ -401,6 +434,11 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
     int hy = y + h - 36;
     fill(out, x + 8, hy, w - 16, 1, C_DIM);
     const char *help = p->items[cursor[page]].help;
-    eb_draw_text(out, x + 12, hy + 5, help ? help : "", C_GREY);
-    eb_draw_text(out, x + 12, hy + 18, page == P_MAIN ? "A: Choose     B: Close" : "A: Choose     B: Back", C_DIM);
+    if (saved_timer && !editing) eb_draw_text(out, x + 12, hy + 5, "Saved.", C_GOLD);
+    else eb_draw_text(out, x + 12, hy + 5, help ? help : "", C_GREY);
+    const char *hint;
+    if (editing) hint = "D-pad: Change    A: Save    B: Cancel";
+    else if (p->items[cursor[page]].kind == K_CHOICE) hint = "A: Edit     B: Back";
+    else hint = page == P_MAIN ? "A: Choose     B: Close" : "A: Choose     B: Back";
+    eb_draw_text(out, x + 12, hy + 18, hint, editing ? C_GREY : C_DIM);
 }

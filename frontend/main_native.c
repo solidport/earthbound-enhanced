@@ -205,7 +205,10 @@ static void open_menu(void)
         int combo = menu_combo(pad);
         if (combo && !combo_prev) close = 1;
         combo_prev = combo;
-        eb_menu_update(combo ? 0 : pad, close);
+        if (eb_menu_update(combo ? 0 : pad, close) & EB_MENU_SAVE) {
+            if (eb_settings_save(EB_SETTINGS_FILE) == 0) eb_log("menu: setting saved");
+            else eb_log("menu: ERROR could not write %s", EB_SETTINGS_FILE);
+        }
         eb_menu_draw(frame_buf, g_frame);
         present_game(frame_buf);
     }
