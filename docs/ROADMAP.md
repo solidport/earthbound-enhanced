@@ -8,12 +8,13 @@ off in the original mode, and lives under Enhanced Mode.
 | **M0** | Toolchain, CI, patcher, debug logging, Wii U diagnostics app (ROM + controllers) | done |
 | **M1** | **Native** game runs 1:1 on Wii U and PC: translated game code, native PPU renderer, native audio, saves (see NATIVE.md) | done |
 | **M2** | Enhanced Options: resolution/scaling/widescreen, filters, remapping, QoL toggles, auto-updater, New Game+ | in progress: engine/game split, automatic releases, menu, control remapping, native TV resolution (1080p), picture size incl. 16:9 stretch and true widescreen (overworld), smoothing, scanlines, ambient borders, volume, FPS counter done |
-| **M2B** | **Self-building engine**: players only supply their `.sfc`; the game builds itself on first start and after updates, on every platform (see SELF_BUILD.md) | next |
-| **M2C** | Automatic launcher updates: an optional Aroma plugin swaps in a downloaded launcher while the app is closed (a running app can't replace its own .wuhb) | planned |
+| **M2B** | **Self-building engine**: players only supply their `.sfc`; the game builds itself on first start and after updates (see SELF_BUILD.md) | done on Wii U (0.4.20, cached from 0.4.21) |
+| **M2C** | Automatic launcher updates, built in (no plugin): the updater downloads the new launcher and a tiny helper into `update/`; on Exit/Restart and update the game opens the helper, which swaps the launcher (possible once the game is closed) and opens the game again. Hand-over test: tools/handover-test | testing |
 | **M3** | Item Randomizer (Enhanced Mode, locked per profile; see RANDOMIZER.md) | data layer done, UI with menus |
 | **M4** | 3D mode: 2.5D renderer over the same game state; top-down, third-person, first-person cameras | planned |
 | **M5** | Online Mode: host/join, LAN, direct connect, Diablo II style (see ONLINE.md) | planned |
-| **M6** | Builder outputs every platform; WUP for WUP Installer GX2; PC/Linux game; Android | planned |
+| **M6** | WUP for WUP Installer GX2 | planned |
+| Later | PC / Linux / Android versions (optional: this is a Wii U project; the x86-64 back end exists) | not planned yet |
 
 ## Patcher (Windows)
 Patching happens only on the PC; the Wii U just installs and plays.

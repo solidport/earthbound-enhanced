@@ -1,18 +1,45 @@
 # EarthBound Enhanced
 
-An unofficial **native port** of EarthBound (SNES) for the Wii U (Aroma), with
-an optional Enhanced Mode. EarthBound's own code is translated to C and
-compiled for the console: no emulator. PC, Linux and Android builds follow.
+An unofficial **native port of EarthBound (SNES) for the Wii U** (Aroma), with
+an optional Enhanced Mode. EarthBound's own code is translated into native
+Wii U code from your ROM: no emulator.
 
 **This repository and its releases contain no game data or game code.** You
-need your own EarthBound (USA) ROM (SHA-1
-`d67a8ef36ef616bc39306aa1b486e1bd3047815a`). The game code is built from it
-on your PC and stays there. Not affiliated with Nintendo, APE or HAL
+need your own EarthBound (USA) ROM. Not affiliated with Nintendo, APE or HAL
 Laboratory. Not for sale.
+
+## Install (Wii U)
+You need a Wii U with [Aroma](https://aroma.foryour.cafe/) and an SD card.
+
+1. Download **`EarthBound-Enhanced-<version>-WiiU.zip`** from
+   [Releases](https://github.com/solidport/earthbound-enhanced/releases/latest).
+2. Unzip it onto the **root of your SD card** (it creates
+   `wiiu/apps/earthbound-enhanced/`).
+3. Copy your EarthBound (USA) ROM to
+   `wiiu/apps/earthbound-enhanced/rom/earthbound.sfc`
+   (with or without a copier header; SHA-1 without header
+   `d67a8ef36ef616bc39306aa1b486e1bd3047815a`).
+4. Put the SD card in the Wii U and open **EarthBound Enhanced** from the
+   Wii U Menu.
+
+The first time (and after an update), the game shows **"Preparing
+EarthBound..."** for about two seconds while it makes its code from your ROM.
+It saves the result on the SD card, so later starts are quicker.
+
+## Updating
+- The game checks for a new version when it starts (you can turn this off)
+  and tells you when one is ready.
+- Open **Enhanced Options > Updates > Download and install**, then choose
+  **Restart and update** (or **Exit and update** and open the game again).
+- Your saves and settings are kept.
+- Rarely, a release also has a new launcher (`earthbound-enhanced.wuhb`); the
+  Updates page says so. For now, copy it from that release's ZIP. Automatic
+  launcher updates are being tested (milestone M2C).
 
 ## Features
 - Plays the original game 1:1 at 60 fps with native sound and saves.
 - **Enhanced Options** (right stick button, or **-** and **+** together):
+  - Back to the game
   - Display: native TV resolution (1080p), 4:3, pixel perfect, square pixels,
     16:9 stretch and **true 16:9 widescreen** (more of the world on the
     overworld and in battles), smoothing (off / sharp / soft), scanlines,
@@ -20,54 +47,30 @@ Laboratory. Not for sale.
   - Sound: volume
   - Controls: remap every game button, left stick on/off
   - Interface: FPS counter
-  - Updates: check for and install new versions from GitHub Releases
+  - Updates: check for and install new versions
   - Advanced: save logs to the SD card (kept under 4 MB)
-  - Back to the game (top), Restart game and Exit game (bottom, each with an
-    "Are you sure?" prompt)
-- Each release has one ZIP per platform (Wii U, Windows x64 / x86 / ARM64,
-  Linux x64); the Wii U one unzips onto the SD card.
-- A crash shows where it happened instead of freezing (Wii U).
+  - Restart game and Exit game (each asks "Are you sure?")
+- A crash shows where it happened instead of freezing.
 
 Planned: randomizer, New Game+, 3D view modes, online co-op with a live
 server browser. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
-## How it fits together (Wii U)
+## On the SD card
 ```
 SD:/wiiu/apps/earthbound-enhanced/
-  earthbound-enhanced.wuhb   launcher (from Releases)
-  modules/engine.elf         engine: menus, graphics, sound... (from Releases; the updater replaces it)
-  cacert.pem                 certificates for secure downloads (from Releases)
-  modules/game.elf           game code, built from YOUR ROM on your PC
-  rom/earthbound.sfc         your ROM (verified copy)
+  earthbound-enhanced.wuhb   the app (launcher)
+  modules/engine.elf         engine: menus, graphics, sound (the updater replaces it)
+  cacert.pem                 certificates for secure downloads
+  rom/earthbound.sfc         your ROM
+  cache/game-code.bin        game code made from your ROM (made again when needed)
   saves/  logs/  settings.ini
 ```
-The launcher loads both modules at start-up. Updating the engine never
-touches your game code or saves.
 
-### What you need to provide
-The ROM alone is not enough yet: the game code (`modules/game.elf`) is
-translated from your ROM and compiled **on your PC** (it can't be published),
-which today needs devkitPro. The translation step itself is now a single
-small program, `ebtranslate` (in the Windows/Linux ZIPs, with `codemap.bin`):
-no Python or disassembly sources needed ([docs/NATIVE.md](docs/NATIVE.md)). The `ebpatch` tool in the Windows/Linux
-ZIPs verifies your ROM and copies it and the app to the SD card.
-**Self-building engine (M2B):** from 0.4.20 with launcher 6, the Wii U makes
-the game code from your `.sfc` itself at start-up (about a second), so you only
-need to supply the ROM; no PC build. PC and Android follow; see
-[docs/SELF_BUILD.md](docs/SELF_BUILD.md).
-
-### Updating
-The in-game updater replaces the engine, which is almost everything. After an
-update installs, choose **Restart and update** (launcher 4 and later) or
-**Exit and update** and open the game again (launcher 3).
-
-The launcher (`earthbound-enhanced.wuhb`) is not updated in game: the Wii U
-doesn't let a running app replace its own file. It rarely changes, and engines
-keep working on older launchers (back to launcher 3). When a newer one exists
-the Updates page says so; copying it from the Wii U ZIP is optional. Launcher 5
-lets engines reach system functions themselves, so it should be the last one
-most players ever copy. Fully automatic launcher updates (via a small Aroma
-plugin) are milestone M2C.
+## Problems?
+- `logs/latest.log` (and earlier `logs/session-*.log`) say what happened.
+- If the game crashes, it shows a screen with where it happened: a photo of
+  it helps.
+- Open an issue on GitHub with the log attached.
 
 ## Status
 | Milestone | |
@@ -75,12 +78,13 @@ plugin) are milestone M2C.
 | M0 Repo, CI, patcher, logging, controller test | done |
 | M1 Native game, sound, saves on Wii U | done |
 | M2 Enhanced Options, widescreen, remapping, updater, NG+ | in progress |
-| **M2B Self-building engine: supply your .sfc, the game does the rest** | **next** ([docs/SELF_BUILD.md](docs/SELF_BUILD.md)) |
-| M2C Automatic launcher updates (Aroma plugin) | planned |
+| M2B Self-building engine: supply your .sfc, the game does the rest | done on Wii U (0.4.20) ([docs/SELF_BUILD.md](docs/SELF_BUILD.md)) |
+| **M2C Automatic launcher updates (built in, no plugin)** | **testing** |
 | M3 Randomizer | data layer done |
 | M4 3D view modes | planned |
 | M5 Online co-op | designed ([docs/ONLINE.md](docs/ONLINE.md)) |
-| M6 WUP, PC/Linux game, Android | planned |
+| M6 WUP installer | planned |
+| Later (optional) | PC / Linux / Android versions |
 
 Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
@@ -88,12 +92,13 @@ Changes per version: [CHANGELOG.md](CHANGELOG.md).
 - **Wii U**: devkitPro with `wiiu-dev`, `wiiu-sdl2`, `wiiu-cmake`.
   - Launcher + engine (what Releases ship):
     `cmake -S . -B build-wiiu -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/WiiU.cmake && cmake --build build-wiiu`
-  - Game module: generate the game code from your ROM with `tools/native`
-    (see [docs/NATIVE.md](docs/NATIVE.md)), then add `-DEB_NATIVE_GEN=<dir>`.
+  - Optional: a `game.elf` compiled on a PC (`ebtranslate` + `-DEB_NATIVE_GEN=<dir>`,
+    see [docs/NATIVE.md](docs/NATIVE.md)); players don't need it.
+  - Machine-code check: `tools/native/check_machine_code.sh <rom>`.
 - **Host tools and tests**: `cmake -S . -B build && cmake --build build && ctest --test-dir build`
 - **Releases**: bump `common/version.h`, add a `CHANGELOG.md` section, then run
-  the `release` workflow (Actions tab) or push a tag `vX.Y.Z`. It publishes one
-  ZIP and one version file (`EarthBound-Enhanced-<Platform>.json`) per platform.
+  the `release` workflow (Actions tab) or push a tag `vX.Y.Z`. It publishes the
+  Wii U ZIP and its version file (`EarthBound-Enhanced-WiiU.json`).
 
 ## Layout
 ```
@@ -103,7 +108,7 @@ wiiu/launcher/   Wii U launcher and module loader
 native/translator/ ebtranslate: the game's code -> C from your ROM + data/codemap.bin
 tools/native/    developer tools (Python translators, code map export)
 data/            codemap.bin (instruction addresses and lengths; no game bytes)
-tools/patcher/   ebpatch: verify ROM, prepare the SD card
+tools/patcher/   ebpatch: verify a ROM (developers)
 common/          shared code (SHA-1, ROM identification, randomizer, version)
 docs/            roadmap, native port, online design, testing guide
 ```

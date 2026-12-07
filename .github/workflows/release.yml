@@ -1,7 +1,7 @@
 name: release
 
-# Publishes a release: one ZIP per platform plus a version file per platform
-# for the in-game updater. Never contains game code or ROM data.
+# Publishes a release: the Wii U ZIP plus its version file for the in-game
+# updater. Never contains game code or ROM data.
 # Run it from the Actions tab ("Run workflow"), or push a tag like v0.4.13.
 
 on:
@@ -43,42 +43,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: wiiu, path: out/ }
 
-  patcher:
-    name: PC patcher (Windows x64/x86/ARM64, Linux)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build
-        run: |
-          sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 gcc-mingw-w64-i686
-          mkdir -p out
-          SRC="tools/patcher/patcher.c common/sha1.c common/rominfo.c common/randomizer.c"
-          x86_64-w64-mingw32-gcc -O2 -static -Wall -Icommon $SRC -o out/ebpatch-x64.exe
-          i686-w64-mingw32-gcc -O2 -static -Wall -Icommon $SRC -o out/ebpatch-x86.exe
-          gcc -O2 -static -Wall -Icommon $SRC -o out/ebpatch-linux
-          TR="native/translator/ebtranslate.c native/translator/recomp65.c native/translator/recomp_spc.c native/translator/optables.c native/translator/sbuf.c"
-          x86_64-w64-mingw32-gcc -O2 -static -Wall -Inative/translator $TR -o out/ebtranslate-x64.exe
-          i686-w64-mingw32-gcc -O2 -static -Wall -Inative/translator $TR -o out/ebtranslate-x86.exe
-          gcc -O2 -static -Wall -Inative/translator $TR -o out/ebtranslate-linux
-          cp data/codemap.bin out/
-      - name: Windows ARM64 (llvm-mingw)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download --repo mstorsjo/llvm-mingw --pattern 'llvm-mingw-*-ucrt-ubuntu-*-x86_64.tar.xz' --dir /tmp/lm
-          tar -xf "$(ls /tmp/lm/*.tar.xz | head -1)" -C /tmp/lm
-          LM=$(ls -d /tmp/lm/llvm-mingw-*/ | head -1)
-          SRC="tools/patcher/patcher.c common/sha1.c common/rominfo.c common/randomizer.c"
-          ${LM}bin/aarch64-w64-mingw32-clang -O2 -static -Wall -Icommon $SRC -o out/ebpatch-arm64.exe
-          TR="native/translator/ebtranslate.c native/translator/recomp65.c native/translator/recomp_spc.c native/translator/optables.c native/translator/sbuf.c"
-          ${LM}bin/aarch64-w64-mingw32-clang -O2 -static -Wall -Inative/translator $TR -o out/ebtranslate-arm64.exe
-          file out/ebpatch-arm64.exe
-      - uses: actions/upload-artifact@v4
-        with: { name: patcher, path: out/ }
-
   publish:
     name: Publish release
-    needs: [wiiu, patcher]
+    needs: [wiiu]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -87,7 +54,7 @@ jobs:
       - name: Pack
         run: |
           mkdir -p in
-          cp dl/wiiu/* dl/patcher/* CHANGELOG.md in/
+          cp dl/wiiu/* CHANGELOG.md in/
           cp /etc/ssl/certs/ca-certificates.crt in/cacert.pem
           v=$(sed -n 's/#define EB_VERSION_STRING "\(.*\)"/\1/p' common/version.h)
           python3 tools/release/make_release.py "$v" "${{ github.repository }}" in rel

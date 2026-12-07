@@ -4,6 +4,18 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [Unreleased]
+### Changed
+- EarthBound Enhanced is a Wii U project: releases now carry the Wii U ZIP
+  only (the PC tools stay in the repository for developers; PC, Linux and
+  Android versions are optional, later).
+- README rewritten for players: install in four steps (unzip, add your ROM,
+  open), updating, what is on the SD card, what to do about problems. The
+  Wii U ZIP has a `rom/` folder ready for the ROM.
+### Testing
+- Automatic launcher updates without plugins (M2C): hand-over test published
+  as the pre-release "handover-test".
+
 ## [0.4.21] - 2026-12-08
 ### Fixed
 - The console could hang when powering off after playing (from the game or
