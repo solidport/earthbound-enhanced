@@ -10,7 +10,7 @@ ONLINE MODE
  |- Host Game      -> Online Settings -> pick a character -> world loads
  |- Join Game
  |   |- LAN games       (found automatically on your network)
- |   |- Internet games  (optional public list, see "Game browser")
+ |   |- Live games      (server browser, Among Us style - see below)
  |   '- Connect to...   (hostname/DNS or IP:port, recent hosts remembered)
 ```
 
@@ -78,10 +78,26 @@ split into two parts:
   or UPnP on their router (tried automatically).
 - **Cross-platform**: Wii U, Windows, Linux and Android use the same protocol
   and can play together, as long as all are on the same game version.
-- **Game browser (optional)**: a tiny listing service where hosts register
-  and clients fetch the list. It only stores names and addresses, so it can
-  run on a free serverless tier (e.g. Cloudflare Workers) with nothing to
-  maintain. Without it, LAN + direct connect still work fully.
+- **Live server browser (Among Us style)**: when you host you choose
+  Public, Friends (room code) or Private. Public games appear in a live list
+  on everyone's Join screen: host name, game name, players 2/4, ping, mode
+  (Original / randomizer + seed lock), boss respawn setting, version, and
+  whether it is joinable now. The list refreshes by itself; pick one and join.
+  A 6-letter room code joins Friends games directly.
+  Behind it is a tiny listing service: hosts send a heartbeat every few
+  seconds and disappear from the list when they stop. It stores no game data
+  and plays no part in the game itself, so it is not a game server; it can
+  run on a free serverless tier (e.g. Cloudflare Workers + KV) with nothing
+  to maintain. It also helps two players behind home routers find each other
+  (UDP hole punching), so most hosts will not need to open ports. If it is
+  ever offline, LAN and direct connect still work.
+
+### Ports
+- LAN: no router changes. On PC, allow the game when Windows Firewall asks.
+- Internet, hosting: UDP 52525 is tried automatically through UPnP and hole
+  punching; if your router blocks both, forward UDP 52525 to the host.
+- Internet, joining: nothing to open.
+- Some connections (many mobile networks) cannot host over the internet (they can join).
 
 ## Professional finish
 - Version check on connect, with a clear "host is running vX" message.
