@@ -63,6 +63,16 @@ if(EB_WIIU)
             AUTHOR "solidport")
     endif()
 
+    # Feasibility test for loading separately built modules (engine/game split)
+    add_executable(ebspiketest wiiu/spike/main.c)
+    target_compile_options(ebspiketest PRIVATE -Wall -O2)
+    wut_create_rpx(ebspiketest)
+    wut_create_wuhb(ebspiketest NAME "EB+ Module Test" SHORTNAME "EB+ Test" AUTHOR "solidport")
+    add_executable(ebspike_rpl wiiu/spike/ebspike_rpl.c)
+    set_target_properties(ebspike_rpl PROPERTIES OUTPUT_NAME ebspike)
+    wut_add_exports(ebspike_rpl wiiu/spike/ebspike.def)
+    wut_create_rpl(ebspike_rpl)
+
     # M0 controller/ROM diagnostics, kept as a separate app for testing
     add_executable(earthbound-diag wiiu/main.c wiiu/log.c)
     target_link_libraries(earthbound-diag PRIVATE ebcommon)
