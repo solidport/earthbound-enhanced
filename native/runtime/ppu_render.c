@@ -151,17 +151,26 @@ static void render_sprites(int y)
     uint8_t obsel = R(0x01);
     uint16_t base = (uint16_t)((obsel & 7) << 13);
     uint16_t gap = (uint16_t)(((obsel >> 3) & 3) << 12);
-    int count = 0;
+    /* Sprites reach into the widescreen sides only on screens that are
+     * widened; elsewhere use exactly the original 256-pixel rules (so a
+     * sprite parked at X=256 to hide it is still hidden and still counts
+     * the same towards the 32-per-line limit). */
+    int SM = (M && (g_wide_bg_mask & 0x10)) ? M : 0;
+    int count = 0, extra = 0;
     for (int i = 0; i < 128 && count < 32; i++) {
         const uint8_t *o = &g_ppu.oam[i * 4];
         uint8_t hi = (uint8_t)(g_ppu.oam[0x200 + i / 4] >> ((i & 3) * 2));
         int sx = o[0] | ((hi & 1) << 8);
-        if (sx >= 256 + M) sx -= 512;       /* 9-bit X: high values are off the left */
+        if (sx >= 256 + SM) sx -= 512;       /* 9-bit X: high values are off the left */
         const uint8_t *sz = sizes[(obsel >> 5) & 7][(hi >> 1) & 1];
         int w = sz[0], h = sz[1];
         int row = (y - o[1]) & 0xFF;
-        if (row >= h || sx + w <= -M || sx >= 256 + M) continue;
-        count++;
+        if (row >= h || sx + w <= -SM || sx >= 256 + SM) continue;
+        if (sx + w <= 0 || sx >= 256) {      /* only in the widescreen sides */
+            if (++extra > 32) continue;
+        } else {
+            count++;
+        }
         int tile = o[2] | ((o[3] & 1) << 8);
         int pal = (o[3] >> 1) & 7, prio = (o[3] >> 4) & 3;
         int hflip = o[3] & 0x40, vflip = o[3] & 0x80;

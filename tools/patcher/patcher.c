@@ -1,14 +1,15 @@
 /* ebpatch - prepares a Wii U SD card from the user's own EarthBound ROM.
  *
  * Usage:
- *   ebpatch <rom.sfc> <sd-card-root> [path/to/earthbound-wiiu.wuhb]
+ *   ebpatch <rom.sfc> <sd-card-root> [path/to/earthbound-enhanced.wuhb]
  *   ebpatch                (interactive prompts; you can drag files in)
  *
  * What it does:
  *   1. Verifies the ROM is EarthBound (USA) by SHA-1 (strips copier header).
- *   2. Writes it to <sd>/wiiu/apps/earthbound-wiiu/rom/earthbound.sfc
+ *   2. Writes it to <sd>/wiiu/apps/earthbound-enhanced/rom/earthbound.sfc
  *   3. Creates .../logs and a default .../config.ini in the same folder
- *   4. Copies the app to <sd>/wiiu/apps/earthbound-wiiu/earthbound-wiiu.wuhb
+ *   4. Copies the app to <sd>/wiiu/apps/earthbound-enhanced/earthbound-enhanced.wuhb
+ *   5. Carries saves and settings over from the old earthbound-wiiu folder.
  *      (given as 3rd argument, found next to ebpatch, or asked for).
  * The repository and release builds never contain game data.
  */
@@ -30,8 +31,9 @@
 #define MKDIR(p) mkdir((p), 0777)
 #endif
 
-#define WUHB_NAME "earthbound-wiiu.wuhb"
-#define EB_APP_DIR "wiiu/apps/earthbound-wiiu"
+#define WUHB_NAME "earthbound-enhanced.wuhb"
+#define EB_APP_DIR "wiiu/apps/earthbound-enhanced"
+#define OLD_APP_DIR "wiiu/apps/earthbound-wiiu"     /* name used before 0.4.4 */
 
 static int interactive;
 
@@ -314,7 +316,7 @@ int main(int argc, char **argv)
     if (!dir_exists(sd_root)) { free(data); return fail("SD card not found", sd_root); }
     printf("Using SD card %s\n", sd_root);
 
-    /* Everything lives in one folder: <sd>/wiiu/apps/earthbound-wiiu/ */
+    /* Everything lives in one folder: <sd>/wiiu/apps/earthbound-enhanced/ */
     char app_dir[1100];
     snprintf(app_dir, sizeof app_dir, "%s/" EB_APP_DIR, sd_root);
 
@@ -327,6 +329,23 @@ int main(int argc, char **argv)
     if (write_file(path, data + info.offset, info.size) != 0) { free(data); return fail("could not write", path); }
     printf("\nWrote  %s\n", path);
     free(data);
+
+    /* Saves and settings from the folder's old name (before 0.4.4). */
+    {
+        static const char *carry[] = { "saves/earthbound.srm", "settings.ini", "config.ini" };
+        snprintf(path, sizeof path, "%s/saves", app_dir);
+        mkdir_p(path);
+        for (size_t i = 0; i < sizeof carry / sizeof carry[0]; i++) {
+            char from[1200], to[1200];
+            snprintf(from, sizeof from, "%s/" OLD_APP_DIR "/%s", sd_root, carry[i]);
+            snprintf(to, sizeof to, "%s/%s", app_dir, carry[i]);
+            if (!file_exists(from) || file_exists(to)) continue;
+            size_t n = 0;
+            uint8_t *d = read_file(from, &n);
+            if (d && write_file(to, d, n) == 0) printf("Copied %s from the old earthbound-wiiu folder\n", carry[i]);
+            free(d);
+        }
+    }
 
     snprintf(path, sizeof path, "%s/config.ini", app_dir);
     if (!file_exists(path)) {
@@ -354,7 +373,7 @@ int main(int argc, char **argv)
             find_wuhb(".", wuhb_path, sizeof wuhb_path);
     }
     if (!wuhb_path[0]) {
-        prompt("\nWUHB file (drag earthbound-wiiu.wuhb here, or just press Enter to skip): ",
+        prompt("\nWUHB file (drag earthbound-enhanced.wuhb here, or just press Enter to skip): ",
                wuhb_path, sizeof wuhb_path);
     }
     if (wuhb_path[0]) {
@@ -374,7 +393,9 @@ int main(int argc, char **argv)
 
     /* Warn about leftovers that cause duplicate or stale Wii U Menu entries. */
     static const char *stale[] = {
-        EB_APP_DIR "/earthbound-wiiu.rpx",
+        OLD_APP_DIR "/earthbound-wiiu.wuhb",
+        OLD_APP_DIR "/rom/earthbound.sfc",
+        EB_APP_DIR "/earthbound-wiiu.wuhb",
         "wiiu/apps/earthbound-wiiu.wuhb",
         "wiiu/apps/earthbound-wiiu.rpx",
         "wiiu/apps/earthbound/earthbound-wiiu.wuhb",
@@ -385,7 +406,8 @@ int main(int argc, char **argv)
     for (size_t i = 0; i < sizeof stale / sizeof stale[0]; i++) {
         snprintf(path, sizeof path, "%s/%s", sd_root, stale[i]);
         if (file_exists(path)) {
-            if (!warned) printf("\nOld files from earlier tests (safe to delete, may show twice on the Wii U Menu):\n");
+            if (!warned) printf("\nOld files from earlier versions (safe to delete once your saves are copied;\n"
+                                "they can show twice on the Wii U Menu). Delete the whole " OLD_APP_DIR " folder:\n");
             printf("  %s\n", path);
             warned = 1;
         }

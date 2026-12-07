@@ -47,4 +47,4 @@ repository or CI artifacts. The repo holds only the tools.
 1. Install devkitPro (Windows installer, select Wii U), open "MSYS2 (devkitPro)".
 2. `pacman -S --needed wiiu-dev wiiu-sdl2 wiiu-cmake cmake make`
 3. Claude generates `native-gen/` from your ROM into your project folder.
-4. In the project folder: `./build_wiiu_native.sh` -> `earthbound-wiiu.wuhb`.
+4. In the project folder: `./build_wiiu_native.sh` -> `earthbound-enhanced.wuhb`.

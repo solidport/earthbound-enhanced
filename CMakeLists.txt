@@ -44,20 +44,20 @@ if(EB_WIIU)
     # (-DEB_NATIVE_GEN=<dir>, see docs/NATIVE.md). CI builds it against a
     # stub to check that everything compiles; that build is never shipped.
     if(EB_NATIVE_GEN)
-        add_executable(earthbound-wiiu frontend/main_native.c frontend/enhanced.c frontend/log.c)
-        target_include_directories(earthbound-wiiu PRIVATE frontend)
-        target_link_libraries(earthbound-wiiu PRIVATE ebgame ebcommon)
+        add_executable(earthbound-enhanced frontend/main_native.c frontend/enhanced.c frontend/log.c)
+        target_include_directories(earthbound-enhanced PRIVATE frontend)
+        target_link_libraries(earthbound-enhanced PRIVATE ebgame ebcommon)
         if(TARGET SDL2::SDL2main)
-            target_link_libraries(earthbound-wiiu PRIVATE SDL2::SDL2main)
+            target_link_libraries(earthbound-enhanced PRIVATE SDL2::SDL2main)
         endif()
         if(TARGET SDL2::SDL2)
-            target_link_libraries(earthbound-wiiu PRIVATE SDL2::SDL2)
+            target_link_libraries(earthbound-enhanced PRIVATE SDL2::SDL2)
         else()
-            target_link_libraries(earthbound-wiiu PRIVATE SDL2::SDL2-static)
+            target_link_libraries(earthbound-enhanced PRIVATE SDL2::SDL2-static)
         endif()
-        target_compile_options(earthbound-wiiu PRIVATE -Wall -O2)
-        wut_create_rpx(earthbound-wiiu)
-        wut_create_wuhb(earthbound-wiiu
+        target_compile_options(earthbound-enhanced PRIVATE -Wall -O2)
+        wut_create_rpx(earthbound-enhanced)
+        wut_create_wuhb(earthbound-enhanced
             NAME "EarthBound Enhanced"
             SHORTNAME "EarthBound+"
             AUTHOR "solidport")

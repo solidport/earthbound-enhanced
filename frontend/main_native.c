@@ -66,6 +66,10 @@ void hw_fatal(void)
 static void sram_load(void)
 {
     FILE *f = fopen(EB_SRAM_FILE, "rb");
+#ifdef EB_OLD_DATA_ROOT
+    if (!f && (f = fopen(EB_OLD_DATA_ROOT "/saves/earthbound.srm", "rb")))
+        eb_log("save: using the save from the old earthbound-wiiu folder (new saves go to earthbound-enhanced)");
+#endif
     if (f) {
         size_t got = fread(g_sram, 1, sizeof g_sram, f);
         fclose(f);
@@ -492,6 +496,9 @@ int main(int argc, char **argv)
         eb_menu_set_info(info);
     }
     if (eb_settings_load(EB_SETTINGS_FILE)) eb_log("settings: loaded %s", EB_SETTINGS_FILE);
+#ifdef EB_OLD_DATA_ROOT
+    else if (eb_settings_load(EB_OLD_DATA_ROOT "/settings.ini")) eb_log("settings: from the old earthbound-wiiu folder");
+#endif
     else eb_log("settings: defaults (no %s yet)", EB_SETTINGS_FILE);
     make_textures();
     g_wide_margin = g_settings.picture_size == EB_SIZE_WIDE ? EB_WIDE_MARGIN : 0;

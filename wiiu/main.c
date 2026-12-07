@@ -265,7 +265,7 @@ int main(int argc, char **argv)
         put("------------------------------------------------------------");
         put("ROM          : %s", rom_status);
         if (rom_detail[0]) put("               %s", rom_detail);
-        put("Log          : %s/logs/latest.log", "SD:/wiiu/apps/earthbound-wiiu");
+        put("Log          : %s/logs/latest.log", "SD:/wiiu/apps/earthbound-enhanced");
         put(" ");
         draw_vpad();
         for (int c = 0; c < 4; c++) draw_kpad(c);
