@@ -14,7 +14,7 @@ off in the original mode, and lives under Enhanced Mode.
 | **M4** | 3D mode: 2.5D renderer over the same game state; top-down, third-person, first-person cameras | planned |
 | **M5** | Online Mode: host/join, LAN, direct connect, Diablo II style (see ONLINE.md) | planned |
 | **M6** | WUP for WUP Installer GX2 | planned |
-| Later | PC / Linux / Android versions (optional: this is a Wii U project; the x86-64 back end exists) | not planned yet |
+| **M7** | PC (Windows, Linux) and Android versions: the self-building engine on PC (x86-64 back end already passes the checks) and Android (ARM64) | planned (after the Wii U) |
 
 ## Patcher (Windows)
 Patching happens only on the PC; the Wii U just installs and plays.

@@ -5,7 +5,8 @@ platform that the in-game updater reads. Run by .github/workflows/release.yml.
   make_release.py <version> <repo> <inputs dir> <out dir>
 
 inputs/: earthbound-enhanced.wuhb engine.elf eb_abi.txt launcher_version.txt
-         min_launcher.txt cacert.pem CHANGELOG.md
+         min_launcher.txt cacert.pem ebpatch-x64.exe ebpatch-x86.exe
+         ebpatch-arm64.exe ebpatch-linux, ebtranslate-<same> codemap.bin CHANGELOG.md
 ZIPs are stored (not compressed) so the Wii U can unpack them without a
 decompressor. No game code or ROM data is ever packed."""
 import hashlib, json, os, re, sys, zipfile
@@ -67,8 +68,15 @@ pack("WiiU",
            "min_launcher": int(rd("min_launcher.txt").decode().strip()),
            "launcher_version": int(rd("launcher_version.txt").decode().strip())})
 
-# This is a Wii U project: releases carry the Wii U ZIP only. The PC tools
-# (ebpatch, ebtranslate) stay buildable from the repository for developers.
+# PC: the patcher for now (the PC game follows in a later milestone)
+for plat, sfx, ext in [("Windows-x64", "x64", ".exe"), ("Windows-x86", "x86", ".exe"),
+                       ("Windows-ARM64", "arm64", ".exe"), ("Linux-x64", "linux", "")]:
+    pack(plat, [("ebpatch" + ext, rd("ebpatch-%s%s" % (sfx, ext))),
+                ("ebtranslate" + ext, rd("ebtranslate-%s%s" % (sfx, ext))),
+                ("codemap.bin", rd("codemap.bin"))],
+         extra="ebpatch: verifies your ROM and prepares the Wii U SD card.\n"
+               "ebtranslate: makes the game code from your ROM (ebtranslate rom.sfc codemap.bin out-dir).\n"
+               "The PC version of the game follows in a later release.\n")
 
 with open(os.path.join(out, "notes.md"), "w", encoding="utf-8") as f:
     f.write((notes or "See CHANGELOG.md.") +

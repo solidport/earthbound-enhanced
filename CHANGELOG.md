@@ -6,9 +6,8 @@ section here.
 
 ## [Unreleased]
 ### Changed
-- EarthBound Enhanced is a Wii U project: releases now carry the Wii U ZIP
-  only (the PC tools stay in the repository for developers; PC, Linux and
-  Android versions are optional, later).
+- The Wii U is the primary platform; Windows, Linux and Android versions
+  follow (milestone M7). Releases keep one ZIP per platform.
 - README rewritten for players: install in four steps (unzip, add your ROM,
   open), updating, what is on the SD card, what to do about problems. The
   Wii U ZIP has a `rom/` folder ready for the ROM.

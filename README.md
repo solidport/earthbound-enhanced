@@ -1,8 +1,9 @@
 # EarthBound Enhanced
 
-An unofficial **native port of EarthBound (SNES) for the Wii U** (Aroma), with
-an optional Enhanced Mode. EarthBound's own code is translated into native
-Wii U code from your ROM: no emulator.
+An unofficial **native port of EarthBound (SNES)**, with an optional Enhanced
+Mode. EarthBound's own code is translated into native code from your ROM: no
+emulator. The **Wii U** (Aroma) is the primary platform; Windows, Linux and
+Android versions follow.
 
 **This repository and its releases contain no game data or game code.** You
 need your own EarthBound (USA) ROM. Not affiliated with Nintendo, APE or HAL
@@ -51,6 +52,9 @@ It saves the result on the SD card, so later starts are quicker.
   - Advanced: save logs to the SD card (kept under 4 MB)
   - Restart game and Exit game (each asks "Are you sure?")
 - A crash shows where it happened instead of freezing.
+- Releases: one ZIP per platform (Wii U, Windows x64 / x86 / ARM64, Linux
+  x64). The PC ZIPs currently hold the tools (`ebpatch` checks a ROM,
+  `ebtranslate` makes the game code from it); the PC game follows.
 
 Planned: randomizer, New Game+, 3D view modes, online co-op with a live
 server browser. See [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -84,7 +88,7 @@ SD:/wiiu/apps/earthbound-enhanced/
 | M4 3D view modes | planned |
 | M5 Online co-op | designed ([docs/ONLINE.md](docs/ONLINE.md)) |
 | M6 WUP installer | planned |
-| Later (optional) | PC / Linux / Android versions |
+| M7 PC (Windows, Linux) and Android versions | planned (after the Wii U) |
 
 Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
@@ -97,8 +101,8 @@ Changes per version: [CHANGELOG.md](CHANGELOG.md).
   - Machine-code check: `tools/native/check_machine_code.sh <rom>`.
 - **Host tools and tests**: `cmake -S . -B build && cmake --build build && ctest --test-dir build`
 - **Releases**: bump `common/version.h`, add a `CHANGELOG.md` section, then run
-  the `release` workflow (Actions tab) or push a tag `vX.Y.Z`. It publishes the
-  Wii U ZIP and its version file (`EarthBound-Enhanced-WiiU.json`).
+  the `release` workflow (Actions tab) or push a tag `vX.Y.Z`. It publishes one
+  ZIP and one version file (`EarthBound-Enhanced-<Platform>.json`) per platform.
 
 ## Layout
 ```
@@ -108,7 +112,7 @@ wiiu/launcher/   Wii U launcher and module loader
 native/translator/ ebtranslate: the game's code -> C from your ROM + data/codemap.bin
 tools/native/    developer tools (Python translators, code map export)
 data/            codemap.bin (instruction addresses and lengths; no game bytes)
-tools/patcher/   ebpatch: verify a ROM (developers)
+tools/patcher/   ebpatch: verify a ROM and prepare an SD card
 common/          shared code (SHA-1, ROM identification, randomizer, version)
 docs/            roadmap, native port, online design, testing guide
 ```
