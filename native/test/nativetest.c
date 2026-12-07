@@ -18,6 +18,21 @@
 
 static jmp_buf stop_jmp;
 
+/* Scripted input, same for both runs: START taps through the intro, then
+ * A taps (new game, naming screens, menus). Returns $4218 layout. */
+static uint16_t script_pad(unsigned f)
+{
+    if (f < 1000) return (f % 120 > 100) ? 0x1000 : 0;   /* START */
+    return (f % 40 > 32) ? 0x0080 : 0;                     /* A */
+}
+static uint16_t to_ref_pad(uint16_t j)
+{
+    uint16_t b = 0;
+    if (j & 0x1000) b |= EB_PAD_START;
+    if (j & 0x0080) b |= EB_PAD_A;
+    return b;
+}
+
 /* routine-entry trace: how often each routine ran in the last frame */
 #define TRACE_SLOTS 65536
 static uint32_t trace_addr[TRACE_SLOTS];
@@ -92,7 +107,7 @@ void hw_frame_hook(void)
                f, best, same * 100.0 / (256 * 224), lit * 100.0 / (256 * 224), bestf);
         if (best > 64 && !first_mismatch_frame) first_mismatch_frame = f;
     }
-    g_hw.pad[0] = (f % 120 > 100) ? 0x1000 : 0;   /* tap START, like coretest */
+    g_hw.pad[0] = script_pad(f);
     if (f >= target_frames) { trace_report(); longjmp(stop_jmp, 1); }
     memset(trace_count, 0, sizeof trace_count);
     memset(io_reads, 0, sizeof io_reads);
@@ -123,7 +138,7 @@ int main(int argc, char **argv)
     eb_core_init(ref_log);
     eb_core_load(image, info.size);
     for (unsigned f = 1; f <= ref_frames; f++) {
-        eb_core_set_input(0, (f % 120 > 100) ? EB_PAD_START : 0);
+        eb_core_set_input(0, to_ref_pad(script_pad(f)));
         eb_core_run_frame();
         memcpy(ref_wram_frames + (size_t)(f - 1) * 0x20000, eb_core_wram(), 0x20000);
         unsigned w, h; size_t pitch;

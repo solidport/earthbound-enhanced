@@ -188,6 +188,29 @@ void hw_frame_hook(void)
     }
 }
 
+/* ----------------------------------------------------------------- audio */
+/* Until the native sound engine lands, open the audio device and play
+ * silence. Owning the audio output also stops the Wii U Menu music from
+ * continuing in the background. */
+static SDL_AudioDeviceID audio_dev;
+
+static void audio_silence(void *ud, Uint8 *stream, int len)
+{
+    (void)ud;
+    memset(stream, 0, (size_t)len);
+}
+
+static void audio_open(void)
+{
+    SDL_AudioSpec want, have;
+    SDL_zero(want);
+    want.freq = 48000; want.format = AUDIO_S16SYS; want.channels = 2; want.samples = 1024;
+    want.callback = audio_silence;
+    audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+    if (audio_dev) { SDL_PauseAudioDevice(audio_dev, 0); eb_log("audio: open (%d Hz), silent until native sound lands", have.freq); }
+    else eb_log("audio: unavailable (%s)", SDL_GetError());
+}
+
 /* ------------------------------------------------------------------ main */
 int main(int argc, char **argv)
 {
@@ -195,7 +218,7 @@ int main(int argc, char **argv)
     eb_log_init();
     eb_log("native build: translated game code, no emulation");
 
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK) != 0) {
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK) != 0) {
         eb_log("SDL_Init failed: %s", SDL_GetError());
         eb_log_shutdown();
         return 1;
@@ -206,6 +229,7 @@ int main(int argc, char **argv)
     if (!ren) { eb_log("renderer failed: %s", SDL_GetError()); SDL_Quit(); eb_log_shutdown(); return 1; }
     SDL_RenderSetLogicalSize(ren, WIN_W, WIN_H);
     tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, 256, 224);
+    audio_open();
 
     uint8_t *rom = NULL;
     FILE *f = fopen(EB_ROM_FILE, "rb");
@@ -231,6 +255,7 @@ int main(int argc, char **argv)
         eb_log("ROM not found at %s - run ebpatch on your PC", EB_ROM_FILE);
     }
 
+    if (audio_dev) SDL_CloseAudioDevice(audio_dev);
     for (int i = 0; i < MAX_PADS; i++) if (pads[i]) SDL_GameControllerClose(pads[i]);
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(ren);

@@ -287,6 +287,17 @@ fn_t rt_lookup(uint32_t addr);              /* generated dispatch table */
 void rt_dispatch(uint32_t addr);            /* call by address (indirect jumps) */
 void rt_unknown(uint32_t addr, uint32_t from);
 void rt_hw_event(void);                     /* scanline / vblank / NMI */
+
+/* Shadow call stack: the return address each translated call expects.
+ * An RTS/RTL that does not go back to the innermost caller is really a jump
+ * (the game pushes addresses and "returns" to them); it is dispatched in
+ * place instead of unwinding C frames that the game still intends to use. */
+#define SHADOW_MAX 1024
+extern uint32_t g_shadow[SHADOW_MAX];
+extern int g_shadow_sp;
+#define SHADOW_PUSH(a) do { if (g_shadow_sp < SHADOW_MAX) g_shadow[g_shadow_sp] = (a); g_shadow_sp++; } while (0)
+#define SHADOW_POP()   do { if (g_shadow_sp > 0) g_shadow_sp--; } while (0)
+void rt_return(uint32_t target);
 void rt_wait_interrupt(void);               /* WAI */
 void rt_stop(uint32_t at);                  /* STP / BRK / COP */
 

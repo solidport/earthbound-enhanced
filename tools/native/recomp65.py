@@ -84,6 +84,16 @@ class Program:
 
     def _call_targets(self):
         for a, (size, mn, mode) in self.insn.items():
+            if mn == "PEA":                       # pushed return address - 1
+                t = canon((a & 0xFF0000) | ((self.operand(a, 2) + 1) & 0xFFFF))
+                if t in self.insn:
+                    self.entries.add(t)
+            if mn == "PER":
+                o = self.operand(a, 2)
+                rel = o - 0x10000 if o >= 0x8000 else o
+                t = canon((a & 0xFF0000) | ((a + 3 + rel + 1) & 0xFFFF))
+                if t in self.insn:
+                    self.entries.add(t)
             if mn == "JSR" and mode == "abs":
                 t = canon((a & 0xFF0000) | self.operand(a, 2))
             elif mn == "JSL":
@@ -146,7 +156,10 @@ def imm_code(mn, v, wide):
     raise ValueError(mn)
 
 def call_check(expected):
-    return "if (g_ret != 0x%06Xu) return;" % expected
+    return "SHADOW_POP(); if (g_ret != 0x%06Xu) return;" % expected
+
+def shadow_push(expected):
+    return "SHADOW_PUSH(0x%06Xu);" % expected
 
 class FuncGen:
     def __init__(self, prog, entry):
@@ -221,15 +234,15 @@ class FuncGen:
                 call = self.target_call(canon(bank | o))
             else:
                 call = "rt_dispatch((uint32_t)cpu.PB << 16 | rd16((uint32_t)cpu.PB << 16 | (uint16_t)(0x%04X + cpu.X)));" % o
-            return ["%s push16(0x%04X); %s %s" % (tick, ret, call, call_check(nxt))], [], True
+            return ["%s push16(0x%04X); %s %s %s" % (tick, ret, shadow_push(nxt), call, call_check(nxt))], [], True
         if mn == "JSL":
             ret = (a + 3) & 0xFFFF
-            return ["%s push8(cpu.PB); push16(0x%04X); cpu.PB = 0x%02X; %s %s"
-                    % (tick, ret, o >> 16, self.target_call(canon(o)), call_check(nxt))], [], True
+            return ["%s push8(cpu.PB); push16(0x%04X); cpu.PB = 0x%02X; %s %s %s"
+                    % (tick, ret, o >> 16, shadow_push(nxt), self.target_call(canon(o)), call_check(nxt))], [], True
         if mn == "RTS":
-            return ["%s { uint16_t r = pull16(); g_ret = rt_canon((uint32_t)cpu.PB << 16 | (uint16_t)(r + 1)); } return;" % tick], [], False
+            return ["%s { uint16_t r = pull16(); rt_return(rt_canon((uint32_t)cpu.PB << 16 | (uint16_t)(r + 1))); } return;" % tick], [], False
         if mn == "RTL":
-            return ["%s { uint16_t r = pull16(); cpu.PB = pull8(); g_ret = rt_canon((uint32_t)cpu.PB << 16 | (uint16_t)(r + 1)); } return;" % tick], [], False
+            return ["%s { uint16_t r = pull16(); cpu.PB = pull8(); rt_return(rt_canon((uint32_t)cpu.PB << 16 | (uint16_t)(r + 1))); } return;" % tick], [], False
         if mn == "RTI":
             return ["%s { cpu.P = pull8(); fix_p(); uint16_t r = pull16(); if (!cpu.E) cpu.PB = pull8(); g_ret = rt_canon((uint32_t)cpu.PB << 16 | r); } return;" % tick], [], False
         if mn in ("STP", "BRK", "COP"):

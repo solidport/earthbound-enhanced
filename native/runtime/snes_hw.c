@@ -435,6 +435,24 @@ void bus_wr8(uint32_t a, uint8_t v)
 extern const struct { uint32_t addr; fn_t fn; } g_functions[];
 extern const size_t g_function_count;
 
+uint32_t g_shadow[SHADOW_MAX];
+int g_shadow_sp;
+static int jump_depth;
+
+void rt_return(uint32_t target)
+{
+    if (g_shadow_sp > 0 && g_shadow_sp <= SHADOW_MAX && g_shadow[g_shadow_sp - 1] == target) {
+        g_ret = target;                 /* ordinary return to the caller */
+        return;
+    }
+    /* computed jump through the stack: run the target now; when it finally
+     * returns to a real caller, g_ret carries that address back up */
+    if (++jump_depth > 4000) { hw_log("native: runaway stack jumps at %06X", target); hw_fatal(); }
+    g_ret = 0xFFFFFFFFu;
+    rt_dispatch(target);
+    jump_depth--;
+}
+
 uint32_t rt_canon(uint32_t a)
 {
     uint8_t bank = (uint8_t)(a >> 16);
