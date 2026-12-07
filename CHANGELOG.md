@@ -4,6 +4,24 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.20] - 2026-12-08
+### Added
+- **Self-building engine, phase B (Wii U):** with launcher 6, the game no
+  longer needs a `game.elf` built on a PC. If there is none (or it was made
+  for an older engine), the engine makes the game code from your ROM at
+  start-up ("Preparing EarthBound..."), directly as PowerPC machine code, in
+  about a second, and runs it. Engine updates then always apply; "needs a
+  rebuild on your PC" no longer happens.
+- The machine code is checked on a PC before release: run in a PowerPC
+  simulator, it matches the compiled game's RAM, picture and sound frame for
+  frame (tools/native/check_machine_code.sh; 8000 frames of play tested). An
+  x86-64 back end for the PC version passes the same check.
+- Launcher 6: `game.elf` is optional; places code the engine builds.
+### Notes
+- Older launchers keep using `game.elf` as before. To try the self-build:
+  copy the launcher from the Wii U ZIP, then rename `modules/game.elf`
+  (e.g. to `game.elf.bak`).
+
 ## [0.4.19] - 2026-12-08
 ### Added
 - Self-building engine, phase A: the translator is now a small C program,

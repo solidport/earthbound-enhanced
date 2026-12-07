@@ -51,9 +51,9 @@ which today needs devkitPro. The translation step itself is now a single
 small program, `ebtranslate` (in the Windows/Linux ZIPs, with `codemap.bin`):
 no Python or disassembly sources needed ([docs/NATIVE.md](docs/NATIVE.md)). The `ebpatch` tool in the Windows/Linux
 ZIPs verifies your ROM and copies it and the app to the SD card.
-**Next milestone (M2B): the self-building engine.** Players will only supply
-their `.sfc`: the game translates and builds its own code on first start and
-again after updates, on every platform, with no PC step; see
+**Self-building engine (M2B):** from 0.4.20 with launcher 6, the Wii U makes
+the game code from your `.sfc` itself at start-up (about a second), so you only
+need to supply the ROM; no PC build. PC and Android follow; see
 [docs/SELF_BUILD.md](docs/SELF_BUILD.md).
 
 ### Updating

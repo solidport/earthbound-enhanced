@@ -190,7 +190,7 @@ static void finish_check(const char *json)
     unsigned long abi = strtoul(new_abi, NULL, 16);
     eb_log("updater: latest %s (interface %s, launcher %d+); this is %s", v, new_abi, min_launcher, cur_version);
     if (version_cmp(v, cur_version) <= 0) set_state(UPD_UP_TO_DATE, NULL);
-    else if (abi != cur_abi) set_state(UPD_NEEDS_REBUILD, NULL);
+    else if (cur_abi && abi != cur_abi) set_state(UPD_NEEDS_REBUILD, NULL);   /* 0: game code is built here */
     else if (min_launcher > cur_launcher) set_state(UPD_NEEDS_LAUNCHER, NULL);
     else set_state(UPD_AVAILABLE, NULL);
 }

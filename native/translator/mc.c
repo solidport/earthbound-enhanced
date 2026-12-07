@@ -4,7 +4,7 @@
 #include <string.h>
 
 #define PUSH(arr, n, cap, val) do { \
-    if ((n) >= (cap)) { size_t nc = (cap) ? (cap) * 2 : 1024; void *q = realloc((arr), nc * sizeof *(arr)); \
+    if ((n) >= (cap)) { size_t nc = (cap) ? (cap) * 2 : 1024; void *q = tr_grow((arr), (cap) * sizeof *(arr), nc * sizeof *(arr)); \
         if (!q) { b->error = 1; break; } (arr) = q; (cap) = nc; } \
     (arr)[(n)++] = (val); } while (0)
 

@@ -76,10 +76,19 @@ if(EB_WIIU)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(CURL REQUIRED libcurl)
 
+    # the code map travels inside the engine (self-building engine)
+    add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/codemap_data.c
+        COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_CURRENT_SOURCE_DIR}/data/codemap.bin -DOUT=${CMAKE_BINARY_DIR}/codemap_data.c
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_codemap.cmake
+        DEPENDS data/codemap.bin cmake/embed_codemap.cmake)
     add_library(eb_engine_obj OBJECT ${EB_RT_SOURCES}
                 frontend/main_native.c frontend/enhanced.c frontend/log.c frontend/updater.c
+                frontend/selfbuild.c native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
+                native/translator/recomp65.c native/translator/recomp_spc.c native/translator/optables.c
+                native/translator/sbuf.c native/translator/mc.c native/translator/mc_ppc.c
+                ${CMAKE_BINARY_DIR}/codemap_data.c
                 common/sha1.c common/rominfo.c common/randomizer.c)
-    target_include_directories(eb_engine_obj PRIVATE frontend common native/runtime)
+    target_include_directories(eb_engine_obj PRIVATE frontend common native/runtime native/translator)
     target_compile_definitions(eb_engine_obj PRIVATE EB_ENGINE_MODULE EB_HAVE_NET)
     target_compile_options(eb_engine_obj PRIVATE ${EB_MODULE_FLAGS} -Wall)
     if(TARGET SDL2::SDL2)

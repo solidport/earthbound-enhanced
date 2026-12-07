@@ -5,12 +5,24 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* (through a pointer so the compiler can't turn malloc + memset into calloc) */
+static void *(*volatile zero_fill)(void *, int, size_t) = memset;
+void *tr_zalloc(size_t n) { void *p = malloc(n); if (p) zero_fill(p, 0, n); return p; }
+void *tr_grow(void *p, size_t old_bytes, size_t new_bytes)
+{
+    void *q = malloc(new_bytes);
+    if (!q) return NULL;
+    if (p) { memcpy(q, p, old_bytes < new_bytes ? old_bytes : new_bytes); free(p); }
+    return q;
+}
+char *tr_strdup(const char *s) { size_t l = strlen(s) + 1; char *p = malloc(l); if (p) memcpy(p, s, l); return p; }
+
 static void grow(sbuf_t *b, size_t need)
 {
     if (b->n + need + 1 <= b->cap) return;
     size_t c = b->cap ? b->cap : 4096;
     while (c < b->n + need + 1) c *= 2;
-    char *q = realloc(b->p, c);
+    char *q = tr_grow(b->p, b->cap, c);
     if (!q) abort();
     b->p = q;
     b->cap = c;

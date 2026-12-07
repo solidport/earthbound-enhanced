@@ -91,9 +91,6 @@ int main(int argc, char **argv)
         return fail("the engine is missing", MODULE_DIR "/engine.elf",
                     "Run the EarthBound Enhanced patcher on your PC again.");
     uint8_t *game_elf = read_all(MODULE_DIR "/game.elf", &glen);
-    if (!game_elf)
-        return fail("the game code is missing", MODULE_DIR "/game.elf",
-                    "Run the patcher on your PC with your EarthBound ROM.");
 
     static module_t engine, game;
     if (modload(engine_elf, elen, eb_host_syms, eb_host_sym_count, NULL, 0, &engine) != 0) {
@@ -110,26 +107,37 @@ int main(int argc, char **argv)
         FILE *lf = fopen(APP_DIR "/logs/launcher.log", "w");
         if (lf) { fprintf(lf, "launcher: new engine failed (%s); restored the previous one\n", why); fclose(lf); }
     }
-    const module_t *deps[] = { &engine };
-    if (modload(game_elf, glen, eb_host_syms, eb_host_sym_count, deps, 1, &game) != 0)
-        return fail("the game code could not be loaded", modload_error(),
-                    "Rebuild it: run the patcher on your PC with your ROM.");
-
-    const eb_game_t *desc = (const eb_game_t *)modload_find(&game, "eb_game");
     const uint32_t *engine_abi = (const uint32_t *)modload_find(&engine, "eb_engine_abi");
     const eb_game_t **slot = (const eb_game_t **)modload_find(&engine, "g_game");
     int (*engine_main)(int, char **) = (int (*)(int, char **))modload_find(&engine, "eb_engine_main");
     int *launcher_version = (int *)modload_find(&engine, "eb_launcher_version");
-    if (!desc || desc->magic != EB_GAME_MAGIC || !engine_abi || !slot || !engine_main)
-        return fail("the modules are incomplete", "missing entry points",
-                    "Run the patcher on your PC again.");
-    if (desc->abi != *engine_abi) {
-        char d[64];
-        snprintf(d, sizeof d, "engine %08X, game code %08X", (unsigned)*engine_abi, (unsigned)desc->abi);
-        return fail("the game code was built for a different engine version", d,
-                    "Rebuild the game code: run the patcher on your PC (the new version needs it).");
+    /* engines from 0.4.20 build the game code from the ROM themselves */
+    int selfbuild = modload_find(&engine, "eb_engine_selfbuild") != NULL;
+    if (!engine_abi || !slot || !engine_main)
+        return fail("the engine is incomplete", "missing entry points", "Download the Wii U ZIP from the releases again.");
+
+    /* a game.elf built on a PC is used if it fits this engine; otherwise a
+     * self-building engine makes the game code at start-up */
+    const eb_game_t *desc = NULL;
+    const module_t *deps[] = { &engine };
+    if (game_elf && modload(game_elf, glen, eb_host_syms, eb_host_sym_count, deps, 1, &game) == 0) {
+        desc = (const eb_game_t *)modload_find(&game, "eb_game");
+        if (desc && (desc->magic != EB_GAME_MAGIC || desc->abi != *engine_abi)) {
+            if (!selfbuild) {
+                char d[64];
+                snprintf(d, sizeof d, "engine %08X, game code %08X", (unsigned)*engine_abi, (unsigned)desc->abi);
+                return fail("the game code was built for a different engine version", d,
+                            "Rebuild the game code: run the patcher on your PC (the new version needs it).");
+            }
+            desc = NULL;                                  /* out of date: build a new one instead */
+        }
+    } else if (game_elf && !selfbuild) {
+        return fail("the game code could not be loaded", modload_error(), "Rebuild it: run the patcher on your PC with your ROM.");
     }
-    crash_install(&engine, &game);
+    if (!desc && !selfbuild)
+        return fail("the game code is missing", MODULE_DIR "/game.elf",
+                    "Update the engine from the latest Wii U ZIP (it builds the game code itself).");
+    crash_install(&engine, desc ? &game : NULL);
     *slot = desc;
     if (launcher_version) *launcher_version = EB_LAUNCHER_VERSION;
     return engine_main(argc, argv);

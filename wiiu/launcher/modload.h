@@ -22,4 +22,6 @@ int  modload(const uint8_t *elf, size_t len, const modsym_t *host, int nhost,
              const module_t *const *deps, int ndeps, module_t *out);
 void *modload_find(const module_t *m, const char *name);
 const char *modload_error(void);
+/* copy ready machine code into the codegen area (engines that build the game code) */
+void *eb_codegen_place(const void *src, uint32_t size);
 #endif

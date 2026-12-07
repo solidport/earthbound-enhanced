@@ -45,7 +45,7 @@ run, and goes down with the server. GitHub Actions can't be used for it either.
 | Phase | What | Result |
 |---|---|---|
 | A | Translator to C, run on PC, output identical to today's | **done in 0.4.19**: `ebtranslate` + `data/codemap.bin`; no Python, ebsrc or assembler |
-| B | Wii U: PowerPC generator + cache, build on first start | **Wii U needs only the ROM** |
+| B | Wii U: PowerPC generator, build on start-up | **done in 0.4.20** (launcher 6): Wii U needs only the ROM; no cache needed (about 1 s) |
 | C | PC game build (Windows/Linux) with x86-64/ARM64 generator | PC needs only the ROM |
 | D | Android (ARM64) | Android needs only the ROM |
 | E | Remove the PC build path for players (developers keep CMake) | |
@@ -59,7 +59,11 @@ run, and goes down with the server. GitHub Actions can't be used for it either.
 - Release PC ZIPs contain `ebtranslate` and `codemap.bin`; the Wii U build
   script translates automatically from `rom/`.
 
-### Phase B plan (Wii U builds its own code)
+### Phase B (done in 0.4.20: the Wii U builds its own code)
+Verified on a PC: the PowerPC code, run in a small PowerPC simulator
+(native/test/ppcsim.c), and the x86-64 code both match the GCC-compiled game
+exactly (RAM, picture, sound) for 8000 frames of play
+(tools/native/check_machine_code.sh). As built:
 The translator already decides everything per instruction (what it does,
 where control goes, which routine is called). Phase B swaps the C text it
 writes for machine code:

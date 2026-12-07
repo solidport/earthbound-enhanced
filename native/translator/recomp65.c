@@ -357,7 +357,7 @@ static int gen_function(prog_t *p, uint32_t entry, sbuf_t *b, const tr_out_t *ou
             if (!p->size[a]) {
                 char u[80];
                 snprintf(u, sizeof u, "rt_unknown(0x%06Xu, 0x%06Xu); return;", a, entry);
-                L->code = strdup(u);
+                L->code = tr_strdup(u);
                 L->unknown = 1;
                 unknown++;
                 break;
@@ -371,7 +371,7 @@ static int gen_function(prog_t *p, uint32_t entry, sbuf_t *b, const tr_out_t *ou
                 rc = -1;
                 goto done;
             }
-            L->code = strdup(e.code);
+            L->code = tr_strdup(e.code);
             L->hook = a == p->hook_at;
             if (e.next != ~0u) {
                 TOUCH(e.next);
@@ -434,7 +434,7 @@ done:
 
 int tr_translate_65816(const uint8_t *rom, size_t rom_len, const uint8_t *codemap, size_t cm_len, const tr_out_t *out)
 {
-    prog_t p = { rom, rom_len, calloc(SPACE, 1), calloc(SPACE, 1), 0, { 0 } };
+    prog_t p = { rom, rom_len, tr_zalloc(SPACE), tr_zalloc(SPACE), 0, { 0 } };
     int rc = -1;
     char m[160];
     sbuf_t hdr = { 0 }, bank = { 0 }, disp = { 0 };
@@ -584,7 +584,7 @@ static int emit_mc(prog_t *p, uint32_t entry, uint32_t a, int unknown, int hook,
 int tr_build_65816_mc(const uint8_t *rom, size_t rom_len, const uint8_t *codemap, size_t cm_len,
                       const mc_backend_t *be, tr_helper_fn helper, const tr_out_t *out, tr_mc_result_t *res)
 {
-    prog_t p = { rom, rom_len, calloc(SPACE, 1), calloc(SPACE, 1), 0, { 0 } };
+    prog_t p = { rom, rom_len, tr_zalloc(SPACE), tr_zalloc(SPACE), 0, { 0 } };
     int rc = -1, n = 0;
     uint32_t oam = 0;
     if (!p.size || !p.fl) goto done;

@@ -57,6 +57,25 @@ static uint8_t *cg_alloc(uint32_t size, uint32_t align)
     return (uint8_t *)p;
 }
 
+/* For engines that build the game code themselves (self-building engine):
+ * copies finished, position-independent code into the codegen area and
+ * returns where it now runs, or NULL if there is no room. */
+void *eb_codegen_place(const void *src, uint32_t size)
+{
+    if (codegen_init()) return NULL;
+    uint8_t *run = cg_alloc(size, 64);
+    if (!run) return NULL;
+    DCFlushRange((void *)src, size);
+    if (!OSCodegenCopy(run, (void *)src, size)) {
+        OSSwitchSecCodeGenMode(CODEGEN_RW_);
+        memcpy(run, src, size);
+        DCFlushRange(run, size);
+        OSSwitchSecCodeGenMode(CODEGEN_R_X);
+    }
+    ICInvalidateRange(run, size);
+    return run;
+}
+
 static int find_global(const module_t *m, const char *name, uint32_t *val)
 {
     const Sym *syms = (const Sym *)m->syms;

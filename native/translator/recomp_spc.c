@@ -382,10 +382,10 @@ static void templ(const char *in, char *out, size_t cap)
 {
     size_t k = 0;
     while (*in && k + 16 < cap) {
-        if (!strncmp(in, "0xFFA1", 6)) { k += (size_t)snprintf(out + k, cap - k, "(0xFF00 | (o1))"); in += 6; }
-        else if (!strncmp(in, "0xB2A1", 6)) { k += (size_t)snprintf(out + k, cap - k, "(absv)"); in += 6; }
-        else if (!strncmp(in, "0xA1", 4)) { k += (size_t)snprintf(out + k, cap - k, "(o1)"); in += 4; }
-        else if (!strncmp(in, "0xB2", 4)) { k += (size_t)snprintf(out + k, cap - k, "(o2)"); in += 4; }
+        if (!memcmp(in, "0xFFA1", 6)) { k += (size_t)snprintf(out + k, cap - k, "(0xFF00 | (o1))"); in += 6; }
+        else if (!memcmp(in, "0xB2A1", 6)) { k += (size_t)snprintf(out + k, cap - k, "(absv)"); in += 6; }
+        else if (!memcmp(in, "0xA1", 4)) { k += (size_t)snprintf(out + k, cap - k, "(o1)"); in += 4; }
+        else if (!memcmp(in, "0xB2", 4)) { k += (size_t)snprintf(out + k, cap - k, "(o2)"); in += 4; }
         else out[k++] = *in++;
     }
     out[k] = 0;
@@ -434,7 +434,7 @@ int tr_gen_spc_helpers(sbuf_t *b)
             char u[512];
             size_t k = 0;
             for (const char *q = t; *q && k + 8 < sizeof u;) {
-                if (!strncmp(q, "0x1001", 6) || !strncmp(q, "0x1002", 6) || !strncmp(q, "0x1003", 6) || !strncmp(q, "0x1000", 6)) {
+                if (!memcmp(q, "0x1001", 6) || !memcmp(q, "0x1002", 6) || !memcmp(q, "0x1003", 6) || !memcmp(q, "0x1000", 6)) {
                     k += (size_t)snprintf(u + k, sizeof u - k, "(uint16_t)x"); q += 6;
                 } else u[k++] = *q++;
             }

@@ -17,6 +17,12 @@ typedef struct { const char *mn, *mode; int len, cycles; } opspc_t;
 extern const op65_t tr_ops65[256];
 extern const opspc_t tr_opsspc[256];
 
+/* allocation with only malloc/free (the engine runs on launchers whose
+ * symbol tables have no calloc/realloc/strdup) */
+void *tr_zalloc(size_t n);
+void *tr_grow(void *p, size_t old_bytes, size_t new_bytes);
+char *tr_strdup(const char *s);
+
 /* growable text buffer */
 typedef struct { char *p; size_t n, cap; } sbuf_t;
 void sb_printf(sbuf_t *b, const char *fmt, ...) __attribute__((format(printf, 2, 3)));

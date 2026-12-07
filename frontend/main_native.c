@@ -10,6 +10,7 @@
 #include "eb_game.h"
 #include "enhanced.h"
 #include "updater.h"
+#include "selfbuild.h"
 #include "dsp.h"
 #include "platform.h"
 #include "rominfo.h"
@@ -680,7 +681,30 @@ int eb_engine_main(int argc, char **argv)
         if (eb_rom_identify(rom, (size_t)n, &info)) {
             eb_log("ROM: verified");
             if (!eb_menu_init(rom + info.offset, info.size)) eb_log("menu: font not found");
-            upd_init(EB_VERSION_STRING, g_game ? g_game->abi : 0, eb_launcher_version);
+            int self_built = 0;
+            if (!g_game) {
+                /* no game.elf (or an older one): make the game code from the ROM now */
+                memset(frame_buf, 0, sizeof frame_buf);
+                const char *msg = "Preparing EarthBound...";
+                eb_draw_text(frame_buf, (256 - eb_text_width(msg)) / 2, 104, msg, 0xFFFF);
+                for (int i = 0; i < 2; i++) present(frame_buf, 256);
+                if (eb_selfbuild(rom + info.offset, info.size) == 0) self_built = 1;
+                else {
+                    memset(frame_buf, 0, sizeof frame_buf);
+                    const char *e1 = "Couldn't prepare the game code.";
+                    const char *e2 = eb_selfbuild_possible() ? "See logs/latest.log" : "Copy the launcher from the latest Wii U ZIP.";
+                    eb_draw_text(frame_buf, (256 - eb_text_width(e1)) / 2, 96, e1, 0xFFFF);
+                    eb_draw_text(frame_buf, (256 - eb_text_width(e2)) / 2, 112, e2, 0xFFFF);
+                    for (int i = 0; i < 600 && !quit_requested; i++) {
+                        SDL_Event e;
+                        while (SDL_PollEvent(&e)) if (e.type == SDL_QUIT) quit_requested = 1;
+                        present(frame_buf, 256);
+                    }
+                    goto no_game;
+                }
+            }
+            /* code built here always fits the engine, so any engine update applies */
+            upd_init(EB_VERSION_STRING, self_built ? 0 : (g_game ? g_game->abi : 0), eb_launcher_version);
             for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) pad_added(i);
             hw_reset(rom + info.offset);
             sram_load();
@@ -704,6 +728,7 @@ int eb_engine_main(int argc, char **argv)
         } else {
             eb_log("ROM is not EarthBound (USA)");
         }
+no_game:;
     } else {
         if (f) fclose(f);
         eb_log("ROM not found at %s - run ebpatch on your PC", EB_ROM_FILE);
