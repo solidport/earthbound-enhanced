@@ -22,6 +22,7 @@
 #include <dirent.h>
 
 #ifdef _WIN32
+#include <windows.h>
 #include <direct.h>
 #define MKDIR(p) _mkdir(p)
 #else
@@ -163,6 +164,60 @@ static int find_wuhb(const char *dir, char *out, size_t cap)
     return found;
 }
 
+/* Accept "F", "f", "F:", "F:\", "F:/" and turn them into "F:". Anything
+ * longer is treated as a folder path (useful for testing or Linux). */
+static void normalize_sd_root(char *s)
+{
+    size_t n = strlen(s);
+    int letter = n >= 1 && ((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z'));
+    if (letter && (n == 1 || (n == 2 && s[1] == ':') || (n == 3 && s[1] == ':' && s[2] == '/'))) {
+        char c = (s[0] >= 'a' && s[0] <= 'z') ? (char)(s[0] - 'a' + 'A') : s[0];
+        s[0] = c; s[1] = ':'; s[2] = '\0';
+    }
+}
+
+static int dir_exists(const char *path)
+{
+    char probe[1100];
+    snprintf(probe, sizeof probe, "%s/", path);
+    DIR *d = opendir(probe);
+    if (d) { closedir(d); return 1; }
+    return 0;
+}
+
+/* Windows: list removable drives so the user can just press Enter. Returns
+ * the drive letter of the only removable drive, or 0 if none/several. */
+static char list_removable_drives(void)
+{
+#ifdef _WIN32
+    DWORD mask = GetLogicalDrives();
+    char only = 0;
+    int count = 0;
+    for (int i = 2; i < 26; i++) {           /* skip A: and B: */
+        if (!(mask & (1u << i))) continue;
+        char root[4] = { (char)('A' + i), ':', '\\', '\0' };
+        if (GetDriveTypeA(root) != DRIVE_REMOVABLE) continue;
+        char label[MAX_PATH + 1] = "";
+        char fs[MAX_PATH + 1] = "";
+        DWORD serial = 0, maxlen = 0, flags = 0;
+        if (!GetVolumeInformationA(root, label, sizeof label, &serial, &maxlen, &flags, fs, sizeof fs))
+            continue;                        /* empty card reader slot */
+        ULARGE_INTEGER total;
+        total.QuadPart = 0;
+        GetDiskFreeSpaceExA(root, NULL, &total, NULL);
+        if (count == 0) printf("\nRemovable drives found:\n");
+        printf("  %c:  %-16s %s, %.1f GB\n", 'A' + i, label[0] ? label : "(no label)", fs,
+               (double)total.QuadPart / (1024.0 * 1024.0 * 1024.0));
+        only = (char)('A' + i);
+        count++;
+    }
+    if (count == 0) printf("\nNo removable drives found. Is the SD card inserted?\n");
+    return count == 1 ? only : 0;
+#else
+    return 0;
+#endif
+}
+
 static void prompt(const char *question, char *out, size_t cap)
 {
     printf("%s", question);
@@ -203,8 +258,25 @@ int main(int argc, char **argv)
         return fail("unsupported ROM. Expected SHA-1", EB_US_SHA1);
     }
 
-    if (!sd_root[0]) prompt("\nSD card root (e.g. F:\\): ", sd_root, sizeof sd_root);
-    if (!sd_root[0]) { free(data); return fail("no SD card path given", NULL); }
+    while (!sd_root[0]) {
+        char suggested = list_removable_drives();
+        if (suggested)
+            printf("\nSD card drive letter [press Enter for %c]: ", suggested);
+        else
+            printf("\nSD card drive letter (e.g. F): ");
+        fflush(stdout);
+        if (!fgets(sd_root, sizeof sd_root, stdin)) { free(data); return fail("no SD card given", NULL); }
+        clean_path(sd_root);
+        if (!sd_root[0] && suggested) { sd_root[0] = suggested; sd_root[1] = '\0'; }
+        normalize_sd_root(sd_root);
+        if (sd_root[0] && !dir_exists(sd_root)) {
+            printf("Can't open %s - check the letter and that the card is inserted.\n", sd_root);
+            sd_root[0] = '\0';
+        }
+    }
+    normalize_sd_root(sd_root);
+    if (!dir_exists(sd_root)) { free(data); return fail("SD card not found", sd_root); }
+    printf("Using SD card %s\n", sd_root);
 
     /* Everything lives in one folder: <sd>/wiiu/apps/earthbound-wiiu/ */
     char app_dir[1100];

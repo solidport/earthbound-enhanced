@@ -12,8 +12,10 @@
 #include "version.h"
 
 #include <coreinit/cache.h>
-#include <coreinit/memdefaultheap.h>
+#include <coreinit/memfrmheap.h>
+#include <coreinit/memheap.h>
 #include <coreinit/screen.h>
+#include <proc_ui/procui.h>
 #include <padscore/kpad.h>
 #include <padscore/wpad.h>
 #include <vpad/input.h>
@@ -26,27 +28,64 @@
 
 #define ROM_PATH EB_SD_ROOT "/rom/earthbound.sfc"
 
+/* OSScreen buffers live in MEM1, which the system takes back whenever the
+ * HOME Menu (or another foreground app) opens. We must free them on
+ * RELEASE and re-create them on ACQUIRE, and never draw while in the
+ * background - drawing into the reclaimed memory is what turned the
+ * screen pink and stalled the HOME Menu in 0.0.2. */
+#define SCREEN_FRM_TAG 0x45425343u   /* "EBSC" */
+
 static void *tv_buf, *drc_buf;
 static size_t tv_size, drc_size;
+static volatile int screen_ready;
+
+static uint32_t screen_acquire(void *ctx)
+{
+    (void)ctx;
+    MEMHeapHandle heap = MEMGetBaseHeapHandle(MEM_BASE_HEAP_MEM1);
+    MEMRecordStateForFrmHeap(heap, SCREEN_FRM_TAG);
+    tv_buf = MEMAllocFromFrmHeapEx(heap, tv_size, 0x100);
+    drc_buf = MEMAllocFromFrmHeapEx(heap, drc_size, 0x100);
+    if (!tv_buf || !drc_buf) {
+        eb_log("screen: MEM1 allocation failed (tv %p drc %p)", tv_buf, drc_buf);
+        MEMFreeByStateToFrmHeap(heap, SCREEN_FRM_TAG);
+        tv_buf = drc_buf = NULL;
+        screen_ready = 0;
+        return 0;
+    }
+    OSScreenSetBufferEx(SCREEN_TV, tv_buf);
+    OSScreenSetBufferEx(SCREEN_DRC, drc_buf);
+    screen_ready = 1;
+    eb_log("screen: foreground acquired");
+    return 0;
+}
+
+static uint32_t screen_release(void *ctx)
+{
+    (void)ctx;
+    screen_ready = 0;
+    MEMHeapHandle heap = MEMGetBaseHeapHandle(MEM_BASE_HEAP_MEM1);
+    MEMFreeByStateToFrmHeap(heap, SCREEN_FRM_TAG);
+    tv_buf = drc_buf = NULL;
+    eb_log("screen: foreground released (HOME Menu or exit)");
+    return 0;
+}
 
 static void screen_init(void)
 {
     OSScreenInit();
     tv_size = OSScreenGetBufferSizeEx(SCREEN_TV);
     drc_size = OSScreenGetBufferSizeEx(SCREEN_DRC);
-    tv_buf = MEMAllocFromDefaultHeapEx(tv_size, 0x100);
-    drc_buf = MEMAllocFromDefaultHeapEx(drc_size, 0x100);
-    OSScreenSetBufferEx(SCREEN_TV, tv_buf);
-    OSScreenSetBufferEx(SCREEN_DRC, drc_buf);
+    ProcUIRegisterCallback(PROCUI_CALLBACK_ACQUIRE, screen_acquire, NULL, 100);
+    ProcUIRegisterCallback(PROCUI_CALLBACK_RELEASE, screen_release, NULL, 100);
+    screen_acquire(NULL);
     OSScreenEnableEx(SCREEN_TV, TRUE);
     OSScreenEnableEx(SCREEN_DRC, TRUE);
 }
 
 static void screen_shutdown(void)
 {
-    if (tv_buf) MEMFreeToDefaultHeap(tv_buf);
-    if (drc_buf) MEMFreeToDefaultHeap(drc_buf);
-    tv_buf = drc_buf = NULL;
+    if (screen_ready) screen_release(NULL);
 }
 
 static int row;
@@ -217,6 +256,7 @@ int main(int argc, char **argv)
 
     unsigned frame = 0;
     while (WHBProcIsRunning()) {
+        if (!screen_ready) continue;   /* in background: draw nothing */
         OSScreenClearBufferEx(SCREEN_TV, 0x1B1B3A00);
         OSScreenClearBufferEx(SCREEN_DRC, 0x1B1B3A00);
         row = 0;
