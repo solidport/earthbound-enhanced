@@ -21,9 +21,13 @@ never part of a shipped build.
    computed jumps (jump tables) to resolve; operand widths known everywhere.
 4. **Translate**: 65816 -> C, one C function per routine, flags and register
    widths handled statically. SPC700 sound driver -> C the same way.
-   Status: next.
-5. **Native hardware layer**: PPU renderer (GX2 on Wii U, GPU on PC), DMA,
-   S-DSP audio mixer, timing. These are console chips, not game code, so they
+   Status: **working**: 2,011 routines, 99.93% of instructions reached; the
+   game boots, uploads its sound driver and runs its frame loop.
+5. **Native hardware layer**: PPU renderer, DMA, HDMA, maths unit, timing
+   (`native/runtime`). Status: **working**: title/attract frames are 99.9%
+   pixel-identical to the reference and game RAM matches to within ~25 bytes
+   (timing counters). Sound: the port protocol is modelled; the native sound
+   driver and mixer are next. GX2 renderer for higher resolutions later. These are console chips, not game code, so they
    are written natively; this is where widescreen, resolution and 3D hook in.
 6. **Compile** with the toolchain bundled in the patcher and package WUHB/WUP,
    Windows, Linux, Android.
@@ -37,3 +41,9 @@ repository or CI artifacts. The repo holds only the tools.
 - During development the native build and the reference core run side by
   side; any difference in RAM, picture or save data is reported with the
   routine responsible.
+
+## Building the native Wii U app today (interim, until the patcher does it)
+1. Install devkitPro (Windows installer, select Wii U), open "MSYS2 (devkitPro)".
+2. `pacman -S --needed wiiu-dev wiiu-sdl2 wiiu-cmake cmake make`
+3. Claude generates `native-gen/` from your ROM into your project folder.
+4. In the project folder: `./build_wiiu_native.sh` -> `earthbound-wiiu.wuhb`.

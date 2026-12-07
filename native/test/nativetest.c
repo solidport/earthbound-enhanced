@@ -1,0 +1,149 @@
+/* Development harness: runs the translated game headless for N frames and
+ * compares work RAM with the reference core frame by frame. Prints only
+ * statistics; never writes game data to disk.
+ *
+ *   nativetest <rom.sfc> [frames]
+ */
+#include "snes_hw.h"
+#include "cpu65.h"
+#include "ebcore.h"
+#include "rominfo.h"
+
+#include <setjmp.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+static jmp_buf stop_jmp;
+
+/* routine-entry trace: how often each routine ran in the last frame */
+#define TRACE_SLOTS 65536
+static uint32_t trace_addr[TRACE_SLOTS];
+static uint32_t trace_count[TRACE_SLOTS];
+static uint32_t last_entered;
+unsigned io_reads[0x10000];
+void rt_trace_enter(uint32_t a)
+{
+    last_entered = a;
+    uint32_t h = (a * 2654435761u) >> 16;
+    while (trace_addr[h] && trace_addr[h] != a) h = (h + 1) & (TRACE_SLOTS - 1);
+    trace_addr[h] = a;
+    trace_count[h]++;
+}
+static void trace_report(void)
+{
+    printf("last routine entered: %06X\n", last_entered);
+    printf("I/O reads this frame:");
+    for (int i = 0x2100; i < 0x4400; i++) if (io_reads[i]) printf(" %04X x%u", i, io_reads[i]);
+    printf("\n");
+    printf("routines entered during the last frame (top 12):\n");
+    for (int k = 0; k < 12; k++) {
+        uint32_t best = 0; int bi = -1;
+        for (int i = 0; i < TRACE_SLOTS; i++) if (trace_count[i] > best) { best = trace_count[i]; bi = i; }
+        if (bi < 0) break;
+        printf("  %06X x%u\n", trace_addr[bi], best);
+        trace_count[bi] = 0;
+    }
+}
+static unsigned target_frames, first_mismatch_frame;
+static uint8_t *ref_wram_frames;      /* reference WRAM for each frame */
+static uint16_t *ref_video_frames;    /* reference picture for each frame */
+static unsigned ref_frames;
+static unsigned best_offset;
+
+void hw_log(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    vprintf(fmt, ap);
+    va_end(ap);
+    printf("\n");
+}
+
+void hw_fatal(void) { longjmp(stop_jmp, 2); }
+
+static unsigned diff_bytes(const uint8_t *a, const uint8_t *b)
+{
+    unsigned d = 0;
+    for (unsigned i = 0; i < 0x20000; i++) d += a[i] != b[i];
+    return d;
+}
+
+void hw_frame_hook(void)
+{
+    unsigned f = g_hw.frame;
+    if (f % 60 == 0 || f == target_frames) {
+        /* compare with the reference frames around f: the two may be a frame
+         * or two apart at boot, so report the closest */
+        unsigned best = 0xFFFFFFFF, bestf = 0;
+        for (int k = -3; k <= 3; k++) {
+            int rf = (int)f + k;
+            if (rf < 1 || rf > (int)ref_frames) continue;
+            unsigned d = diff_bytes(g_wram, ref_wram_frames + (size_t)(rf - 1) * 0x20000);
+            if (d < best) { best = d; bestf = (unsigned)rf; }
+        }
+        /* picture: share of pixels identical to the reference's frame */
+        const uint16_t *rv = ref_video_frames + (size_t)(bestf ? bestf - 1 : 0) * 256 * 224;
+        unsigned same = 0, lit = 0;
+        for (int i = 0; i < 256 * 224; i++) { same += g_frame[i] == rv[i]; lit += g_frame[i] != 0; }
+        printf("frame %4u: WRAM differs in %6u bytes | picture %5.1f%% identical, %5.1f%% non-black (ref frame %u)\n",
+               f, best, same * 100.0 / (256 * 224), lit * 100.0 / (256 * 224), bestf);
+        if (best > 64 && !first_mismatch_frame) first_mismatch_frame = f;
+    }
+    g_hw.pad[0] = (f % 120 > 100) ? 0x1000 : 0;   /* tap START, like coretest */
+    if (f >= target_frames) { trace_report(); longjmp(stop_jmp, 1); }
+    memset(trace_count, 0, sizeof trace_count);
+    memset(io_reads, 0, sizeof io_reads);
+}
+
+static void ref_log(const char *m) { (void)m; }
+
+int main(int argc, char **argv)
+{
+    if (argc < 2) { fprintf(stderr, "usage: nativetest <rom> [frames]\n"); return 2; }
+    target_frames = argc > 2 ? (unsigned)atoi(argv[2]) : 600;
+    FILE *fp = fopen(argv[1], "rb");
+    if (!fp) { perror(argv[1]); return 1; }
+    fseek(fp, 0, SEEK_END);
+    long n = ftell(fp);
+    rewind(fp);
+    uint8_t *rom = malloc((size_t)n);
+    if (fread(rom, 1, (size_t)n, fp) != (size_t)n) return 1;
+    fclose(fp);
+    eb_rom_info info;
+    if (!eb_rom_identify(rom, (size_t)n, &info)) { printf("unsupported ROM\n"); return 1; }
+    const uint8_t *image = rom + info.offset;
+
+    /* reference run */
+    ref_frames = target_frames + 4;
+    ref_wram_frames = malloc((size_t)ref_frames * 0x20000);
+    ref_video_frames = malloc((size_t)ref_frames * 256 * 224 * 2);
+    eb_core_init(ref_log);
+    eb_core_load(image, info.size);
+    for (unsigned f = 1; f <= ref_frames; f++) {
+        eb_core_set_input(0, (f % 120 > 100) ? EB_PAD_START : 0);
+        eb_core_run_frame();
+        memcpy(ref_wram_frames + (size_t)(f - 1) * 0x20000, eb_core_wram(), 0x20000);
+        unsigned w, h; size_t pitch;
+        const uint16_t *px = eb_core_frame(&w, &h, &pitch);
+        for (unsigned y = 0; y < 224; y++)
+            memcpy(ref_video_frames + ((size_t)(f - 1) * 224 + y) * 256,
+                   (const uint8_t *)px + (y < h ? y : 0) * pitch, 256 * 2);
+    }
+    eb_core_shutdown();
+
+    /* native run */
+    clock_t t0 = clock();
+    hw_reset(image);
+    int r = setjmp(stop_jmp);
+    if (r == 0) hw_run();
+    double secs = (double)(clock() - t0) / CLOCKS_PER_SEC;
+    printf("\nnative: %u frames in %.2f s (%.0f fps), stopped %s\n", g_hw.frame, secs,
+           g_hw.frame / (secs > 0 ? secs : 1), r == 1 ? "normally" : "on an error");
+    printf("vram words set: %u, apu booted: %d\n",
+           (unsigned)({ unsigned c = 0; for (int i = 0; i < 0x8000; i++) c += g_ppu.vram[i] != 0; c; }), g_hw.apu_booted);
+    (void)best_offset;
+    return r == 1 && !first_mismatch_frame ? 0 : 1;
+}

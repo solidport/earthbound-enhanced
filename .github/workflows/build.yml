@@ -24,6 +24,10 @@ jobs:
         run: cmake -S . -B build-wiiu -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/WiiU.cmake -DCMAKE_BUILD_TYPE=Release
       - name: Build
         run: cmake --build build-wiiu --parallel
+      - name: Compile-check native runtime + frontend (stub game, not shipped)
+        run: |
+          cmake -S . -B build-stub -DCMAKE_TOOLCHAIN_FILE=$DEVKITPRO/cmake/WiiU.cmake -DEB_NATIVE_GEN=$PWD/native/stub
+          cmake --build build-stub --parallel --target earthbound-wiiu
       - uses: actions/upload-artifact@v4
         with:
           name: earthbound-diagnostics-wuhb

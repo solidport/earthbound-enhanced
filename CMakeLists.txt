@@ -19,6 +19,20 @@ if(NOT EB_WIIU)
     set_target_properties(ebcore_ref PROPERTIES CXX_STANDARD 17)
 endif()
 
+# Native game: translated code is generated locally from the user's ROM
+# (tools/native) and passed in with -DEB_NATIVE_GEN=<dir>. Never committed.
+set(EB_NATIVE_GEN "" CACHE PATH "Directory with generated native game code")
+if(EB_NATIVE_GEN)
+    file(GLOB EB_GEN_SOURCES ${EB_NATIVE_GEN}/*.c)
+    add_library(ebgame STATIC ${EB_GEN_SOURCES} native/runtime/snes_hw.c native/runtime/ppu_render.c)
+    target_include_directories(ebgame PUBLIC native/runtime ${EB_NATIVE_GEN})
+    # generated code is huge and goto-heavy: favour build time over warnings
+    target_compile_options(ebgame PRIVATE -O2 -w)
+    if(EB_TRACE)
+        target_compile_definitions(ebgame PUBLIC EB_TRACE)
+    endif()
+endif()
+
 add_library(ebcommon STATIC common/sha1.c common/rominfo.c common/randomizer.c)
 target_include_directories(ebcommon PUBLIC common)
 
@@ -26,8 +40,28 @@ if(EB_WIIU)
     # ---- Wii U (devkitPro + wut toolchain + wiiu-sdl2) -------------------
     find_package(SDL2 REQUIRED)
 
-    # The native game target arrives with the translator (see docs/NATIVE.md).
-    # The Snes9x proof-of-concept build lives on the poc-snes9x branch.
+    # The native game: needs code generated from the user's ROM
+    # (-DEB_NATIVE_GEN=<dir>, see docs/NATIVE.md). CI builds it against a
+    # stub to check that everything compiles; that build is never shipped.
+    if(EB_NATIVE_GEN)
+        add_executable(earthbound-wiiu frontend/main_native.c frontend/log.c)
+        target_include_directories(earthbound-wiiu PRIVATE frontend)
+        target_link_libraries(earthbound-wiiu PRIVATE ebgame ebcommon)
+        if(TARGET SDL2::SDL2main)
+            target_link_libraries(earthbound-wiiu PRIVATE SDL2::SDL2main)
+        endif()
+        if(TARGET SDL2::SDL2)
+            target_link_libraries(earthbound-wiiu PRIVATE SDL2::SDL2)
+        else()
+            target_link_libraries(earthbound-wiiu PRIVATE SDL2::SDL2-static)
+        endif()
+        target_compile_options(earthbound-wiiu PRIVATE -Wall -O2)
+        wut_create_rpx(earthbound-wiiu)
+        wut_create_wuhb(earthbound-wiiu
+            NAME "EarthBound (Enhanced)"
+            SHORTNAME "EarthBound"
+            AUTHOR "solidport")
+    endif()
 
     # M0 controller/ROM diagnostics, kept as a separate app for testing
     add_executable(earthbound-diag wiiu/main.c wiiu/log.c)
@@ -51,6 +85,12 @@ else()
     add_executable(test_common tests/test_common.c)
     target_link_libraries(test_common PRIVATE ebcommon)
     add_test(NAME common COMMAND test_common)
+
+    if(EB_NATIVE_GEN)
+        add_executable(nativetest native/test/nativetest.c)
+        target_link_libraries(nativetest PRIVATE ebgame ebcore_ref ebcommon)
+        target_compile_definitions(nativetest PRIVATE EB_TRACE)
+    endif()
 
     add_executable(coretest tools/coretest/coretest.c)
     target_link_libraries(coretest PRIVATE ebcore_ref ebcommon)

@@ -19,7 +19,7 @@ RTS SBC SEC SED SEI SEP STA STP STX STY STZ TAX TAY TCD TCS TDC TRB TSB TSC TSX 
 TXY TYA TYX WAI WDM XBA XCE""".split())
 
 def parse(path):
-    recs = {"file": {}, "line": [], "span": {}, "seg": {}, "scope": []}
+    recs = {"file": {}, "line": [], "span": {}, "seg": {}, "scope": [], "sym": []}
     for raw in open(path, encoding="latin-1"):
         kind, _, rest = raw.rstrip("\n").partition("\t")
         if kind not in recs:
@@ -54,8 +54,8 @@ def main():
             seg_rom[sid] = (int(s["start"], 16), int(s["ooffs"]))
     insns = {}
     for ln in r["line"]:
-        if "span" not in ln or ln.get("type", "0") != "0":
-            continue
+        if "span" not in ln or ln.get("type", "0") not in ("0", "2"):
+            continue   # 0 = source line, 2 = macro expansion
         t = text(int(ln["file"]), int(ln["line"])).split(";")[0].strip()
         if ":" in t.split(" ")[0]:
             t = t.split(":", 1)[1].strip()

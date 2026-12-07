@@ -1,0 +1,56 @@
+/* State of the console hardware, implemented natively. */
+#ifndef EB_SNES_HW_H
+#define EB_SNES_HW_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    uint8_t  reg[0x40];          /* last value written to each $21xx register */
+    uint16_t vram[0x8000];       /* 64 KiB, word addressed */
+    uint16_t cgram[0x100];       /* 256 colours, BGR555 */
+    uint8_t  oam[0x220];
+    uint16_t vaddr, vread, cgaddr, oamaddr, oamaddr_reload, vcount_latch;
+    uint8_t  vmain, cg_latch, oam_latch, bgofs_latch, m7_latch, vflip;
+    uint16_t hofs[4], vofs[4], hofs_latch;
+    int16_t  m7[4], m7x, m7y, m7hofs, m7vofs;
+    uint8_t  coldata[3];          /* fixed colour R,G,B (0-31) */
+} ppu_t;
+
+typedef struct {
+    unsigned line, frame;
+    uint8_t  vblank, rdnmi, timeup, nmitimen, hdmaen;
+    uint8_t  wrmpya, wrmpyb, wrdivb;
+    uint16_t wrdiv, rddiv, rdmpy, htime, vtime;
+    uint16_t pad[2], joy[2];
+    uint32_t wmaddr;
+    uint8_t  dma[8][16];
+    uint8_t  hdma_lines[8], hdma_done[8], hdma_first[8];
+    uint8_t  apu_booted, apu_state, apu_jump_pending, apu_last_idx, apu_clear_after_echo, apu_in[4], apu_out[4];
+    uint8_t  sram_dirty;
+    int      in_interrupt;
+} hw_t;
+
+extern ppu_t g_ppu;
+extern hw_t g_hw;
+extern uint8_t g_sram[0x2000];
+
+void hw_reset(const uint8_t *rom);
+void hw_run(void);                 /* runs the game; leaves via longjmp */
+void hw_hdma_init(void);
+void hw_hdma_line(unsigned line);
+void ppu_render_line(int y);
+extern uint16_t g_frame[256 * 224];  /* RGB565, last completed lines */
+
+/* provided by the frontend */
+void hw_frame_hook(void);          /* once per frame at vblank start */
+void hw_log(const char *fmt, ...);
+void hw_fatal(void);               /* stop running the game (longjmp) */
+
+#ifdef __cplusplus
+}
+#endif
+#endif
