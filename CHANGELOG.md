@@ -14,6 +14,14 @@ section here.
 - Every ZIP (Wii U and PC) has a `rom` folder for your ROM. `ebpatch` and
   `ebtranslate` find the ROM there by themselves (run them with no
   arguments).
+### Added
+- **PC game (Windows x64, Linux x64):** start `EarthBound Enhanced` with your
+  ROM in its `rom` folder and it plays: the self-building engine makes the
+  game code from the ROM at every start (about a tenth of a second), no
+  separate tool needed. Saves, settings and logs stay next to the program. A
+  message explains a missing or wrong ROM. Falls back to software drawing
+  when there is no graphics driver.
+- Both the Wii U and PC versions accept any ROM file name in `rom/`.
 ### Testing
 - Automatic launcher updates without plugins (M2C): hand-over test published
   as the pre-release "handover-test".

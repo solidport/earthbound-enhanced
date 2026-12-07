@@ -44,7 +44,7 @@ jobs:
         with: { name: wiiu, path: out/ }
 
   patcher:
-    name: PC patcher (Windows x64/x86/ARM64, Linux)
+    name: PC game (Windows x64, Linux x64) + tools (all PCs)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,6 +61,16 @@ jobs:
           i686-w64-mingw32-gcc -O2 -static -Wall -Inative/translator $TR -o out/ebtranslate-x86.exe
           gcc -O2 -static -Wall -Inative/translator $TR -o out/ebtranslate-linux
           cp data/codemap.bin out/
+      - name: PC game, Linux x64
+        run: |
+          sudo apt-get install -y libsdl2-dev
+          cmake -S . -B build-linux -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-linux --parallel --target earthbound-enhanced
+          cp build-linux/earthbound-enhanced out/earthbound-enhanced-linux
+      - name: PC game, Windows x64
+        run: |
+          sh tools/release/build_pc_windows.sh
+          mv out/earthbound-enhanced.exe out/earthbound-enhanced-x64.exe
       - name: Windows ARM64 (llvm-mingw)
         env:
           GH_TOKEN: ${{ github.token }}

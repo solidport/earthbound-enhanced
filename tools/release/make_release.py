@@ -37,7 +37,12 @@ def pack(plat, files, extra="", more=None):
     path = os.path.join(out, name)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
         for arc, data in files:
-            z.writestr(zipfile.ZipInfo(arc, date_time=(2026, 1, 1, 0, 0, 0)), data)
+            zi = zipfile.ZipInfo(arc, date_time=(2026, 1, 1, 0, 0, 0))
+            base_name = arc.rsplit("/", 1)[-1]
+            exe = "." not in base_name or base_name.endswith(".exe")
+            zi.external_attr = (0o100755 if exe else 0o100644) << 16    # Linux programs stay runnable
+            zi.create_system = 3
+            z.writestr(zi, data)
         z.writestr(zipfile.ZipInfo("README.txt", date_time=(2026, 1, 1, 0, 0, 0)),
                    README.format(v=version, plat=plat, repo=repo, extra=extra))
     data = open(path, "rb").read()
@@ -68,19 +73,36 @@ pack("WiiU",
            "min_launcher": int(rd("min_launcher.txt").decode().strip()),
            "launcher_version": int(rd("launcher_version.txt").decode().strip())})
 
-# PC: the patcher for now (the PC game follows in a later milestone)
-for plat, sfx, ext in [("Windows-x64", "x64", ".exe"), ("Windows-x86", "x86", ".exe"),
-                       ("Windows-ARM64", "arm64", ".exe"), ("Linux-x64", "linux", "")]:
-    pack(plat, [("ebpatch" + ext, rd("ebpatch-%s%s" % (sfx, ext))),
-                ("ebtranslate" + ext, rd("ebtranslate-%s%s" % (sfx, ext))),
-                ("codemap.bin", rd("codemap.bin")),
-                ("rom/PUT-YOUR-ROM-HERE.txt", b"Copy your EarthBound (USA) ROM into this folder (any name ending in .sfc)\n")],
-         extra="1. Unzip this ZIP into a folder.\n"
-               "2. Copy your EarthBound (USA) ROM into the rom folder (any name ending in .sfc).\n"
-               "3. Run ebpatch: it checks your ROM and copies it to your Wii U SD card\n"
-               "   (it finds the ROM in the rom folder by itself).\n"
-               "   ebtranslate (developers): makes the game code from the ROM in rom/ into game-code/.\n"
-               "The PC version of the game follows in a later release (milestone M7).\n")
+# PC: the game itself where the self-building engine has a back end
+# (x86-64 now), plus the tools on every PC. Each ZIP has a rom/ folder.
+ROM_NOTE = ("rom/PUT-YOUR-ROM-HERE.txt", b"Copy your EarthBound (USA) ROM into this folder (any name ending in .sfc)\n")
+for plat, sfx, ext, game in [("Windows-x64", "x64", ".exe", True), ("Windows-x86", "x86", ".exe", False),
+                             ("Windows-ARM64", "arm64", ".exe", False), ("Linux-x64", "linux", "", True)]:
+    files = [("ebpatch" + ext, rd("ebpatch-%s%s" % (sfx, ext))),
+             ("ebtranslate" + ext, rd("ebtranslate-%s%s" % (sfx, ext))),
+             ("codemap.bin", rd("codemap.bin")), ROM_NOTE]
+    if game:
+        files.insert(0, ("EarthBound Enhanced" + ext if ext else "earthbound-enhanced",
+                         rd("earthbound-enhanced-%s%s" % (sfx, ext))))
+        if ext == ".exe":
+            files.insert(1, ("SDL2.dll", rd("SDL2.dll")))
+        extra = ("1. Unzip this ZIP into a folder.\n"
+                 "2. Copy your EarthBound (USA) ROM into the rom folder (any name ending in .sfc).\n"
+                 "3. Start EarthBound Enhanced%s. It makes the game code from your ROM by\n"
+                 "   itself (about a tenth of a second) and starts. Saves, settings and logs\n"
+                 "   are kept in this folder.\n"
+                 "%s"
+                 "Also included: ebpatch (checks your ROM and copies it to a Wii U SD card) and\n"
+                 "ebtranslate (developers: the game code as C, from the ROM in rom/).\n"
+                 % (ext and " (EarthBound Enhanced.exe)" or " (./earthbound-enhanced)",
+                    "" if ext else "   Needs SDL2: on Debian/Ubuntu: sudo apt install libsdl2-2.0-0\n"))
+    else:
+        extra = ("The game itself is not available for this PC yet (it needs its own code\n"
+                 "builder; Windows x64 and Linux x64 have it). Included tools:\n"
+                 "1. Copy your EarthBound (USA) ROM into the rom folder (any name ending in .sfc).\n"
+                 "2. Run ebpatch: it checks your ROM and copies it to your Wii U SD card.\n"
+                 "   ebtranslate (developers): makes the game code from the ROM in rom/ into game-code/.\n")
+    pack(plat, files, extra=extra)
 
 with open(os.path.join(out, "notes.md"), "w", encoding="utf-8") as f:
     f.write((notes or "See CHANGELOG.md.") +

@@ -27,17 +27,24 @@ The first time (and after an update), the game shows **"Preparing
 EarthBound..."** for about two seconds while it makes its code from your ROM.
 It saves the result on the SD card, so later starts are quicker.
 
-## PC tools (Windows / Linux)
-The Windows (x64, x86, ARM64) and Linux ZIPs hold the PC tools for now; the
-PC game follows (milestone M7).
+## Install (Windows / Linux PC)
+**Windows x64** and **Linux x64**:
 
-1. Unzip the ZIP for your PC into a folder.
+1. Download **`EarthBound-Enhanced-<version>-Windows-x64.zip`** (or
+   `-Linux-x64.zip`) from Releases and unzip it into a folder.
 2. Copy your EarthBound (USA) ROM into its **`rom`** folder (any name ending
    in `.sfc`).
-3. Run **`ebpatch`**: it finds the ROM in `rom/`, checks it, and copies it to
-   your Wii U SD card (an alternative to step 3 of the Wii U install).
-4. Developers: **`ebtranslate`** with no arguments makes the game code from
-   the ROM in `rom/` into `game-code/`.
+3. Start **EarthBound Enhanced** (`EarthBound Enhanced.exe`, or
+   `./earthbound-enhanced` on Linux; Linux needs SDL2, e.g.
+   `sudo apt install libsdl2-2.0-0`).
+
+That's it: the game makes its code from your ROM by itself at every start
+(about a tenth of a second on a PC). Saves, settings and logs stay in that
+folder. If the ROM is missing or not EarthBound (USA), the game says so.
+
+**Windows x86 and ARM64** ZIPs hold the tools only for now (`ebpatch` checks
+your ROM and copies it to a Wii U SD card); the game for those PCs needs its
+own code builder and follows (milestone M7).
 
 ## Updating
 - The game checks for a new version when it starts (you can turn this off)
@@ -65,9 +72,8 @@ PC game follows (milestone M7).
   - Restart game and Exit game (each asks "Are you sure?")
 - A crash shows where it happened instead of freezing.
 - Releases: one ZIP per platform (Wii U, Windows x64 / x86 / ARM64, Linux
-  x64), each with a `rom` folder for your ROM. The PC ZIPs currently hold the
-  tools (`ebpatch` checks a ROM and copies it to the SD card, `ebtranslate`
-  makes the game code from it); the PC game follows.
+  x64), each with a `rom` folder for your ROM. Windows x64 and Linux x64
+  include the PC game; every PC ZIP has the tools (`ebpatch`, `ebtranslate`).
 
 Planned: randomizer, New Game+, 3D view modes, online co-op with a live
 server browser. See [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -101,7 +107,7 @@ SD:/wiiu/apps/earthbound-enhanced/
 | M4 3D view modes | planned |
 | M5 Online co-op | designed ([docs/ONLINE.md](docs/ONLINE.md)) |
 | M6 WUP installer | planned |
-| M7 PC (Windows, Linux) and Android versions | planned (after the Wii U) |
+| M7 PC and Android versions | Windows x64 + Linux x64 game built (untested on real PCs yet); x86, ARM64, Android planned |
 
 Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
