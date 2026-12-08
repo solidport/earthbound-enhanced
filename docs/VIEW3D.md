@@ -33,7 +33,7 @@ scenes stay exactly as they are.
   that spot, made of the finished 2D pixels where their sprites are, so
   whatever hides part of a sprite in 2D (a tree top, a roof) hides the same
   part here. They are drawn far to near.
-- **Walls (first person).** The collision map is built the way the
+- **Walls (first and third person).** The collision map is built the way the
   game's `LOAD_COLLISION_ROW` does: each map block's 16 tile bytes come
   from `MAP_DATA_TILE_COLLISION_ARRANGEMENT_TABLE` (D8:0000) at the
   offset kept per block in `TILE_COLLISION_BUFFER` (7F:F800). A tile
@@ -45,7 +45,8 @@ scenes stay exactly as they are.
   faces show a slice of it, darker), the top of a box lower than the eye
   shows the art behind, and a per-pixel distance hides billboards behind
   walls. Art in the most common colour of the ground in front of the run
-  is left out, so a tree is not a green slab.
+  is left out, so a tree is not a green slab. In third person, walls
+  nearer than Ness are left out so he is never hidden.
 - **On top.** Text and windows (BG3) and sprites with no entity stay where
   they are in 2D.
 - **Indoors.** Rooms sit next to each other on the map with darkness in
@@ -73,11 +74,11 @@ with **GamePad screen: Original 2D**, the flat original while the TV shows
 ## Limits
 
 EarthBound's world is painted at an angle with no height information. In
-first person the collision map gives walls their footprint, and the art
+first and third person the collision map gives walls their footprint, and the art
 gives their height, so a building is a block with its front art on every
 side, not a modelled house. Places with invisible walls become see-through
-blocks where their art is plain ground. Tilted and third person keep
-everything flat (tall walls would hide Ness from a camera behind him).
+blocks where their art is plain ground. Tilted keeps everything flat, as
+the original looks from above.
 
 ## Testing
 

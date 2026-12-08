@@ -263,7 +263,7 @@ static int tile_blank(const uint8_t *p)
 }
 
 /* ------------------------------------------------------------- walls */
-/* First person stands the map's solid places up. The game's collision map
+/* First and third person stand the map's solid places up. The game's collision map
  * says where nothing can walk (buildings, trees, cliffs, room walls); each
  * run of solid tiles going north becomes a box over exactly that ground,
  * as tall as the art drawn there (the solid tiles plus the walk-behind
@@ -402,7 +402,7 @@ typedef struct { float height, back, pitch, focal, cy; } camera_t;
 static const camera_t cams[4] = {
     { 0, 0, 0, 0, 0 },
     { 230.0f, 160.0f, 0.96f, 280.0f, 128.0f },      /* tilted overhead: ~55 degrees */
-    { 120.0f, 170.0f, 0.52f, 250.0f, 150.0f },      /* third person: behind and above, looking north */
+    { 70.0f, 120.0f, 0.32f, 210.0f, 126.0f },       /* third person: low behind Ness, looking north */
     { 34.0f, 0.0f, 0.20f, 170.0f, 104.0f },         /* first person, eye height, facing Ness's way */
 };
 
@@ -603,15 +603,16 @@ static void overworld(int M, int lines)
             for (int x = 0; x < W; x++) out[x] = mix565(out[x], fog, haze);
     }
 
-    /* first person: the solid places stand up (see wall_at) */
+    /* first and third person: the solid places stand up (see wall_at) */
     static uint16_t zw[PPU_WIDE_MAX * 224];          /* distance of the wall drawn at a pixel */
 #ifdef V3_NOWALLS
     int walls = 0;
 #else
-    int walls = g_v3_mode == 3;
+    int walls = g_v3_mode == 3 || g_v3_mode == 2;
 #endif
     if (walls) {
         w_indoors = indoors;
+        float cut = g_v3_mode == 2 ? cm->back - 6.0f : 0.0f;
         for (int i = 0; i < W * lines; i++) zw[i] = 0xFFFF;
         uint16_t blank = dark ? 0 : land;
         /* per row: height change per unit ahead along the row's ray (rm),
@@ -633,7 +634,7 @@ static void overworld(int M, int lines)
             float tmx = adx > 1e-6f ? ((gxd > 0 ? (tx0 + 1) * 8.0f - camx : camx - tx0 * 8.0f) / adx) : 1e30f;
             float tmy = ady > 1e-6f ? ((gyd > 0 ? (ty0 + 1) * 8.0f - camy : camy - ty0 * 8.0f) / ady) : 1e30f;
             int ctx3 = tx0, cty3 = ty0, bot;
-            int hcur = wall_at(ctx3, cty3, &bot);
+            int hcur = cut > 0 ? 0 : wall_at(ctx3, cty3, &bot);
             int inside = hcur > 0;                     /* the camera in a wall (never while walking): ignore it */
             int yb = lines;                            /* rows from here down are drawn */
             float a = 0;
@@ -669,6 +670,7 @@ static void overworld(int M, int lines)
                 }
                 if (side) { ctx3 += stx; tmx += tdx; } else { cty3 += sty; tmy += tdy; }
                 int hn = wall_at(ctx3, cty3, &bot);
+                if (a < cut) hn = 0;                   /* third person: nothing between the camera and Ness */
                 if (inside) { if (hn == 0) inside = 0; hcur = hn; continue; }
                 if (hn > hcur && a > 1.0f) {
                     /* a face: rows from the ground (or the lower top) up to hn */

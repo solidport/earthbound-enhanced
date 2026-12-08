@@ -15,6 +15,12 @@ section here.
   Ness walks right up to them, and people and cars behind a building are
   hidden by it. The plain ground colour around things (the grass around
   a tree's crown) is left out, so trees keep their shape.
+### Changed
+- **Third person is now a real camera behind Ness**, low and close, with
+  buildings and trees standing up as in first person. It still looks
+  north, so the D-pad works as in the original and every sprite faces
+  the right way. Walls between the camera and Ness are left out, so he
+  is never hidden. Tilted stays the flat, high view.
 ### Fixed
 - **First-person controls.** The right stick (or `,` and `.` on a
   keyboard) turns the view again, an eighth at a time, and walking
