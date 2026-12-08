@@ -74,6 +74,9 @@ way for those PCs, and Android is on the list too.
     16:9 stretch and **true 16:9 widescreen** (more of the world on the
     overworld and in battles), smoothing (off / sharp / soft), scanlines,
     ambient side borders
+  - 3D view: walk around **tilted**, in **third person** or in **first
+    person** (right stick turns the camera), with battles laid out on a
+    floor too. On Wii U the GamePad can keep the original 2D view
   - Sound: volume
   - Controls: remap every game button, left stick on/off
   - Interface: FPS counter
@@ -99,7 +102,7 @@ way for those PCs, and Android is on the list too.
   x64), each with a `rom` folder for your ROM. Windows x64 and Linux x64
   include the PC game; every PC ZIP has the tools (`ebpatch`, `ebtranslate`).
 
-Coming up: 3D view modes and online co-op with a live server
+Coming up: online co-op with a live server
 browser. Peek at [docs/ROADMAP.md](docs/ROADMAP.md) for the full adventure map.
 
 ## On the SD card
@@ -130,7 +133,7 @@ SD:/wiiu/apps/earthbound-enhanced/
 | M2B Self-building engine: supply your .sfc, the game does the rest | done on Wii U (0.4.20) ([docs/SELF_BUILD.md](docs/SELF_BUILD.md)) |
 | M2C Automatic launcher updates (built in, no plugin) | done (0.4.22) |
 | M3 Item Randomizer, chosen per save slot in the new-game setup ([docs/RANDOMIZER.md](docs/RANDOMIZER.md)) | done (0.4.24) |
-| M4 3D view modes | planned |
+| M4 3D view modes | first release in 0.4.39: tilted, third person, first person, tilted battles, GamePad 2D |
 | M5 Online co-op | designed ([docs/ONLINE.md](docs/ONLINE.md)) |
 | M6 WUP installer | planned |
 | M7 PC and Android | Windows x64 + Linux x64 playable; x86, ARM64 and Android on the way |

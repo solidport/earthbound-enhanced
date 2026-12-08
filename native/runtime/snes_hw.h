@@ -64,6 +64,16 @@ extern int g_wide_margin;
 extern uint8_t g_wide_bg_mask;       /* BG layers widened this frame (widescreen.c) */
 extern int g_wide_overworld;
 extern int g_wide_indoors;
+extern uint16_t g_vram_gen[0x8000 / 16];
+/* 3D view (view3d.c) */
+extern int g_v3_mode, g_v3_battle, g_v3_capture, g_v3_math, g_v3_ready;
+extern float g_v3_yaw;
+extern int g_v3_leader_x, g_v3_leader_y, g_v3_have_leader;
+extern uint8_t g_v3_layer[PPU_WIDE_MAX * 224], g_v3_owner[PPU_WIDE_MAX * 224];
+extern uint16_t g_v3_frame[PPU_WIDE_MAX * 224];
+void view3d_frame_start(void);
+void view3d_frame_end(int margin, int lines);
+void view3d_note_oam(void);
 void wide_clip_frame(int margin, int lines);   /* indoors: hide what lies past the room's darkness */
 void wide_frame_start(void);
 uint16_t wide_map_entry(int bg, int tx, int ty);

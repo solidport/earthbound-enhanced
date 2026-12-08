@@ -140,8 +140,11 @@ static void find_hooks(prog_t *p, uint32_t start, const tr_out_t *out)
     for (int i = 0; i + 2 < n; i++) {
         if (is(opinfo(p, seq[i])->mn, "XBA") && is(opinfo(p, seq[i + 1])->mn, "BEQ") &&
             is(opinfo(p, seq[i + 2])->mn, "CMP") && is(opinfo(p, seq[i + 2])->mode, "immM")) {
-            p->hook_at = seq[i + 2];
-            snprintf(m, sizeof m, "hook oam_xhigh at %06X", (unsigned)seq[i + 2]);
+            /* at the BEQ: runs for every sprite tile (the 3D view notes
+             * each one); the widescreen change only ever turns a non-zero
+             * high byte into another non-zero one, so the branch is unchanged */
+            p->hook_at = seq[i + 1];
+            snprintf(m, sizeof m, "hook oam_xhigh at %06X", (unsigned)seq[i + 1]);
             if (out->log) out->log(out->user, m);
             return;
         }

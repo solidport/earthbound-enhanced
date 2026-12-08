@@ -124,6 +124,8 @@ static void div_start(void)
 }
 
 /* ---------------------------------------------------------------- PPU ---- */
+uint16_t g_vram_gen[0x8000 / 16];   /* bumped on each write: 16 words = one 4bpp tile (3D view's tile cache) */
+
 static uint16_t vram_addr_remap(uint16_t a)
 {
     switch ((g_ppu.vmain >> 2) & 3) {
@@ -176,12 +178,14 @@ static void ppu_write(uint8_t r, uint8_t v)
     case 0x18: {
         uint16_t a = vram_addr_remap(g_ppu.vaddr) & 0x7FFF;
         g_ppu.vram[a] = (uint16_t)((g_ppu.vram[a] & 0xFF00) | v);
+        g_vram_gen[a >> 4]++;
         if (!(g_ppu.vmain & 0x80)) g_ppu.vaddr += vram_step();
         break;
     }
     case 0x19: {
         uint16_t a = vram_addr_remap(g_ppu.vaddr) & 0x7FFF;
         g_ppu.vram[a] = (uint16_t)((g_ppu.vram[a] & 0x00FF) | (v << 8));
+        g_vram_gen[a >> 4]++;
         if (g_ppu.vmain & 0x80) g_ppu.vaddr += vram_step();
         break;
     }

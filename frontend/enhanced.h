@@ -36,7 +36,12 @@ typedef struct {
     int check_updates;  /* look for a new version at start-up, 0/1 */
     int save_logs;      /* write logs/latest.log, 0/1 */
     int save_page;      /* save page shown on the file screen, 1..8 (saves.c); 0 = not set yet */
+    int view3d;         /* EB_VIEW_*: the 3D view while walking around */
+    int view3d_battle;  /* battles: 0 flat, 1 tilted background */
+    int gamepad_view;   /* Wii U: 0 GamePad shows the TV picture, 1 the original 2D view (from the next start) */
 } eb_settings;
+
+enum { EB_VIEW_ORIGINAL, EB_VIEW_TILTED, EB_VIEW_THIRD, EB_VIEW_FIRST, EB_VIEW_COUNT };
 
 /* SNES buttons that can be remapped (index into bind[]) */
 enum { EB_BIND_A, EB_BIND_B, EB_BIND_X, EB_BIND_Y, EB_BIND_L, EB_BIND_R, EB_BIND_START, EB_BIND_SELECT, EB_BIND_COUNT };

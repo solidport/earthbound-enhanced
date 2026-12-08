@@ -112,8 +112,8 @@ class Program:
         for i in range(len(seq) - 2):
             (a0, i0), (a1, i1), (a2, i2) = seq[i], seq[i + 1], seq[i + 2]
             if i0[1] == "XBA" and i1[1] == "BEQ" and i2[1] == "CMP" and i2[2] == "immM":
-                self.hooks[a2] = "eb_hook_oam_xhigh();"
-                print("hook oam_xhigh at %06X" % a2)
+                self.hooks[a1] = "eb_hook_oam_xhigh();"   # at the BEQ: every sprite tile
+                print("hook oam_xhigh at %06X" % a1)
                 return
         print("warning: widescreen sprite hook pattern not found")
 

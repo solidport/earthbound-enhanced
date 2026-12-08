@@ -16,6 +16,7 @@
  *                          (needs -DJT_RANDO)
  *   EB_DUMP_DIR, EB_DUMP_FROM, EB_DUMP_EVERY   write pictures (PPM) there
  *   EB_QUIET=1             no per-frame fingerprints
+ *   EB_V3=n, EB_V3B=1      3D view mode (view3d.c) and tilted battles
  *   EB_FTIME=1             print how long each frame took (stderr)
  *   EB_AUDIO_OUT=file      write the sound (32 kHz stereo, 16-bit raw)
  * Built with -DJT_RANDO (and common/randomizer.c): EB_RANDO=mode,seed,g,s,d
@@ -329,6 +330,8 @@ int main(int argc, char **argv)
 #ifdef JIT
     if (argc < 6 || build_jit(rom + info.offset, info.size, argv[5]) != 0) return 1;
 #endif
+    if (getenv("EB_V3")) g_v3_mode = atoi(getenv("EB_V3"));
+    if (getenv("EB_V3B")) g_v3_battle = atoi(getenv("EB_V3B"));
     orig_rom_p = rom + info.offset;
     orig_len_v = info.size;
     hw_reset(rom + info.offset);

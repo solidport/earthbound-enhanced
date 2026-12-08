@@ -225,6 +225,7 @@ void wide_clip_frame(int margin, int lines)
  * right-hand side area. Off: nothing changes. */
 void eb_hook_oam_xhigh(void)
 {
+    view3d_note_oam();
     if (g_wide_margin && g_wide_overworld && (cpu.A & 0xFF) == 0x01 && ((cpu.A >> 8) & 0xFF) < g_wide_margin)
         cpu.A = (uint16_t)((cpu.A & 0xFF00) | 0xFF);
 }

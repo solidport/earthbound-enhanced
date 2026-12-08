@@ -33,7 +33,7 @@ static const uint8_t bpp_for_mode[8][4] = {
 /* line buffers: colour index 0 = transparent */
 /* index i = screen x + margin */
 static uint8_t bg_col[4][LB], bg_pri[4][LB];
-static uint8_t obj_col[LB], obj_pri[LB], obj_math[LB];
+static uint8_t obj_col[LB], obj_pri[LB], obj_math[LB], obj_idx[LB];
 static uint8_t win_mask[6][LB];           /* BG1-4, OBJ, colour window */
 static int M, W;                           /* margin and width of this line */
 static uint8_t rank_bg[4][2], rank_obj[4];  /* drawing order, see build_ranks */
@@ -225,6 +225,7 @@ static void render_sprites(int y)
                       | (((w1 >> b) & 1) << 2) | (((w1 >> (b + 8)) & 1) << 3);
                 if (!c) continue;
                 obj_col[x] = (uint8_t)(128 + pal * 16 + c);
+                obj_idx[x] = (uint8_t)i;
                 obj_pri[x] = rank_obj[prio];
                 obj_math[x] = pal >= 4;
             }
@@ -298,6 +299,8 @@ static inline uint16_t layer_color(int layer, int x)
 /* BGR555 -> RGB565 with the screen brightness applied, one table per
  * brightness level, built the first time that level is used. */
 static uint16_t *conv_tab[16];
+static const uint16_t *conv_for(int bright);
+const uint16_t *ppu_conv(int bright) { return conv_for(bright & 15); }
 static const uint16_t *conv_for(int bright)
 {
     if (!conv_tab[bright]) {
@@ -315,7 +318,7 @@ static const uint16_t *conv_for(int bright)
 void ppu_render_line(int y)
 {
     if (y < 1 || y > 224) return;
-    if (y == 1) wide_frame_start();
+    if (y == 1) { wide_frame_start(); view3d_frame_start(); }
     if (!expand_ready) build_expand();
     M = g_wide_margin;
     if (M < 0) M = 0;
@@ -327,7 +330,12 @@ void ppu_render_line(int y)
      * clears that row); TVs hid it in the overscan, the GamePad shows it. */
     if (y == 224) inidisp |= 0x80;
     if (y == 224 && M) wide_clip_frame(M, 223);       /* lines 1-223 are drawn */
+    if (y == 224) view3d_frame_end(M, 223);
     if (inidisp & 0x80) {
+        if (g_v3_capture && y < 224) {
+            memset(g_v3_layer + (size_t)(y - 1) * (size_t)W, 5, (size_t)W);
+            memset(g_v3_owner + (size_t)(y - 1) * (size_t)W, 0xFF, (size_t)W);
+        }
         memset(out, 0, (size_t)W * 2);
         if (M) memset(&g_frame[(y - 1) * 256], 0, 256 * 2);
         return;
@@ -360,11 +368,24 @@ void ppu_render_line(int y)
 
     const uint8_t *mp[5], *sp[5];
     uint8_t tmw = R(0x2E), tsw = R(0x2F);
+    /* 3D view: note which layer each pixel came from and which sprite
+     * covers it (shown or hidden) */
+    uint8_t *cap_layer = NULL;
+    if (g_v3_capture) {
+        cap_layer = g_v3_layer + (size_t)(y - 1) * (size_t)W;
+        uint8_t *own = g_v3_owner + (size_t)(y - 1) * (size_t)W;
+        for (int x = 0; x < W; x++) own[x] = obj_col[x] ? obj_idx[x] : 0xFF;
+        g_v3_math |= (cgadsub & 0x3F) || win_used[5] || (tmw & 0x1F);
+    }
     build_screen(main_rk, mp, tm, tmw, nbg);
     int clip_mode = (cgwsel >> 6) & 3, prevent_mode = (cgwsel >> 4) & 3;
 
     if (!(cgadsub & 0x3F) && clip_mode == 0) {       /* no colour maths: the common case */
-        for (int x = 0; x < W; x++) out[x] = conv[layer_color(pick(mp, x), x) & 0x7FFF];
+        if (cap_layer) {
+            for (int x = 0; x < W; x++) { int l = pick(mp, x); cap_layer[x] = (uint8_t)l; out[x] = conv[layer_color(l, x) & 0x7FFF]; }
+        } else {
+            for (int x = 0; x < W; x++) out[x] = conv[layer_color(pick(mp, x), x) & 0x7FFF];
+        }
     } else {
         if (cgwsel & 2) build_screen(sub_rk, sp, ts, tsw, nbg);
         uint16_t fixed = (uint16_t)(g_ppu.coldata[0] | g_ppu.coldata[1] << 5 | g_ppu.coldata[2] << 10);
@@ -378,6 +399,7 @@ void ppu_render_line(int y)
         const uint8_t *cwin = win_used[5] ? win_mask[5] : NULL;
         for (int x = 0; x < W; x++) {
             int layer = pick(mp, x);
+            if (cap_layer) cap_layer[x] = (uint8_t)layer;
             uint16_t c = layer_color(layer, x);
             int math_ok = layer == 4 ? obj_math[x] : 1;
             int in_cwin = cwin ? cwin[x] : 0;

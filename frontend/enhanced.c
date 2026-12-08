@@ -17,6 +17,9 @@ const char *const eb_smooth_names[EB_SMOOTH_COUNT] = { "Off", "Sharp", "Soft" };
 static const char *const scan_names[EB_SCAN_COUNT] = { "Off", "Light", "Strong" };
 static const char *const border_names[EB_BORDER_COUNT] = { "Black", "Ambient" };
 static const char *const onoff_names[2] = { "Off", "On" };
+static const char *const view_names[EB_VIEW_COUNT] = { "Original", "Tilted", "Third person", "First person" };
+static const char *const battle_view_names[2] = { "Original", "Tilted" };
+static const char *const gamepad_view_names[2] = { "Same as TV", "Original 2D" };
 static const char *const volume_names[11] = { "Mute", "10%", "20%", "30%", "40%", "50%",
                                               "60%", "70%", "80%", "90%", "100%" };
 
@@ -62,6 +65,9 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "check_updates", offsetof(eb_settings, check_updates), 2 },
     { "save_logs",    offsetof(eb_settings, save_logs),    2 },
     { "save_page",    offsetof(eb_settings, save_page),    9 },
+    { "view3d",       offsetof(eb_settings, view3d),       EB_VIEW_COUNT },
+    { "view3d_battle", offsetof(eb_settings, view3d_battle), 2 },
+    { "gamepad_view", offsetof(eb_settings, gamepad_view), 2 },
 };
 #define NKEYS (int)(sizeof keys / sizeof keys[0])
 
@@ -248,7 +254,7 @@ void eb_dim(uint16_t *px, size_t n)
 
 /* ----------------------------------------------------------------- menu */
 enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
-enum { P_MAIN, P_DISPLAY, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGGEAR, P_NGPLUS, P_COUNT };
+enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGGEAR, P_NGPLUS, P_COUNT };
 enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE, A_RESTART, A_EXIT,
        A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_GEAR_YES, A_GEAR_NO, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER };
 
@@ -403,6 +409,7 @@ static void build_pages(void)
     *p = (page_t){ "Enhanced Options", {
         { K_ACTION, "Back to the game", 0, 0, 0, A_RESUME, "Close this menu. Settings are saved." },
         { K_PAGE, "Display", 0, 0, 0, P_DISPLAY, "Picture size, smoothing and screen effects." },
+        { K_PAGE, "3D view", 0, 0, 0, P_VIEW3D, "Tilted, third person or first person." },
         { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "Volume." },
         { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what." },
         { K_PAGE, "Interface", 0, 0, 0, P_INTERFACE, "On-screen information." },
@@ -412,8 +419,26 @@ static void build_pages(void)
         { K_PAGE, "About", 0, 0, 0, P_ABOUT, "Version and help." },
         { K_ACTION, restart_label, 0, 0, 0, A_RESTART, "Start again from the title screen." },
         { K_ACTION, exit_label, 0, 0, 0, A_EXIT, "Close EarthBound Enhanced." },
-    }, 11 };
+    }, 12 };
     main_all = pages[P_MAIN];
+
+    p = &pages[P_VIEW3D];
+    *p = (page_t){ "3D view", {
+        { K_CHOICE, "Walking around", &s->view3d, EB_VIEW_COUNT, view_names, 0,
+          "Third and first person: right stick turns." },
+        { K_CHOICE, "Battles", &s->view3d_battle, 2, battle_view_names, 0,
+          "Tilted lays the background out as a floor." },
+#ifdef __WIIU__
+        { K_CHOICE, "GamePad screen", &s->gamepad_view, 2, gamepad_view_names, 0,
+          "Used from the next time the app starts." },
+#endif
+        { K_TEXT, "The game itself is unchanged.", 0, 0, 0, 0, "" },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
+#ifdef __WIIU__
+    }, 5 };
+#else
+    }, 4 };
+#endif
 
     p = &pages[P_DISPLAY];
     *p = (page_t){ "Display", {

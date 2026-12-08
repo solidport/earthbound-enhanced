@@ -56,6 +56,14 @@ static SDL_Texture *tex_sharp_wide;
 static uint16_t wide_buf[EB_WIDE_W * 224];
 static SDL_Texture *tex_glow;     /* tiny copy for the ambient side borders */
 static SDL_Texture *tex_scan;     /* scanline pattern */
+/* Wii U, "GamePad screen: Original 2D": the TV window draws only on the TV
+ * and this one only on the GamePad (it presents first and leaves the swap
+ * to the TV window). */
+static SDL_Window *win_drc;
+static SDL_Renderer *ren_drc;
+static SDL_Texture *tex_drc, *tex_drc_wide;
+static const uint16_t *drc_px;            /* this frame's GamePad picture (NULL: the TV's) */
+static int drc_w;
 static uint16_t frame_buf[256 * 224];   /* game picture plus overlays */
 /* A page flip rebuilds the file list behind a still picture of the old one,
  * so the player sees a clean swap instead of the game reprinting it. */
@@ -99,6 +107,7 @@ void hw_fatal(void)
 static char sram_path[256] = EB_SRAM_FILE;      /* the save page's file (saves.c) */
 static char page_banner[40];                    /* "L  Page 2 of 8  R" on the file screen */
 static int cur_page = 1;                        /* save page, 1..EB_SAVE_PAGES */
+static uint16_t view3d_input(uint16_t pad);
 static int in_game;                              /* a save is being played (out on the map once since the file screen) */
 static void refresh_game_info(void);
 #define SLOT_PANEL_Y 86
@@ -452,9 +461,25 @@ static SDL_Rect picture_rect(int width)
     return r;
 }
 
+static void present_drc(const uint16_t *px, int width)
+{
+    int wide = width == EB_WIDE_W;
+    SDL_Texture *t = wide ? tex_drc_wide : tex_drc;
+    if (!t) return;
+    SDL_UpdateTexture(t, NULL, px, width * 2);
+    int ow = 854, oh = 480, h = oh, w = wide ? ow : oh * 4 / 3;
+    SDL_Rect dst = { (ow - w) / 2, (oh - h) / 2, w, h };
+    SDL_SetRenderDrawColor(ren_drc, 0, 0, 0, 255);
+    SDL_RenderClear(ren_drc);
+    SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
+    SDL_RenderCopy(ren_drc, t, NULL, &dst);
+    SDL_RenderPresent(ren_drc);
+}
+
 /* px is width x 224: 256 (normal) or EB_WIDE_W (widescreen). */
 static void present(const uint16_t *px, int width)
 {
+    if (ren_drc) present_drc(drc_px ? drc_px : px, drc_px ? drc_w : width);
     int wide = width == EB_WIDE_W && tex_wide;
     SDL_Texture *t = wide ? tex_wide : tex;
     SDL_Texture *ts = wide ? tex_sharp_wide : tex_sharp;
@@ -510,7 +535,13 @@ static void present_game(const uint16_t *center)
     int panel = slot_info1[0] && !eb_menu_active();
     const uint16_t *wide_src = g_frame_wide;
     if (hold_frames > 0 && center == g_frame) { center = held_frame; wide_src = held_wide; if (!hold_panel) panel = 0; }
+    drc_px = NULL;
+    if (g_v3_ready && center == g_frame && g_wide_margin == EB_WIDE_MARGIN) {   /* 3D view */
+        wide_src = g_v3_frame;
+        drc_px = g_frame_wide; drc_w = EB_WIDE_W;                 /* GamePad (if split): the 2D picture */
+    }
     if (g_settings.picture_size != EB_SIZE_WIDE || !tex_wide || g_wide_margin != EB_WIDE_MARGIN || wide_wait) {
+        if (g_v3_ready && center == g_frame && g_wide_margin == 0) { center = g_v3_frame; drc_px = g_frame; drc_w = 256; }
         if ((g_settings.show_fps || toast || panel) && !eb_menu_active()) {
             if (center != frame_buf) memcpy(frame_buf, center, sizeof frame_buf);
             if (panel) eb_draw_panel(frame_buf, 256, SLOT_PANEL_Y, slot_info1, slot_info2, slot_info3, 0);
@@ -523,7 +554,7 @@ static void present_game(const uint16_t *center)
     }
     memcpy(wide_buf, wide_src, sizeof wide_buf);
     if (eb_menu_active()) eb_dim(wide_buf, sizeof wide_buf / 2);
-    if (center != g_frame && center != held_frame)
+    if (center != g_frame && center != held_frame && center != g_v3_frame)
         for (int y = 0; y < 224; y++)
             memcpy(&wide_buf[y * EB_WIDE_W + EB_WIDE_MARGIN], &center[y * 256], 256 * 2);
     if (g_settings.show_fps && !eb_menu_active()) eb_draw_fps(wide_buf, EB_WIDE_W, fps_now);
@@ -1129,6 +1160,7 @@ void hw_frame_hook(void)
     }
     if (combo) pad &= (uint16_t)~(J_SELECT | J_START);
     pad = saves_frame(pad);
+    pad = view3d_input(pad);
     /* with the frame number, so tools/native/replay.py can play a session
      * back exactly (the game is deterministic given its inputs) */
     if (pad != last) { eb_log("input: %04X (frame %u)", pad, g_hw.frame); last = pad; }
@@ -1268,6 +1300,64 @@ static void log_writer_stop(void)
     log_thread_on = 0;
     eb_log_write_pending();
     eb_log_set_async(NULL, NULL);
+}
+
+/* ------------------------------------------------------------- 3D view */
+/* Third and first person: the right stick (or , and . on a keyboard) turns
+ * the camera in eighths of a turn, and while walking the D-pad is turned to
+ * match, so Up always walks away from the camera. */
+#define WR_LEADER_DIR (0x97F5 + 138)             /* GAME_STATE::leader_direction */
+static uint16_t view3d_input(uint16_t pad)
+{
+    static const uint16_t dir_bits[8] = { J_UP, J_UP | J_RIGHT, J_RIGHT, J_DOWN | J_RIGHT, J_DOWN, J_DOWN | J_LEFT, J_LEFT, J_UP | J_LEFT };
+    static int step, was_turning, repeat;
+    static float yaw;
+    const float PI4 = 0.785398163f;
+    g_v3_mode = g_settings.view3d;
+    g_v3_battle = g_settings.view3d_battle;
+    int turning = g_v3_mode == EB_VIEW_THIRD || g_v3_mode == EB_VIEW_FIRST;
+    /* start behind Ness, facing his way: when the view is turned on, and
+     * when the map comes back after a while away (loading a save, a door,
+     * a battle) */
+    static int away = 1000;
+    away = g_v3_ready ? 0 : away + 1;
+    if (turning && (!was_turning || (away > 20 && g_wide_overworld))) {
+        step = g_wram[WR_LEADER_DIR] & 7;
+        yaw = step * PI4;
+    }
+    was_turning = turning;
+    if (!turning) return pad;
+
+    int rot = 0;
+    for (int i = 0; i < MAX_PADS; i++) {
+        if (!pads[i]) continue;
+        int x = SDL_GameControllerGetAxis(pads[i], SDL_CONTROLLER_AXIS_RIGHTX);
+        if (x < -20000) rot = -1;
+        if (x > 20000) rot = 1;
+    }
+    const Uint8 *k = SDL_GetKeyboardState(NULL);
+    if (k[SDL_SCANCODE_COMMA]) rot = -1;
+    if (k[SDL_SCANCODE_PERIOD]) rot = 1;
+    if (!rot) repeat = 0;
+    else if (repeat-- <= 0 && g_wide_overworld && !eb_menu_active()) {
+        step = (step + rot + 8) & 7;
+        repeat = 14;                                /* held: another eighth every 14 frames */
+    }
+    float target = step * PI4, d = target - yaw;
+    while (d > 3.14159265f) d -= 6.28318531f;
+    while (d < -3.14159265f) d += 6.28318531f;
+    yaw += d * 0.25f;
+    if (yaw > 6.28318531f) yaw -= 6.28318531f;
+    if (yaw < 0) yaw += 6.28318531f;
+    g_v3_yaw = yaw;
+
+    /* walking (no window open): turn the D-pad with the camera */
+    if (!g_wide_overworld || wram16(WR_FOCUS_WINDOW) != 0xFFFF) return pad;
+    uint16_t dirs = pad & (J_UP | J_DOWN | J_LEFT | J_RIGHT);
+    int dir = -1;
+    for (int i = 0; i < 8; i++) if (dirs == dir_bits[i]) dir = i;
+    if (dir < 0) return pad;
+    return (uint16_t)((pad & ~(J_UP | J_DOWN | J_LEFT | J_RIGHT)) | dir_bits[(dir + step) & 7]);
 }
 
 /* ----------------------------------------------------------------- audio */
@@ -1466,7 +1556,28 @@ static int engine_body(int argc, char **argv)
         if (SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.w > 0 && dm.h > 0) { out_w = dm.w; out_h = dm.h; }
     }
 #endif
-    win = SDL_CreateWindow("EarthBound Enhanced", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, out_w, out_h, SDL_WINDOW_RESIZABLE);
+    Uint32 win_flags = SDL_WINDOW_RESIZABLE;
+#ifdef __WIIU__
+    {   /* GamePad showing the original 2D view: decided at start-up */
+        eb_settings_load(EB_SETTINGS_FILE);
+        if (g_settings.gamepad_view) {
+            win_drc = SDL_CreateWindow("EarthBound Enhanced (GamePad)", 0, 0, 854, 480,
+                                       SDL_WINDOW_WIIU_GAMEPAD_ONLY | SDL_WINDOW_WIIU_PREVENT_SWAP);
+            ren_drc = win_drc ? SDL_CreateRenderer(win_drc, -1, SDL_RENDERER_ACCELERATED) : NULL;
+            if (ren_drc) {
+                tex_drc = SDL_CreateTexture(ren_drc, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, 256, 224);
+                tex_drc_wide = SDL_CreateTexture(ren_drc, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, EB_WIDE_W, 224);
+                win_flags |= SDL_WINDOW_WIIU_TV_ONLY;
+                eb_log("video: GamePad shows the original 2D view");
+            } else {
+                eb_log("video: no separate GamePad picture (%s)", SDL_GetError());
+                if (win_drc) SDL_DestroyWindow(win_drc);
+                win_drc = NULL;
+            }
+        }
+    }
+#endif
+    win = SDL_CreateWindow("EarthBound Enhanced", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, out_w, out_h, win_flags);
     ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC) : NULL;
     if (win && !ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);   /* no graphics driver: still play */
     if (!ren) { eb_log("renderer failed: %s", SDL_GetError()); SDL_Quit(); eb_log_shutdown(); return 1; }
@@ -1598,6 +1709,10 @@ no_game:;
     if (tex_wide) SDL_DestroyTexture(tex_wide);
     if (tex_sharp_wide) SDL_DestroyTexture(tex_sharp_wide);
     if (tex_sharp) SDL_DestroyTexture(tex_sharp);
+    if (tex_drc) SDL_DestroyTexture(tex_drc);
+    if (tex_drc_wide) SDL_DestroyTexture(tex_drc_wide);
+    if (ren_drc) SDL_DestroyRenderer(ren_drc);
+    if (win_drc) SDL_DestroyWindow(win_drc);
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(ren);
     SDL_DestroyWindow(win);

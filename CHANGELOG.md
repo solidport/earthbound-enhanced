@@ -4,6 +4,34 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.39] - 2026-12-09
+### Added
+- **3D view (milestone M4, first release).** A new **Enhanced Options > 3D
+  view** page. The game itself is unchanged; this only draws it from
+  another angle.
+  - **Walking around: Tilted.** The map becomes a ground plane seen from
+    above at an angle, and characters stand up on it. Distant ground fades
+    into a haze. Indoors, only the room you're in is shown.
+  - **Third person and First person.** The camera sits behind Ness or at
+    his eyes. The **right stick** (or `,` and `.` on a keyboard) turns it an
+    eighth at a time. While walking, the D-pad turns with the camera, so Up
+    always walks forward. The camera starts behind Ness again after loading,
+    doors and battles.
+  - **Battles: Tilted.** The battle background is laid out as a floor
+    stretching into the distance. Enemies and windows stay where they are.
+  - **GamePad screen (Wii U): Original 2D.** The TV shows the 3D view and
+    the GamePad keeps the classic picture. It takes effect from the next
+    time the app starts.
+  - Text boxes and menus always stay flat on top. The battle swirl and a
+    few other effects play in 2D.
+- EarthBound's world is painted at an angle with no heights, so buildings,
+  cliffs and trees lie flat on the ground. Tilted looks closest to the
+  original. See docs/VIEW3D.md.
+### Changed
+- The sprite hook now runs for every sprite tile, so the 3D view knows
+  which character each sprite belongs to. The 2D picture is unchanged
+  (checked frame by frame).
+
 ## [0.4.38] - 2026-12-09
 ### Fixed
 - **0.4.37 crashed on Wii U right after starting** ("bad code address",
