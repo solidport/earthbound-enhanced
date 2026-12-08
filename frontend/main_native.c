@@ -95,6 +95,11 @@ static char sram_path[256] = EB_SRAM_FILE;      /* the save page's file (saves.c
 static char page_banner[40];                    /* "L  Page 2 of 8  R" on the file screen */
 static int cur_page = 1;                        /* save page, 1..EB_SAVE_PAGES */
 static int keep_toast;                          /* show the toast after a restart too */
+/* Frames the game runs without being shown: on the file screen each cursor
+ * move makes the game reload the window graphics in that save's flavour,
+ * about 13 frames of work before the cursor appears on the new slot. Those
+ * frames are run at once, so the cursor answers immediately. */
+static int turbo_frames;
 
 static void sram_load(void)
 {
@@ -832,6 +837,7 @@ static uint16_t saves_frame(uint16_t pad)
         else if (flip == 4) { if (focus == WIN_FILE_MAIN && flip_wait > 2) flip = 0; }
         return out;
     }
+    if (focus == WIN_FILE_MAIN && (pressed & (J_UP | J_DOWN))) turbo_frames = 12;
     if (focus == WIN_FILE_MAIN) {
         snprintf(page_banner, sizeof page_banner, "L  Page %d of %d  R", cur_page, EB_SAVE_PAGES);
         if (pressed & (J_L | J_R)) {
@@ -846,6 +852,7 @@ static uint16_t saves_frame(uint16_t pad)
              * (slot menu, then back) whatever the old page had there */
             g_wram[WR_FILES_PRESENT] = g_wram[WR_FILES_PRESENT + 1] = g_wram[WR_FILES_PRESENT + 2] = 1;
             flip = 1; flip_wait = 0;
+            turbo_frames = 40;                     /* the rebuild, at once */
             return 0;
         }
         pad &= (uint16_t)~(J_L | J_R);           /* L would confirm in the game's menus */
@@ -924,6 +931,7 @@ void hw_frame_hook(void)
     }
     g_hw.pad[0] = pad;
     audio_frame();
+    if (turbo_frames > 0) { turbo_frames--; return; }   /* not shown: straight on to the next frame */
 
     /* updates: look once, a few seconds in (the network connects in the
      * background at start-up), and say so briefly if there is one */
@@ -1004,6 +1012,7 @@ static void audio_frame(void)
     if (!audio_dev || n == 0) return;
 
     Uint32 queued = SDL_GetQueuedAudioSize(audio_dev) / 4;       /* frames */
+    if (turbo_frames > 0 && queued > (Uint32)audio_rate / 5) return;   /* fast frames: keep the queue short */
     /* Keep ~80 ms queued. If the game falls a little behind (a slow frame),
      * the queue shrinks and playback is slowed by up to 3% to bridge it,
      * smoothly, instead of running dry and crackling. */

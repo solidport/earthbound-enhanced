@@ -4,6 +4,15 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.28] - 2026-12-08
+### Changed
+- **Snappier file screen.** Each time the cursor moves to another save, the
+  game reloads its window graphics in that save's flavour, which took about
+  13 frames (a fifth of a second) before the cursor showed up on the new
+  slot. Those frames now run straight through without being shown, so the
+  cursor answers at once. Flipping save pages with L/R is instant too. The
+  game itself does exactly what it did; it just isn't made to wait.
+
 ## [0.4.27] - 2026-12-08
 ### Added
 - **Home Menu art:** an icon and TV / GamePad boot images for the Wii U
