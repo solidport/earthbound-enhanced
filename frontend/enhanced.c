@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 eb_settings g_settings;
 
@@ -252,9 +253,9 @@ void eb_dim(uint16_t *px, size_t n)
 
 /* ----------------------------------------------------------------- menu */
 enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
-enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGGEAR, P_NGPLUS, P_COUNT };
+enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGGEAR, P_NGPLUS, P_UPDREADY, P_COUNT };
 enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE, A_RESTART, A_EXIT,
-       A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_GEAR_YES, A_GEAR_NO, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER };
+       A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_GEAR_YES, A_GEAR_NO, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER, A_UPD_NOW };
 
 typedef struct {
     int kind;
@@ -280,6 +281,7 @@ static char launcher_line[64] = "";
 static char restart_label[32] = "Restart game";
 static char exit_label[32] = "Exit game";
 static char confirm_title[32] = "", confirm_line1[48] = "", confirm_line2[48] = "";
+static char ready_line1[48] = "", ready_line2[48] = "", ready_now[32] = "Restart now";
 static int confirm_action, request, can_relaunch;
 /* "Game Session" page and the questions asked in the game's own new-game setup */
 static char game_line1[48] = "", game_line2[48] = "", game_line3[48] = "", game_line4[48] = "", game_line5[48] = "";
@@ -537,6 +539,15 @@ static void build_pages(void)
         { K_ACTION, "Yes", 0, 0, 0, A_CONFIRM_YES, "" },
     }, 4 };
 
+    /* asked as soon as "Download and install" has finished */
+    p = &pages[P_UPDREADY];
+    *p = (page_t){ "Update installed", {
+        { K_TEXT, ready_line1, 0, 0, 0, 0, "" },
+        { K_TEXT, ready_line2, 0, 0, 0, 0, "" },
+        { K_ACTION, "Not now", 0, 0, 0, A_BACK, "Unsaved progress will be lost: save first." },
+        { K_ACTION, ready_now, 0, 0, 0, A_UPD_NOW, "Unsaved progress will be lost: save first." },
+    }, 4 };
+
     p = &pages[P_INTERFACE];
     *p = (page_t){ "Interface", {
         { K_CHOICE, "FPS counter", &s->show_fps, 2, onoff_names, 0, "Frames per second, top left." },
@@ -634,11 +645,46 @@ static void back(void)
     }
     if (page == P_MAIN) active = 0;
     else if (page == P_VIEW3D) go_page(P_DISPLAY);       /* a page inside Display */
+    else if (page == P_UPDREADY) go_page(P_UPDATES);
     else go_page(P_MAIN);
+}
+
+/* Opening Updates looks for a new version by itself (at most once a
+ * minute, and not while one is found, downloading or installed). */
+static void auto_check(void)
+{
+    static time_t last;
+    int st = upd_status()->state;
+    if (st != UPD_IDLE && st != UPD_UP_TO_DATE && st != UPD_ERROR) return;
+    time_t now = time(NULL);
+    if (last && now - last < 60) return;
+    last = now;
+    upd_check();
+}
+
+/* "Download and install" finished while the menu is open: ask about
+ * restarting now. */
+static void watch_install(void)
+{
+    static int last_state = -1;
+    int st = upd_status()->state;
+    if (active && st == UPD_INSTALLED && last_state != UPD_INSTALLED && last_state != -1 && !modal) {
+        if (upd_status()->latest[0]) snprintf(ready_line1, sizeof ready_line1, "Version %s is ready.", upd_status()->latest);
+        else snprintf(ready_line1, sizeof ready_line1, "The new version is ready.");
+        snprintf(ready_line2, sizeof ready_line2, "%s", can_relaunch ? "Restart now to start using it?"
+                                                                   : "Exit now? Then open the app again.");
+        snprintf(ready_now, sizeof ready_now, "%s", can_relaunch ? "Restart now" : "Exit now");
+        editing = 0;
+        cursor[P_UPDREADY] = 2;                           /* "Not now" */
+        page = P_UPDREADY;
+        prev_pad = 0xFFFF;                                /* a held button does not answer it */
+    }
+    last_state = st;
 }
 
 int eb_menu_update(uint16_t pad, int close_pressed)
 {
+    watch_install();
     if (!active) return 0;
     if (anim < 8) anim++;
     if (capturing) {
@@ -707,7 +753,10 @@ int eb_menu_update(uint16_t pad, int close_pressed)
     } else if (press & EBM_A) {
         switch (it->kind) {
         case K_CHOICE: editing = 1; edit_old = *it->value; break;
-        case K_PAGE: go_page(it->target); break;
+        case K_PAGE:
+            go_page(it->target);
+            if (it->target == P_UPDATES) auto_check();
+            break;
         case K_BIND: capturing = 1; capture_timer = 5 * 60; break;
         case K_ACTION:
             if (it->target == A_RESUME) active = 0;
@@ -738,6 +787,9 @@ int eb_menu_update(uint16_t pad, int close_pressed)
             } else if (it->target == A_GEAR_YES || it->target == A_GEAR_NO) {
                 ng_gear = it->target == A_GEAR_YES;
                 active = 0; modal = 0;
+            } else if (it->target == A_UPD_NOW) {
+                request = can_relaunch ? EB_REQ_RESTART : EB_REQ_EXIT;
+                active = 0;
             } else if (it->target == A_CONFIRM_YES) {
                 request = confirm_action == A_RESTART ? EB_REQ_RESTART : EB_REQ_EXIT;
                 active = 0;

@@ -9,6 +9,12 @@ section here.
 - **Play time.** The file screen's slot window and the in-game menu both
   show the slot's play time, as of its last save (the game's own frame
   counter, stored in the save).
+- **Updates checks by itself.** Opening Enhanced Options > Updates looks
+  for a new version straight away (Check now is still there).
+- **Restart prompt after installing.** When Download and install
+  finishes, a window asks "Restart now to start using it?" with **Not
+  now** / **Restart now** (on a console that cannot reopen the app:
+  **Exit now**), and a reminder below that unsaved progress will be lost.
 ### Changed
 - **A tidier Enhanced Options menu.** 3D view now lives inside Display
   (B from 3D view goes back to Display).

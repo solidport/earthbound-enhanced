@@ -59,8 +59,11 @@ way for those PCs, and Android is on the list too.
 ## Staying up to date 📬
 - The game checks for a new version when it starts (you can turn this off)
   and gives you a friendly nudge when one is ready.
-- Open **Enhanced Options > Updates > Download and install**, then choose
-  **Restart and update** (or **Exit and update** and open the game again).
+- Open **Enhanced Options > Updates**: it checks straight away. Choose
+  **Download and install**; when it is done, a window asks whether to
+  **Restart now** (save your game first: unsaved progress is lost). Choose
+  **Not now** to keep playing; **Restart and update** in the menu does it
+  later (or **Exit and update**, then open the game again).
 - Your saves and settings are kept.
 - New launchers (`earthbound-enhanced.wuhb`) install themselves too: they are
   put in place when the game closes (from 0.4.22 with launcher 5 or later).
@@ -84,8 +87,9 @@ way for those PCs, and Android is on the list too.
   - Game Session: the save page and slot you're playing, play time (as
     of your last save), game mode (Original or New Game+), randomizer
     mode and seed
-  - Updates: check for and install new versions (and see your launcher
-    version)
+  - Updates: checks for a new version as soon as you open it; Download
+    and install, then choose **Restart now** in the window that asks
+    (and see your launcher version)
   - Advanced: save logs to the SD card (kept under 4 MB)
   - Restart game and Exit game (each asks "Are you sure?")
 - **Item Randomizer** 🎲: when you start a new game, right after picking your
