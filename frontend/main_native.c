@@ -750,9 +750,9 @@ static void ngplus_frame(void)
 static uint16_t saves_frame(uint16_t pad)
 {
     static uint16_t prev_pad;
-    static int flip, flip_wait, back_to_flavour, back_wait;
+    static int flip, flip_wait;
     static uint16_t last_real = 0xFFFF;       /* last focused window (0xFFFF: none, skipped) */
-    static int auto_flavour, auto_wait, skip_auto;
+    static int ask_on_flavour, ask_wait, confirm_flavour, held_back;
     uint16_t focus = wram16(WR_FOCUS_WINDOW);
     uint16_t pressed = (uint16_t)(pad & ~prev_pad);
     prev_pad = pad;
@@ -760,39 +760,64 @@ static uint16_t saves_frame(uint16_t pad)
     if (focus != 0xFFFF) last_real = focus;
     int ng_slot = g_wram[WR_SAVE_SLOT];
     int new_file = ng_slot >= 1 && ng_slot <= 3 && !g_wram[WR_FILES_PRESENT + ng_slot - 1];
-    int naming = focus >= WIN_NAMING_BOX && focus <= WIN_NAMING_KEYBOARD;
     int was_naming = prev_real >= WIN_NAMING_BOX && prev_real <= WIN_NAMING_KEYBOARD;
 
-    /* B on the empty first name: the game goes back through the setup
-     * windows to the window flavour. The randomizer question sits between
-     * the two now, so confirm the flavour again for the player (the cursor
-     * is on the one they chose) and the question comes up. */
-    if (new_file && was_naming && focus == WIN_FILE_MAIN && !back_to_flavour) {
-        if (skip_auto) skip_auto = 0;              /* our own B from the question: stay on the flavour */
-        else { auto_flavour = 1; auto_wait = 0; eb_log("new game: back from naming, to the randomizer question"); }
+    /* The Item Randomizer question sits between the window flavour and
+     * naming. It opens over the flavour menu when A picks a flavour (the A
+     * is held back); answering it confirms the flavour for the game, B just
+     * closes it. B on the empty first name goes back through the game's
+     * setup windows to the flavour; the question then opens by itself. */
+    if (held_back) {                            /* the A that opened the question: until let go */
+        if (pad & (J_A | J_L | J_B)) pad &= (uint16_t)~(J_A | J_L | J_B);
+        else held_back = 0;
     }
-    if (auto_flavour) {
-        if (++auto_wait > 300) { auto_flavour = 0; return pad; }
-        if (auto_flavour == 1) { if (focus == WIN_FILE_FLAVOUR) auto_flavour = 2; return 0; }
-        if (++auto_flavour <= 36) return 0;          /* let the window take input */
-        if (auto_flavour <= 39) return J_A;
-        auto_flavour = 0;
+    if (confirm_flavour) {                      /* hand the held-back A to the game */
+        if (++confirm_flavour <= 3) return 0;
+        if (confirm_flavour <= 6) return J_A;
+        confirm_flavour = 0;
         return 0;
     }
-
-    if (back_to_flavour) {                    /* press B once naming is up */
-        if (++back_wait > 600) { back_to_flavour = 0; return pad; }
-        /* the naming screen takes input once its windows are up: wait a
-         * moment, then hold B for a few frames */
-        if (back_to_flavour == 1) {
-            if (focus == WIN_NAMING_KEYBOARD) back_to_flavour = 2;
-            else if (focus == WIN_NAMING_KEYBOARD - 1)           /* "Please name him." waits for a button */
-                return (back_wait % 10) < 3 ? J_B : 0;
+    if (new_file && was_naming && focus == WIN_FILE_MAIN) {
+        ask_on_flavour = 1; ask_wait = 0;
+        eb_log("new game: back from naming, to the randomizer question");
+    }
+    int ask = 0;
+    if (new_file && focus == WIN_FILE_FLAVOUR) {
+        if (ask_on_flavour && ++ask_wait >= 20) { ask = 1; ask_on_flavour = 0; }   /* once the window is drawn */
+        else if (pressed & (J_A | J_L)) ask = 1;
+        if (ask_on_flavour || ask) pad = 0;
+    } else if (ask_on_flavour && focus != WIN_FILE_MAIN && focus != 0xFFFF && focus != 0x18 && focus != WIN_FILE_MUSIC) {
+        ask_on_flavour = 0;                     /* went somewhere else */
+    }
+    if (ask) {
+        int slot = ng_slot;
+        held_back = 1;
+        open_menu_kind(MENU_NEWGAME);
+        int mode = eb_menu_newgame_mode();
+        if (mode < 0) {                          /* B: stay on the flavour menu */
+            eb_log("new game: back to the window flavour");
             return 0;
         }
-        if (++back_to_flavour <= 22) return 0;
-        if (back_to_flavour <= 25) { skip_auto = 1; return J_B; }
-        back_to_flavour = 0;
+        eb_slot_meta m;
+        memset(&m, 0, sizeof m);
+        if (mode > EB_RANDO_ORIGINAL) {
+            eb_rando_defaults(&m.rando, fresh_seed());
+            m.rando.mode = (eb_rando_mode)mode;
+        }
+        ngp_apply = 0;
+        if (ngp_load(cur_page, slot, &ngp_new)) {          /* this slot was set up for New Game+ */
+            open_menu_kind(MENU_GEAR);
+            ngp_new.gear = eb_menu_gear_answer() == 1;
+            ngp_store(cur_page, slot, &ngp_new);
+            m.ngplus = (int)ngp_new.cycle;
+            ngp_apply = 1; ngp_apply_wait = 0; ngp_saw_confirm = 0;
+        }
+        if (saves_set(cur_page, slot, &m) != 0) eb_log("saves: ERROR could not write slots.ini");
+        char lab[40];
+        saves_label(&m, lab, sizeof lab);
+        eb_log("new game: page %d slot %d, %s", cur_page, slot, lab);
+        slot_key = -1;                            /* apply below */
+        confirm_flavour = 1;
         return 0;
     }
 
@@ -826,45 +851,6 @@ static uint16_t saves_frame(uint16_t pad)
         pad &= (uint16_t)~(J_L | J_R);           /* L would confirm in the game's menus */
     } else {
         page_banner[0] = 0;
-    }
-
-    /* 2. the window flavour of a new game was just chosen: the naming
-     *    windows open right after it (B there goes back to sound setting
-     *    instead, never to naming) */
-    if (prev_real == WIN_FILE_FLAVOUR && naming) {
-        int slot = ng_slot;
-        if (new_file) {
-            open_menu_kind(MENU_NEWGAME);
-            int mode = eb_menu_newgame_mode();
-            if (mode == -2) {
-                /* B: the game is on its way to naming; a B on the empty
-                 * first name takes it back to the window flavour menu,
-                 * which asks this question again once a flavour is picked */
-                eb_log("new game: back to the window flavour");
-                back_to_flavour = 1; back_wait = 0;
-                return 0;
-            }
-            eb_slot_meta m;
-            memset(&m, 0, sizeof m);
-            if (mode > EB_RANDO_ORIGINAL) {
-                eb_rando_defaults(&m.rando, fresh_seed());
-                m.rando.mode = (eb_rando_mode)mode;
-            }
-            ngp_apply = 0;
-            if (ngp_load(cur_page, slot, &ngp_new)) {          /* this slot was set up for New Game+ */
-                open_menu_kind(MENU_GEAR);
-                ngp_new.gear = eb_menu_gear_answer() == 1;
-                ngp_store(cur_page, slot, &ngp_new);
-                m.ngplus = (int)ngp_new.cycle;
-                ngp_apply = 1; ngp_apply_wait = 0; ngp_saw_confirm = 0;
-            }
-            if (saves_set(cur_page, slot, &m) != 0) eb_log("saves: ERROR could not write slots.ini");
-            char lab[40];
-            saves_label(&m, lab, sizeof lab);
-            eb_log("new game: page %d slot %d, %s", cur_page, slot, lab);
-            slot_key = -1;                            /* apply below */
-            pad = 0;
-        }
     }
 
     ngplus_frame();

@@ -4,6 +4,20 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.27] - 2026-12-08
+### Added
+- **Home Menu art:** an icon and TV / GamePad boot images for the Wii U
+  (launcher 9). Original artwork drawn for this project (a night sky, a
+  little hill town and a falling meteorite), no game graphics. Made by
+  `tools/art/make_art.py`. Updating in the game installs the new launcher
+  (Updates: "A new launcher is available").
+### Fixed
+- **B in the Item Randomizer question** now closes it and you are straight
+  back on "Which style of windows do you prefer?", with no flash of the
+  naming screen. The question now opens over the flavour menu when you pick
+  a flavour; answering it confirms the flavour and naming starts.
+  B on "Please name him" still brings the question back.
+
 ## [0.4.26] - 2026-12-08
 ### Fixed
 - New-game setup with the randomizer question now goes both ways cleanly:

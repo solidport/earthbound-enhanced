@@ -142,7 +142,10 @@ if(EB_WIIU)
     wut_create_wuhb(earthbound-enhanced
         NAME "EarthBound Enhanced"
         SHORTNAME "EarthBound+"
-        AUTHOR "solidport")
+        AUTHOR "solidport"
+        ICON "${CMAKE_CURRENT_SOURCE_DIR}/wiiu/art/icon.png"
+        TVSPLASH "${CMAKE_CURRENT_SOURCE_DIR}/wiiu/art/tv.png"
+        DRCSPLASH "${CMAKE_CURRENT_SOURCE_DIR}/wiiu/art/drc.png")
 
     # M0 controller/ROM diagnostics, kept as a separate app for testing
     add_executable(earthbound-diag wiiu/main.c wiiu/log.c)
