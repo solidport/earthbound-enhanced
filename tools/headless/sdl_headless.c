@@ -2,7 +2,7 @@
  * runs headless for testing: no window, no sound, keyboard driven by a
  * script, and the presented pictures written to disk. Development only.
  *
- *   EB_KEYS="frames:keys,..."  keys held per presented frame (X=A Z=B
+ *   EB_KEYS="frames:keys,..."  keys held per presented frame (M=F1 menu, X=A Z=B
  *                               Q=L W=R U D L R arrows, E=Start), "-" none
  *   EB_SHOTS="from,every,dir"  write presented frame n (n>=from, every N) as PPM
  *   EB_FRAMES=n                 quit after n presented frames
@@ -20,7 +20,7 @@ static uint16_t shot[340 * 224];
 
 typedef struct { int frames; char k[16]; } step_t;
 static step_t steps[4096];
-static int nsteps, ready;
+static int nsteps, ready, f1_step = -1, f1_sent = -1;   /* 'M': press F1 (Enhanced Options) once */
 
 static void parse(void)
 {
@@ -56,6 +56,7 @@ static void set_keys(unsigned n)
                 case 'L': keys[SDL_SCANCODE_LEFT] = 1; break;
                 case 'R': keys[SDL_SCANCODE_RIGHT] = 1; break;
                 case 'E': keys[SDL_SCANCODE_RETURN] = 1; break;
+                case 'M': f1_step = i; break;
                 default: break;
             }
             return;
@@ -130,6 +131,11 @@ int SDL_PollEvent(SDL_Event *e)
 {
     static unsigned quit_at;
     if (!quit_at) { const char *s = getenv("EB_FRAMES"); quit_at = s ? (unsigned)atoi(s) : 100000; }
+    if (f1_step >= 0 && f1_step != f1_sent && e) {
+        f1_sent = f1_step;
+        memset(e, 0, sizeof *e); e->type = SDL_KEYDOWN; e->key.keysym.scancode = SDL_SCANCODE_F1;
+        return 1;
+    }
     static int sent;
     if (presents >= quit_at && e && !sent) { sent = 1; memset(e, 0, sizeof *e); e->type = SDL_QUIT; return 1; }
     return 0;

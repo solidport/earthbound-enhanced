@@ -7,9 +7,40 @@
 #include <string.h>
 
 #define SLOTS_FILE EB_SAVE_DIR "/slots.ini"
+#define TIMES_FILE EB_SAVE_DIR "/slottimes.ini"
 
 static eb_slot_meta meta[EB_SAVE_PAGES + 1][4];
 static unsigned char has[EB_SAVE_PAGES + 1][4];
+static long long saved_at[EB_SAVE_PAGES + 1][4];
+
+static int write_times(void)
+{
+    char tmp[256];
+    snprintf(tmp, sizeof tmp, "%s.tmp", TIMES_FILE);
+    FILE *f = fopen(tmp, "w");
+    if (!f) return -1;
+    fprintf(f, "# EarthBound Enhanced: when each save slot was last saved (seconds since 1970).\n");
+    for (int p = 1; p <= EB_SAVE_PAGES; p++)
+        for (int s = 1; s <= 3; s++)
+            if (saved_at[p][s]) fprintf(f, "page%d.slot%d=%lld\n", p, s, saved_at[p][s]);
+    if (fclose(f) != 0) return -1;
+    remove(TIMES_FILE);
+    return rename(tmp, TIMES_FILE);
+}
+
+long long saves_time_get(int page, int slot)
+{
+    if (page < 1 || page > EB_SAVE_PAGES || slot < 1 || slot > 3) return 0;
+    return saved_at[page][slot];
+}
+
+int saves_time_set(int page, int slot, long long t)
+{
+    if (page < 1 || page > EB_SAVE_PAGES || slot < 1 || slot > 3) return -1;
+    if (saved_at[page][slot] == t) return 0;
+    saved_at[page][slot] = t;
+    return write_times();
+}
 
 const char *saves_mode_name(eb_rando_mode m) { return prof_mode_name(m); }
 
@@ -110,6 +141,18 @@ int saves_init(void)
 {
     memset(meta, 0, sizeof meta);
     memset(has, 0, sizeof has);
+    memset(saved_at, 0, sizeof saved_at);
+    FILE *tf = fopen(TIMES_FILE, "r");
+    if (tf) {
+        char line[96];
+        while (fgets(line, sizeof line, tf)) {
+            int p, s;
+            long long t;
+            if (sscanf(line, "page%d.slot%d=%lld", &p, &s, &t) != 3) continue;
+            if (p >= 1 && p <= EB_SAVE_PAGES && s >= 1 && s <= 3 && t > 0) saved_at[p][s] = t;
+        }
+        fclose(tf);
+    }
     FILE *f = fopen(SLOTS_FILE, "r");
     if (f) {
         char line[160];

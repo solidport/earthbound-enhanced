@@ -28,6 +28,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <sys/stat.h>
 #include <dirent.h>
 #ifndef __WIIU__
 #ifdef _WIN32
@@ -58,7 +59,7 @@ static SDL_Texture *tex_scan;     /* scanline pattern */
 static uint16_t frame_buf[256 * 224];   /* game picture plus overlays */
 /* A page flip rebuilds the file list behind a still picture of the old one,
  * so the player sees a clean swap instead of the game reprinting it. */
-static int hold_frames;
+static int hold_frames, hold_panel;     /* hold_panel: the slot window stays up too */
 static uint16_t held_frame[256 * 224], held_wide[EB_WIDE_W * 224];
 static int input_hold;            /* ignore the pad until all buttons are let go */
 static double fps_now = 60.0;
@@ -99,7 +100,7 @@ static char sram_path[256] = EB_SRAM_FILE;      /* the save page's file (saves.c
 static char page_banner[40];                    /* "L  Page 2 of 8  R" on the file screen */
 static int cur_page = 1;                        /* save page, 1..EB_SAVE_PAGES */
 #define SLOT_PANEL_Y 86
-static char slot_info1[48], slot_info2[48];
+static char slot_info1[48], slot_info2[48], slot_info3[48];
 static int file_list_ready;                     /* the file list is on screen (not fading in) */
 static int keep_cursor;                         /* put the file cursor back after a slot's menu */     /* window under the file list: the slot under the cursor */
 static int keep_toast;                          /* show the toast after a restart too */
@@ -134,6 +135,13 @@ static void replay_mark_start(void)
 static void sram_flush(void)
 {
     if (memcmp(sram_copy, g_sram, sizeof g_sram) == 0) return;
+    for (int sl = 1; sl <= 3; sl++) {             /* note when each changed slot was saved */
+        size_t at = (size_t)(sl - 1) * 0xA00;
+        if (memcmp(sram_copy + at, g_sram + at, 0xA00) == 0) continue;
+        int used = 0;
+        for (size_t i = 32; i < 0x500 && !used; i++) used = g_sram[at + i] != 0;   /* past the block header */
+        saves_time_set(cur_page, sl, used ? (long long)time(NULL) : 0);
+    }
     char tmp[512];
     snprintf(tmp, sizeof tmp, "%s.tmp", sram_path);
     FILE *f = fopen(tmp, "wb");
@@ -494,11 +502,11 @@ static void present_game(const uint16_t *center)
     const char *toast_msg = toast_frames > 0 ? toast_text : page_banner;
     int panel = slot_info1[0] && !eb_menu_active();
     const uint16_t *wide_src = g_frame_wide;
-    if (hold_frames > 0 && center == g_frame) { center = held_frame; wide_src = held_wide; panel = 0; }
+    if (hold_frames > 0 && center == g_frame) { center = held_frame; wide_src = held_wide; if (!hold_panel) panel = 0; }
     if (g_settings.picture_size != EB_SIZE_WIDE || !tex_wide || g_wide_margin != EB_WIDE_MARGIN || wide_wait) {
         if ((g_settings.show_fps || toast || panel) && !eb_menu_active()) {
             if (center != frame_buf) memcpy(frame_buf, center, sizeof frame_buf);
-            if (panel) eb_draw_panel(frame_buf, 256, SLOT_PANEL_Y, slot_info1, slot_info2, 0);
+            if (panel) eb_draw_panel(frame_buf, 256, SLOT_PANEL_Y, slot_info1, slot_info2, slot_info3, 0);
             if (g_settings.show_fps) eb_draw_fps(frame_buf, 256, fps_now);
             if (toast) eb_draw_toast(frame_buf, 256, toast_msg);
             center = frame_buf;
@@ -512,7 +520,7 @@ static void present_game(const uint16_t *center)
         for (int y = 0; y < 224; y++)
             memcpy(&wide_buf[y * EB_WIDE_W + EB_WIDE_MARGIN], &center[y * 256], 256 * 2);
     if (g_settings.show_fps && !eb_menu_active()) eb_draw_fps(wide_buf, EB_WIDE_W, fps_now);
-    if (panel) eb_draw_panel(wide_buf, EB_WIDE_W, SLOT_PANEL_Y, slot_info1, slot_info2, 0);
+    if (panel) eb_draw_panel(wide_buf, EB_WIDE_W, SLOT_PANEL_Y, slot_info1, slot_info2, slot_info3, 0);
     if (toast) eb_draw_toast(wide_buf, EB_WIDE_W, toast_msg);
     present(wide_buf, EB_WIDE_W);
 }
@@ -525,6 +533,7 @@ static void present_game(const uint16_t *center)
 #define WR_SAVE_SLOT     0xB4A1          /* CURRENT_SAVE_SLOT, 1..3 */
 #define WR_FILES_PRESENT 0xB49E          /* SAVE_FILES_PRESENT[3] */
 #define WIN_FILE_MAIN    0x13            /* WINDOW::FILE_SELECT_MAIN */
+#define WIN_FILE_SLOT    0x14            /* the slot's Continue / Copy / Delete / Set Up */
 #define WIN_FILE_MUSIC   0x19            /* WINDOW::FILE_SELECT_MUSIC_MODE */
 #define WIN_FILE_FLAVOUR 0x32            /* WINDOW::FILE_SELECT_FLAVOUR_CHOICE */
 #define WIN_NAMING_BOX   0x1A            /* WINDOW::FILE_SELECT_NAMING_NAME_BOX */
@@ -589,21 +598,29 @@ static void apply_slot(const eb_rando_settings *r, int ngplus)
 
 static void refresh_game_info(void)
 {
-    char l1[48], l2[48], l3[48];
+    char l1[48], l2[48] = "", l3[48] = "", l4[48] = "";
     int slot = g_wram[WR_SAVE_SLOT];
-    snprintf(l1, sizeof l1, "Save page %d of %d", cur_page, EB_SAVE_PAGES);
     if (slot >= 1 && slot <= 3) {
         eb_slot_meta m;
         saves_get(cur_page, slot, &m);
-        char lab[40];
-        saves_label(&m, lab, sizeof lab);
-        snprintf(l2, sizeof l2, "Slot %d: %s", slot, lab);
-        snprintf(l3, sizeof l3, "%s", m.rando.mode != EB_RANDO_ORIGINAL ? "Randomizer locked for this save." : "");
+        snprintf(l1, sizeof l1, "Save: page %d, slot %d", cur_page, slot);
+        if (m.ngplus == 1) snprintf(l2, sizeof l2, "Game mode: New Game+");
+        else if (m.ngplus > 1) snprintf(l2, sizeof l2, "Game mode: NG+%d", m.ngplus);
+        else snprintf(l2, sizeof l2, "Game mode: Original (first play)");
+        if (m.rando.mode != EB_RANDO_ORIGINAL) {
+            char code[12];
+            eb_rando_seed_code(m.rando.seed, code);
+            snprintf(l3, sizeof l3, "Randomizer mode: %s", saves_mode_name(m.rando.mode));
+            snprintf(l4, sizeof l4, "Randomizer seed: %s", code);
+        } else {
+            snprintf(l3, sizeof l3, "Randomizer mode: Off");
+            snprintf(l4, sizeof l4, "Randomizer seed: none");
+        }
     } else {
+        snprintf(l1, sizeof l1, "Save page %d of %d", cur_page, EB_SAVE_PAGES);
         snprintf(l2, sizeof l2, "No save loaded yet");
-        l3[0] = 0;
     }
-    eb_menu_set_game_info(l1, l2, l3);
+    eb_menu_set_game_info(l1, l2, l3, l4);
 }
 
 /* the save page in g_sram and the file the game saves to */
@@ -766,19 +783,37 @@ static void ngplus_frame(void)
 #define WR_WINDOW_STATS      0x8650
 #define WINDOW_STATS_SIZE    82
 #define WS_TEXT_Y            16
+/* When the slot on the current page was last saved, as "09/Dec/2026, 21:40".
+ * Saves from before this was recorded show the save file's own time. */
+static int slot_saved_text(int slot, char *out, size_t cap)
+{
+    long long t = saves_time_get(cur_page, slot);
+    if (!t) {
+        struct stat st;
+        if (stat(sram_path, &st) != 0) return 0;
+        t = (long long)st.st_mtime;
+    }
+    time_t tt = (time_t)t;
+    struct tm *tm = localtime(&tt);
+    if (!tm) return 0;
+    static const char *const mon[12] = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
+    snprintf(out, cap, "%02d/%s/%04d, %02d:%02d", tm->tm_mday, mon[tm->tm_mon % 12], tm->tm_year + 1900, tm->tm_hour, tm->tm_min);
+    return 1;
+}
+
 static void slot_panel(void)
 {
     static int last_key = -1;
     static unsigned last_frame;
     uint16_t idx = wram16(WR_OPEN_WINDOW_TABLE + WIN_FILE_MAIN * 2);
-    if (idx == 0xFFFF || idx > 40) { slot_info1[0] = slot_info2[0] = 0; return; }
+    if (idx == 0xFFFF || idx > 40) { slot_info1[0] = slot_info2[0] = slot_info3[0] = 0; return; }
     int slot = wram16(WR_WINDOW_STATS + idx * WINDOW_STATS_SIZE + WS_TEXT_Y) + 1;
     if (slot < 1 || slot > 3) return;
     int key = cur_page * 4 + slot;              /* files are read only when the cursor moves (or once a second) */
     if (key == last_key && g_hw.frame - last_frame < 60 && slot_info1[0]) return;
     last_key = key;
     last_frame = g_hw.frame;
-    slot_info1[0] = slot_info2[0] = 0;
+    slot_info1[0] = slot_info2[0] = slot_info3[0] = 0;
     eb_slot_meta m;
     saves_get(cur_page, slot, &m);
     eb_ngplus_carry c;
@@ -794,13 +829,12 @@ static void slot_panel(void)
     }
     if (m.ngplus) snprintf(slot_info1, sizeof slot_info1, "Slot %d: New Game+ %d", slot, m.ngplus);
     else snprintf(slot_info1, sizeof slot_info1, "Slot %d: Original game", slot);
-    if (m.rando.mode != EB_RANDO_ORIGINAL) {
-        char code[12];
-        eb_rando_seed_code(m.rando.seed, code);
-        snprintf(slot_info2, sizeof slot_info2, "Randomizer: %s   %s", saves_mode_name(m.rando.mode), code);
-    } else {
-        snprintf(slot_info2, sizeof slot_info2, "Randomizer: off");
-    }
+    char when[32];
+    if (slot_saved_text(slot, when, sizeof when)) snprintf(slot_info2, sizeof slot_info2, "Date: %s", when);
+    if (m.rando.mode != EB_RANDO_ORIGINAL)
+        snprintf(slot_info3, sizeof slot_info3, "Randomizer: %s Mode", saves_mode_name(m.rando.mode));
+    else
+        snprintf(slot_info3, sizeof slot_info3, "Randomizer: Off");
 }
 
 /* Back on the file list after a slot's menu (B on Continue/Copy/Delete,
@@ -947,20 +981,50 @@ static uint16_t saves_frame(uint16_t pad)
         return out;
     }
     if (focus == WIN_FILE_MAIN && (pressed & (J_A | J_L))) file_cursor_remember();
+    /* Opening a slot (A) and backing out (B): the game rebuilds the whole
+     * list, reprinting it for a moment with the row still highlighted.
+     * Keep showing the list as it was when A was pressed until the rebuilt
+     * one is up; with the cursor kept on the slot, they look the same. */
+    static int list_snap;                        /* held_frame has the list as A was pressed */
+    static int keep_until_menu;
+    static char snap_info1[sizeof slot_info1], snap_info2[sizeof slot_info2], snap_info3[sizeof slot_info3];
+    if (focus == WIN_FILE_MAIN && file_list_ready && (pressed & (J_A | J_L)) && !hold_frames) {
+        memcpy(held_frame, g_frame, sizeof held_frame);
+        memcpy(held_wide, g_frame_wide, sizeof held_wide);
+        memcpy(snap_info1, slot_info1, sizeof snap_info1);
+        memcpy(snap_info2, slot_info2, sizeof snap_info2);
+        memcpy(snap_info3, slot_info3, sizeof snap_info3);
+        list_snap = 1;
+    } else if (focus != WIN_FILE_MAIN && focus != WIN_FILE_SLOT && focus != 0xFFFF) {
+        list_snap = 0;                           /* went on (Copy, Delete, Set Up, playing) */
+    }
+    if (focus == WIN_FILE_SLOT && (pressed & J_B) && list_snap) {
+        hold_frames = 90; hold_panel = 1; list_snap = 0;
+        memcpy(slot_info1, snap_info1, sizeof slot_info1);
+        memcpy(slot_info2, snap_info2, sizeof slot_info2);
+        memcpy(slot_info3, snap_info3, sizeof slot_info3);
+        snprintf(page_banner, sizeof page_banner, "L  Page %d of %d  R", cur_page, EB_SAVE_PAGES);
+    }
+    if (hold_frames && focus != WIN_FILE_MAIN && focus != WIN_FILE_SLOT && focus != 0xFFFF) hold_frames = 0;
     {   /* The slot window and page line, only while the list is on screen
          * and waiting for the player: the game prints the list with
          * INSTANT_PRINTING set (its text cursor visits every line then, and
          * the window is shown only once it is done); the menu clears it. */
         static int ready_frames;
-        if (hold_frames > 0 && (--hold_frames == 0 || focus != WIN_FILE_MAIN)) hold_frames = 0;
+        if (hold_frames > 0 && (--hold_frames == 0 || (!hold_panel && focus != WIN_FILE_MAIN))) hold_frames = 0;
         int now = focus == WIN_FILE_MAIN && !g_wram[WR_INSTANT_PRINTING] && g_ppu.reg[0x00] == 0x0F;
         /* The picture lags the game by a frame: wait until the list has
          * been drawn before showing anything beside it. */
         ready_frames = now ? ready_frames + 1 : 0;
         int ready = ready_frames >= 2;
+        /* A on a slot: its menu takes a few frames to appear; keep the slot
+         * window up until it does, so nothing blinks in between */
+        static int settle;
+        settle = g_wram[WR_INSTANT_PRINTING] ? 0 : settle + 1;
+        keep_until_menu = focus == WIN_FILE_SLOT && list_snap && settle < 2;
         if (ready) slot_panel();
-        else slot_info1[0] = slot_info2[0] = 0;
-        if (!ready) page_banner[0] = 0;
+        else if (!(hold_frames && hold_panel) && !keep_until_menu) slot_info1[0] = slot_info2[0] = slot_info3[0] = 0;
+        if (!ready && !hold_frames && !keep_until_menu) page_banner[0] = 0;
         file_list_ready = ready;
         if (ready) hold_frames = 0;              /* the new list is up: let it show */
     }
@@ -980,13 +1044,14 @@ static uint16_t saves_frame(uint16_t pad)
             flip = 1; flip_wait = 0;
             memcpy(held_frame, g_frame, sizeof held_frame);
             memcpy(held_wide, g_frame_wide, sizeof held_wide);
-            hold_frames = 150;                    /* at most 2.5 s, whatever happens */
-            slot_info1[0] = slot_info2[0] = 0;
+            hold_frames = 150; hold_panel = 0;    /* at most 2.5 s, whatever happens */
+            list_snap = 0;
+            slot_info1[0] = slot_info2[0] = slot_info3[0] = 0;
             snprintf(page_banner, sizeof page_banner, "L  Page %d of %d  R", cur_page, EB_SAVE_PAGES);
             return 0;
         }
         pad &= (uint16_t)~(J_L | J_R);           /* L would confirm in the game's menus */
-    } else {
+    } else if (!hold_frames && !keep_until_menu) {
         page_banner[0] = 0;
     }
 

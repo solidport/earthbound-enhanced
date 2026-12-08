@@ -77,8 +77,8 @@ way for those PCs, and Android is on the list too.
   - Sound: volume
   - Controls: remap every game button, left stick on/off
   - Interface: FPS counter
-  - This game: the save page and slot you're playing, its randomizer and
-    New Game+ cycle
+  - This game: the save page and slot you're playing, its game mode
+    (Original or New Game+), randomizer mode and seed
   - Updates: check for and install new versions (and see your launcher
     version)
   - Advanced: save logs to the SD card (kept under 4 MB)
@@ -88,7 +88,9 @@ way for those PCs, and Android is on the list too.
   shops and enemy drops get shaken up; key items never move, so the story
   always works. The choice sticks to that save.
 - **24 save slots** 💾: press **L** or **R** on the file screen to flip
-  through 8 pages of 3.
+  through 8 pages of 3. A little window under the list shows the slot
+  you're on: Original game or New Game+, when it was last saved, and its
+  randomizer mode.
 - **New Game+** 🌟: finish the game and keep your party's levels and stats
   (and, if you like, your gear and money) for another adventure, with
   tougher enemies every time around.

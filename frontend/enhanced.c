@@ -213,17 +213,20 @@ void eb_draw_fps(uint16_t *buf, int width, double fps)
 
 /* A small EarthBound-style window with up to two lines, centred over the
  * original 256 columns (also in a 16:9 picture). */
-void eb_draw_panel(uint16_t *buf, int width, int y, const char *l1, const char *l2, uint16_t c2)
+void eb_draw_panel(uint16_t *buf, int width, int y, const char *l1, const char *l2, const char *l3, uint16_t c2)
 {
+    const char *more[2] = { l2, l3 };
+    int nmore = 0;
+    for (int i = 0; i < 2; i++) if (more[i] && *more[i]) more[nmore++] = more[i];
     draw_w = width;
     int w = eb_text_width(l1);
-    if (l2 && eb_text_width(l2) > w) w = eb_text_width(l2);
+    for (int i = 0; i < nmore; i++) if (eb_text_width(more[i]) > w) w = eb_text_width(more[i]);
     w += 20;
     if (w > 248) w = 248;
-    int x = (width - w) / 2, h = l2 && *l2 ? 38 : 24;
+    int x = (width - w) / 2, h = 24 + 14 * nmore;
     window(buf, x, y, w, h);
     eb_draw_text(buf, x + 10, y + 6, l1, C_WHITE);
-    if (l2 && *l2) eb_draw_text(buf, x + 10, y + 20, l2, c2 ? c2 : C_GOLD);
+    for (int i = 0; i < nmore; i++) eb_draw_text(buf, x + 10, y + 20 + 14 * i, more[i], c2 ? c2 : C_GOLD);
     draw_w = EB_SCR_W;
 }
 
@@ -275,7 +278,7 @@ static char exit_label[32] = "Exit game";
 static char confirm_title[32] = "", confirm_line1[48] = "", confirm_line2[48] = "";
 static int confirm_action, request, can_relaunch;
 /* "This game" page and the questions asked in the game's own new-game setup */
-static char game_line1[48] = "", game_line2[48] = "", game_line3[48] = "";
+static char game_line1[48] = "", game_line2[48] = "", game_line3[48] = "", game_line4[48] = "";
 static int modal, ng_mode = -1, ng_gear = -1, ngp_slot = -1;
 static char ngp_label[3][48];
 static const char installed_line[] = "Installed version: " EB_VERSION_STRING;
@@ -309,8 +312,9 @@ static void refresh_update_lines(void)
 
 void eb_menu_set_can_relaunch(int yes) { can_relaunch = yes; }
 
-void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3)
+void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3, const char *l4)
 {
+    snprintf(game_line4, sizeof game_line4, "%s", l4 ? l4 : "");
     snprintf(game_line1, sizeof game_line1, "%s", l1 ? l1 : "");
     snprintf(game_line2, sizeof game_line2, "%s", l2 ? l2 : "");
     snprintf(game_line3, sizeof game_line3, "%s", l3 ? l3 : "");
@@ -386,7 +390,7 @@ static void build_pages(void)
         { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "Volume." },
         { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what." },
         { K_PAGE, "Interface", 0, 0, 0, P_INTERFACE, "On-screen information." },
-        { K_PAGE, "This game", 0, 0, 0, P_GAMEINFO, "Save page, slot and randomizer." },
+        { K_PAGE, "This game", 0, 0, 0, P_GAMEINFO, "Save slot, game mode and randomizer." },
         { K_PAGE, updates_label, 0, 0, 0, P_UPDATES, "Check for and install new versions." },
         { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Log files." },
         { K_PAGE, "About", 0, 0, 0, P_ABOUT, "Version and help." },
@@ -455,7 +459,7 @@ static void build_pages(void)
         { K_TEXT, game_line1, 0, 0, 0, 0, "" },
         { K_TEXT, game_line2, 0, 0, 0, 0, "" },
         { K_TEXT, game_line3, 0, 0, 0, 0, "" },
-        { K_TEXT, "More slots: L or R on the file screen.", 0, 0, 0, 0, "" },
+        { K_TEXT, game_line4, 0, 0, 0, 0, "" },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
     }, 5 };
 

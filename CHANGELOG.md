@@ -4,6 +4,24 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.36] - 2026-12-09
+### Changed
+- **Slot window:** a new **Date** line shows when the slot was last saved,
+  e.g. "Date: 09/Dec/2026, 21:40". Saves from before this version show
+  the save file's time until they're next saved. The randomizer line now
+  reads "Randomizer: Chaos Mode" (or "Randomizer: Off"), and the seed has
+  moved to Enhanced Options > This game.
+- **Enhanced Options > This game** now lists the save (page and slot), the
+  game mode (Original (first play), New Game+, NG+2, ...), the randomizer
+  mode and the randomizer seed. The extra hint lines are gone.
+### Fixed
+- **No more flicker when backing out of a slot.** After A on a slot and B
+  to return, the game rebuilds the list and briefly shows the row still
+  highlighted, without its cursor. The list now stays exactly as you left
+  it, slot window included, until the rebuilt list is ready. Opening a
+  slot's menu no longer blinks the slot window off a few frames early
+  either.
+
 ## [0.4.35] - 2026-12-09
 ### Fixed
 - **Scratchy sound.** Some instruments and sound effects had a harsh,
