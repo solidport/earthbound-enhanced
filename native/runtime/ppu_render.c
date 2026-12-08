@@ -318,6 +318,7 @@ void ppu_render_line(int y)
     /* Line 224 often holds leftovers from the tile maps (EarthBound never
      * clears that row); TVs hid it in the overscan, the GamePad shows it. */
     if (y == 224) inidisp |= 0x80;
+    if (y == 224 && M) wide_clip_frame(M, 223);       /* lines 1-223 are drawn */
     if (inidisp & 0x80) {
         memset(out, 0, (size_t)W * 2);
         if (M) memset(&g_frame[(y - 1) * 256], 0, 256 * 2);
@@ -397,6 +398,5 @@ void ppu_render_line(int y)
         memset(out, 0, (size_t)M * 2);
         memset(out + M + 256, 0, (size_t)M * 2);
     }
-    if (M && g_wide_indoors) wide_clip_line(out, y, M);
     if (M) memcpy(&g_frame[(y - 1) * 256], out + M, 256 * 2);
 }

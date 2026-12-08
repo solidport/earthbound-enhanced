@@ -62,7 +62,7 @@ static void build_kernel(void)
         double t = p / 256.0, w[4], sum = 0;
         for (int i = 0; i < 4; i++) {
             double d = (i - 2) + (1.0 - t);      /* distance from sample i */
-            w[i] = exp(-(d * d) / (2.0 * 0.55 * 0.55));
+            w[i] = exp(-(d * d) / (2.0 * 0.622 * 0.622));   /* width matched to the chip's response */
             sum += w[i];
         }
         int acc = 0;
@@ -80,7 +80,7 @@ static void decode_block(voice_t *v)
     int shift = hdr >> 4, filter = (hdr >> 2) & 3;
     v->block_end = hdr & 1;
     v->block_loop = hdr & 2;
-    int p1 = v->hist[3], p2 = v->hist[2];
+    int p1 = v->block[15], p2 = v->block[14];        /* the previous block's last two */
     for (int i = 0; i < 16; i++) {
         uint8_t byte = g_aram[(uint16_t)(v->brr_addr + 1 + i / 2)];
         int n = (i & 1) ? (byte & 0x0F) : (byte >> 4);
@@ -108,6 +108,7 @@ static void key_on(int i)
     uint16_t entry = (uint16_t)(dir + VREG(i, 4) * 4);
     v->brr_addr = (uint16_t)(g_aram[entry] | g_aram[(uint16_t)(entry + 1)] << 8);
     memset(v->hist, 0, sizeof v->hist);
+    memset(v->block, 0, sizeof v->block);
     v->pos = 0;
     v->env = 0;
     v->env_mode = ENV_ATTACK;
@@ -238,10 +239,10 @@ static void dsp_sample(void)
 
         int l = (v->out * (int8_t)VREG(i, 0)) >> 7;
         int r = (v->out * (int8_t)VREG(i, 1)) >> 7;
-        main_l += l; main_r += r;
-        if (eon & (1 << i)) { echo_l += l; echo_r += r; }
+        /* the chip saturates after adding each voice */
+        main_l = clamp16(main_l + l); main_r = clamp16(main_r + r);
+        if (eon & (1 << i)) { echo_l = clamp16(echo_l + l); echo_r = clamp16(echo_r + r); }
     }
-    main_l = clamp16(main_l); main_r = clamp16(main_r);
 
     /* echo: read buffer, FIR, feedback, write back */
     uint16_t esa = (uint16_t)(regs[0x6D] << 8);

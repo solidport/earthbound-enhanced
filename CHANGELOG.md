@@ -4,6 +4,20 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.35] - 2026-12-09
+### Fixed
+- **Scratchy sound.** Some instruments and sound effects had a harsh,
+  scraping edge, for example outside Ness's house in the morning and on
+  certain notes of the Onett music. A sound chip decoding bug was feeding
+  the wrong earlier sample into the decoder's filters. That is fixed, and
+  the smoothing between samples now matches the real chip more closely.
+  Music is now much closer to the original console.
+- **Black boxes at cave entrances (widescreen).** Inside caves, a cave
+  entrance near the screen edge could blank out everything beyond it on that
+  side. The widescreen sides now only stop at the large dark areas between
+  rooms, so a cave entrance or dark doorway no longer hides the room
+  around it.
+
 ## [0.4.34] - 2026-12-08
 ### Fixed
 - **File screen polish.** The slot window no longer shows up before the save

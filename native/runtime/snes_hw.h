@@ -64,7 +64,7 @@ extern int g_wide_margin;
 extern uint8_t g_wide_bg_mask;       /* BG layers widened this frame (widescreen.c) */
 extern int g_wide_overworld;
 extern int g_wide_indoors;
-void wide_clip_line(uint16_t *out, int y, int margin);
+void wide_clip_frame(int margin, int lines);   /* indoors: hide what lies past the room's darkness */
 void wide_frame_start(void);
 uint16_t wide_map_entry(int bg, int tx, int ty);
 int  wide_check_visible(int *total);

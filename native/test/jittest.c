@@ -16,6 +16,7 @@
  *                          (needs -DJT_RANDO)
  *   EB_DUMP_DIR, EB_DUMP_FROM, EB_DUMP_EVERY   write pictures (PPM) there
  *   EB_QUIET=1             no per-frame fingerprints
+ *   EB_AUDIO_OUT=file      write the sound (32 kHz stereo, 16-bit raw)
  * Built with -DJT_RANDO (and common/randomizer.c): EB_RANDO=mode,seed,g,s,d
  */
 #include "snes_hw.h"
@@ -196,6 +197,11 @@ void hw_frame_hook(void)
     static int16_t abuf[8192 * 2];
     size_t got = hw_audio_read(abuf, 8192);
     snd = fnv(abuf, got * 4, snd);
+    if (getenv("EB_AUDIO_OUT")) {
+        static FILE *ao;
+        if (!ao) ao = fopen(getenv("EB_AUDIO_OUT"), "wb");
+        if (ao) { fwrite(abuf, 4, got, ao); fflush(ao); }
+    }
 }
 
 static uint8_t *slurp(const char *path, size_t *len)

@@ -125,24 +125,70 @@ void wide_frame_start(void)
     }
 }
 
-/* Indoors: a room ends in darkness (pure black map tiles), and only past
- * that darkness can another room appear. So on each line, walk outward from
- * the original screen edge; once a full tile's width (8 pixels) of pure
- * black has been crossed, hide the rest of that side. Rooms bigger than the
- * screen, or spanning map sectors, show on as before. */
-void wide_clip_line(uint16_t *out, int y, int margin)
+/* Indoors: a room ends in darkness, and only past that darkness can
+ * another room appear. Once the frame is drawn, find the darkness: pure
+ * black areas big enough to be the space between rooms (a cave entrance or
+ * a dark doorway is black too, but small, and belongs to the room). Then on
+ * each line walk outward from the original screen edge; once a full tile's
+ * width (8 pixels) of that darkness has been crossed, hide the rest of that
+ * side. Rooms bigger than the screen, or spanning map sectors, show on as
+ * before. */
+#define VOID_MIN_AREA 1600              /* pixels; a cave entrance is ~600 */
+/* One byte per pixel with a 1-pixel border: 0 black (unvisited), 1 small
+ * black area, 2 darkness, 3 not black or border. */
+#define CLIP_W (PPU_WIDE_MAX + 2)
+static uint8_t  clip_mark[CLIP_W * (224 + 2)];
+static uint32_t clip_stack[CLIP_W * (224 + 2)];
+
+/* Turns the black area around p from `from` to `to`; returns its size. */
+static int clip_flood(int stride, uint32_t p, uint8_t from, uint8_t to)
 {
-    (void)y;
-    if (!g_wide_indoors || margin <= 0) return;
-    int run = 0;
-    for (int x = margin - 1; x >= 0; x--) {                 /* left side, outward */
-        if (run >= 8) { out[x] = 0; continue; }
-        run = out[x] ? 0 : run + 1;
+    int sp = 0, cn = 0;
+    clip_stack[sp++] = p;
+    clip_mark[p] = to;
+    while (sp) {
+        uint32_t q = clip_stack[--sp];
+        cn++;
+        if (clip_mark[q - 1] == from)      { clip_mark[q - 1] = to;      clip_stack[sp++] = q - 1; }
+        if (clip_mark[q + 1] == from)      { clip_mark[q + 1] = to;      clip_stack[sp++] = q + 1; }
+        if (clip_mark[q - stride] == from) { clip_mark[q - stride] = to; clip_stack[sp++] = q - stride; }
+        if (clip_mark[q + stride] == from) { clip_mark[q + stride] = to; clip_stack[sp++] = q + stride; }
     }
-    run = 0;
-    for (int x = margin + 256; x < margin * 2 + 256; x++) { /* right side, outward */
-        if (run >= 8) { out[x] = 0; continue; }
-        run = out[x] ? 0 : run + 1;
+    return cn;
+}
+
+void wide_clip_frame(int margin, int lines)
+{
+    if (!g_wide_indoors || margin <= 0) return;
+    int w = 256 + 2 * margin, stride = w + 2;
+    if (lines > 224) lines = 224;
+    uint16_t *f = g_frame_wide;
+    memset(clip_mark, 3, (size_t)stride * (size_t)(lines + 2));
+    for (int y = 0; y < lines; y++) {
+        uint8_t *m = clip_mark + (y + 1) * stride + 1;
+        const uint16_t *row = f + y * w;
+        for (int x = 0; x < w; x++) if (!row[x]) m[x] = 0;
+    }
+    for (int y = 0; y < lines; y++)
+        for (int x = 0; x < w; x++) {
+            uint32_t p = (uint32_t)((y + 1) * stride + x + 1);
+            if (clip_mark[p]) continue;
+            if (clip_flood(stride, p, 0, 1) >= VOID_MIN_AREA)
+                clip_flood(stride, p, 1, 2);         /* big enough: darkness between rooms */
+        }
+    for (int y = 0; y < lines; y++) {
+        uint16_t *out = f + y * w;
+        const uint8_t *m = clip_mark + (y + 1) * stride + 1;
+        int run = 0;
+        for (int x = margin - 1; x >= 0; x--) {             /* left side, outward */
+            if (run >= 8) { out[x] = 0; continue; }
+            run = m[x] == 2 ? run + 1 : 0;
+        }
+        run = 0;
+        for (int x = margin + 256; x < w; x++) {             /* right side, outward */
+            if (run >= 8) { out[x] = 0; continue; }
+            run = m[x] == 2 ? run + 1 : 0;
+        }
     }
 }
 
