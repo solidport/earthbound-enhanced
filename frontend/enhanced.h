@@ -100,6 +100,8 @@ void eb_draw_text(uint16_t *buf, int x, int y, const char *s, uint16_t color);
 void eb_draw_fps(uint16_t *buf, int width, double fps);
 /* a one-line notice in a small box at the bottom of the picture */
 void eb_draw_toast(uint16_t *buf, int width, const char *text);   /* width: 256 or EB_WIDE_W */
+/* a small window, two lines (line2 may be empty; color2 0 = gold) */
+void eb_draw_panel(uint16_t *buf, int width, int y, const char *line1, const char *line2, uint16_t color2);
 /* Darkens a picture the way the open menu does (for widescreen sides). */
 void eb_dim(uint16_t *px, size_t n);
 

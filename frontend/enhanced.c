@@ -211,6 +211,22 @@ void eb_draw_fps(uint16_t *buf, int width, double fps)
     draw_w = EB_SCR_W;
 }
 
+/* A small EarthBound-style window with up to two lines, centred over the
+ * original 256 columns (also in a 16:9 picture). */
+void eb_draw_panel(uint16_t *buf, int width, int y, const char *l1, const char *l2, uint16_t c2)
+{
+    draw_w = width;
+    int w = eb_text_width(l1);
+    if (l2 && eb_text_width(l2) > w) w = eb_text_width(l2);
+    w += 20;
+    if (w > 248) w = 248;
+    int x = (width - w) / 2, h = l2 && *l2 ? 38 : 24;
+    window(buf, x, y, w, h);
+    eb_draw_text(buf, x + 10, y + 6, l1, C_WHITE);
+    if (l2 && *l2) eb_draw_text(buf, x + 10, y + 20, l2, c2 ? c2 : C_GOLD);
+    draw_w = EB_SCR_W;
+}
+
 void eb_draw_toast(uint16_t *buf, int width, const char *text)
 {
     int w = eb_text_width(text) + 12, x0 = (width - w) / 2, y0 = EB_SCR_H - 22;

@@ -94,6 +94,8 @@ void hw_fatal(void)
 static char sram_path[256] = EB_SRAM_FILE;      /* the save page's file (saves.c) */
 static char page_banner[40];                    /* "L  Page 2 of 8  R" on the file screen */
 static int cur_page = 1;                        /* save page, 1..EB_SAVE_PAGES */
+#define SLOT_PANEL_Y 86
+static char slot_info1[48], slot_info2[48];     /* window under the file list: the slot under the cursor */
 static int keep_toast;                          /* show the toast after a restart too */
 
 static void sram_load(void)
@@ -484,9 +486,11 @@ static void present_game(const uint16_t *center)
 {
     int toast = (toast_frames > 0 || page_banner[0]) && !eb_menu_active();
     const char *toast_msg = toast_frames > 0 ? toast_text : page_banner;
+    int panel = slot_info1[0] && !eb_menu_active();
     if (g_settings.picture_size != EB_SIZE_WIDE || !tex_wide || g_wide_margin != EB_WIDE_MARGIN || wide_wait) {
-        if ((g_settings.show_fps || toast) && !eb_menu_active()) {
+        if ((g_settings.show_fps || toast || panel) && !eb_menu_active()) {
             if (center != frame_buf) memcpy(frame_buf, center, sizeof frame_buf);
+            if (panel) eb_draw_panel(frame_buf, 256, SLOT_PANEL_Y, slot_info1, slot_info2, 0);
             if (g_settings.show_fps) eb_draw_fps(frame_buf, 256, fps_now);
             if (toast) eb_draw_toast(frame_buf, 256, toast_msg);
             center = frame_buf;
@@ -500,6 +504,7 @@ static void present_game(const uint16_t *center)
         for (int y = 0; y < 224; y++)
             memcpy(&wide_buf[y * EB_WIDE_W + EB_WIDE_MARGIN], &center[y * 256], 256 * 2);
     if (g_settings.show_fps && !eb_menu_active()) eb_draw_fps(wide_buf, EB_WIDE_W, fps_now);
+    if (panel) eb_draw_panel(wide_buf, EB_WIDE_W, SLOT_PANEL_Y, slot_info1, slot_info2, 0);
     if (toast) eb_draw_toast(wide_buf, EB_WIDE_W, toast_msg);
     present(wide_buf, EB_WIDE_W);
 }
@@ -744,6 +749,51 @@ static void ngplus_frame(void)
     }
 }
 
+/* The slot under the file screen's cursor: its New Game+ cycle and item
+ * randomizer, in a window under the list. The menu keeps the window's text
+ * cursor on the highlighted line (window_stats::text_y, found through
+ * OPEN_WINDOW_TABLE), and the file list has one slot per line. */
+#define WR_OPEN_WINDOW_TABLE 0x88E4
+#define WR_WINDOW_STATS      0x8650
+#define WINDOW_STATS_SIZE    82
+#define WS_TEXT_Y            16
+static void slot_panel(void)
+{
+    static int last_key = -1;
+    static unsigned last_frame;
+    uint16_t idx = wram16(WR_OPEN_WINDOW_TABLE + WIN_FILE_MAIN * 2);
+    if (idx == 0xFFFF || idx > 40) { slot_info1[0] = slot_info2[0] = 0; return; }
+    int slot = wram16(WR_WINDOW_STATS + idx * WINDOW_STATS_SIZE + WS_TEXT_Y) + 1;
+    if (slot < 1 || slot > 3) return;
+    int key = cur_page * 4 + slot;              /* files are read only when the cursor moves (or once a second) */
+    if (key == last_key && g_hw.frame - last_frame < 60 && slot_info1[0]) return;
+    last_key = key;
+    last_frame = g_hw.frame;
+    slot_info1[0] = slot_info2[0] = 0;
+    eb_slot_meta m;
+    saves_get(cur_page, slot, &m);
+    eb_ngplus_carry c;
+    int ready = ngp_load(cur_page, slot, &c);
+    if (!slot_in_use(slot)) {
+        if (ready) {
+            snprintf(slot_info1, sizeof slot_info1, "Slot %d: New Game+ %u is ready", slot, (unsigned)c.cycle);
+            snprintf(slot_info2, sizeof slot_info2, "Start a new game here to play it");
+        } else {
+            snprintf(slot_info1, sizeof slot_info1, "Slot %d: empty", slot);
+        }
+        return;
+    }
+    if (m.ngplus) snprintf(slot_info1, sizeof slot_info1, "Slot %d: New Game+ %d", slot, m.ngplus);
+    else snprintf(slot_info1, sizeof slot_info1, "Slot %d: Original game", slot);
+    if (m.rando.mode != EB_RANDO_ORIGINAL) {
+        char code[12];
+        eb_rando_seed_code(m.rando.seed, code);
+        snprintf(slot_info2, sizeof slot_info2, "Randomizer: %s   %s", saves_mode_name(m.rando.mode), code);
+    } else {
+        snprintf(slot_info2, sizeof slot_info2, "Randomizer: off");
+    }
+}
+
 /* Per frame: page flips on the file screen, the randomizer question after
  * the window flavour of a new game, and the slot's randomizer. Returns the
  * pad the game should see. */
@@ -832,6 +882,8 @@ static uint16_t saves_frame(uint16_t pad)
         else if (flip == 4) { if (focus == WIN_FILE_MAIN && flip_wait > 2) flip = 0; }
         return out;
     }
+    if (focus == WIN_FILE_MAIN) slot_panel();
+    else slot_info1[0] = slot_info2[0] = 0;
     if (focus == WIN_FILE_MAIN) {
         snprintf(page_banner, sizeof page_banner, "L  Page %d of %d  R", cur_page, EB_SAVE_PAGES);
         if (pressed & (J_L | J_R)) {

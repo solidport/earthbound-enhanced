@@ -4,6 +4,14 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.31] - 2026-12-08
+### Added
+- **Slot details on the file screen.** A window under the save list shows
+  the slot under the cursor: Original game or New Game+ (and which cycle),
+  and its Item Randomizer mode with the seed code, e.g.
+  "Slot 1: New Game+ 2" / "Randomizer: Chaos   3FNT-DBHJ". Empty slots say
+  so, and a slot set up for New Game+ says it is ready.
+
 ## [0.4.30] - 2026-12-08
 ### Changed
 - **File screen back to the original pace.** The 0.4.28 speed-up ran the
