@@ -4,6 +4,19 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.34] - 2026-12-08
+### Fixed
+- **File screen polish.** The slot window no longer shows up before the save
+  list. It now appears on the same frame as the list.
+- After backing out of a slot (A, then B), the slot window used to flicker
+  through other slots (often "Slot 3") while the game reprinted the list.
+  It now stays hidden until the list is ready, then shows the slot under the
+  cursor.
+- **Seamless page flips.** L/R used to show the game briefly opening a slot
+  menu and reprinting the list over itself. The old list now stays on screen
+  while the new page loads behind it, and then switches over cleanly. The
+  page line updates as soon as you press L or R.
+
 ## [0.4.33] - 2026-12-08
 ### Changed
 - Enhanced Options > Updates: **Download and install** is greyed out and

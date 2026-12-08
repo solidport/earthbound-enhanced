@@ -56,6 +56,10 @@ static uint16_t wide_buf[EB_WIDE_W * 224];
 static SDL_Texture *tex_glow;     /* tiny copy for the ambient side borders */
 static SDL_Texture *tex_scan;     /* scanline pattern */
 static uint16_t frame_buf[256 * 224];   /* game picture plus overlays */
+/* A page flip rebuilds the file list behind a still picture of the old one,
+ * so the player sees a clean swap instead of the game reprinting it. */
+static int hold_frames;
+static uint16_t held_frame[256 * 224], held_wide[EB_WIDE_W * 224];
 static int input_hold;            /* ignore the pad until all buttons are let go */
 static double fps_now = 60.0;
 static jmp_buf exit_jmp;
@@ -489,6 +493,8 @@ static void present_game(const uint16_t *center)
     int toast = (toast_frames > 0 || page_banner[0]) && !eb_menu_active();
     const char *toast_msg = toast_frames > 0 ? toast_text : page_banner;
     int panel = slot_info1[0] && !eb_menu_active();
+    const uint16_t *wide_src = g_frame_wide;
+    if (hold_frames > 0 && center == g_frame) { center = held_frame; wide_src = held_wide; panel = 0; }
     if (g_settings.picture_size != EB_SIZE_WIDE || !tex_wide || g_wide_margin != EB_WIDE_MARGIN || wide_wait) {
         if ((g_settings.show_fps || toast || panel) && !eb_menu_active()) {
             if (center != frame_buf) memcpy(frame_buf, center, sizeof frame_buf);
@@ -500,9 +506,9 @@ static void present_game(const uint16_t *center)
         present(center, 256);
         return;
     }
-    memcpy(wide_buf, g_frame_wide, sizeof wide_buf);
+    memcpy(wide_buf, wide_src, sizeof wide_buf);
     if (eb_menu_active()) eb_dim(wide_buf, sizeof wide_buf / 2);
-    if (center != g_frame)
+    if (center != g_frame && center != held_frame)
         for (int y = 0; y < 224; y++)
             memcpy(&wide_buf[y * EB_WIDE_W + EB_WIDE_MARGIN], &center[y * 256], 256 * 2);
     if (g_settings.show_fps && !eb_menu_active()) eb_draw_fps(wide_buf, EB_WIDE_W, fps_now);
@@ -802,6 +808,7 @@ static void slot_panel(void)
  * cursor on slot 1. Its own menu backup (RESTORE_MENU_BACKUP, used after
  * the Goods help window) puts the cursor back where it was instead. */
 #define WR_RESTORE_MENU_BACKUP 0x5E79
+#define WR_INSTANT_PRINTING    0x9622
 #define WR_MENU_BACKUP_TEXT_X  0x9684
 #define WR_MENU_BACKUP_TEXT_Y  0x9686
 #define WR_MENU_BACKUP_CURRENT 0x9688
@@ -932,7 +939,7 @@ static uint16_t saves_frame(uint16_t pad)
      *    menu (the game re-reads the slots when that menu closes) */
     if (flip) {
         uint16_t out = 0;
-        if (++flip_wait > 120) { flip = 0; eb_log("saves: page flip timed out"); }
+        if (++flip_wait > 120) { flip = 0; hold_frames = 0; eb_log("saves: page flip timed out"); }
         else if (flip == 1) { file_cursor_remember(); out = J_A; flip = 2; flip_wait = 0; }
         else if (flip == 2) { if (focus != WIN_FILE_MAIN) { flip = 3; } }
         else if (flip == 3) { out = J_B; flip = 4; }
@@ -940,17 +947,25 @@ static uint16_t saves_frame(uint16_t pad)
         return out;
     }
     if (focus == WIN_FILE_MAIN && (pressed & (J_A | J_L))) file_cursor_remember();
-    {   /* the slot window and page line: once the list is really on screen */
-        static int shown_for;
-        int ready = focus == WIN_FILE_MAIN && g_ppu.reg[0x00] == 0x0F;
-        shown_for = ready ? shown_for + 1 : 0;
-        if (shown_for >= 8) slot_panel();
+    {   /* The slot window and page line, only while the list is on screen
+         * and waiting for the player: the game prints the list with
+         * INSTANT_PRINTING set (its text cursor visits every line then, and
+         * the window is shown only once it is done); the menu clears it. */
+        static int ready_frames;
+        if (hold_frames > 0 && (--hold_frames == 0 || focus != WIN_FILE_MAIN)) hold_frames = 0;
+        int now = focus == WIN_FILE_MAIN && !g_wram[WR_INSTANT_PRINTING] && g_ppu.reg[0x00] == 0x0F;
+        /* The picture lags the game by a frame: wait until the list has
+         * been drawn before showing anything beside it. */
+        ready_frames = now ? ready_frames + 1 : 0;
+        int ready = ready_frames >= 2;
+        if (ready) slot_panel();
         else slot_info1[0] = slot_info2[0] = 0;
-        if (shown_for < 8) page_banner[0] = 0;
-        file_list_ready = shown_for >= 8;
+        if (!ready) page_banner[0] = 0;
+        file_list_ready = ready;
+        if (ready) hold_frames = 0;              /* the new list is up: let it show */
     }
     if (focus == WIN_FILE_MAIN) {
-        if (file_list_ready) snprintf(page_banner, sizeof page_banner, "L  Page %d of %d  R", cur_page, EB_SAVE_PAGES);
+        if (file_list_ready || hold_frames) snprintf(page_banner, sizeof page_banner, "L  Page %d of %d  R", cur_page, EB_SAVE_PAGES);
         if (pressed & (J_L | J_R)) {
             int np = cur_page + ((pressed & J_R) ? 1 : -1);
             if (np < 1) np = EB_SAVE_PAGES;
@@ -963,6 +978,11 @@ static uint16_t saves_frame(uint16_t pad)
              * (slot menu, then back) whatever the old page had there */
             g_wram[WR_FILES_PRESENT] = g_wram[WR_FILES_PRESENT + 1] = g_wram[WR_FILES_PRESENT + 2] = 1;
             flip = 1; flip_wait = 0;
+            memcpy(held_frame, g_frame, sizeof held_frame);
+            memcpy(held_wide, g_frame_wide, sizeof held_wide);
+            hold_frames = 150;                    /* at most 2.5 s, whatever happens */
+            slot_info1[0] = slot_info2[0] = 0;
+            snprintf(page_banner, sizeof page_banner, "L  Page %d of %d  R", cur_page, EB_SAVE_PAGES);
             return 0;
         }
         pad &= (uint16_t)~(J_L | J_R);           /* L would confirm in the game's menus */
