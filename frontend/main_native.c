@@ -1190,16 +1190,66 @@ void hw_frame_hook(void)
  * does it so the game never waits on it (a frame that waits is a dropped
  * frame, and the music slows to cover it). */
 static SDL_mutex *log_mx[2];
-static SDL_Thread *log_thr;
 static volatile int log_run;              /* set and cleared by the game thread only */
 static void log_lock(int w) { SDL_LockMutex(log_mx[w]); }
 static void log_unlock(int w) { SDL_UnlockMutex(log_mx[w]); }
-static int log_writer(void *u)
+static void log_writer_loop(void) { while (log_run) { eb_log_write_pending(); SDL_Delay(200); } }
+#ifdef __WIIU__
+/* The engine's code lives in the codegen area, which only the app's own
+ * core may run code from. SDL starts threads on any core (one crashed on
+ * core 0), so this thread is made with coreinit, pinned to our core. */
+extern int OSDynLoad_Acquire(const char *name, void **module) __attribute__((weak));
+extern int OSDynLoad_FindExport(void *module, int is_data, const char *name, void **addr) __attribute__((weak));
+#define LOG_STACK (64u << 10)
+#define OSTHREAD_SIZE 0x6A0
+static uint8_t *log_thread_mem;
+static void *log_os_thread;
+static int (*os_join)(void *thread, int *result);
+static int log_writer_os(int argc, const char **argv) { (void)argc; (void)argv; log_writer_loop(); return 0; }
+static int log_thread_create(void)
 {
-    (void)u;
-    while (log_run) { eb_log_write_pending(); SDL_Delay(200); }
-    return 0;
+    void *ci = NULL;
+    int (*create)(void *, int (*)(int, const char **), int, const char **, void *, uint32_t, int32_t, uint8_t) = NULL;
+    int (*resume)(void *) = NULL;
+    uint32_t (*core_id)(void) = NULL;
+    void *(*cur)(void) = NULL;
+    int32_t (*prio)(void *) = NULL;
+    if (!OSDynLoad_Acquire || !OSDynLoad_FindExport || OSDynLoad_Acquire("coreinit.rpl", &ci) != 0 || !ci) return 0;
+    OSDynLoad_FindExport(ci, 0, "OSCreateThread", (void **)&create);
+    OSDynLoad_FindExport(ci, 0, "OSResumeThread", (void **)&resume);
+    OSDynLoad_FindExport(ci, 0, "OSJoinThread", (void **)&os_join);
+    OSDynLoad_FindExport(ci, 0, "OSGetCoreId", (void **)&core_id);
+    OSDynLoad_FindExport(ci, 0, "OSGetCurrentThread", (void **)&cur);
+    OSDynLoad_FindExport(ci, 0, "OSGetThreadPriority", (void **)&prio);
+    if (!create || !resume || !os_join || !core_id || !cur || !prio) return 0;
+    log_thread_mem = malloc(OSTHREAD_SIZE + LOG_STACK + 64);
+    if (!log_thread_mem) return 0;
+    uint8_t *th = (uint8_t *)(((uintptr_t)log_thread_mem + 15) & ~(uintptr_t)15);
+    memset(th, 0, OSTHREAD_SIZE);
+    uint8_t *stack_top = (uint8_t *)(((uintptr_t)th + OSTHREAD_SIZE + LOG_STACK) & ~(uintptr_t)15);
+    int32_t p = prio(cur()) + 1;                  /* a little below the game */
+    if (p > 31) p = 31;
+    uint8_t affinity = (uint8_t)(1u << core_id());  /* OS_THREAD_ATTRIB_AFFINITY_CPUn */
+    if (!create(th, log_writer_os, 0, NULL, stack_top, LOG_STACK, p, affinity)) { free(log_thread_mem); log_thread_mem = NULL; return 0; }
+    log_os_thread = th;
+    resume(th);
+    return 1;
 }
+static void log_thread_join(void)
+{
+    int r;
+    os_join(log_os_thread, &r);
+    log_os_thread = NULL;
+    free(log_thread_mem);
+    log_thread_mem = NULL;
+}
+#else
+static SDL_Thread *log_thr;
+static int log_writer_sdl(void *u) { (void)u; log_writer_loop(); return 0; }
+static int log_thread_create(void) { log_thr = SDL_CreateThread(log_writer_sdl, "log writer", NULL); return log_thr != NULL; }
+static void log_thread_join(void) { SDL_WaitThread(log_thr, NULL); log_thr = NULL; }
+#endif
+static int log_thread_on;
 static void log_writer_start(void)
 {
     log_mx[0] = SDL_CreateMutex();
@@ -1207,15 +1257,15 @@ static void log_writer_start(void)
     if (!log_mx[0] || !log_mx[1]) return;
     log_run = 1;
     eb_log_set_async(log_lock, log_unlock);
-    log_thr = SDL_CreateThread(log_writer, "log writer", NULL);
-    if (!log_thr) { eb_log_set_async(NULL, NULL); eb_log("log: no writer thread, writing directly"); }
+    log_thread_on = log_thread_create();
+    if (!log_thread_on) { log_run = 0; eb_log_set_async(NULL, NULL); eb_log("log: no writer thread, writing directly"); }
 }
 static void log_writer_stop(void)
 {
-    if (!log_thr) return;
+    if (!log_thread_on) return;
     log_run = 0;
-    SDL_WaitThread(log_thr, NULL);
-    log_thr = NULL;
+    log_thread_join();
+    log_thread_on = 0;
     eb_log_write_pending();
     eb_log_set_async(NULL, NULL);
 }

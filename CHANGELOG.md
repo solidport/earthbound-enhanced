@@ -4,6 +4,14 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.38] - 2026-12-09
+### Fixed
+- **0.4.37 crashed on Wii U right after starting** ("bad code address",
+  thread "log writer"). The new background log writer was started by SDL,
+  which may put a thread on any CPU core, but the game's code may only run
+  on the app's own core. The writer is now created pinned to that core.
+  If it can't be created, logging simply goes back to writing directly.
+
 ## [0.4.37] - 2026-12-09
 ### Fixed
 - **Battle transitions no longer slow the music down.** The swirl into a
