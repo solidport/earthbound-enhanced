@@ -10,20 +10,22 @@ Mode is waiting with widescreen, an Item Randomizer and more.
 Prefer to play on a computer? **Windows and Linux are supported too**, with
 the same updates and the same goodies.
 
-> 🍔 **Bring your own ROM!** This project contains no game data or game code,
-> only the tools to bring your own copy of EarthBound (USA) to life. It's a
-> fan project made for fun, learning and the community: not affiliated with
+> 🍔 **Bring your own ROM backup!** This project contains no game data or
+> game code, only the tools to bring your own copy of EarthBound (USA) to
+> life. You'll need a ROM backup made from an EarthBound cartridge you own;
+> we can't provide one and won't link to any. It's a fan project made for
+> fun, learning and the community: not affiliated with or endorsed by
 > Nintendo, APE or HAL Laboratory, and never for sale.
 
 ## Getting started on Wii U 🎒
 All you need is a Wii U with [Aroma](https://aroma.foryour.cafe/), an SD card
-and your EarthBound (USA) ROM.
+and a ROM backup of your own EarthBound (USA) cartridge.
 
 1. Download **`EarthBound-Enhanced-<version>-WiiU.zip`** from
    [Releases](https://github.com/solidport/earthbound-enhanced/releases/latest).
 2. Unzip it onto the **root of your SD card** (it creates
    `wiiu/apps/earthbound-enhanced/`).
-3. Copy your EarthBound (USA) ROM to
+3. Copy your EarthBound (USA) ROM backup to
    `wiiu/apps/earthbound-enhanced/rom/earthbound.sfc`
    (with or without a copier header; SHA-1 without header
    `d67a8ef36ef616bc39306aa1b486e1bd3047815a`).
@@ -40,7 +42,7 @@ the fun.
 
 1. Download **`EarthBound-Enhanced-<version>-Windows-x64.zip`** (or
    `-Linux-x64.zip`) from Releases and unzip it into a folder.
-2. Copy your EarthBound (USA) ROM into its **`rom`** folder (any name ending
+2. Copy your EarthBound (USA) ROM backup into its **`rom`** folder (any name ending
    in `.sfc`).
 3. Start **EarthBound Enhanced** (`EarthBound Enhanced.exe`, or
    `./earthbound-enhanced` on Linux; Linux needs SDL2, e.g.
@@ -161,6 +163,14 @@ docs/            roadmap, native port, online design, testing guide
 ```
 
 ## Thank you! 💛
+- **EarthBound** (MOTHER 2) was created by Shigesato Itoi and made by APE Inc.
+  and HAL Laboratory, published by Nintendo (© 1994, 1995). All rights to the
+  game, its characters, music and artwork belong to them. Thank you for the
+  most wonderful adventure. Please support the official releases, such as
+  EarthBound on Nintendo Switch Online.
 - ebsrc disassembly by Herringway and contributors
 - wut / devkitPro, Aroma by Maschell, SDL2 Wii U port
 - And everyone who tests, reports bugs and keeps the EarthBound spirit alive.
+
+EarthBound, MOTHER, Nintendo and Wii U are trademarks of their respective
+owners, used here only to say what this project works with.
