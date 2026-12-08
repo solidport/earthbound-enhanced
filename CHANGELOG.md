@@ -18,6 +18,9 @@ section here.
   U Pro Controller and Wii Remotes (with or without a Nunchuk or Classic
   Controller), not only the GamePad. The motors are switched off again
   after 0.3 s, also if the menu opens or the game closes meanwhile.
+### Changed
+- The Smooth edges filter is about 20% faster (the plain areas, most of
+  the picture, are written two pixels at a time).
 ### Tested
 - Memory and undefined-behaviour checks (AddressSanitizer and UBSan) on
   the whole game with the new options in several combinations, and the

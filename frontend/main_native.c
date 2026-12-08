@@ -67,7 +67,7 @@ static SDL_Renderer *ren_drc;
 static SDL_Texture *tex_drc, *tex_drc_wide;
 static SDL_Texture *tex_filt;      /* the picture after the pixel filter (made when first needed) */
 static int tex_filt_w, tex_filt_h;
-static uint16_t filt_buf[EB_WIDE_W * 3 * 224 * 3];
+static uint16_t filt_buf[EB_WIDE_W * 3 * 224 * 3] __attribute__((aligned(16)));
 static const uint16_t *drc_px;            /* this frame's GamePad picture (NULL: the TV's) */
 static int drc_w;
 static uint16_t frame_buf[256 * 224];   /* game picture plus overlays */

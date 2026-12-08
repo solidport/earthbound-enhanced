@@ -118,16 +118,20 @@ static void scale2x(const uint16_t *s, int w, int h, uint16_t *d)
     for (int y = 0; y < h; y++) {
         const uint16_t *up = s + (y > 0 ? y - 1 : y) * w, *row = s + y * w, *dn = s + (y < h - 1 ? y + 1 : y) * w;
         uint16_t *o0 = d + (y * 2) * dw, *o1 = o0 + dw;
+        uint16_t D = row[0];
         for (int x = 0; x < w; x++) {
-            uint16_t B = up[x], D = row[x > 0 ? x - 1 : x], E = row[x], F = row[x < w - 1 ? x + 1 : x], H = dn[x];
+            uint16_t B = up[x], E = row[x], F = row[x < w - 1 ? x + 1 : x], H = dn[x];
             if (B != H && D != F) {
                 o0[2 * x]     = D == B ? D : E;
                 o0[2 * x + 1] = B == F ? F : E;
                 o1[2 * x]     = D == H ? D : E;
                 o1[2 * x + 1] = H == F ? F : E;
-            } else {
-                o0[2 * x] = o0[2 * x + 1] = o1[2 * x] = o1[2 * x + 1] = E;
+            } else {                                     /* the usual case: four of the same */
+                uint32_t ee = (uint32_t)E * 0x10001u;
+                memcpy(o0 + 2 * x, &ee, 4);
+                memcpy(o1 + 2 * x, &ee, 4);
             }
+            D = E;
         }
     }
 }
