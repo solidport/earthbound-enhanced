@@ -81,9 +81,9 @@ int  eb_menu_update(uint16_t pad, int close_pressed);
  * eb_menu_take_request returns one of these once, then EB_REQ_NONE. */
 enum { EB_REQ_NONE, EB_REQ_RESTART, EB_REQ_EXIT };
 int  eb_menu_take_request(void);
-/* "This game" page: three lines about the save being played */
-void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3, const char *l4);
-void eb_menu_show_game_info(int show);   /* "This game" in the menu: only while playing */
+/* "Game Session" page: five lines about the save being played */
+void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3, const char *l4, const char *l5);
+void eb_menu_show_game_info(int show);   /* "Game Session" in the menu: only while playing */
 /* Questions asked in the game's own new-game setup, as a modal window (no
  * way out except answering). Run them like the menu: eb_menu_update and
  * eb_menu_draw until eb_menu_active() is 0, then read the answer. */
@@ -106,7 +106,7 @@ void eb_draw_fps(uint16_t *buf, int width, double fps);
 /* a one-line notice in a small box at the bottom of the picture */
 void eb_draw_toast(uint16_t *buf, int width, const char *text);   /* width: 256 or EB_WIDE_W */
 /* a small window, two lines (line2 may be empty; color2 0 = gold) */
-void eb_draw_panel(uint16_t *buf, int width, int y, const char *line1, const char *line2, const char *line3, uint16_t color2);
+void eb_draw_panel(uint16_t *buf, int width, int y, const char *line1, const char *line2, const char *line3, const char *line4, uint16_t color2);
 /* Darkens a picture the way the open menu does (for widescreen sides). */
 void eb_dim(uint16_t *px, size_t n);
 

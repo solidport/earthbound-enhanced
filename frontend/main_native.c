@@ -106,12 +106,16 @@ void hw_fatal(void)
 /* ----------------------------------------------------------------- saves */
 static char sram_path[256] = EB_SRAM_FILE;      /* the save page's file (saves.c) */
 static char page_banner[40];                    /* "L  Page 2 of 8  R" on the file screen */
+static int toast_frames;          /* "update available" notice still showing */
+static char toast_text[80];
+static int leaving;               /* exiting or restarting the app: no more notices */
 static int cur_page = 1;                        /* save page, 1..EB_SAVE_PAGES */
 static uint16_t view3d_input(uint16_t pad);
 static int in_game;                              /* a save is being played (out on the map once since the file screen) */
 static void refresh_game_info(void);
+static int play_time_text(int slot, char *out, size_t cap);
 #define SLOT_PANEL_Y 86
-static char slot_info1[48], slot_info2[48], slot_info3[48];
+static char slot_info1[48], slot_info2[48], slot_info3[48], slot_info4[48];
 static int file_list_ready;                     /* the file list is on screen (not fading in) */
 static int keep_cursor;                         /* put the file cursor back after a slot's menu */     /* window under the file list: the slot under the cursor */
 static int keep_toast;                          /* show the toast after a restart too */
@@ -380,12 +384,14 @@ static void open_menu_kind(int kind)
         if (m != g_wide_margin) { g_wide_margin = m; wide_wait = 1; }
     }
     eb_log("menu: closed");
+    toast_frames = 0;            /* the menu has shown it all: no notice left over from while it was open */
     audio_settle = 90;           /* the queue emptied while paused: refilling is not an underrun */
     input_hold = 1;
     perf_reset = 1;
     switch (eb_menu_take_request()) {
     case EB_REQ_EXIT:
         eb_log("menu: exit chosen");
+        leaving = 1;
         sram_flush();
         lu_apply(0);                 /* a new launcher waiting: put it in place now */
 #ifdef __WIIU__
@@ -397,6 +403,7 @@ static void open_menu_kind(int kind)
 #ifdef __WIIU__
         if (upd_status()->state == UPD_INSTALLED && (lu_available() || SYSRelaunchTitle)) {
             eb_log("menu: restarting the app to start the update");
+            leaving = 1;
             sram_flush();
             /* new launcher (if any) put in place, then the app opened again */
             if (!lu_apply(1)) SYSRelaunchTitle(0, NULL);
@@ -531,12 +538,10 @@ static void present(const uint16_t *px, int width)
 /* Shows the game. center is a 256x224 picture (the game, or the game with
  * the menu drawn on it). In widescreen the sides come from the wide render,
  * darkened too while the menu is open. */
-static int toast_frames;          /* "update available" notice still showing */
-static char toast_text[80];
 
 static void present_game(const uint16_t *center)
 {
-    int toast = (toast_frames > 0 || page_banner[0]) && !eb_menu_active();
+    int toast = (toast_frames > 0 || page_banner[0]) && !eb_menu_active() && !leaving;
     const char *toast_msg = toast_frames > 0 ? toast_text : page_banner;
     int panel = slot_info1[0] && !eb_menu_active();
     const uint16_t *wide_src = g_frame_wide;
@@ -550,7 +555,7 @@ static void present_game(const uint16_t *center)
         if (g_v3_ready && center == g_frame && g_wide_margin == 0) { center = g_v3_frame; drc_px = g_frame; drc_w = 256; }
         if ((g_settings.show_fps || toast || panel) && !eb_menu_active()) {
             if (center != frame_buf) memcpy(frame_buf, center, sizeof frame_buf);
-            if (panel) eb_draw_panel(frame_buf, 256, SLOT_PANEL_Y, slot_info1, slot_info2, slot_info3, 0);
+            if (panel) eb_draw_panel(frame_buf, 256, SLOT_PANEL_Y, slot_info1, slot_info2, slot_info3, slot_info4, 0);
             if (g_settings.show_fps) eb_draw_fps(frame_buf, 256, fps_now);
             if (toast) eb_draw_toast(frame_buf, 256, toast_msg);
             center = frame_buf;
@@ -564,7 +569,7 @@ static void present_game(const uint16_t *center)
         for (int y = 0; y < 224; y++)
             memcpy(&wide_buf[y * EB_WIDE_W + EB_WIDE_MARGIN], &center[y * 256], 256 * 2);
     if (g_settings.show_fps && !eb_menu_active()) eb_draw_fps(wide_buf, EB_WIDE_W, fps_now);
-    if (panel) eb_draw_panel(wide_buf, EB_WIDE_W, SLOT_PANEL_Y, slot_info1, slot_info2, slot_info3, 0);
+    if (panel) eb_draw_panel(wide_buf, EB_WIDE_W, SLOT_PANEL_Y, slot_info1, slot_info2, slot_info3, slot_info4, 0);
     if (toast) eb_draw_toast(wide_buf, EB_WIDE_W, toast_msg);
     present(wide_buf, EB_WIDE_W);
 }
@@ -642,12 +647,13 @@ static void apply_slot(const eb_rando_settings *r, int ngplus)
 
 static void refresh_game_info(void)
 {
-    char l1[48], l2[48] = "", l3[48] = "", l4[48] = "";
+    char l1[48], l2[48] = "", l3[48] = "", l4[48] = "", l5[48] = "";
     int slot = g_wram[WR_SAVE_SLOT];
     if (slot >= 1 && slot <= 3) {
         eb_slot_meta m;
         saves_get(cur_page, slot, &m);
         snprintf(l1, sizeof l1, "Save: page %d, slot %d", cur_page, slot);
+        if (!play_time_text(slot, l5, sizeof l5)) snprintf(l5, sizeof l5, "Play time: not saved yet");
         if (m.ngplus == 1) snprintf(l2, sizeof l2, "Game mode: New Game+");
         else if (m.ngplus > 1) snprintf(l2, sizeof l2, "Game mode: NG+%d", m.ngplus);
         else snprintf(l2, sizeof l2, "Game mode: Original (first play)");
@@ -664,7 +670,7 @@ static void refresh_game_info(void)
         snprintf(l1, sizeof l1, "Save page %d of %d", cur_page, EB_SAVE_PAGES);
         snprintf(l2, sizeof l2, "No save loaded yet");
     }
-    eb_menu_set_game_info(l1, l2, l3, l4);
+    eb_menu_set_game_info(l1, l5, l2, l3, l4);
 }
 
 /* the save page in g_sram and the file the game saves to */
@@ -827,6 +833,34 @@ static void ngplus_frame(void)
 #define WR_WINDOW_STATS      0x8650
 #define WINDOW_STATS_SIZE    82
 #define WS_TEXT_Y            16
+/* Play time stored in a slot's save: the game's frame counter (TIMER,
+ * counted in every frame's NMI) as it was when the game saved, so it stops
+ * at the save. Of the slot's two copies, the first one whose checksums
+ * match is used, as the game does. -1: no save. */
+#define GS_TIMER (32 + 468)                       /* save block: header, then GAME_STATE::timer */
+static long slot_play_frames(int slot)
+{
+    if (slot < 1 || slot > 3) return -1;
+    for (int c = 0; c < 2; c++) {
+        const uint8_t *b = g_sram + ((slot - 1) * 2 + c) * 0x500;
+        unsigned add = 0, xo = 0;
+        for (int i = 32; i < 0x500; i += 2) { add += b[i] + b[i + 1]; xo ^= (unsigned)(b[i] | b[i + 1] << 8); }
+        if ((add & 0xFFFF) != (unsigned)(b[28] | b[29] << 8) || xo != (unsigned)(b[30] | b[31] << 8)) continue;
+        return (long)((uint32_t)b[GS_TIMER] | (uint32_t)b[GS_TIMER + 1] << 8 | (uint32_t)b[GS_TIMER + 2] << 16 | (uint32_t)b[GS_TIMER + 3] << 24);
+    }
+    return -1;
+}
+
+/* "Play time: 12h 05m" */
+static int play_time_text(int slot, char *out, size_t cap)
+{
+    long f = slot_play_frames(slot);
+    if (f < 0) return 0;
+    long min = (long)((double)f / 60.0988 / 60.0);     /* the SNES runs 60.0988 frames a second */
+    snprintf(out, cap, "Play time: %ldh %02ldm", min / 60, min % 60);
+    return 1;
+}
+
 /* When the slot on the current page was last saved, as "09/Dec/2026, 21:40".
  * Saves from before this was recorded show the save file's own time. */
 static int slot_saved_text(int slot, char *out, size_t cap)
@@ -850,14 +884,14 @@ static void slot_panel(void)
     static int last_key = -1;
     static unsigned last_frame;
     uint16_t idx = wram16(WR_OPEN_WINDOW_TABLE + WIN_FILE_MAIN * 2);
-    if (idx == 0xFFFF || idx > 40) { slot_info1[0] = slot_info2[0] = slot_info3[0] = 0; return; }
+    if (idx == 0xFFFF || idx > 40) { slot_info1[0] = slot_info2[0] = slot_info3[0] = slot_info4[0] = 0; return; }
     int slot = wram16(WR_WINDOW_STATS + idx * WINDOW_STATS_SIZE + WS_TEXT_Y) + 1;
     if (slot < 1 || slot > 3) return;
     int key = cur_page * 4 + slot;              /* files are read only when the cursor moves (or once a second) */
     if (key == last_key && g_hw.frame - last_frame < 60 && slot_info1[0]) return;
     last_key = key;
     last_frame = g_hw.frame;
-    slot_info1[0] = slot_info2[0] = slot_info3[0] = 0;
+    slot_info1[0] = slot_info2[0] = slot_info3[0] = slot_info4[0] = 0;
     eb_slot_meta m;
     saves_get(cur_page, slot, &m);
     eb_ngplus_carry c;
@@ -875,10 +909,11 @@ static void slot_panel(void)
     else snprintf(slot_info1, sizeof slot_info1, "Slot %d: Original game", slot);
     char when[32];
     if (slot_saved_text(slot, when, sizeof when)) snprintf(slot_info2, sizeof slot_info2, "Date: %s", when);
+    play_time_text(slot, slot_info3, sizeof slot_info3);
     if (m.rando.mode != EB_RANDO_ORIGINAL)
-        snprintf(slot_info3, sizeof slot_info3, "Randomizer: %s Mode", saves_mode_name(m.rando.mode));
+        snprintf(slot_info4, sizeof slot_info4, "Randomizer: %s Mode", saves_mode_name(m.rando.mode));
     else
-        snprintf(slot_info3, sizeof slot_info3, "Randomizer: Off");
+        snprintf(slot_info4, sizeof slot_info4, "Randomizer: Off");
 }
 
 /* Back on the file list after a slot's menu (B on Continue/Copy/Delete,
@@ -1036,13 +1071,14 @@ static uint16_t saves_frame(uint16_t pad)
      * one is up; with the cursor kept on the slot, they look the same. */
     static int list_snap;                        /* held_frame has the list as A was pressed */
     static int keep_until_menu;
-    static char snap_info1[sizeof slot_info1], snap_info2[sizeof slot_info2], snap_info3[sizeof slot_info3];
+    static char snap_info1[sizeof slot_info1], snap_info2[sizeof slot_info2], snap_info3[sizeof slot_info3], snap_info4[sizeof slot_info4];
     if (focus == WIN_FILE_MAIN && file_list_ready && (pressed & (J_A | J_L)) && !hold_frames) {
         memcpy(held_frame, g_frame, sizeof held_frame);
         memcpy(held_wide, g_frame_wide, sizeof held_wide);
         memcpy(snap_info1, slot_info1, sizeof snap_info1);
         memcpy(snap_info2, slot_info2, sizeof snap_info2);
         memcpy(snap_info3, slot_info3, sizeof snap_info3);
+        memcpy(snap_info4, slot_info4, sizeof snap_info4);
         list_snap = 1;
     } else if (focus != WIN_FILE_MAIN && focus != WIN_FILE_SLOT && focus != 0xFFFF) {
         list_snap = 0;                           /* went on (Copy, Delete, Set Up, playing) */
@@ -1052,6 +1088,7 @@ static uint16_t saves_frame(uint16_t pad)
         memcpy(slot_info1, snap_info1, sizeof slot_info1);
         memcpy(slot_info2, snap_info2, sizeof slot_info2);
         memcpy(slot_info3, snap_info3, sizeof slot_info3);
+        memcpy(slot_info4, snap_info4, sizeof slot_info4);
         snprintf(page_banner, sizeof page_banner, "L  Page %d of %d  R", cur_page, EB_SAVE_PAGES);
     }
     if (hold_frames && focus != WIN_FILE_MAIN && focus != WIN_FILE_SLOT && focus != 0xFFFF) hold_frames = 0;
@@ -1072,7 +1109,7 @@ static uint16_t saves_frame(uint16_t pad)
         settle = g_wram[WR_INSTANT_PRINTING] ? 0 : settle + 1;
         keep_until_menu = focus == WIN_FILE_SLOT && list_snap && settle < 2;
         if (ready) slot_panel();
-        else if (!(hold_frames && hold_panel) && !keep_until_menu) slot_info1[0] = slot_info2[0] = slot_info3[0] = 0;
+        else if (!(hold_frames && hold_panel) && !keep_until_menu) slot_info1[0] = slot_info2[0] = slot_info3[0] = slot_info4[0] = 0;
         if (!ready && !hold_frames && !keep_until_menu) page_banner[0] = 0;
         file_list_ready = ready;
         if (ready) hold_frames = 0;              /* the new list is up: let it show */
@@ -1095,7 +1132,7 @@ static uint16_t saves_frame(uint16_t pad)
             memcpy(held_wide, g_frame_wide, sizeof held_wide);
             hold_frames = 150; hold_panel = 0;    /* at most 2.5 s, whatever happens */
             list_snap = 0;
-            slot_info1[0] = slot_info2[0] = slot_info3[0] = 0;
+            slot_info1[0] = slot_info2[0] = slot_info3[0] = slot_info4[0] = 0;
             snprintf(page_banner, sizeof page_banner, "L  Page %d of %d  R", cur_page, EB_SAVE_PAGES);
             return 0;
         }
@@ -1187,7 +1224,7 @@ void hw_frame_hook(void)
     {
         static int last_state = -1;
         int sstate = upd_status()->state;
-        if (sstate != last_state && sstate == UPD_INSTALLED) {
+        if (sstate != last_state && sstate == UPD_INSTALLED && !eb_menu_active()) {
             snprintf(toast_text, sizeof toast_text, "%s",
 #ifdef __WIIU__
                      (SYSRelaunchTitle || lu_available()) ? "Update installed: see Restart and update" :

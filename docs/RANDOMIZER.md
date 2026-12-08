@@ -6,7 +6,7 @@
   boxes, shops and enemy drops are all randomized, with a fresh seed.
 - The choice is locked to that save slot (`saves/slots.ini`, by save page
   and slot) and used every time the slot is continued. Enhanced Options >
-  This game shows it.
+  Game Session shows it.
 - Save pages: L or R on the file screen flips between 8 pages of 3 slots.
 - 0.4.23 profiles were moved to save pages (their slots keep the profile's
   randomizer).

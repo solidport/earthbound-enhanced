@@ -4,6 +4,22 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.5.2] - 2026-12-09
+### Added
+- **Play time.** The file screen's slot window and the in-game menu both
+  show the slot's play time, as of its last save (the game's own frame
+  counter, stored in the save).
+### Changed
+- **A tidier Enhanced Options menu.** 3D view now lives inside Display
+  (B from 3D view goes back to Display).
+- **"This game" is now "Game Session"**: save page and slot, play time,
+  game mode, randomizer mode and seed.
+### Fixed
+- After **Restart and update** (or Exit and update), the "update
+  available" notice no longer flashes at the bottom of the screen just
+  before the app closes. Notices that came up while the menu was open are
+  not shown after it closes either: the menu has already said it.
+
 ## [0.5.1] - 2026-12-09
 ### Added
 - **Buildings stand up in first person.** The game's collision map says

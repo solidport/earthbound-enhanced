@@ -73,16 +73,17 @@ way for those PCs, and Android is on the list too.
   - Display: native TV resolution (1080p), 4:3, pixel perfect, square pixels,
     16:9 stretch and **true 16:9 widescreen** (more of the world on the
     overworld and in battles), smoothing (off / sharp / soft), scanlines,
-    ambient side borders
-  - 3D view: walk around **tilted**, in **third person** or in **first
-    person** (buildings and trees stand up; in first person the right stick turns),
-    seeing far across the world. Battles and story scenes stay as they
-    are. On Wii U the GamePad can keep the original 2D view
+    ambient side borders, and **3D view**: walk around **tilted**, in
+    **third person** or in **first person** (buildings and trees stand
+    up; in first person the right stick turns), seeing far across the
+    world. Battles and story scenes stay as they are. On Wii U the
+    GamePad can keep the original 2D view
   - Sound: volume
   - Controls: remap every game button, left stick on/off
   - Interface: FPS counter
-  - This game: the save page and slot you're playing, its game mode
-    (Original or New Game+), randomizer mode and seed
+  - Game Session: the save page and slot you're playing, play time (as
+    of your last save), game mode (Original or New Game+), randomizer
+    mode and seed
   - Updates: check for and install new versions (and see your launcher
     version)
   - Advanced: save logs to the SD card (kept under 4 MB)

@@ -1,6 +1,6 @@
 # 3D view (milestone M4)
 
-Enhanced Options > **3D view** shows the same game from another angle. The
+Enhanced Options > Display > **3D view** shows the same game from another angle. The
 game itself does not change: it still draws its normal picture every frame
 (fades, menus and the GamePad option use it), and the 3D picture is built
 from that frame and the game's own data.

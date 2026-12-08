@@ -215,13 +215,13 @@ void eb_draw_fps(uint16_t *buf, int width, double fps)
     draw_w = EB_SCR_W;
 }
 
-/* A small EarthBound-style window with up to two lines, centred over the
+/* A small EarthBound-style window with a title and up to three lines, centred over the
  * original 256 columns (also in a 16:9 picture). */
-void eb_draw_panel(uint16_t *buf, int width, int y, const char *l1, const char *l2, const char *l3, uint16_t c2)
+void eb_draw_panel(uint16_t *buf, int width, int y, const char *l1, const char *l2, const char *l3, const char *l4, uint16_t c2)
 {
-    const char *more[2] = { l2, l3 };
+    const char *more[3] = { l2, l3, l4 };
     int nmore = 0;
-    for (int i = 0; i < 2; i++) if (more[i] && *more[i]) more[nmore++] = more[i];
+    for (int i = 0; i < 3; i++) if (more[i] && *more[i]) more[nmore++] = more[i];
     draw_w = width;
     int w = eb_text_width(l1);
     for (int i = 0; i < nmore; i++) if (eb_text_width(more[i]) > w) w = eb_text_width(more[i]);
@@ -281,8 +281,8 @@ static char restart_label[32] = "Restart game";
 static char exit_label[32] = "Exit game";
 static char confirm_title[32] = "", confirm_line1[48] = "", confirm_line2[48] = "";
 static int confirm_action, request, can_relaunch;
-/* "This game" page and the questions asked in the game's own new-game setup */
-static char game_line1[48] = "", game_line2[48] = "", game_line3[48] = "", game_line4[48] = "";
+/* "Game Session" page and the questions asked in the game's own new-game setup */
+static char game_line1[48] = "", game_line2[48] = "", game_line3[48] = "", game_line4[48] = "", game_line5[48] = "";
 static int modal, ng_mode = -1, ng_gear = -1, ngp_slot = -1;
 static char ngp_label[3][48];
 static const char installed_line[] = "Installed version: " EB_VERSION_STRING;
@@ -316,8 +316,9 @@ static void refresh_update_lines(void)
 
 void eb_menu_set_can_relaunch(int yes) { can_relaunch = yes; }
 
-void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3, const char *l4)
+void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3, const char *l4, const char *l5)
 {
+    snprintf(game_line5, sizeof game_line5, "%s", l5 ? l5 : "");
     snprintf(game_line4, sizeof game_line4, "%s", l4 ? l4 : "");
     snprintf(game_line1, sizeof game_line1, "%s", l1 ? l1 : "");
     snprintf(game_line2, sizeof game_line2, "%s", l2 ? l2 : "");
@@ -382,7 +383,7 @@ void eb_menu_capture(int pb)
     prev_pad = 0xFFFF;                       /* ignore that press in the menu */
 }
 
-/* The main page as built; "This game" is shown only while a game is being
+/* The main page as built; "Game Session" is shown only while a game is being
  * played (not on the title or file screens). */
 static page_t main_all;
 static int game_info_shown;
@@ -406,18 +407,17 @@ static void build_pages(void)
     p = &pages[P_MAIN];
     *p = (page_t){ "Enhanced Options", {
         { K_ACTION, "Back to the game", 0, 0, 0, A_RESUME, "Close this menu. Settings are saved." },
-        { K_PAGE, "Display", 0, 0, 0, P_DISPLAY, "Picture size, smoothing and screen effects." },
-        { K_PAGE, "3D view", 0, 0, 0, P_VIEW3D, "Tilted, third person or first person." },
+        { K_PAGE, "Display", 0, 0, 0, P_DISPLAY, "Picture size, screen effects and 3D view." },
         { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "Volume." },
         { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what." },
         { K_PAGE, "Interface", 0, 0, 0, P_INTERFACE, "On-screen information." },
-        { K_PAGE, "This game", 0, 0, 0, P_GAMEINFO, "Save slot, game mode and randomizer." },
+        { K_PAGE, "Game Session", 0, 0, 0, P_GAMEINFO, "Save slot, play time, game mode, randomizer." },
         { K_PAGE, updates_label, 0, 0, 0, P_UPDATES, "Check for and install new versions." },
         { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Log files." },
         { K_PAGE, "About", 0, 0, 0, P_ABOUT, "Version and help." },
         { K_ACTION, restart_label, 0, 0, 0, A_RESTART, "Start again from the title screen." },
         { K_ACTION, exit_label, 0, 0, 0, A_EXIT, "Close EarthBound Enhanced." },
-    }, 12 };
+    }, 11 };
     main_all = pages[P_MAIN];
 
     p = &pages[P_VIEW3D];
@@ -446,8 +446,9 @@ static void build_pages(void)
           "Dark lines between rows, like an old TV." },
         { K_CHOICE, "Side borders", &s->border, EB_BORDER_COUNT, border_names, 0,
           "Ambient fills the sides with a soft glow." },
+        { K_PAGE, "3D view", 0, 0, 0, P_VIEW3D, "Tilted, third person or first person." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
-    }, 5 };
+    }, 6 };
 
     p = &pages[P_SOUND];
     *p = (page_t){ "Sound", {
@@ -493,13 +494,14 @@ static void build_pages(void)
     }, 2 };
 
     p = &pages[P_GAMEINFO];
-    *p = (page_t){ "This game", {
+    *p = (page_t){ "Game Session", {
         { K_TEXT, game_line1, 0, 0, 0, 0, "" },
         { K_TEXT, game_line2, 0, 0, 0, 0, "" },
         { K_TEXT, game_line3, 0, 0, 0, 0, "" },
         { K_TEXT, game_line4, 0, 0, 0, 0, "" },
-        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
-    }, 5 };
+        { K_TEXT, game_line5, 0, 0, 0, 0, "" },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "Play time is as of your last save." },
+    }, 6 };
 
     p = &pages[P_NEWGAME];
     *p = (page_t){ "Item Randomizer", {
@@ -631,6 +633,7 @@ static void back(void)
         return;
     }
     if (page == P_MAIN) active = 0;
+    else if (page == P_VIEW3D) go_page(P_DISPLAY);       /* a page inside Display */
     else go_page(P_MAIN);
 }
 
