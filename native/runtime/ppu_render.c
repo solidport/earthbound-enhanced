@@ -397,5 +397,6 @@ void ppu_render_line(int y)
         memset(out, 0, (size_t)M * 2);
         memset(out + M + 256, 0, (size_t)M * 2);
     }
+    if (M && g_wide_indoors) wide_clip_line(out, y, M);
     if (M) memcpy(&g_frame[(y - 1) * 256], out + M, 256 * 2);
 }

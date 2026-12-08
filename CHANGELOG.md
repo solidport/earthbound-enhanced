@@ -4,6 +4,26 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.25] - 2026-12-08
+### Fixed
+- **Junk tiles filling the screen in story transitions on the Wii U** (e.g.
+  when Mum sends Ness to bed, before "Later that night..."). Played back
+  from your log, the game itself does the right thing there (a slow fade to
+  black), so the Wii U was showing memory that had been overwritten: in
+  scripted scenes the game's code nests very deeply, deeper than the app
+  thread's stack, and ran past it. The engine now runs on its own 4 MB stack
+  (any launcher from 5 on; no launcher update needed). The log says which
+  stack is in use and records how deep it goes.
+- **Widescreen indoors:** the extra columns could show the next room over
+  (EarthBound packs rooms side by side in its world map), e.g. a brown
+  strip at the right edge while Ness sleeps. Inside buildings, caves and
+  cut-scene areas the sides now only show the room you are in; towns and
+  fields are widened as before.
+### Changed
+- In the new-game randomizer question, **B goes back** to the window
+  flavour choice (the game's own way back), and the question comes again
+  once a flavour is picked.
+
 ## [0.4.24] - 2026-12-08
 ### Added
 - **Item Randomizer in the game's own new-game setup.** After text speed,
@@ -32,9 +52,6 @@ section here.
   save pages (a Chaos profile's saves are now on page 2, still Chaos).
 - README rewritten to be friendlier.
 ### Known
-- The green, garbled screen when Mum sends Ness to bed is not fixed yet: it
-  could not be reproduced here. Playing to that point once on 0.4.24 and
-  sharing `logs/` lets it be replayed exactly.
 - Copying a file with the game's Copy keeps the save but not its randomizer
   setting (the copy plays the original layout).
 

@@ -244,6 +244,8 @@ static int menu_combo(uint16_t snes)
 static void audio_frame(void);
 static void present(const uint16_t *px, int width);
 static void present_game(const uint16_t *center);
+static void stack_check(void);
+static int on_fiber;
 
 /* Draw the paused frame again from the current picture state, e.g. after
  * the picture size changed in the menu. The game stops at the start of
@@ -512,6 +514,7 @@ static void present_game(const uint16_t *center)
 #define WIN_FILE_MAIN    0x13            /* WINDOW::FILE_SELECT_MAIN */
 #define WIN_FILE_MUSIC   0x19            /* WINDOW::FILE_SELECT_MUSIC_MODE */
 #define WIN_FILE_FLAVOUR 0x32            /* WINDOW::FILE_SELECT_FLAVOUR_CHOICE */
+#define WIN_NAMING_KEYBOARD 0x1C         /* WINDOW::FILE_SELECT_NAMING_KEYBOARD */
 
 #include "cpu65.h"                       /* g_rom */
 
@@ -746,10 +749,22 @@ static void ngplus_frame(void)
 static uint16_t saves_frame(uint16_t pad)
 {
     static uint16_t prev_pad, prev_focus;
-    static int flip, flip_wait;
+    static int flip, flip_wait, back_to_flavour, back_wait;
     uint16_t focus = wram16(WR_FOCUS_WINDOW);
     uint16_t pressed = (uint16_t)(pad & ~prev_pad);
     prev_pad = pad;
+
+    if (back_to_flavour) {                    /* press B once naming is up */
+        prev_focus = focus;
+        if (++back_wait > 600) { back_to_flavour = 0; return pad; }
+        /* the naming screen takes input once its windows are up: wait a
+         * moment, then hold B for a few frames */
+        if (back_to_flavour == 1) { if (focus == WIN_NAMING_KEYBOARD) back_to_flavour = 2; return 0; }
+        if (++back_to_flavour <= 22) return 0;
+        if (back_to_flavour <= 25) return J_B;
+        back_to_flavour = 0;
+        return 0;
+    }
 
     /* 1. flipping: rebuild the file list by opening and closing a slot's
      *    menu (the game re-reads the slots when that menu closes) */
@@ -791,6 +806,15 @@ static uint16_t saves_frame(uint16_t pad)
         if (slot >= 1 && slot <= 3 && !g_wram[WR_FILES_PRESENT + slot - 1]) {
             open_menu_kind(MENU_NEWGAME);
             int mode = eb_menu_newgame_mode();
+            if (mode == -2) {
+                /* B: the game is on its way to naming; a B on the empty
+                 * first name takes it back to the window flavour menu,
+                 * which asks this question again once a flavour is picked */
+                eb_log("new game: back to the window flavour");
+                back_to_flavour = 1; back_wait = 0;
+                prev_focus = focus;
+                return 0;
+            }
             eb_slot_meta m;
             memset(&m, 0, sizeof m);
             if (mode > EB_RANDO_ORIGINAL) {
@@ -840,6 +864,7 @@ static uint16_t saves_frame(uint16_t pad)
 /* -------------------------------------------------------------- per frame */
 void hw_frame_hook(void)
 {
+    stack_check();
     int want_menu = 0;
     if (wide_wait > 0) wide_wait--;
     SDL_Event e;
@@ -1032,9 +1057,75 @@ static FILE *open_rom(char *path, size_t cap)
 const uint32_t eb_engine_abi = EB_ABI_HASH;   /* checked against the game code */
 int eb_launcher_version;                      /* set by the Wii U launcher, 0 if built in */
 
+/* How deep the game's nested calls go on the native stack: logged in
+ * steps, so a deep spot shows up in the log. */
+static uintptr_t stack_base;
+static void stack_check(void)
+{
+    static uintptr_t deepest;
+    char here;
+    uintptr_t d = stack_base > (uintptr_t)&here ? stack_base - (uintptr_t)&here : 0;
+    if (stack_base && d > deepest + 16 * 1024) {
+        deepest = d;
+        eb_log("stack: %u KB in use (frame %u)", (unsigned)(d / 1024), g_hw.frame);
+    }
+}
+
+static int engine_body(int argc, char **argv);
+
+#ifdef __WIIU__
+/* The game's code nests native calls deeply during scripted scenes (its
+ * own stack tricks become nested calls). The app's thread stack is small,
+ * and running past it overwrote memory next to it: the picture filled with
+ * junk tiles in story transitions (e.g. Mum sending Ness to bed). So the
+ * engine runs on its own 4 MB stack, through coreinit's fibers. */
+extern int OSDynLoad_Acquire(const char *name, void **module) __attribute__((weak));
+extern int OSDynLoad_FindExport(void *module, int is_data, const char *name, void **addr) __attribute__((weak));
+#define ENGINE_STACK (4u << 20)
+static int fiber_argc, fiber_rc;
+static unsigned app_stack_kb;
+static char **fiber_argv;
+static void engine_fiber(void) { on_fiber = 1; fiber_rc = engine_body(fiber_argc, fiber_argv); }
+#endif
+
 int eb_engine_main(int argc, char **argv)
 {
+#ifdef __WIIU__
+    void *coreinit = NULL;
+    int32_t (*switch_fiber)(void (*)(void), void *) = NULL;
+    if (OSDynLoad_Acquire && OSDynLoad_FindExport && OSDynLoad_Acquire("coreinit.rpl", &coreinit) == 0 && coreinit)
+        OSDynLoad_FindExport(coreinit, 0, "OSSwitchFiber", (void **)&switch_fiber);
+    {   /* the app thread's own stack, for the log (OSThread: stackStart at
+         * 0x394, stackEnd at 0x398, from wut) */
+        void *(*cur_thread)(void) = NULL;
+        if (coreinit) OSDynLoad_FindExport(coreinit, 0, "OSGetCurrentThread", (void **)&cur_thread);
+        const uint8_t *t = cur_thread ? cur_thread() : NULL;
+        if (t) {
+            uint32_t start, end;
+            memcpy(&start, t + 0x394, 4);
+            memcpy(&end, t + 0x398, 4);
+            app_stack_kb = start > end ? (start - end) / 1024 : (end - start) / 1024;
+        }
+    }
+    uint8_t *stack = switch_fiber ? malloc(ENGINE_STACK + 64) : NULL;   /* malloc: every launcher has it */
+    if (stack) {
+        fiber_argc = argc; fiber_argv = argv;
+        uintptr_t top = ((uintptr_t)stack + ENGINE_STACK) & ~(uintptr_t)63;
+        switch_fiber(engine_fiber, (void *)top);
+        free(stack);
+        return fiber_rc;
+    }
+#endif
+    return engine_body(argc, argv);
+}
+
+static int engine_body(int argc, char **argv)
+{
     (void)argc; (void)argv;
+    {
+        char here;
+        stack_base = (uintptr_t)&here;
+    }
 #ifndef __WIIU__
     {   /* PC: everything (rom/, saves/, logs/) lives next to the program */
         char *base = SDL_GetBasePath();
@@ -1043,6 +1134,9 @@ int eb_engine_main(int argc, char **argv)
 #endif
     eb_log_init();
     eb_log("native build: translated game code, no emulation");
+#ifdef __WIIU__
+    eb_log("stack: %s (the app thread has %u KB)", on_fiber ? "4 MB of its own" : "the app thread's", app_stack_kb);
+#endif
     if (eb_launcher_version)
         eb_log("modules: engine + game code (built %s), launcher v%d", g_game ? g_game->built : "?", eb_launcher_version);
 

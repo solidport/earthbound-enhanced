@@ -31,12 +31,17 @@
 #define PHOTO_MAP_MODE    0xB4EF           /* $7E:B4EF */
 #define BATTLE_MODE_FLAG  0x9643           /* $7E:9643, set by MAIN_BATTLE_ROUTINE */
 
+#define WR_BG1_X          0x0031          /* $7E:0031 BG1_X_POS: screen left, world pixels */
+#define WR_BG1_Y          0x0033
+#define WR_SECTOR_ATTRS   0x438E          /* CURRENT_SECTOR_ATTRIBUTES (MAP_DATA_PER_SECTOR_ATTRIBUTES) */
+
 #define OW_BG1_MAP 0x3800                  /* VRAM word address, 64x32 */
 #define OW_BG2_MAP 0x5800
 
 uint8_t g_wide_bg_mask = 0x1F;             /* BG1-4 (bits 0-3) and sprites (bit 4) widened */
 int g_wide_overworld;
 int g_wide_battle;
+int g_wide_indoors;                        /* indoor sector: sides limited to the room's sector */
 int wide_debug;
 
 static inline uint16_t wram16(uint32_t a) { return (uint16_t)(g_wram[a] | g_wram[a + 1] << 8); }
@@ -88,6 +93,12 @@ void wide_frame_start(void)
 {
     uint8_t mode = g_ppu.reg[0x05] & 7;
     g_wide_overworld = mode == 1 && g_ppu.reg[0x07] == 0x39 && g_ppu.reg[0x08] == 0x59;
+    /* Indoors, EarthBound packs rooms next to each other in the world map,
+     * with darkness between them; on a 4:3 screen nobody sees the next room,
+     * but 42 more columns can. Bit 7 of the sector attributes is set in
+     * every interior, cave and special scene (no teleporting there), and in
+     * no town or field. */
+    g_wide_indoors = g_wide_overworld && (wram16(WR_SECTOR_ATTRS) & 0x80);
     /* Battles (LOAD_ENEMY_BATTLE_SPRITES): BG1 and BG2 hold the animated
      * battle background, 32x32-tile maps that repeat seamlessly, so they can
      * simply continue into the sides. BG3 is the text and HP/PP windows. */
@@ -113,6 +124,24 @@ void wide_frame_start(void)
         g_wide_bg_mask = 0x03;                       /* battle background; enemies stay as they were */
     } else {
         g_wide_bg_mask = 0x00;                       /* unknown screen: keep it 4:3 */
+    }
+}
+
+/* Indoors: hide side pixels that lie in another map sector (256x128
+ * pixels) than the screen edge next to them on the same line. */
+void wide_clip_line(uint16_t *out, int y, int margin)
+{
+    if (!g_wide_indoors || margin <= 0) return;
+    uint16_t bx = wram16(WR_BG1_X), by = wram16(WR_BG1_Y);
+    (void)by; (void)y;
+    int left = bx >> 8, right = ((bx + 255) & 0xFFFF) >> 8;
+    for (int x = 0; x < margin; x++) {
+        int wx = (bx + x - margin) & 0xFFFF;
+        if ((wx >> 8) != left) out[x] = 0;
+    }
+    for (int x = 0; x < margin; x++) {
+        int wx = (bx + 256 + x) & 0xFFFF;
+        if ((wx >> 8) != right) out[margin + 256 + x] = 0;
     }
 }
 

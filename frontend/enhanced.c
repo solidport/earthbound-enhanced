@@ -556,7 +556,10 @@ int eb_menu_active(void) { return active; }
 
 static void back(void)
 {
-    if (modal) return;                     /* a question in the game's setup must be answered */
+    if (modal) {                           /* questions in the game's setup */
+        if (page == P_NEWGAME) { ng_mode = -2; active = 0; modal = 0; }   /* B: back to the window flavour */
+        return;
+    }
     if (page == P_MAIN) active = 0;
     else go_page(P_MAIN);
 }

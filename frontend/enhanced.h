@@ -83,7 +83,7 @@ void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3);
  * way out except answering). Run them like the menu: eb_menu_update and
  * eb_menu_draw until eb_menu_active() is 0, then read the answer. */
 void eb_menu_open_newgame(void);
-int  eb_menu_newgame_mode(void);      /* eb_rando_mode, -1 if not answered */
+int  eb_menu_newgame_mode(void);      /* eb_rando_mode; -2 B (go back), -1 not answered */
 void eb_menu_open_gear_question(void);
 int  eb_menu_gear_answer(void);       /* 1 keep gear and money, 0 no, -1 not answered */
 /* After the credits: which slot of this page gets New Game+ (labels shown) */
