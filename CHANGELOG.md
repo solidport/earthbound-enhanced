@@ -4,6 +4,12 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.33] - 2026-12-08
+### Changed
+- Enhanced Options > Updates: **Download and install** is greyed out and
+  skipped by the cursor unless a new version has been found. Check now
+  first; once an update is available it lights up.
+
 ## [0.4.32] - 2026-12-08
 ### Fixed
 - The slot window and the page line appeared before the file list (over

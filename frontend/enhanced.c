@@ -520,16 +520,27 @@ int eb_menu_init(const uint8_t *rom, size_t size)
     return 1;
 }
 
+/* "Download and install" only when there is something to install */
+static int install_possible(void)
+{
+    return upd_status()->state == UPD_AVAILABLE;
+}
+
+static int unselectable(const item_t *it)
+{
+    return it->kind == K_TEXT || (it->kind == K_ACTION && it->target == A_INSTALL_UPDATE && !install_possible());
+}
+
 static int first_selectable(int pg)
 {
-    for (int i = 0; i < pages[pg].n; i++) if (pages[pg].items[i].kind != K_TEXT) return i;
+    for (int i = 0; i < pages[pg].n; i++) if (!unselectable(&pages[pg].items[i])) return i;
     return 0;
 }
 
 static void go_page(int pg)
 {
     page = pg;
-    if (pages[pg].items[cursor[pg]].kind == K_TEXT) cursor[pg] = first_selectable(pg);
+    if (unselectable(&pages[pg].items[cursor[pg]])) cursor[pg] = first_selectable(pg);
 }
 
 void eb_menu_open(void)
@@ -619,6 +630,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
 
     page_t *p = &pages[page];
     int *cur = &cursor[page];
+    if (unselectable(&p->items[*cur])) *cur = first_selectable(page);   /* e.g. the update was just installed */
     item_t *it = &p->items[*cur];
     int result = 0;
     if (saved_timer) saved_timer--;
@@ -643,9 +655,9 @@ int eb_menu_update(uint16_t pad, int close_pressed)
     }
 
     if (press & EBM_UP) {
-        do *cur = (*cur + p->n - 1) % p->n; while (p->items[*cur].kind == K_TEXT);
+        do *cur = (*cur + p->n - 1) % p->n; while (unselectable(&p->items[*cur]));
     } else if (press & EBM_DOWN) {
-        do *cur = (*cur + 1) % p->n; while (p->items[*cur].kind == K_TEXT);
+        do *cur = (*cur + 1) % p->n; while (unselectable(&p->items[*cur]));
     } else if (press & EBM_A) {
         switch (it->kind) {
         case K_CHOICE: editing = 1; edit_old = *it->value; break;
@@ -654,7 +666,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
         case K_ACTION:
             if (it->target == A_RESUME) active = 0;
             else if (it->target == A_CHECK_UPDATE) upd_check();
-            else if (it->target == A_INSTALL_UPDATE) upd_install();
+            else if (it->target == A_INSTALL_UPDATE) { if (install_possible()) upd_install(); }
             else if (it->target == A_RESTART || it->target == A_EXIT) {
                 confirm_action = it->target;
                 int restart = it->target == A_RESTART;
@@ -727,7 +739,7 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
             fill(out, x + 6, ty - 1, w - 12, row, C_SEL);
             arrow_right(out, x + 9, ty + 2, C_WHITE);
         }
-        uint16_t col = it->kind == K_TEXT ? C_GREY : C_WHITE;
+        uint16_t col = it->kind == K_TEXT ? C_GREY : unselectable(it) ? C_DIM : C_WHITE;
         eb_draw_text(out, x + (it->kind == K_TEXT ? 12 : 18), ty, it->label, col);
         if (it->kind == K_CHOICE) {
             const char *v = it->names[*it->value];
