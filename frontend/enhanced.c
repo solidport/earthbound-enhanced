@@ -19,7 +19,7 @@ static const char *const scan_names[EB_SCAN_COUNT] = { "Off", "Light", "Strong" 
 static const char *const border_names[EB_BORDER_COUNT] = { "Black", "Ambient" };
 static const char *const onoff_names[2] = { "Off", "On" };
 static const char *const view_names[EB_VIEW_COUNT] = { "Original", "Tilted", "Third person", "First person" };
-static const char *const gamepad_view_names[2] = { "Same as TV", "Original 2D" };
+static const char *const gamepad_view_names[3] = { "Same as TV", "Original 2D", "Town map" };
 static const char *const colours_names[EB_COLOURS_COUNT] = { "Original", "Warm TV", "Vivid", "Pastel", "Sepia",
                                                              "Greyscale", "Game Boy" };
 static const char *const filter_names[EB_FILTER_COUNT] = { "Off", "Smooth edges", "Extra smooth" };
@@ -72,7 +72,7 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "save_logs",    offsetof(eb_settings, save_logs),    2 },
     { "save_page",    offsetof(eb_settings, save_page),    9 },
     { "view3d",       offsetof(eb_settings, view3d),       EB_VIEW_COUNT },
-    { "gamepad_view", offsetof(eb_settings, gamepad_view), 2 },
+    { "gamepad_view", offsetof(eb_settings, gamepad_view), 3 },
     { "colours",      offsetof(eb_settings, colours),      EB_COLOURS_COUNT },
     { "day_night",    offsetof(eb_settings, day_night),    2 },
     { "pixel_filter", offsetof(eb_settings, pixel_filter), EB_FILTER_COUNT },
@@ -459,8 +459,8 @@ static void build_pages(void)
         { K_CHOICE, "Shadows", &s->v3_shadows, 2, onoff_names, 0,
           "Soft shadows under people and cars." },
 #ifdef __WIIU__
-        { K_CHOICE, "GamePad screen", &s->gamepad_view, 2, gamepad_view_names, 0,
-          "Original 2D: the GamePad keeps the flat picture." },
+        { K_CHOICE, "GamePad screen", &s->gamepad_view, 3, gamepad_view_names, 0,
+          "2D while the TV is 3D, or your town's map." },
 #endif
         { K_TEXT, "The game itself is unchanged.", 0, 0, 0, 0, "" },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },

@@ -4,6 +4,25 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.5.4] - 2026-12-09
+### Added
+- **GamePad screen: Town map** (Display > 3D view > GamePad screen, Wii
+  U). The GamePad shows the map of the town you are in, live, as the X
+  button shows it: the game's own map picture, place labels and icons
+  (those that depend on the story appear when the game would show them)
+  and Ness's blinking marker, with the edge arrows when he is just
+  outside. It needs the Town map item, as the X button does; until then,
+  and in places without a map, the GamePad says so. Battles show the TV
+  picture.
+- **Rumble on every controller**: SMAAAASH!! hits now also shake the Wii
+  U Pro Controller and Wii Remotes (with or without a Nunchuk or Classic
+  Controller), not only the GamePad. The motors are switched off again
+  after 0.3 s, also if the menu opens or the game closes meanwhile.
+### Tested
+- Memory and undefined-behaviour checks (AddressSanitizer and UBSan) on
+  the whole game with the new options in several combinations, and the
+  town map for every sector of the world.
+
 ## [0.5.3] - 2026-12-09
 ### Added
 - **Colours** (Display): Original, Warm TV, Vivid, Pastel, Sepia,

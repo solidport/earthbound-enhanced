@@ -82,7 +82,7 @@ if(EB_WIIU)
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_codemap.cmake
         DEPENDS data/codemap.bin cmake/embed_codemap.cmake)
     add_library(eb_engine_obj OBJECT ${EB_RT_SOURCES}
-                frontend/main_native.c frontend/enhanced.c frontend/looks.c frontend/log.c frontend/updater.c
+                frontend/main_native.c frontend/enhanced.c frontend/looks.c frontend/townmap.c frontend/log.c frontend/updater.c
                 frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
                 native/translator/recomp65.c native/translator/recomp_spc.c native/translator/optables.c
                 native/translator/sbuf.c native/translator/mc.c native/translator/mc_ppc.c
@@ -209,7 +209,7 @@ else()
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_codemap.cmake
             DEPENDS data/codemap.bin cmake/embed_codemap.cmake)
         add_executable(earthbound-enhanced WIN32 ${EB_RT_SOURCES}
-            frontend/main_native.c frontend/enhanced.c frontend/looks.c frontend/log.c frontend/updater.c frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c
+            frontend/main_native.c frontend/enhanced.c frontend/looks.c frontend/townmap.c frontend/log.c frontend/updater.c frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c
             native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
             ${EB_TRANSLATOR_SOURCES} native/translator/mc.c native/translator/mc_x64.c
             ${CMAKE_BINARY_DIR}/codemap_data.c)

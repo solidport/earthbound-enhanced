@@ -10,6 +10,8 @@
 #include "eb_game.h"
 #include "enhanced.h"
 #include "looks.h"
+#include "townmap.h"
+extern uint8_t g_wram[0x20000];          /* the game's RAM (cpu65.h, included further down) */
 #include "updater.h"
 #include "selfbuild.h"
 #include "selfupdate.h"
@@ -123,6 +125,7 @@ static int can_save_here(void);
 static int save_here(void);
 static void text_options(int in_game);
 static void rumble_frame(void);
+static void rumble_stop_check(int now);
 static int current_slot(void);
 static int play_time_text(int slot, char *out, size_t cap);
 #define SLOT_PANEL_Y 86
@@ -510,8 +513,9 @@ static void present_drc(const uint16_t *px, int width)
 /* px is width x 224: 256 (normal) or EB_WIDE_W (widescreen). */
 static void present(const uint16_t *px, int width)
 {
+    rumble_stop_check(0);
     if (ren_drc) {
-        int flat = g_settings.gamepad_view && drc_px;      /* "Original 2D" while the TV shows 3D */
+        int flat = g_settings.gamepad_view && drc_px;      /* "Original 2D" while the TV shows 3D, or the town map */
         present_drc(flat ? drc_px : px, flat ? drc_w : width);
     }
     int wide = width == EB_WIDE_W && tex_wide;
@@ -577,6 +581,40 @@ static void present(const uint16_t *px, int width)
  * the menu drawn on it). In widescreen the sides come from the wide render,
  * darkened too while the menu is open. */
 
+/* GamePad screen "Town map": the map of the town Ness is in (only once he
+ * has the Town map item, as the X button asks), with his marker; elsewhere
+ * the GamePad shows the TV picture */
+#define ITEM_TOWN_MAP 0xCA
+static int party_has_item(int item)
+{
+    int n = g_wram[0x97F5 + 175];                          /* player_controlled_party_count */
+    for (int i = 0; i < n && i < 6; i++) {
+        int id = g_wram[0x97F5 + 122 + i];                 /* party_members */
+        if (id < 1 || id > 4) continue;
+        const uint8_t *items = &g_wram[0x99CE + (id - 1) * 94 + 35];
+        for (int k = 0; k < 14; k++) if (items[k] == item) return 1;
+    }
+    return 0;
+}
+
+static void drc_town_map(void)
+{
+    if (g_settings.gamepad_view != 2 || !ren_drc) return;
+    static uint16_t map_buf[256 * 224];
+    static unsigned last_check;
+    static int has_map;
+    drc_px = NULL;                                         /* the TV picture unless there is a map */
+    if (!in_game || !g_wide_overworld || eb_menu_active()) return;
+    if (g_hw.frame - last_check > 60 || last_check > g_hw.frame) { has_map = party_has_item(ITEM_TOWN_MAP); last_check = g_hw.frame; }
+    int x = (int16_t)(g_wram[0x97F5 + 130] | g_wram[0x97F5 + 131] << 8), y = (int16_t)(g_wram[0x97F5 + 134] | g_wram[0x97F5 + 135] << 8);
+    if (!has_map || !townmap_draw(map_buf, x, y, g_hw.frame, ppu_conv(15))) {
+        /* say why there is no map, on a quiet dark screen */
+        for (int i = 0; i < 256 * 224; i++) map_buf[i] = 0x0841;
+        eb_draw_panel(map_buf, 256, 84, "Town map", has_map ? "No town map for this place." : "Find a Town map to see it here.", "", "", 0);
+    }
+    drc_px = map_buf; drc_w = 256;
+}
+
 static void present_game(const uint16_t *center)
 {
     int toast = (toast_frames > 0 || page_banner[0]) && !eb_menu_active() && !leaving;
@@ -591,6 +629,7 @@ static void present_game(const uint16_t *center)
     }
     if (g_settings.picture_size != EB_SIZE_WIDE || !tex_wide || g_wide_margin != EB_WIDE_MARGIN || wide_wait) {
         if (g_v3_ready && center == g_frame && g_wide_margin == 0) { center = g_v3_frame; drc_px = g_frame; drc_w = 256; }
+        drc_town_map();
         if ((g_settings.show_fps || toast || panel) && !eb_menu_active()) {
             if (center != frame_buf) memcpy(frame_buf, center, sizeof frame_buf);
             if (panel) eb_draw_panel(frame_buf, 256, SLOT_PANEL_Y, slot_info1, slot_info2, slot_info3, slot_info4, 0);
@@ -601,6 +640,7 @@ static void present_game(const uint16_t *center)
         present(center, 256);
         return;
     }
+    drc_town_map();
     memcpy(wide_buf, wide_src, sizeof wide_buf);
     if (eb_menu_active()) eb_dim(wide_buf, sizeof wide_buf / 2);
     if (center != g_frame && center != held_frame && center != g_v3_frame)
@@ -931,6 +971,9 @@ static void text_options(int in_game)
 extern int OSDynLoad_Acquire(const char *name, void **module) __attribute__((weak));
 extern int OSDynLoad_FindExport(void *module, int is_data, const char *name, void **addr) __attribute__((weak));
 static int32_t (*vpad_motor)(int chan, const uint8_t *pattern, uint8_t length);
+static void (*wpad_motor)(int chan, int on);                 /* Wii U Pro Controller, Wii Remote */
+static int32_t (*wpad_probe)(int chan, uint32_t *ext);
+static Uint32 wpad_off_at;                                    /* when to stop the controllers' motors (ms) */
 #endif
 static void rumble_now(void)
 {
@@ -942,19 +985,48 @@ static void rumble_now(void)
         void *m = NULL;
         if (OSDynLoad_Acquire && OSDynLoad_FindExport && OSDynLoad_Acquire("vpad.rpl", &m) == 0 && m)
             OSDynLoad_FindExport(m, 0, "VPADControlMotor", (void **)&vpad_motor);
-        eb_log("rumble: GamePad motor %s", vpad_motor ? "ready" : "not found");
+        m = NULL;
+        if (OSDynLoad_Acquire && OSDynLoad_FindExport && OSDynLoad_Acquire("padscore.rpl", &m) == 0 && m) {
+            OSDynLoad_FindExport(m, 0, "WPADControlMotor", (void **)&wpad_motor);
+            OSDynLoad_FindExport(m, 0, "WPADProbe", (void **)&wpad_probe);
+        }
+        eb_log("rumble: GamePad motor %s, controllers %s", vpad_motor ? "ready" : "not found",
+               wpad_motor && wpad_probe ? "ready" : "not found");
     }
     if (vpad_motor) {
         static const uint8_t pattern[15] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xF0 };   /* 36/120 s */
         vpad_motor(0, pattern, 36);
     }
+    if (wpad_motor && wpad_probe) {                  /* Pro Controllers and Wii Remotes (with a Nunchuk or Classic Controller) */
+        for (int ch = 0; ch < 4; ch++) {
+            uint32_t ext;
+            if (wpad_probe(ch, &ext) == 0) wpad_motor(ch, 1);
+        }
+        wpad_off_at = SDL_GetTicks() + 300;
+        if (!wpad_off_at) wpad_off_at = 1;
+    }
 #endif
     for (int i = 0; i < MAX_PADS; i++) if (pads[i]) SDL_GameControllerRumble(pads[i], 0xC000, 0xFFFF, 300);
+}
+
+/* the controllers' motors only switch on and off: off again after 0.3 s,
+ * checked every picture (also while the menu is open), and when leaving */
+static void rumble_stop_check(int now)
+{
+#ifdef __WIIU__
+    if (wpad_off_at && (now || (Sint32)(SDL_GetTicks() - wpad_off_at) >= 0)) {
+        for (int ch = 0; ch < 4; ch++) wpad_motor(ch, 0);
+        wpad_off_at = 0;
+    }
+#else
+    (void)now;
+#endif
 }
 
 static void rumble_frame(void)
 {
     static int idx = -1;
+
     int end = g_wram[WR_SFX_QUEUE_END] & 7;
     if (idx < 0) idx = end;
     while (idx != end) {
@@ -1873,6 +1945,7 @@ static int engine_body(int argc, char **argv)
                     keep_toast = 0;
                     continue;
                 }
+                rumble_stop_check(1);
                 eb_log("leaving game (%s) after %u frames", why == JMP_QUIT ? "quit" : "error", g_hw.frame);
                 break;
             }

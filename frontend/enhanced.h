@@ -37,7 +37,7 @@ typedef struct {
     int save_logs;      /* write logs/latest.log, 0/1 */
     int save_page;      /* save page shown on the file screen, 1..8 (saves.c); 0 = not set yet */
     int view3d;         /* EB_VIEW_*: the 3D view while walking around */
-    int gamepad_view;   /* Wii U: 0 GamePad shows the TV picture, 1 the original 2D view */
+    int gamepad_view;   /* Wii U: 0 GamePad shows the TV picture, 1 the original 2D view, 2 the town map */
     int colours;        /* EB_COLOURS_* */
     int day_night;      /* tint the world by the real time of day, 0/1 */
     int pixel_filter;   /* EB_FILTER_* */

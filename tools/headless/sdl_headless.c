@@ -56,6 +56,7 @@ static void set_keys(unsigned n)
                 case 'L': keys[SDL_SCANCODE_LEFT] = 1; break;
                 case 'R': keys[SDL_SCANCODE_RIGHT] = 1; break;
                 case 'E': keys[SDL_SCANCODE_RETURN] = 1; break;
+                case 'S': keys[SDL_SCANCODE_S] = 1; break;
                 case '<': keys[SDL_SCANCODE_COMMA] = 1; break;
                 case '>': keys[SDL_SCANCODE_PERIOD] = 1; break;
                 case 'M': f1_step = i; break;

@@ -83,10 +83,13 @@ way for those PCs, and Android is on the list too.
     or in **first person** (buildings and trees stand up; in first person
     the right stick turns), seeing far across the world, with smooth
     distant ground and soft shadows. Battles and story scenes stay as
-    they are. On Wii U the GamePad can keep the original 2D view
+    they are. On Wii U the **GamePad screen** can show the same as the
+    TV, the original 2D view, or a live **town map** (the game's own map,
+    labels and Ness's marker, once you have a Town map)
   - Sound: volume
   - Controls: remap every game button, left stick on/off, rumble on
-    SMAAAASH!! hits
+    SMAAAASH!! hits (GamePad, Pro Controller, Wii Remote with or without
+    a Nunchuk or Classic Controller; any rumbling controller on PC)
   - Interface: FPS counter, **instant text**, **quick battle text**
   - Game Session: the save page and slot you're playing, play time (as
     of your last save), game mode (Original or New Game+), randomizer
