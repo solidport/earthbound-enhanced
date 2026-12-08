@@ -25,6 +25,8 @@
 #include <whb/log.h>
 #include <whb/log_console.h>
 #include <whb/proc.h>
+#include <padscore/kpad.h>
+#include <padscore/wpad.h>
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -68,7 +70,16 @@ static int fail(const char *what, const char *detail, const char *fix)
     WHBLogPrint("Press HOME to return to the Wii U Menu.");
     FILE *lf = fopen(APP_DIR "/logs/launcher.log", "w");
     if (lf) { fprintf(lf, "launcher: %s (%s)\n", what, detail ? detail : ""); fclose(lf); }
-    while (WHBProcIsRunning()) { WHBLogConsoleDraw(); OSSleepTicks(OSMillisecondsToTicks(100)); }
+    /* Wii Remotes and the Pro Controller: with KPAD running, their HOME button
+     * opens the HOME Menu too (the GamePad's works without it) */
+    KPADInit();
+    WPADEnableURCC(TRUE);
+    while (WHBProcIsRunning()) {
+        for (int ch = 0; ch < 4; ch++) { KPADStatus k; KPADError e; KPADReadEx((KPADChan)ch, &k, 1, &e); }
+        WHBLogConsoleDraw();
+        OSSleepTicks(OSMillisecondsToTicks(16));
+    }
+    KPADShutdown();
     WHBLogConsoleFree();
     WHBProcShutdown();
     return 1;
@@ -90,7 +101,7 @@ int main(int argc, char **argv)
     uint8_t *engine_elf = read_all(MODULE_DIR "/engine.elf", &elen);
     if (!engine_elf)
         return fail("the engine is missing", MODULE_DIR "/engine.elf",
-                    "Run the EarthBound Enhanced patcher on your PC again.");
+                    "Unzip the Wii U ZIP from the latest release onto the SD card again.");
     uint8_t *game_elf = read_all(MODULE_DIR "/game.elf", &glen);
 
     static module_t engine, game;
@@ -102,7 +113,7 @@ int main(int argc, char **argv)
         uint8_t *old = read_all(MODULE_DIR "/engine.old", &olen);
         if (!old || modload(old, olen, eb_host_syms, eb_host_sym_count, NULL, 0, &engine) != 0)
             return fail("the engine could not be loaded", why,
-                        "This launcher may be too old for this engine: run the patcher on your PC.");
+                        "This launcher may be too old for this engine: unzip the latest Wii U ZIP onto the SD card.");
         remove(MODULE_DIR "/engine.elf");
         rename(MODULE_DIR "/engine.old", MODULE_DIR "/engine.elf");
         FILE *lf = fopen(APP_DIR "/logs/launcher.log", "w");

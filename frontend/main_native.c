@@ -11,6 +11,7 @@
 #include "enhanced.h"
 #include "updater.h"
 #include "selfbuild.h"
+#include "selfupdate.h"
 #include "dsp.h"
 #include "platform.h"
 #include "rominfo.h"
@@ -320,12 +321,14 @@ static void open_menu(void)
         if (m != g_wide_margin) { g_wide_margin = m; wide_wait = 1; }
     }
     eb_log("menu: closed");
-    audio_settle = 3;            /* the queue emptied while paused: not an underrun */
+    audio_settle = 90;           /* the queue emptied while paused: refilling is not an underrun */
     input_hold = 1;
     perf_reset = 1;
     switch (eb_menu_take_request()) {
     case EB_REQ_EXIT:
         eb_log("menu: exit chosen");
+        sram_flush();
+        lu_apply(0);                 /* a new launcher waiting: put it in place now */
 #ifdef __WIIU__
         if (SYSLaunchMenu) { SYSLaunchMenu(); system_exit = 1; }
 #endif
@@ -333,10 +336,11 @@ static void open_menu(void)
         break;
     case EB_REQ_RESTART:
 #ifdef __WIIU__
-        if (upd_status()->state == UPD_INSTALLED && SYSRelaunchTitle) {
+        if (upd_status()->state == UPD_INSTALLED && (lu_available() || SYSRelaunchTitle)) {
             eb_log("menu: restarting the app to start the update");
             sram_flush();
-            SYSRelaunchTitle(0, NULL);
+            /* new launcher (if any) put in place, then the app opened again */
+            if (!lu_apply(1)) SYSRelaunchTitle(0, NULL);
             system_exit = 1;
             quit_requested = 1;
             break;
@@ -530,13 +534,16 @@ void hw_frame_hook(void)
         if (sstate != last_state && sstate == UPD_INSTALLED) {
             snprintf(toast_text, sizeof toast_text, "%s",
 #ifdef __WIIU__
-                     SYSRelaunchTitle ? "Update installed: see Restart and update" :
+                     (SYSRelaunchTitle || lu_available()) ? "Update installed: see Restart and update" :
 #endif
                      "Update installed: see Exit and update");
             toast_frames = 6 * 60;
         }
         if (sstate != last_state && sstate == UPD_AVAILABLE && !eb_menu_active()) {
-            snprintf(toast_text, sizeof toast_text, "Update %s available: see Enhanced Options", upd_status()->latest);
+            if (!strcmp(upd_status()->latest, EB_VERSION_STRING))
+                snprintf(toast_text, sizeof toast_text, "Launcher update: see Enhanced Options");
+            else
+                snprintf(toast_text, sizeof toast_text, "Update %s available: see Enhanced Options", upd_status()->latest);
             toast_frames = 6 * 60;
         }
         if (sstate != last_state) eb_log("updater: %s", upd_status_text());
@@ -704,8 +711,9 @@ int eb_engine_main(int argc, char **argv)
     else eb_log("settings: defaults (no %s yet)", EB_SETTINGS_FILE);
     log_saving = g_settings.save_logs;
     eb_log_start_file(log_saving);
+    lu_cleanup();
 #ifdef __WIIU__
-    eb_menu_set_can_relaunch(SYSRelaunchTitle != NULL);
+    eb_menu_set_can_relaunch(SYSRelaunchTitle != NULL || lu_available());
 #endif
     make_textures();
     g_wide_margin = g_settings.picture_size == EB_SIZE_WIDE ? EB_WIDE_MARGIN : 0;
@@ -783,6 +791,7 @@ no_game:;
 #endif
     }
 
+    if (!system_exit) lu_apply(0);   /* closed from HOME: a waiting launcher still goes in */
     if (system_exit) {
         /* Exit / restart asked the system to close the app: keep answering
          * it (SDL does, while polling) until it says we may go */

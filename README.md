@@ -52,9 +52,9 @@ own code builder and follows (milestone M7).
 - Open **Enhanced Options > Updates > Download and install**, then choose
   **Restart and update** (or **Exit and update** and open the game again).
 - Your saves and settings are kept.
-- Rarely, a release also has a new launcher (`earthbound-enhanced.wuhb`); the
-  Updates page says so. For now, copy it from that release's ZIP. Automatic
-  launcher updates are being tested (milestone M2C).
+- New launchers (`earthbound-enhanced.wuhb`) install themselves too: they are
+  put in place when the game closes (from 0.4.22 with launcher 5 or later).
+  Older setups: copy the launcher from the latest Wii U ZIP once.
 
 ## Features
 - Plays the original game 1:1 at 60 fps with native sound and saves.
@@ -102,7 +102,7 @@ SD:/wiiu/apps/earthbound-enhanced/
 | M1 Native game, sound, saves on Wii U | done |
 | M2 Enhanced Options, widescreen, remapping, updater, NG+ | in progress |
 | M2B Self-building engine: supply your .sfc, the game does the rest | done on Wii U (0.4.20) ([docs/SELF_BUILD.md](docs/SELF_BUILD.md)) |
-| **M2C Automatic launcher updates (built in, no plugin)** | **testing** |
+| M2C Automatic launcher updates (built in, no plugin) | done (0.4.22) |
 | M3 Randomizer | data layer done |
 | M4 3D view modes | planned |
 | M5 Online co-op | designed ([docs/ONLINE.md](docs/ONLINE.md)) |

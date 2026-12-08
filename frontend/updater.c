@@ -12,6 +12,7 @@
  */
 #include "updater.h"
 #include "platform.h"
+#include "selfupdate.h"
 #include "sha1.h"
 #include "version.h"
 
@@ -53,6 +54,7 @@ static void set_state(int s, const char *msg)
 
 const upd_status_t *upd_status(void) { return &st; }
 
+static int version_cmp(const char *a, const char *b);
 const char *upd_status_text(void)
 {
     static char t[96];
@@ -61,7 +63,10 @@ const char *upd_status_text(void)
     case UPD_UNAVAILABLE:   return "Not available in this build";
     case UPD_CHECKING:      return "Checking...";
     case UPD_UP_TO_DATE:    return "Up to date";
-    case UPD_AVAILABLE:     snprintf(t, sizeof t, "Version %s is available", st.latest); return t;
+    case UPD_AVAILABLE:
+        if (version_cmp(st.latest, cur_version) <= 0) snprintf(t, sizeof t, "A new launcher is available");
+        else snprintf(t, sizeof t, "Version %s is available", st.latest);
+        return t;
     case UPD_NEEDS_REBUILD: snprintf(t, sizeof t, "%s needs a rebuild on your PC", st.latest); return t;
     case UPD_NEEDS_LAUNCHER:snprintf(t, sizeof t, "%s needs the PC patcher", st.latest); return t;
     case UPD_DOWNLOADING:   snprintf(t, sizeof t, "Downloading... %d%%", st.progress); return t;
@@ -71,7 +76,7 @@ const char *upd_status_text(void)
 }
 
 /* ------------------------------------------------------------ helpers */
-MAYBE_UNUSED static int version_cmp(const char *a, const char *b)
+static int version_cmp(const char *a, const char *b)
 {
     int x[3] = {0}, y[3] = {0};
     sscanf(a, "%d.%d.%d", &x[0], &x[1], &x[2]);
@@ -124,7 +129,9 @@ MAYBE_UNUSED static int sha1_file(const char *path, char hex[41])
 
 /* Copy one file out of a ZIP whose entries are stored (not compressed), as
  * the release ZIPs are. */
-MAYBE_UNUSED static int zip_extract(const char *zip, const char *name, const char *dest)
+int zip_extract_file(const char *zip, const char *name, const char *dest);
+MAYBE_UNUSED static int zip_extract(const char *zip, const char *name, const char *dest) { return zip_extract_file(zip, name, dest); }
+int zip_extract_file(const char *zip, const char *name, const char *dest)
 {
     FILE *z = fopen(zip, "rb");
     if (!z) return -1;
@@ -189,7 +196,7 @@ static void finish_check(const char *json)
     snprintf(st.latest, sizeof st.latest, "%s", v);
     unsigned long abi = strtoul(new_abi, NULL, 16);
     eb_log("updater: latest %s (interface %s, launcher %d+); this is %s", v, new_abi, min_launcher, cur_version);
-    if (version_cmp(v, cur_version) <= 0) set_state(UPD_UP_TO_DATE, NULL);
+    if (version_cmp(v, cur_version) <= 0 && !(upd_newer_launcher() && lu_available())) set_state(UPD_UP_TO_DATE, NULL);
     else if (cur_abi && abi != cur_abi) set_state(UPD_NEEDS_REBUILD, NULL);   /* 0: game code is built here */
     else if (min_launcher > cur_launcher) set_state(UPD_NEEDS_LAUNCHER, NULL);
     else set_state(UPD_AVAILABLE, NULL);
@@ -219,6 +226,13 @@ static void finish_install(void)
     if (slash) {
         strcpy(slash, "/cacert.pem");
         if (zip_extract(ZIP_FILE, ca_in_zip, CA_FILE ".new") == 0) { remove(CA_FILE); rename(CA_FILE ".new", CA_FILE); }
+    }
+    /* a newer launcher comes along: kept in update/, put in place when the game closes */
+    if (upd_newer_launcher() && lu_available()) {
+        char wuhb_in_zip[200];
+        snprintf(wuhb_in_zip, sizeof wuhb_in_zip, "%s", engine_path);
+        char *mod = strstr(wuhb_in_zip, "/modules/");
+        if (mod) { strcpy(mod, "/earthbound-enhanced.wuhb"); lu_stage_from_zip(ZIP_FILE, wuhb_in_zip); }
     }
     remove(ZIP_FILE);
     /* swap: the running engine is already in memory, so its file is free */

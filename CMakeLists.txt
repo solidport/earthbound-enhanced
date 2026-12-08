@@ -83,7 +83,7 @@ if(EB_WIIU)
         DEPENDS data/codemap.bin cmake/embed_codemap.cmake)
     add_library(eb_engine_obj OBJECT ${EB_RT_SOURCES}
                 frontend/main_native.c frontend/enhanced.c frontend/log.c frontend/updater.c
-                frontend/selfbuild.c native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
+                frontend/selfbuild.c frontend/selfupdate.c native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
                 native/translator/recomp65.c native/translator/recomp_spc.c native/translator/optables.c
                 native/translator/sbuf.c native/translator/mc.c native/translator/mc_ppc.c
                 ${CMAKE_BINARY_DIR}/codemap_data.c
@@ -166,7 +166,7 @@ else()
     add_executable(test_common tests/test_common.c)
     target_link_libraries(test_common PRIVATE ebcommon)
     add_test(NAME common COMMAND test_common)
-    add_executable(test_updater tests/test_updater.c)
+    add_executable(test_updater tests/test_updater.c frontend/selfupdate.c)
     target_include_directories(test_updater PRIVATE frontend common)
     target_link_libraries(test_updater PRIVATE ebcommon)
     add_test(NAME updater COMMAND test_updater)
@@ -198,7 +198,7 @@ else()
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_codemap.cmake
             DEPENDS data/codemap.bin cmake/embed_codemap.cmake)
         add_executable(earthbound-enhanced WIN32 ${EB_RT_SOURCES}
-            frontend/main_native.c frontend/enhanced.c frontend/log.c frontend/updater.c frontend/selfbuild.c
+            frontend/main_native.c frontend/enhanced.c frontend/log.c frontend/updater.c frontend/selfbuild.c frontend/selfupdate.c
             native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
             ${EB_TRANSLATOR_SOURCES} native/translator/mc.c native/translator/mc_x64.c
             ${CMAKE_BINARY_DIR}/codemap_data.c)

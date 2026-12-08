@@ -4,7 +4,22 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
-## [Unreleased]
+## [0.4.22] - 2026-12-08
+### Added
+- **Automatic launcher updates (M2C), built in, no plugin.** Tested on a real
+  Wii U: once the game asks Aroma's homebrew loader to unmount it, it can
+  replace its own `.wuhb`. When an update brings a newer launcher, the
+  updater keeps it in `update/` and puts it in place as the game closes
+  (Exit, HOME, or **Restart and update**, which then opens the new version
+  by itself). Works from launcher 5; an interrupted swap is repaired at the
+  next start. The Updates page also offers launcher-only updates.
+- Launcher 8: the error screen answers HOME on Wii Remotes and the Pro
+  Controller too; clearer error texts. (The first launcher the game can
+  install by itself: update to 0.4.22 in the game, then check again.)
+### Fixed
+- Saving the game code made from your ROM took about 5 s on the Wii U (many
+  small writes); now one write. Reading it back is timed in the log.
+- No "audio: buffer ran dry" right after closing the menu (longer grace).
 ### Changed
 - The Wii U is the primary platform; Windows, Linux and Android versions
   follow (milestone M7). Releases keep one ZIP per platform.

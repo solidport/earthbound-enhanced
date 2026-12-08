@@ -136,6 +136,7 @@ static int install(uint8_t *code, uint32_t len, const uint32_t *funcs, uint32_t 
 /* 0 if the cache was valid and is now running */
 static int cache_load(const uint8_t *rom, size_t rom_len)
 {
+    uint64_t t0 = now_ms();
     FILE *f = fopen(CACHE_FILE, "rb");
     if (!f) return -1;
     cache_hdr_t want, h;
@@ -150,6 +151,7 @@ static int cache_load(const uint8_t *rom, size_t rom_len)
     if (fread(funcs, 8, h.nfuncs, f) != h.nfuncs || fread(spc, 8, h.nspc, f) != h.nspc ||
         fread(code, 1, h.code_len, f) != h.code_len) goto done;
     /* the last routine is the sound driver */
+    eb_log("build: read the saved game code in %llu ms", (unsigned long long)(now_ms() - t0));
     rc = install(code, h.code_len, funcs, h.nfuncs - 1, spc, h.nspc, h.vec_nmi, h.vec_irq, h.vec_reset,
                  funcs[2 * (h.nfuncs - 1) + 1], "on this console (saved)");
 done:
@@ -173,19 +175,27 @@ static void cache_save(const uint8_t *rom, size_t rom_len, const mc_buf_t *b, co
 #else
     mkdir(CACHE_DIR, 0777);
 #endif
-    FILE *f = fopen(CACHE_FILE ".tmp", "wb");
-    if (!f) { eb_log("build: couldn't save the game code (SD card write-locked?)"); return; }
-    int ok = fwrite(&h, sizeof h, 1, f) == 1;
-    for (size_t i = 0; ok && i < b->nfuncs; i++) {
+    uint64_t t0 = now_ms();
+    /* one buffer, one write: many small writes are slow on the Wii U's SD card */
+    size_t total = sizeof h + b->nfuncs * 8 + (size_t)nspc * 8 + b->len;
+    uint8_t *all = malloc(total);
+    if (!all) { eb_log("build: not enough memory to save the game code"); return; }
+    size_t k = 0;
+    memcpy(all, &h, sizeof h); k += sizeof h;
+    for (size_t i = 0; i < b->nfuncs; i++) {
         uint32_t pair[2] = { b->funcs[i].addr, b->funcs[i].off };
-        ok = fwrite(pair, 8, 1, f) == 1;
+        memcpy(all + k, pair, 8); k += 8;
     }
-    ok = ok && fwrite(spc_pairs, 8, nspc, f) == nspc;
-    ok = ok && fwrite(b->code, 1, b->len, f) == b->len;
+    memcpy(all + k, spc_pairs, (size_t)nspc * 8); k += (size_t)nspc * 8;
+    memcpy(all + k, b->code, b->len);
+    FILE *f = fopen(CACHE_FILE ".tmp", "wb");
+    if (!f) { free(all); eb_log("build: couldn't save the game code (SD card write-locked?)"); return; }
+    int ok = fwrite(all, 1, total, f) == total;
     if (fclose(f) != 0) ok = 0;
+    free(all);
     remove(CACHE_FILE);
     if (!ok || rename(CACHE_FILE ".tmp", CACHE_FILE) != 0) { remove(CACHE_FILE ".tmp"); eb_log("build: couldn't save the game code"); return; }
-    eb_log("build: saved for the next start (%s)", CACHE_FILE);
+    eb_log("build: saved for the next start (%s, %llu ms)", CACHE_FILE, (unsigned long long)(now_ms() - t0));
 }
 #endif   /* __WIIU__ cache */
 

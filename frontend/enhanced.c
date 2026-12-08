@@ -2,6 +2,7 @@
 #include "enhanced.h"
 #include "version.h"
 #include "updater.h"
+#include "selfupdate.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -270,7 +271,7 @@ static void refresh_update_lines(void)
     else
         snprintf(update_line, sizeof update_line, "%s", upd_status_text());
     snprintf(launcher_line, sizeof launcher_line, "%s",
-             upd_newer_launcher() ? "Optional: newer launcher in the Wii U ZIP" : "");
+             upd_newer_launcher() && !lu_available() ? "Optional: newer launcher in the Wii U ZIP" : "");
     snprintf(exit_label, sizeof exit_label, "%s", installed && !can_relaunch ? "Exit and update" : "Exit game");
     snprintf(restart_label, sizeof restart_label, "%s",
              u->state == UPD_INSTALLED && can_relaunch ? "Restart and update" : "Restart game");
