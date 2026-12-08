@@ -4,6 +4,18 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.32] - 2026-12-08
+### Fixed
+- The slot window and the page line appeared before the file list (over
+  the title fading out); they now wait until the list is on screen.
+- The slot window called an empty slot "Original game" when its save data
+  wasn't completely blank; it now goes by the game's own list, so it says
+  "empty" whenever the game shows "Start New Game".
+- **The file cursor stays put.** After opening a slot (A) and backing out
+  (B), or after flipping pages, the cursor used to jump back to slot 1 (the
+  original game rebuilds the list from the top). It now returns to the slot
+  you were on, using the game's own menu-backup feature.
+
 ## [0.4.31] - 2026-12-08
 ### Added
 - **Slot details on the file screen.** A window under the save list shows

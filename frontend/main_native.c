@@ -95,7 +95,9 @@ static char sram_path[256] = EB_SRAM_FILE;      /* the save page's file (saves.c
 static char page_banner[40];                    /* "L  Page 2 of 8  R" on the file screen */
 static int cur_page = 1;                        /* save page, 1..EB_SAVE_PAGES */
 #define SLOT_PANEL_Y 86
-static char slot_info1[48], slot_info2[48];     /* window under the file list: the slot under the cursor */
+static char slot_info1[48], slot_info2[48];
+static int file_list_ready;                     /* the file list is on screen (not fading in) */
+static int keep_cursor;                         /* put the file cursor back after a slot's menu */     /* window under the file list: the slot under the cursor */
 static int keep_toast;                          /* show the toast after a restart too */
 
 static void sram_load(void)
@@ -626,6 +628,7 @@ static int ngp_apply, ngp_apply_wait, ngp_saw_confirm;
 /* after power-on / Restart game: nothing chosen yet */
 static void slot_reset(void)
 {
+    keep_cursor = 0;
     ngp_state = 0;
     ngp_apply = 0;
     applied_set = 0;
@@ -774,7 +777,7 @@ static void slot_panel(void)
     saves_get(cur_page, slot, &m);
     eb_ngplus_carry c;
     int ready = ngp_load(cur_page, slot, &c);
-    if (!slot_in_use(slot)) {
+    if (!g_wram[WR_FILES_PRESENT + slot - 1]) {         /* the game's own view of the slot */
         if (ready) {
             snprintf(slot_info1, sizeof slot_info1, "Slot %d: New Game+ %u is ready", slot, (unsigned)c.cycle);
             snprintf(slot_info2, sizeof slot_info2, "Start a new game here to play it");
@@ -794,6 +797,59 @@ static void slot_panel(void)
     }
 }
 
+/* Back on the file list after a slot's menu (B on Continue/Copy/Delete,
+ * on text speed, or a page flip), the game builds the list anew with the
+ * cursor on slot 1. Its own menu backup (RESTORE_MENU_BACKUP, used after
+ * the Goods help window) puts the cursor back where it was instead. */
+#define WR_RESTORE_MENU_BACKUP 0x5E79
+#define WR_MENU_BACKUP_TEXT_X  0x9684
+#define WR_MENU_BACKUP_TEXT_Y  0x9686
+#define WR_MENU_BACKUP_CURRENT 0x9688
+#define WR_MENU_BACKUP_SELECTED 0x968A
+#define WR_MENU_OPTIONS        0x89D4
+#define MENU_OPTION_SIZE       45
+static int keep_left, keep_cur, keep_sel, keep_tx, keep_ty;
+static unsigned keep_frame;
+static void wram16_put(uint32_t a, uint16_t v) { g_wram[a] = (uint8_t)v; g_wram[a + 1] = (uint8_t)(v >> 8); }
+
+static void file_cursor_remember(void)
+{
+    uint16_t idx = wram16(WR_OPEN_WINDOW_TABLE + WIN_FILE_MAIN * 2);
+    if (idx == 0xFFFF || idx > 40) return;
+    uint32_t ws = WR_WINDOW_STATS + idx * WINDOW_STATS_SIZE;
+    int sel = wram16(ws + WS_TEXT_Y);
+    uint16_t cur = wram16(ws + 43);                         /* window_stats::current_option: first option */
+    if (sel < 0 || sel > 2 || cur > 200) return;
+    uint32_t o = WR_MENU_OPTIONS + cur * MENU_OPTION_SIZE;
+    for (int i = 0; i < sel; i++) {
+        uint16_t next = wram16(o + 2);
+        if (next > 200) return;
+        o = WR_MENU_OPTIONS + next * MENU_OPTION_SIZE;
+    }
+    keep_cur = cur; keep_sel = sel;
+    keep_tx = wram16(o + 8); keep_ty = wram16(o + 10);
+    keep_cursor = 1; keep_left = 0; keep_frame = g_hw.frame;
+}
+
+static void file_cursor_restore(uint16_t focus)
+{
+    if (!keep_cursor) return;
+    if (g_hw.frame - keep_frame > 20 * 60) { keep_cursor = 0; return; }
+    if (focus != WIN_FILE_MAIN && focus != 0xFFFF) {
+        keep_left = 1;
+        if (focus >= WIN_NAMING_BOX) keep_cursor = 0;      /* off to naming or into the game */
+        return;
+    }
+    if (keep_left && focus == WIN_FILE_MAIN) {
+        wram16_put(WR_MENU_BACKUP_CURRENT, (uint16_t)keep_cur);
+        wram16_put(WR_MENU_BACKUP_SELECTED, (uint16_t)keep_sel);
+        wram16_put(WR_MENU_BACKUP_TEXT_X, (uint16_t)keep_tx);
+        wram16_put(WR_MENU_BACKUP_TEXT_Y, (uint16_t)keep_ty);
+        g_wram[WR_RESTORE_MENU_BACKUP] = 0xFF;
+        keep_cursor = 0;
+    }
+}
+
 /* Per frame: page flips on the file screen, the randomizer question after
  * the window flavour of a new game, and the slot's randomizer. Returns the
  * pad the game should see. */
@@ -808,6 +864,7 @@ static uint16_t saves_frame(uint16_t pad)
     prev_pad = pad;
     uint16_t prev_real = last_real;
     if (focus != 0xFFFF) last_real = focus;
+    file_cursor_restore(focus);
     int ng_slot = g_wram[WR_SAVE_SLOT];
     int new_file = ng_slot >= 1 && ng_slot <= 3 && !g_wram[WR_FILES_PRESENT + ng_slot - 1];
     int was_naming = prev_real >= WIN_NAMING_BOX && prev_real <= WIN_NAMING_KEYBOARD;
@@ -876,16 +933,24 @@ static uint16_t saves_frame(uint16_t pad)
     if (flip) {
         uint16_t out = 0;
         if (++flip_wait > 120) { flip = 0; eb_log("saves: page flip timed out"); }
-        else if (flip == 1) { out = J_A; flip = 2; flip_wait = 0; }
+        else if (flip == 1) { file_cursor_remember(); out = J_A; flip = 2; flip_wait = 0; }
         else if (flip == 2) { if (focus != WIN_FILE_MAIN) { flip = 3; } }
         else if (flip == 3) { out = J_B; flip = 4; }
         else if (flip == 4) { if (focus == WIN_FILE_MAIN && flip_wait > 2) flip = 0; }
         return out;
     }
-    if (focus == WIN_FILE_MAIN) slot_panel();
-    else slot_info1[0] = slot_info2[0] = 0;
+    if (focus == WIN_FILE_MAIN && (pressed & (J_A | J_L))) file_cursor_remember();
+    {   /* the slot window and page line: once the list is really on screen */
+        static int shown_for;
+        int ready = focus == WIN_FILE_MAIN && g_ppu.reg[0x00] == 0x0F;
+        shown_for = ready ? shown_for + 1 : 0;
+        if (shown_for >= 8) slot_panel();
+        else slot_info1[0] = slot_info2[0] = 0;
+        if (shown_for < 8) page_banner[0] = 0;
+        file_list_ready = shown_for >= 8;
+    }
     if (focus == WIN_FILE_MAIN) {
-        snprintf(page_banner, sizeof page_banner, "L  Page %d of %d  R", cur_page, EB_SAVE_PAGES);
+        if (file_list_ready) snprintf(page_banner, sizeof page_banner, "L  Page %d of %d  R", cur_page, EB_SAVE_PAGES);
         if (pressed & (J_L | J_R)) {
             int np = cur_page + ((pressed & J_R) ? 1 : -1);
             if (np < 1) np = EB_SAVE_PAGES;
