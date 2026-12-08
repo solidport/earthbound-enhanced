@@ -75,8 +75,9 @@ way for those PCs, and Android is on the list too.
     overworld and in battles), smoothing (off / sharp / soft), scanlines,
     ambient side borders
   - 3D view: walk around **tilted**, in **third person** or in **first
-    person**, seeing far across the world. Battles and story scenes stay
-    as they are. On Wii U the GamePad can keep the original 2D view
+    person** (buildings and trees stand up; the right stick turns),
+    seeing far across the world. Battles and story scenes stay as they
+    are. On Wii U the GamePad can keep the original 2D view
   - Sound: volume
   - Controls: remap every game button, left stick on/off
   - Interface: FPS counter
@@ -133,7 +134,7 @@ SD:/wiiu/apps/earthbound-enhanced/
 | M2B Self-building engine: supply your .sfc, the game does the rest | done on Wii U (0.4.20) ([docs/SELF_BUILD.md](docs/SELF_BUILD.md)) |
 | M2C Automatic launcher updates (built in, no plugin) | done (0.4.22) |
 | M3 Item Randomizer, chosen per save slot in the new-game setup ([docs/RANDOMIZER.md](docs/RANDOMIZER.md)) | done (0.4.24) |
-| M4 3D view modes | 0.5.0: tilted, third person, first person, GamePad 2D |
+| M4 3D view modes | 0.5.0: tilted, third person, first person, GamePad 2D; 0.5.1: standing buildings in first person |
 | M5 Online co-op | designed ([docs/ONLINE.md](docs/ONLINE.md)) |
 | M6 WUP installer | planned |
 | M7 PC and Android | Windows x64 + Linux x64 playable; x86, ARM64 and Android on the way |

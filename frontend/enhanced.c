@@ -426,7 +426,7 @@ static void build_pages(void)
           "Battles and story scenes stay as they are." },
 #ifdef __WIIU__
         { K_CHOICE, "GamePad screen", &s->gamepad_view, 2, gamepad_view_names, 0,
-          "Used from the next time the app starts." },
+          "Original 2D: the GamePad keeps the flat picture." },
 #endif
         { K_TEXT, "The game itself is unchanged.", 0, 0, 0, 0, "" },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },

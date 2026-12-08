@@ -4,6 +4,29 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.5.1] - 2026-12-09
+### Added
+- **Buildings stand up in first person.** The game's collision map says
+  where nothing can walk (buildings, trees, cliffs, room walls). In first
+  person each of those places is now a solid block over exactly that
+  ground, as tall as the art drawn there, with the art standing up on its
+  faces: what the original draws above a building's front line is the
+  building seen from the front. Walls sit where the game's walls are, so
+  Ness walks right up to them, and people and cars behind a building are
+  hidden by it. The plain ground colour around things (the grass around
+  a tree's crown) is left out, so trees keep their shape.
+### Fixed
+- **First-person controls.** The right stick (or `,` and `.` on a
+  keyboard) turns the view again, an eighth at a time, and walking
+  follows the view: Up walks the way you look, Left and Right step
+  sideways, diagonals too. 0.5.0 had dropped the turning and left the
+  D-pad facing north.
+- **GamePad screen "Original 2D"** now works at once, without restarting
+  the app. The GamePad always gets its own picture on Wii U: the same as
+  the TV, or the flat original view while the TV shows 3D.
+- The left stick now reads in eight even directions, so a stick pushed a
+  little off straight walks straight instead of diagonally.
+
 ## [0.5.0] - 2026-12-09
 The 3D view milestone (M4).
 ### Changed

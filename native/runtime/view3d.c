@@ -137,6 +137,19 @@ static uint16_t world_entry(int bg, int tx, int ty, int *ok)
     return (uint16_t)(((e & 0x3FF) < 384) ? (e | 0x2000) : 0);
 }
 
+/* Collision byte of world tile (tx, ty), as LOAD_COLLISION_ROW builds it:
+ * each map block's 16 tile bytes (4x4) from the tile set's collision
+ * arrangements; -1 where the map cannot be shown. */
+#define ROM_COLLISION_ARR 0xD80000
+#define TILE_COLLISION_W  0x1F800            /* $7F:F800, per block number */
+static int world_collision(int tx, int ty)
+{
+    int b = rom_block(tx >> 2, ty >> 2);
+    if (b < 0) return -1;
+    uint16_t off = wram16(TILE_COLLISION_W + (uint32_t)b * 2);
+    return rom8(ROM_COLLISION_ARR + off + (uint32_t)((ty & 3) * 4 + (tx & 3)));
+}
+
 /* For tests: how many tiles around the camera the ROM lookup gets the same
  * as the game's own cache. */
 /* BG1's scroll is the camera's world position, but only its low 10 bits
@@ -249,6 +262,56 @@ static int tile_blank(const uint8_t *p)
     return 1;
 }
 
+/* ------------------------------------------------------------- walls */
+/* First person stands the map's solid places up. The game's collision map
+ * says where nothing can walk (buildings, trees, cliffs, room walls); each
+ * run of solid tiles going north becomes a box over exactly that ground,
+ * as tall as the art drawn there (the solid tiles plus the walk-behind
+ * tiles above them, like a tree's crown), and its faces show that art
+ * standing up: what the original draws above a building's front line is
+ * the building seen from the front. So the walls are where the game's
+ * walls are, and Ness walks right up to them. */
+#define WALL_MAX 96                              /* tallest wall, in pixels */
+static uint8_t wh[TW * TW];                      /* height in pixels, 0 = walkable */
+static int16_t wbot[TW * TW];                    /* bottom (south) tile row of the run */
+static uint32_t wstamp[TW * TW];
+static int w_indoors;
+static int inroom_tile(int tx, int ty);
+
+static int coll_solid(int tx, int ty)
+{
+    int c = world_collision(tx, ty);
+    if (c < 0 || !(c & 0x80)) return 0;
+    if (w_indoors && !inroom_tile(tx, ty)) return 0;
+    return 1;
+}
+
+static int wall_at(int tx, int ty, int *bot)
+{
+    int i = tx - tw_x0, j = ty - tw_y0;
+    if ((unsigned)i >= TW || (unsigned)j >= TW) return 0;
+    int n = j * TW + i;
+    if (wstamp[n] != tframe) {
+        wstamp[n] = tframe;
+        wh[n] = 0; wbot[n] = (int16_t)ty;
+        if (coll_solid(tx, ty)) {
+            int b = ty, t = ty;
+            while (b - ty < 16 && coll_solid(tx, b + 1)) b++;
+            while (b - t < 16 && coll_solid(tx, t - 1)) t--;
+            for (int k = 0; k < 8; k++) {              /* walk-behind art above (a tree's crown) */
+                int c = world_collision(tx, t - 1);
+                if (c < 0 || (c & 0x80) || !(c & 0x03)) break;
+                t--;
+            }
+            int h = (b - t + 1) * 8;
+            wh[n] = (uint8_t)(h > WALL_MAX ? WALL_MAX : h);
+            wbot[n] = (int16_t)b;
+        }
+    }
+    *bot = wbot[n];
+    return wh[n];
+}
+
 /* -------------------------------------------------------------- rooms */
 /* Indoors: tiles reachable from the camera's tile without crossing a wholly
  * blank tile, within RW x RW tiles around the camera. Worked out again when
@@ -295,6 +358,43 @@ static void build_room(int ctx, int cty)
     }
 }
 
+/* The most common colour of a ground tile: the walkable ground in front of
+ * a wall. The same colour in the wall's art is that ground showing between
+ * things (grass around a tree's crown), so it is left out of the wall. */
+static uint8_t gk[TW * TW];
+static uint32_t gkstamp[TW * TW];
+static int ground_key(int tx, int ty)
+{
+    int i = tx - tw_x0, j = ty - tw_y0;
+    if ((unsigned)i >= TW || (unsigned)j >= TW) return -1;
+    int n = j * TW + i;
+    if (gkstamp[n] != tframe) {
+        gkstamp[n] = tframe;
+        gk[n] = 0;
+        const uint8_t *p = tile_pixels(tx, ty);
+        if (p) {
+            uint8_t cnt[256];
+            memset(cnt, 0, sizeof cnt);
+            int best = 0;
+            for (int k = 0; k < 64; k++) if (++cnt[p[k]] > cnt[best]) best = p[k];
+            if (cnt[best] >= 24) gk[n] = (uint8_t)best;      /* a plain ground, not a pattern */
+        }
+    }
+    return gk[n] ? gk[n] : -1;
+}
+
+int view3d_collision_at(int tx, int ty) { return world_collision(tx, ty); }
+int view3d_wall_at(int tx, int ty, int *bot)       /* for tests, after a 3D frame */
+{
+    return wall_at(tx, ty, bot);
+}
+
+static int inroom_tile(int tx, int ty)
+{
+    int i = tx - rw_x0, j = ty - rw_y0;
+    return (unsigned)i < RW && (unsigned)j < RW && room[j * RW + i];
+}
+
 /* ------------------------------------------------------------ cameras */
 /* height above the ground, distance behind the target, pitch (radians down
  * from level), focal length (pixels), screen row of the target */
@@ -315,11 +415,16 @@ static inline uint16_t mix565(uint16_t c, uint16_t f, int k)
     return (uint16_t)(r << 11 | g << 5 | b);
 }
 
+static inline int haze_k(float d, float d0, float d1)
+{
+    return d <= d0 ? 256 : d >= d1 ? 0 : (int)(256.0f * (d1 - d) / (d1 - d0));
+}
+
 /* ------------------------------------------------------------- frame */
 #define MAX_GROUPS 64
 #define GS_LEADER_X (0x97F5 + 130)                 /* GAME_STATE::leader_x_coord */
 #define GS_LEADER_Y (0x97F5 + 134)
-typedef struct { int bx, by, x0, y0, x1, y1; float depth, sx, sy, scale; int leader; } group_t;
+typedef struct { int bx, by, x0, y0, x1, y1; float depth, sx, sy, scale, ahead; int leader; } group_t;
 
 static void overworld(int M, int lines)
 {
@@ -348,7 +453,7 @@ static void overworld(int M, int lines)
         for (g = 0; g < ng; g++) if (gr[g].bx == a->bx && gr[g].by == a->by) break;
         if (g == ng) {
             if (ng == MAX_GROUPS) continue;
-            gr[ng] = (group_t){ a->bx, a->by, 1 << 30, 1 << 30, -(1 << 30), -(1 << 30), 0, 0, 0, 0, 0 };
+            gr[ng] = (group_t){ a->bx, a->by, 1 << 30, 1 << 30, -(1 << 30), -(1 << 30), 0, 0, 0, 0, 0, 0 };
             ng++;
         }
         gid[i] = (int8_t)g;
@@ -498,6 +603,121 @@ static void overworld(int M, int lines)
             for (int x = 0; x < W; x++) out[x] = mix565(out[x], fog, haze);
     }
 
+    /* first person: the solid places stand up (see wall_at) */
+    static uint16_t zw[PPU_WIDE_MAX * 224];          /* distance of the wall drawn at a pixel */
+#ifdef V3_NOWALLS
+    int walls = 0;
+#else
+    int walls = g_v3_mode == 3;
+#endif
+    if (walls) {
+        w_indoors = indoors;
+        for (int i = 0; i < W * lines; i++) zw[i] = 0xFFFF;
+        uint16_t blank = dark ? 0 : land;
+        /* per row: height change per unit ahead along the row's ray (rm),
+         * and distance ahead per unit of drop (rk, 0: the ray goes up) */
+        static float rm[224], rk[224];
+        for (int r = 0; r < lines; r++) {
+            float vy = (r + 0.5f - cy) / F;
+            float dz = -spch - vy * cp, al = cp - vy * spch;
+            rm[r] = dz / al;
+            rk[r] = dz < -0.0005f ? al / -dz : 0;
+        }
+        for (int x = 0; x < W; x++) {
+            float kx = (x + 0.5f - cx) / F;
+            float gxd = fx + kx * cp * rx, gyd = fy + kx * cp * ry;   /* ground under this column, per unit ahead */
+            int tx0 = ifloor(camx / 8.0f), ty0 = ifloor(camy / 8.0f);
+            int stx = gxd > 0 ? 1 : -1, sty = gyd > 0 ? 1 : -1;
+            float adx = gxd < 0 ? -gxd : gxd, ady = gyd < 0 ? -gyd : gyd;
+            float tdx = adx > 1e-6f ? 8.0f / adx : 1e30f, tdy = ady > 1e-6f ? 8.0f / ady : 1e30f;
+            float tmx = adx > 1e-6f ? ((gxd > 0 ? (tx0 + 1) * 8.0f - camx : camx - tx0 * 8.0f) / adx) : 1e30f;
+            float tmy = ady > 1e-6f ? ((gyd > 0 ? (ty0 + 1) * 8.0f - camy : camy - ty0 * 8.0f) / ady) : 1e30f;
+            int ctx3 = tx0, cty3 = ty0, bot;
+            int hcur = wall_at(ctx3, cty3, &bot);
+            int inside = hcur > 0;                     /* the camera in a wall (never while walking): ignore it */
+            int yb = lines;                            /* rows from here down are drawn */
+            float a = 0;
+            for (int steps = 0; steps < 200 && yb > 0; steps++) {
+                int side = tmx < tmy;                  /* 1: crossing a vertical (x) tile edge */
+                float an = side ? tmx : tmy;
+                /* the top of the tile being left, between a and an */
+                if (hcur > 0 && !inside && H > hcur && an > 0.5f) {
+                    float zs = H - hcur;
+                    float yf = cy - (an * spch - zs * cp) * F / (an * cp + zs * spch);  /* far edge row */
+                    int r0 = (int)yf; if (r0 < 0) r0 = 0;
+                    for (int r = yb - 1; r >= r0; r--) {
+                        if (rk[r] == 0) break;
+                        float ar = zs * rk[r];
+                        if (ar > an) break;
+                        if (ar < a) continue;
+                        int wx = ifloor(camx + ar * gxd), wy = ifloor(camy + ar * gyd);
+                        const uint8_t *tp = tile_pixels(wx >> 3, (wy - hcur) >> 3);
+                        uint16_t c = tp ? pal[tp[((wy - hcur) & 7) * 8 + (wx & 7)]] : blank;
+                        if (ar > D0) c = mix565(c, fog, ar >= D1 ? 0 : (int)(256.0f * (D1 - ar) / (D1 - D0)));
+                        int pi = r * W + x;
+                        g_v3_frame[pi] = c; zw[pi] = (uint16_t)ar;
+                        yb = r;
+                    }
+                }
+                if (an >= D1) break;
+                a = an;
+                /* everything beyond is hidden: even the tallest wall there would
+                 * end below the rows already drawn */
+                if ((steps & 3) == 3) {
+                    float zs = H - WALL_MAX, den = a * cp + zs * spch;
+                    if (den > 1.0f && cy - (a * spch - zs * cp) * F / den >= yb) break;
+                }
+                if (side) { ctx3 += stx; tmx += tdx; } else { cty3 += sty; tmy += tdy; }
+                int hn = wall_at(ctx3, cty3, &bot);
+                if (inside) { if (hn == 0) inside = 0; hcur = hn; continue; }
+                if (hn > hcur && a > 1.0f) {
+                    /* a face: rows from the ground (or the lower top) up to hn */
+                    float zsb = H, zst = H - hn;
+                    float ybot = cy - (a * spch - zsb * cp) * F / (a * cp + zsb * spch);
+                    float ytop = cy - (a * spch - zst * cp) * F / (a * cp + zst * spch);
+                    int r1 = (int)ybot; if (r1 > yb - 1) r1 = yb - 1;
+                    int r0 = (int)ytop; if (r0 < 0) r0 = 0;
+                    /* the art column. A front (south) or back face shows the art
+                     * above that spot; a side face shows a slice of the front
+                     * art next to its corner, a little darker, so the art is not
+                     * smeared along it */
+                    int base = bot * 8 + 7, ux, shade = 256;
+                    if (side) {
+                        int edge = stx > 0 ? ctx3 * 8 : ctx3 * 8 + 7;
+                        int d = base - ifloor(camy + a * gyd);       /* distance from the front */
+                        if (d < 0) d = 0;
+                        d &= 15;
+                        ux = stx > 0 ? edge + d : edge - d;
+                        shade = 200;
+                    } else {
+                        ux = ifloor(camx + a * gxd);
+                        if (sty > 0) shade = 224;                     /* a back face */
+                    }
+                    int hz = haze_k(a, D0, D1);
+                    int last_ty = 1 << 30, uc = ux >> 3, ui = ux & 7;
+                    const uint8_t *tp = NULL;
+                    int key = ground_key(uc, bot + 1);
+                    for (int r = r1; r >= r0; r--) {
+                        int zi = (int)(H + a * rm[r]);
+                        if (zi < 0) zi = 0;
+                        if (zi >= hn) zi = hn - 1;
+                        int wy = base - zi;
+                        if ((wy >> 3) != last_ty) { last_ty = wy >> 3; tp = tile_pixels(uc, last_ty); }
+                        int ci = tp ? tp[(wy & 7) * 8 + ui] : -2;
+                        if (ci == key) continue;                  /* the ground around it: see through */
+                        uint16_t c = ci >= 0 ? pal[ci] : blank;
+                        if (shade < 256) c = mix565(c, 0, shade);
+                        if (hz < 256) c = mix565(c, fog, hz);
+                        int pi = r * W + x;
+                        g_v3_frame[pi] = c; zw[pi] = (uint16_t)a;
+                    }
+                    if (r0 < yb) yb = r0;
+                }
+                hcur = hn;
+            }
+        }
+    }
+
     /* billboards, far to near */
     int order[MAX_GROUPS], n = 0;
     for (int g = 0; g < ng; g++) {
@@ -509,6 +729,7 @@ static void overworld(int M, int lines)
         float zc = a * cp + H * spch, yc = a * spch - H * cp;
         if (zc < 8.0f || a >= D1) continue;
         G->depth = zc;
+        G->ahead = a;
         G->scale = F / zc;
         G->sx = cx + b * G->scale;
         G->sy = cy - yc * G->scale;
@@ -535,12 +756,15 @@ static void overworld(int M, int lines)
             const uint8_t *own = g_v3_owner + (size_t)syy * W;
             const uint16_t *srow = src + (size_t)syy * W;
             uint16_t *out = g_v3_frame + (size_t)y * W;
+            const uint16_t *zrow = zw + (size_t)y * W;
+            uint16_t za = (uint16_t)(G->ahead > 0 ? G->ahead : 0);
             int32_t sxx = sx0;
             for (int x = dx0; x < dx1; x++, sxx += inv) {
                 int ix = sxx >> 16;
                 if (ix < G->x0 || ix > G->x1) continue;
                 uint8_t o = own[ix];
                 if (o == 0xFF || gid[o] != order[k]) continue;
+                if (walls && zrow[x] < za) continue;   /* behind a wall */
                 out[x] = srow[ix];
             }
         }

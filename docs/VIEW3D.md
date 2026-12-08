@@ -33,6 +33,19 @@ scenes stay exactly as they are.
   that spot, made of the finished 2D pixels where their sprites are, so
   whatever hides part of a sprite in 2D (a tree top, a roof) hides the same
   part here. They are drawn far to near.
+- **Walls (first person).** The collision map is built the way the
+  game's `LOAD_COLLISION_ROW` does: each map block's 16 tile bytes come
+  from `MAP_DATA_TILE_COLLISION_ARRANGEMENT_TABLE` (D8:0000) at the
+  offset kept per block in `TILE_COLLISION_BUFFER` (7F:F800). A tile
+  with bit 0x80 cannot be walked on. Each north-going run of such tiles
+  (plus the walk-behind tiles above it, bits 0x03, like a tree's crown)
+  is a box over exactly those tiles, as tall as the run (at most 96
+  pixels). Every screen column casts a ray over the tile grid near to
+  far; a face shows the art above the run's south edge standing up (side
+  faces show a slice of it, darker), the top of a box lower than the eye
+  shows the art behind, and a per-pixel distance hides billboards behind
+  walls. Art in the most common colour of the ground in front of the run
+  is left out, so a tree is not a green slab.
 - **On top.** Text and windows (BG3) and sprites with no entity stay where
   they are in 2D.
 - **Indoors.** Rooms sit next to each other on the map with darkness in
@@ -47,19 +60,30 @@ scenes stay exactly as they are.
 
 The game's sprites show characters facing the world's directions (up is
 north). So the tilted and third-person cameras always look north, and the
-D-pad works exactly as in the original. First person looks the way Ness
-faces and turns smoothly when he does; he is not drawn, so no sprite looks
-the wrong way.
+D-pad works exactly as in the original. First person starts facing Ness's
+way and turns an eighth at a time with the right stick (`,` and `.` on a
+keyboard); the D-pad and left stick are turned with the view, so Up walks
+the way you look. The game only knows eight directions, hence the eighths.
+Ness is not drawn, so no sprite looks the wrong way.
+
+On Wii U the GamePad always has its own picture: the same as the TV, or
+with **GamePad screen: Original 2D**, the flat original while the TV shows
+3D. The setting takes effect at once.
 
 ## Limits
 
-EarthBound's world is painted at an angle with no height information, so
-buildings, cliffs and trees lie flat on the ground. Tilted looks closest to
-the original; first person is the most unusual.
+EarthBound's world is painted at an angle with no height information. In
+first person the collision map gives walls their footprint, and the art
+gives their height, so a building is a block with its front art on every
+side, not a modelled house. Places with invisible walls become see-through
+blocks where their art is plain ground. Tilted and third person keep
+everything flat (tall walls would hide Ness from a camera behind him).
 
 ## Testing
 
-`native/test/jittest` takes `EB_V3=n` (dumps then show the 3D picture) and
+`native/test/jittest` takes `EB_V3=n` (dumps then show the 3D picture),
+`EB_YAW=degrees` (first-person heading), `EB_COLLDUMP=frame` (collision
+bytes and wall heights around the screen) and
 `EB_WORLDCHK=1` (checks the ROM map lookup against the game's own map
 cache). `tools/headless` runs the real frontend with `view3d = n` in its
-settings.
+settings; its `<` and `>` keys turn the first-person view.

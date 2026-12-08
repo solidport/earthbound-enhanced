@@ -230,10 +230,13 @@ static uint16_t read_input(void)
             const int dead = 12000;
             int x = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX);
             int y = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY);
-            if (x < -dead) b |= J_LEFT;
-            if (x > dead) b |= J_RIGHT;
-            if (y < -dead) b |= J_UP;
-            if (y > dead) b |= J_DOWN;
+            /* eight even sectors of 45 degrees (tan 22.5 = 0.414), so a
+             * stick pushed a little off straight still goes straight */
+            int ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
+            if (ax > dead || ay > dead) {
+                if (ax * 1000 > ay * 414) b |= x < 0 ? J_LEFT : J_RIGHT;
+                if (ay * 1000 > ax * 414) b |= y < 0 ? J_UP : J_DOWN;
+            }
         }
     }
     const Uint8 *k = SDL_GetKeyboardState(NULL);
@@ -471,7 +474,7 @@ static void present_drc(const uint16_t *px, int width)
     SDL_Rect dst = { (ow - w) / 2, (oh - h) / 2, w, h };
     SDL_SetRenderDrawColor(ren_drc, 0, 0, 0, 255);
     SDL_RenderClear(ren_drc);
-    SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
+    SDL_SetTextureScaleMode(t, g_settings.smoothing == EB_SMOOTH_OFF ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
     SDL_RenderCopy(ren_drc, t, NULL, &dst);
     SDL_RenderPresent(ren_drc);
 }
@@ -479,7 +482,10 @@ static void present_drc(const uint16_t *px, int width)
 /* px is width x 224: 256 (normal) or EB_WIDE_W (widescreen). */
 static void present(const uint16_t *px, int width)
 {
-    if (ren_drc) present_drc(drc_px ? drc_px : px, drc_px ? drc_w : width);
+    if (ren_drc) {
+        int flat = g_settings.gamepad_view && drc_px;      /* "Original 2D" while the TV shows 3D */
+        present_drc(flat ? drc_px : px, flat ? drc_w : width);
+    }
     int wide = width == EB_WIDE_W && tex_wide;
     SDL_Texture *t = wide ? tex_wide : tex;
     SDL_Texture *ts = wide ? tex_sharp_wide : tex_sharp;
@@ -1305,27 +1311,67 @@ static void log_writer_stop(void)
 /* ------------------------------------------------------------- 3D view */
 /* The game's sprites show characters facing the world's directions, so the
  * tilted and third-person cameras always look north and the D-pad works as
- * in the original. First person looks the way Ness faces, turning smoothly
- * as he does (he is not drawn, so nothing looks the wrong way). */
+ * in the original. First person is a free look: the right stick (or , and .
+ * on a keyboard) turns the view an eighth at a time, and walking follows
+ * the view, so Up always walks the way you look. The game only knows eight
+ * directions, which is why the view turns in eighths. */
 #define WR_LEADER_DIR (0x97F5 + 138)             /* GAME_STATE::leader_direction, 0 = up, clockwise */
+static int view3d_turn_input(void)
+{
+    int rot = 0;
+    for (int i = 0; i < MAX_PADS; i++) {
+        if (!pads[i]) continue;
+        int x = SDL_GameControllerGetAxis(pads[i], SDL_CONTROLLER_AXIS_RIGHTX);
+        if (x < -20000) rot = -1;
+        if (x > 20000) rot = 1;
+    }
+    const Uint8 *k = SDL_GetKeyboardState(NULL);
+    if (k[SDL_SCANCODE_COMMA]) rot = -1;
+    if (k[SDL_SCANCODE_PERIOD]) rot = 1;
+    return rot;
+}
+
 static uint16_t view3d_input(uint16_t pad)
 {
+    static const uint16_t dir_bits[8] = { J_UP, J_UP | J_RIGHT, J_RIGHT, J_DOWN | J_RIGHT, J_DOWN, J_DOWN | J_LEFT, J_LEFT, J_UP | J_LEFT };
+    static int step, was_first, repeat, away = 1000;
     static float yaw;
-    static int away = 1000;
     const float PI4 = 0.785398163f, TWO_PI = 6.28318531f;
     g_v3_mode = g_settings.view3d;
-    if (g_v3_mode != EB_VIEW_FIRST) return pad;
-    float target = (g_wram[WR_LEADER_DIR] & 7) * PI4;
+    int first = g_v3_mode == EB_VIEW_FIRST;
+    /* start facing Ness's way: when the view is turned on, and when the map
+     * comes back after a while away (a save loaded, a door, a battle) */
     away = g_v3_ready ? 0 : away + 1;
-    if (away > 20) yaw = target;                   /* back on the map: face his way at once */
-    float d = target - yaw;
+    if (first && (!was_first || away > 20)) {
+        step = g_wram[WR_LEADER_DIR] & 7;
+        yaw = step * PI4;
+        repeat = 0;
+    }
+    was_first = first;
+    if (!first) return pad;
+
+    int walking = g_wide_overworld && !eb_menu_active() && wram16(WR_FOCUS_WINDOW) == 0xFFFF;
+    int rot = view3d_turn_input();
+    if (!rot) repeat = 0;
+    else if (repeat-- <= 0 && walking) {
+        step = (step + rot + 8) & 7;
+        repeat = 14;                               /* held: another eighth every 14 frames */
+    }
+    float d = step * PI4 - yaw;
     while (d > 3.14159265f) d -= TWO_PI;
     while (d < -3.14159265f) d += TWO_PI;
-    yaw += d * 0.18f;
+    yaw += d * 0.25f;
     if (yaw >= TWO_PI) yaw -= TWO_PI;
     if (yaw < 0) yaw += TWO_PI;
     g_v3_yaw = yaw;
-    return pad;
+
+    /* walking (no window open): the D-pad and left stick follow the view */
+    if (!walking) return pad;
+    uint16_t dirs = pad & (J_UP | J_DOWN | J_LEFT | J_RIGHT);
+    int dir = -1;
+    for (int i = 0; i < 8; i++) if (dirs == dir_bits[i]) dir = i;
+    if (dir < 0) return pad;
+    return (uint16_t)((pad & ~(J_UP | J_DOWN | J_LEFT | J_RIGHT)) | dir_bits[(dir + step) & 7]);
 }
 
 /* ----------------------------------------------------------------- audio */
@@ -1526,9 +1572,9 @@ static int engine_body(int argc, char **argv)
 #endif
     Uint32 win_flags = SDL_WINDOW_RESIZABLE;
 #ifdef __WIIU__
-    {   /* GamePad showing the original 2D view: decided at start-up */
-        eb_settings_load(EB_SETTINGS_FILE);
-        if (g_settings.gamepad_view) {
+    {   /* the GamePad gets its own picture, so it can keep the original 2D
+         * view while the TV shows 3D; the setting takes effect at once */
+        {
             win_drc = SDL_CreateWindow("EarthBound Enhanced (GamePad)", 0, 0, 854, 480,
                                        SDL_WINDOW_WIIU_GAMEPAD_ONLY | SDL_WINDOW_WIIU_PREVENT_SWAP);
             ren_drc = win_drc ? SDL_CreateRenderer(win_drc, -1, SDL_RENDERER_ACCELERATED) : NULL;
@@ -1536,7 +1582,7 @@ static int engine_body(int argc, char **argv)
                 tex_drc = SDL_CreateTexture(ren_drc, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, 256, 224);
                 tex_drc_wide = SDL_CreateTexture(ren_drc, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, EB_WIDE_W, 224);
                 win_flags |= SDL_WINDOW_WIIU_TV_ONLY;
-                eb_log("video: GamePad shows the original 2D view");
+                eb_log("video: separate GamePad picture");
             } else {
                 eb_log("video: no separate GamePad picture (%s)", SDL_GetError());
                 if (win_drc) SDL_DestroyWindow(win_drc);

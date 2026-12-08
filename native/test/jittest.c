@@ -180,6 +180,22 @@ void hw_frame_hook(void)
         last = now;
     }
     dump_frame();
+    if (getenv("EB_COLLDUMP") && g_hw.frame == (unsigned)atoi(getenv("EB_COLLDUMP"))) {
+        /* collision bytes of the 64x64 tiles around the screen, and the picture */
+        extern int view3d_collision_at(int tx, int ty);
+        int bx = (int16_t)(g_wram[0x31] | g_wram[0x32] << 8), by = (int16_t)(g_wram[0x33] | g_wram[0x34] << 8);
+        FILE *o = fopen("/tmp/at/coll.txt", "w");
+        fprintf(o, "%d %d %d %d\n", bx, by, (int16_t)(g_wram[0x97F5 + 130] | g_wram[0x97F5 + 131] << 8), (int16_t)(g_wram[0x97F5 + 134] | g_wram[0x97F5 + 135] << 8));
+        for (int ty = (by >> 3) - 18; ty < (by >> 3) + 46; ty++) {
+            for (int tx = (bx >> 3) - 16; tx < (bx >> 3) + 48; tx++) {
+                extern int view3d_wall_at(int tx, int ty, int *bot);
+                int bot; int h = view3d_wall_at(tx, ty, &bot);
+                fprintf(o, "%02X:%02d:%03d ", view3d_collision_at(tx, ty) & 0xFF, h / 8, h ? bot - ty : 0);
+            }
+            fputc('\n', o);
+        }
+        fclose(o);
+    }
     if (getenv("EB_WORLDCHK") && g_wide_overworld && g_hw.frame % 50 == 0) {
         extern int view3d_check_world(int *total);
         int n, same = view3d_check_world(&n);
@@ -336,6 +352,7 @@ int main(int argc, char **argv)
     if (argc < 6 || build_jit(rom + info.offset, info.size, argv[5]) != 0) return 1;
 #endif
     if (getenv("EB_V3")) g_v3_mode = atoi(getenv("EB_V3"));
+    if (getenv("EB_YAW")) { extern float g_v3_yaw; g_v3_yaw = (float)atof(getenv("EB_YAW")) * 0.0174532925f; }
     orig_rom_p = rom + info.offset;
     orig_len_v = info.size;
     hw_reset(rom + info.offset);
