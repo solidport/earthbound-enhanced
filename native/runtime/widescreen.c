@@ -31,8 +31,6 @@
 #define PHOTO_MAP_MODE    0xB4EF           /* $7E:B4EF */
 #define BATTLE_MODE_FLAG  0x9643           /* $7E:9643, set by MAIN_BATTLE_ROUTINE */
 
-#define WR_BG1_X          0x0031          /* $7E:0031 BG1_X_POS: screen left, world pixels */
-#define WR_BG1_Y          0x0033
 #define WR_SECTOR_ATTRS   0x438E          /* CURRENT_SECTOR_ATTRIBUTES (MAP_DATA_PER_SECTOR_ATTRIBUTES) */
 
 #define OW_BG1_MAP 0x3800                  /* VRAM word address, 64x32 */
@@ -127,21 +125,24 @@ void wide_frame_start(void)
     }
 }
 
-/* Indoors: hide side pixels that lie in another map sector (256x128
- * pixels) than the screen edge next to them on the same line. */
+/* Indoors: a room ends in darkness (pure black map tiles), and only past
+ * that darkness can another room appear. So on each line, walk outward from
+ * the original screen edge; once a full tile's width (8 pixels) of pure
+ * black has been crossed, hide the rest of that side. Rooms bigger than the
+ * screen, or spanning map sectors, show on as before. */
 void wide_clip_line(uint16_t *out, int y, int margin)
 {
+    (void)y;
     if (!g_wide_indoors || margin <= 0) return;
-    uint16_t bx = wram16(WR_BG1_X), by = wram16(WR_BG1_Y);
-    (void)by; (void)y;
-    int left = bx >> 8, right = ((bx + 255) & 0xFFFF) >> 8;
-    for (int x = 0; x < margin; x++) {
-        int wx = (bx + x - margin) & 0xFFFF;
-        if ((wx >> 8) != left) out[x] = 0;
+    int run = 0;
+    for (int x = margin - 1; x >= 0; x--) {                 /* left side, outward */
+        if (run >= 8) { out[x] = 0; continue; }
+        run = out[x] ? 0 : run + 1;
     }
-    for (int x = 0; x < margin; x++) {
-        int wx = (bx + 256 + x) & 0xFFFF;
-        if ((wx >> 8) != right) out[margin + 256 + x] = 0;
+    run = 0;
+    for (int x = margin + 256; x < margin * 2 + 256; x++) { /* right side, outward */
+        if (run >= 8) { out[x] = 0; continue; }
+        run = out[x] ? 0 : run + 1;
     }
 }
 

@@ -4,6 +4,15 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.29] - 2026-12-08
+### Fixed
+- **Widescreen indoors: one side stayed black** (e.g. downstairs in Ness's
+  house) until you walked towards it. 0.4.25 limited the sides to the
+  room's map sector, but rooms can cross sectors. Now each line is followed
+  outward from the screen edge and only cut off once it has crossed the
+  darkness around the room (a full tile of black), so the whole room shows
+  and the next room over still doesn't.
+
 ## [0.4.28] - 2026-12-08
 ### Changed
 - **Snappier file screen.** Each time the cursor moves to another save, the
