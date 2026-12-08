@@ -4,6 +4,40 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.24] - 2026-12-08
+### Added
+- **Item Randomizer in the game's own new-game setup.** After text speed,
+  sound and window flavour, a new game now asks: Original game, Shuffle,
+  Balanced or Chaos. The choice is locked to that save slot (with a fresh
+  seed), and the slot plays with its own layout every time you continue it.
+- **More save slots: 8 pages of 3.** On the file screen, press **L** or **R**
+  to flip pages ("Page 2 of 8" at the bottom). Page 1 is your usual save
+  file; the others are `saves/earthbound-page<n>.srm`.
+- **New Game+.** When the credits roll, your party is remembered. A few
+  seconds after they end, pick a slot for New Game+ (it is cleared, then the
+  game restarts). Start a new game there: choose a randomizer, then whether
+  to **keep your gear and money** too. Levels and stats always come with you;
+  key items never do. Enemies get tougher each cycle (x1.5 HP, PP, offense,
+  defense, EXP and money, then x2, x2.5, up to x3).
+- Enhanced Options > Updates shows the **launcher version**.
+- Enhanced Options > **This game**: the save page, slot, randomizer and New
+  Game+ cycle being played.
+- The log records each button change with its frame number (plus save page
+  flips and the slot's randomizer), and `logs/replay-start.srm` keeps the save
+  as the game started. With them, `tools/native/replay.py` plays a session
+  back exactly on a PC, so a glitch you saw can be looked at frame by frame.
+### Changed
+- The "Profiles and randomizer" page is gone: the randomizer is chosen per
+  slot in the new-game setup instead. Randomizer profiles from 0.4.23 become
+  save pages (a Chaos profile's saves are now on page 2, still Chaos).
+- README rewritten to be friendlier.
+### Known
+- The green, garbled screen when Mum sends Ness to bed is not fixed yet: it
+  could not be reproduced here. Playing to that point once on 0.4.24 and
+  sharing `logs/` lets it be replayed exactly.
+- Copying a file with the game's Copy keeps the save but not its randomizer
+  setting (the copy plays the original layout).
+
 ## [0.4.23] - 2026-12-08
 ### Added
 - **Item Randomizer (M3).** Enhanced Options has a new page, **Profiles and

@@ -44,6 +44,8 @@ MAYBE_UNUSED static char zip_url[300], zip_sha1[48], engine_path[160], engine_sh
 MAYBE_UNUSED static long zip_size;
 MAYBE_UNUSED static int min_launcher, latest_launcher;
 
+int upd_launcher_version(void) { return cur_launcher; }
+int upd_latest_launcher(void) { return latest_launcher; }
 int upd_newer_launcher(void) { return latest_launcher > cur_launcher && cur_launcher > 0; }
 
 static void set_state(int s, const char *msg)

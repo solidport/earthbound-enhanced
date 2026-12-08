@@ -35,7 +35,7 @@ typedef struct {
     int stick_moves;    /* left stick walks, 0/1 */
     int check_updates;  /* look for a new version at start-up, 0/1 */
     int save_logs;      /* write logs/latest.log, 0/1 */
-    int profile;        /* which save set / randomizer profile is played (profiles.c) */
+    int save_page;      /* save page shown on the file screen, 1..8 (saves.c); 0 = not set yet */
 } eb_settings;
 
 /* SNES buttons that can be remapped (index into bind[]) */
@@ -75,10 +75,20 @@ int  eb_menu_active(void);
 int  eb_menu_update(uint16_t pad, int close_pressed);
 /* Restart / Exit, chosen and confirmed in the menu (the menu has closed).
  * eb_menu_take_request returns one of these once, then EB_REQ_NONE. */
-enum { EB_REQ_NONE, EB_REQ_RESTART, EB_REQ_EXIT, EB_REQ_PROFILE };
+enum { EB_REQ_NONE, EB_REQ_RESTART, EB_REQ_EXIT };
 int  eb_menu_take_request(void);
-/* EB_REQ_PROFILE: the profile to switch to (already added and saved) */
-int  eb_menu_requested_profile(void);
+/* "This game" page: three lines about the save being played */
+void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3);
+/* Questions asked in the game's own new-game setup, as a modal window (no
+ * way out except answering). Run them like the menu: eb_menu_update and
+ * eb_menu_draw until eb_menu_active() is 0, then read the answer. */
+void eb_menu_open_newgame(void);
+int  eb_menu_newgame_mode(void);      /* eb_rando_mode, -1 if not answered */
+void eb_menu_open_gear_question(void);
+int  eb_menu_gear_answer(void);       /* 1 keep gear and money, 0 no, -1 not answered */
+/* After the credits: which slot of this page gets New Game+ (labels shown) */
+void eb_menu_open_ngplus(const char *slot1, const char *slot2, const char *slot3);
+int  eb_menu_ngplus_slot(void);       /* 1..3, 0 not now, -1 not answered */
 /* whether Restart can also start a newly installed update (a full relaunch) */
 void eb_menu_set_can_relaunch(int yes);
 /* Draws the dimmed game picture plus the menu into out. */

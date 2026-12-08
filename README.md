@@ -1,16 +1,23 @@
-# EarthBound Enhanced
+# EarthBound Enhanced ✨
 
-An unofficial **native port of EarthBound (SNES)**, with an optional Enhanced
-Mode. EarthBound's own code is translated into native code from your ROM: no
-emulator. The **Wii U** (Aroma) is the primary platform; Windows, Linux and
-Android versions follow.
+**EarthBound Enhanced is a native Wii U port of EarthBound**, the SNES classic
+about a kid from Onett, a baseball bat, and one very strange meteorite. No
+emulator here: the game's own code is turned into real Wii U code, straight
+from your ROM, so it runs at a smooth 60 fps right on your console. It plays
+just like the original, and when you're ready for something new, Enhanced
+Mode is waiting with widescreen, an Item Randomizer and more.
 
-**This repository and its releases contain no game data or game code.** You
-need your own EarthBound (USA) ROM. Not affiliated with Nintendo, APE or HAL
-Laboratory. Not for sale.
+Prefer to play on a computer? **Windows and Linux are supported too**, with
+the same updates and the same goodies.
 
-## Install (Wii U)
-You need a Wii U with [Aroma](https://aroma.foryour.cafe/) and an SD card.
+> 🍔 **Bring your own ROM!** This project contains no game data or game code,
+> only the tools to bring your own copy of EarthBound (USA) to life. It's a
+> fan project made for fun, learning and the community: not affiliated with
+> Nintendo, APE or HAL Laboratory, and never for sale.
+
+## Getting started on Wii U 🎒
+All you need is a Wii U with [Aroma](https://aroma.foryour.cafe/), an SD card
+and your EarthBound (USA) ROM.
 
 1. Download **`EarthBound-Enhanced-<version>-WiiU.zip`** from
    [Releases](https://github.com/solidport/earthbound-enhanced/releases/latest).
@@ -23,11 +30,12 @@ You need a Wii U with [Aroma](https://aroma.foryour.cafe/) and an SD card.
 4. Put the SD card in the Wii U and open **EarthBound Enhanced** from the
    Wii U Menu.
 
-The first time (and after an update), the game shows **"Preparing
-EarthBound..."** for about two seconds while it makes its code from your ROM.
-It saves the result on the SD card, so later starts are quicker.
+The very first time (and after an update), you'll see **"Preparing
+EarthBound..."** for a couple of seconds while the game builds itself from
+your ROM. It keeps the result on the SD card, so after that it's straight to
+the fun.
 
-## Install (Windows / Linux PC)
+## Playing on Windows or Linux 💻
 **Windows x64** and **Linux x64**:
 
 1. Download **`EarthBound-Enhanced-<version>-Windows-x64.zip`** (or
@@ -38,17 +46,17 @@ It saves the result on the SD card, so later starts are quicker.
    `./earthbound-enhanced` on Linux; Linux needs SDL2, e.g.
    `sudo apt install libsdl2-2.0-0`).
 
-That's it: the game makes its code from your ROM by itself at every start
-(about a tenth of a second on a PC). Saves, settings and logs stay in that
+That's it! The game builds itself from your ROM every time it starts (about a
+tenth of a second on a PC, faster than a Mr. Saturn can say hello). Saves, settings and logs stay in that
 folder. If the ROM is missing or not EarthBound (USA), the game says so.
 
-**Windows x86 and ARM64** ZIPs hold the tools only for now (`ebpatch` checks
-your ROM and copies it to a Wii U SD card); the game for those PCs needs its
-own code builder and follows (milestone M7).
+**Windows x86 and ARM64** ZIPs hold the handy tools for now (`ebpatch`
+checks your ROM and copies it to a Wii U SD card); the game itself is on its
+way for those PCs, and Android is on the list too.
 
-## Updating
+## Staying up to date 📬
 - The game checks for a new version when it starts (you can turn this off)
-  and tells you when one is ready.
+  and gives you a friendly nudge when one is ready.
 - Open **Enhanced Options > Updates > Download and install**, then choose
   **Restart and update** (or **Exit and update** and open the game again).
 - Your saves and settings are kept.
@@ -56,8 +64,8 @@ own code builder and follows (milestone M7).
   put in place when the game closes (from 0.4.22 with launcher 5 or later).
   Older setups: copy the launcher from the latest Wii U ZIP once.
 
-## Features
-- Plays the original game 1:1 at 60 fps with native sound and saves.
+## What's inside 🎁
+- The original adventure, 1:1, at 60 fps with native sound and saves.
 - **Enhanced Options** (right stick button, or **-** and **+** together):
   - Back to the game
   - Display: native TV resolution (1080p), 4:3, pixel perfect, square pixels,
@@ -67,21 +75,28 @@ own code builder and follows (milestone M7).
   - Sound: volume
   - Controls: remap every game button, left stick on/off
   - Interface: FPS counter
-  - Profiles and randomizer: separate save sets; create an **Item
-    Randomizer** profile (Shuffle, Balanced or Chaos; gift boxes, shops and
-    enemy drops; a shareable seed like `3FBV-FQFQ`). Its settings lock when
-    it is created, key items never move, and the original game stays as it
-    was in the "Original game" profile
-  - Updates: check for and install new versions
+  - This game: the save page and slot you're playing, its randomizer and
+    New Game+ cycle
+  - Updates: check for and install new versions (and see your launcher
+    version)
   - Advanced: save logs to the SD card (kept under 4 MB)
   - Restart game and Exit game (each asks "Are you sure?")
-- A crash shows where it happened instead of freezing.
+- **Item Randomizer** 🎲: when you start a new game, right after picking your
+  window flavour, choose Original, Shuffle, Balanced or Chaos. Gift boxes,
+  shops and enemy drops get shaken up; key items never move, so the story
+  always works. The choice sticks to that save.
+- **24 save slots** 💾: press **L** or **R** on the file screen to flip
+  through 8 pages of 3.
+- **New Game+** 🌟: finish the game and keep your party's levels and stats
+  (and, if you like, your gear and money) for another adventure, with
+  tougher enemies every time around.
+- If something ever goes wrong, the game shows where instead of freezing.
 - Releases: one ZIP per platform (Wii U, Windows x64 / x86 / ARM64, Linux
   x64), each with a `rom` folder for your ROM. Windows x64 and Linux x64
   include the PC game; every PC ZIP has the tools (`ebpatch`, `ebtranslate`).
 
-Planned: New Game+, 3D view modes, online co-op with a live
-server browser. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Coming up: 3D view modes and online co-op with a live server
+browser. Peek at [docs/ROADMAP.md](docs/ROADMAP.md) for the full adventure map.
 
 ## On the SD card
 ```
@@ -91,28 +106,30 @@ SD:/wiiu/apps/earthbound-enhanced/
   cacert.pem                 certificates for secure downloads
   rom/earthbound.sfc         your ROM
   cache/game-code.bin        game code made from your ROM (made again when needed)
-  saves/  logs/  settings.ini  profiles.ini (randomizer profiles; each has its own saves/rando-*.srm)
+  saves/earthbound.srm       save page 1 (pages 2-8: earthbound-page<n>.srm)
+  saves/slots.ini            randomizer / New Game+ chosen for each slot
+  logs/  settings.ini
 ```
 
-## Problems?
-- `logs/latest.log` (and earlier `logs/session-*.log`) say what happened.
-- If the game crashes, it shows a screen with where it happened: a photo of
-  it helps.
-- Open an issue on GitHub with the log attached.
+## Something feel strange? 🐛
+- `logs/latest.log` (and the earlier `logs/session-*.log`) tell the story of
+  what happened.
+- If the game stops with an error screen, a photo of it is super helpful.
+- Open an issue on GitHub with the log attached, and we'll take a look!
 
-## Status
+## Where we're at 🗺️
 | Milestone | |
 |---|---|
 | M0 Repo, CI, patcher, logging, controller test | done |
 | M1 Native game, sound, saves on Wii U | done |
-| M2 Enhanced Options, widescreen, remapping, updater, NG+ | in progress |
+| M2 Enhanced Options, widescreen, remapping, updater, New Game+ | done (New Game+ in 0.4.24) |
 | M2B Self-building engine: supply your .sfc, the game does the rest | done on Wii U (0.4.20) ([docs/SELF_BUILD.md](docs/SELF_BUILD.md)) |
 | M2C Automatic launcher updates (built in, no plugin) | done (0.4.22) |
-| M3 Item Randomizer: profiles with locked settings ([docs/RANDOMIZER.md](docs/RANDOMIZER.md)) | done (0.4.23) |
+| M3 Item Randomizer, chosen per save slot in the new-game setup ([docs/RANDOMIZER.md](docs/RANDOMIZER.md)) | done (0.4.24) |
 | M4 3D view modes | planned |
 | M5 Online co-op | designed ([docs/ONLINE.md](docs/ONLINE.md)) |
 | M6 WUP installer | planned |
-| M7 PC and Android versions | Windows x64 + Linux x64 game built (untested on real PCs yet); x86, ARM64, Android planned |
+| M7 PC and Android | Windows x64 + Linux x64 playable; x86, ARM64 and Android on the way |
 
 Changes per version: [CHANGELOG.md](CHANGELOG.md).
 
@@ -123,6 +140,8 @@ Changes per version: [CHANGELOG.md](CHANGELOG.md).
   - Optional: a `game.elf` compiled on a PC (`ebtranslate` + `-DEB_NATIVE_GEN=<dir>`,
     see [docs/NATIVE.md](docs/NATIVE.md)); players don't need it.
   - Machine-code check: `tools/native/check_machine_code.sh <rom>`.
+  - Replay a player's session from their `logs/` (exact, frame by frame):
+    `tools/native/replay.py <rom> logs/latest.log logs/replay-start.srm out/ --from N --to M`.
 - **Host tools and tests**: `cmake -S . -B build && cmake --build build && ctest --test-dir build`
 - **Releases**: bump `common/version.h`, add a `CHANGELOG.md` section, then run
   the `release` workflow (Actions tab) or push a tag `vX.Y.Z`. It publishes one
@@ -141,6 +160,7 @@ common/          shared code (SHA-1, ROM identification, randomizer, version)
 docs/            roadmap, native port, online design, testing guide
 ```
 
-## Credits
+## Thank you! 💛
 - ebsrc disassembly by Herringway and contributors
 - wut / devkitPro, Aroma by Maschell, SDL2 Wii U port
+- And everyone who tests, reports bugs and keeps the EarthBound spirit alive.

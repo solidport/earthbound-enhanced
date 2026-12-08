@@ -26,6 +26,10 @@ typedef struct {
     char message[96];              /* short status / error text */
 } upd_status_t;
 
+/* launcher version running (0 = built into the game, PC) and the newest one
+ * published (0 until checked) */
+int upd_launcher_version(void);
+int upd_latest_launcher(void);
 void upd_init(const char *current_version, uint32_t game_abi, int launcher_version);
 void upd_check(void);              /* starts a background check */
 void upd_install(void);            /* starts download + install (state must be AVAILABLE) */

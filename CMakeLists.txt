@@ -43,7 +43,7 @@ if(EB_NATIVE_GEN AND NOT EB_WIIU)
     endif()
 endif()
 
-add_library(ebcommon STATIC common/sha1.c common/rominfo.c common/randomizer.c)
+add_library(ebcommon STATIC common/sha1.c common/rominfo.c common/randomizer.c common/ngplus.c)
 target_include_directories(ebcommon PUBLIC common)
 
 if(EB_WIIU)
@@ -83,11 +83,11 @@ if(EB_WIIU)
         DEPENDS data/codemap.bin cmake/embed_codemap.cmake)
     add_library(eb_engine_obj OBJECT ${EB_RT_SOURCES}
                 frontend/main_native.c frontend/enhanced.c frontend/log.c frontend/updater.c
-                frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
+                frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
                 native/translator/recomp65.c native/translator/recomp_spc.c native/translator/optables.c
                 native/translator/sbuf.c native/translator/mc.c native/translator/mc_ppc.c
                 ${CMAKE_BINARY_DIR}/codemap_data.c
-                common/sha1.c common/rominfo.c common/randomizer.c)
+                common/sha1.c common/rominfo.c common/randomizer.c common/ngplus.c)
     target_include_directories(eb_engine_obj PRIVATE frontend common native/runtime native/translator)
     target_compile_definitions(eb_engine_obj PRIVATE EB_ENGINE_MODULE EB_HAVE_NET)
     target_compile_options(eb_engine_obj PRIVATE ${EB_MODULE_FLAGS} -Wall)
@@ -174,6 +174,10 @@ else()
     target_include_directories(test_profiles PRIVATE frontend common)
     target_link_libraries(test_profiles PRIVATE ebcommon)
     add_test(NAME profiles COMMAND test_profiles)
+    add_executable(test_ngplus tests/test_ngplus.c)
+    target_include_directories(test_ngplus PRIVATE common)
+    target_link_libraries(test_ngplus PRIVATE ebcommon)
+    add_test(NAME ngplus COMMAND test_ngplus)
     # translator: the player's ROM + data/codemap.bin -> game code (C)
     set(EB_TRANSLATOR_SOURCES native/translator/recomp65.c native/translator/recomp_spc.c
                               native/translator/optables.c native/translator/sbuf.c)
@@ -202,7 +206,7 @@ else()
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_codemap.cmake
             DEPENDS data/codemap.bin cmake/embed_codemap.cmake)
         add_executable(earthbound-enhanced WIN32 ${EB_RT_SOURCES}
-            frontend/main_native.c frontend/enhanced.c frontend/log.c frontend/updater.c frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c
+            frontend/main_native.c frontend/enhanced.c frontend/log.c frontend/updater.c frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c
             native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
             ${EB_TRANSLATOR_SOURCES} native/translator/mc.c native/translator/mc_x64.c
             ${CMAKE_BINARY_DIR}/codemap_data.c)

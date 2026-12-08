@@ -15,7 +15,8 @@
 #include "dsp.h"
 #include "platform.h"
 #include "rominfo.h"
-#include "profiles.h"
+#include "saves.h"
+#include "ngplus.h"
 #include "randomizer.h"
 #include "version.h"
 
@@ -26,6 +27,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <dirent.h>
 #ifndef __WIIU__
 #ifdef _WIN32
@@ -69,7 +71,6 @@ extern void SYSLaunchMenu(void) __attribute__((weak));
 #define JMP_QUIT    1
 #define JMP_ERROR   2
 #define JMP_RESTART 3
-#define JMP_PROFILE 4
 static uint8_t sram_copy[sizeof g_sram];
 
 /* --------------------------------------------------------------- logging */
@@ -90,7 +91,10 @@ void hw_fatal(void)
 }
 
 /* ----------------------------------------------------------------- saves */
-static char sram_path[256] = EB_SRAM_FILE;      /* the profile's save file */
+static char sram_path[256] = EB_SRAM_FILE;      /* the save page's file (saves.c) */
+static char page_banner[40];                    /* "L  Page 2 of 8  R" on the file screen */
+static int cur_page = 1;                        /* save page, 1..EB_SAVE_PAGES */
+static int keep_toast;                          /* show the toast after a restart too */
 
 static void sram_load(void)
 {
@@ -108,6 +112,15 @@ static void sram_load(void)
         eb_log("save: no save file yet (%s)", sram_path);
     }
     memcpy(sram_copy, g_sram, sizeof g_sram);
+}
+
+/* The save as the game starts (power-on or Restart game), next to the log,
+ * so a session can be played back from the same point. */
+static void replay_mark_start(void)
+{
+    FILE *f = fopen(EB_LOG_DIR "/replay-start.srm", "wb");
+    if (f) { fwrite(g_sram, 1, sizeof g_sram, f); fclose(f); }
+    eb_log("replay: start (frame %u, save %s, wide margin %d, page %d)", g_hw.frame, sram_path, g_wide_margin, cur_page);
 }
 
 static void sram_flush(void)
@@ -248,11 +261,14 @@ static void rerender_frame(void)
 static int log_saving;
 static int audio_settle;         /* frames after a pause in which an empty audio buffer is expected */
 
-static void open_menu(void)
+enum { MENU_OPTIONS, MENU_NEWGAME, MENU_GEAR, MENU_NGPLUS };
+static void open_menu_kind(int kind)
 {
     eb_settings before = g_settings;
-    eb_log("menu: Enhanced Options opened");
-    eb_menu_open();
+    if (kind == MENU_OPTIONS) { eb_log("menu: Enhanced Options opened"); eb_menu_open(); }
+    else if (kind == MENU_NEWGAME) { eb_log("new game: asking about the randomizer"); eb_menu_open_newgame(); }
+    else if (kind == MENU_GEAR) { eb_log("new game+: asking about gear and money"); eb_menu_open_gear_question(); }
+    else eb_log("new game+: offering it");                    /* opened by the caller with its labels */
     int combo_prev = 1;
     while (eb_menu_active()) {
         int close = 0;
@@ -354,8 +370,6 @@ static void open_menu(void)
 #endif
         eb_log("menu: restarting the game");
         longjmp(exit_jmp, JMP_RESTART);
-    case EB_REQ_PROFILE:
-        longjmp(exit_jmp, JMP_PROFILE);
     default: break;
     }
     if (quit_requested) longjmp(exit_jmp, JMP_QUIT);
@@ -466,12 +480,13 @@ static char toast_text[80];
 
 static void present_game(const uint16_t *center)
 {
-    int toast = toast_frames > 0 && !eb_menu_active();
+    int toast = (toast_frames > 0 || page_banner[0]) && !eb_menu_active();
+    const char *toast_msg = toast_frames > 0 ? toast_text : page_banner;
     if (g_settings.picture_size != EB_SIZE_WIDE || !tex_wide || g_wide_margin != EB_WIDE_MARGIN || wide_wait) {
         if ((g_settings.show_fps || toast) && !eb_menu_active()) {
             if (center != frame_buf) memcpy(frame_buf, center, sizeof frame_buf);
             if (g_settings.show_fps) eb_draw_fps(frame_buf, 256, fps_now);
-            if (toast) eb_draw_toast(frame_buf, 256, toast_text);
+            if (toast) eb_draw_toast(frame_buf, 256, toast_msg);
             center = frame_buf;
         }
         present(center, 256);
@@ -483,8 +498,343 @@ static void present_game(const uint16_t *center)
         for (int y = 0; y < 224; y++)
             memcpy(&wide_buf[y * EB_WIDE_W + EB_WIDE_MARGIN], &center[y * 256], 256 * 2);
     if (g_settings.show_fps && !eb_menu_active()) eb_draw_fps(wide_buf, EB_WIDE_W, fps_now);
-    if (toast) eb_draw_toast(wide_buf, EB_WIDE_W, toast_text);
+    if (toast) eb_draw_toast(wide_buf, EB_WIDE_W, toast_msg);
     present(wide_buf, EB_WIDE_W);
+}
+
+/* --------------------------------------------------- save pages and slots
+ * The game's file screen shows three slots. L and R flip between pages of
+ * three (saves.c); each slot remembers the randomizer (and New Game+ cycle)
+ * chosen when it was started. WRAM addresses are from ebsrc's symbol map. */
+#define WR_FOCUS_WINDOW  0x8958          /* CURRENT_FOCUS_WINDOW */
+#define WR_SAVE_SLOT     0xB4A1          /* CURRENT_SAVE_SLOT, 1..3 */
+#define WR_FILES_PRESENT 0xB49E          /* SAVE_FILES_PRESENT[3] */
+#define WIN_FILE_MAIN    0x13            /* WINDOW::FILE_SELECT_MAIN */
+#define WIN_FILE_MUSIC   0x19            /* WINDOW::FILE_SELECT_MUSIC_MODE */
+#define WIN_FILE_FLAVOUR 0x32            /* WINDOW::FILE_SELECT_FLAVOUR_CHOICE */
+
+#include "cpu65.h"                       /* g_rom */
+
+static const uint8_t *orig_rom;
+static size_t orig_len;
+static uint8_t *rando_rom;
+static eb_rando_settings applied;
+static int applied_set, slot_key = -1;
+
+static void erase_slot(int slot);
+static uint16_t wram16(uint32_t a) { return (uint16_t)(g_wram[a] | g_wram[a + 1] << 8); }
+
+static void replay_snapshot_page(int page)
+{
+    static unsigned done;                          /* each page once per run */
+    if (done & (1u << page)) return;
+    done |= 1u << page;
+    char p[256];
+    snprintf(p, sizeof p, EB_LOG_DIR "/replay-page%d.srm", page);
+    FILE *f = fopen(p, "wb");
+    if (f) { fwrite(g_sram, 1, sizeof g_sram, f); fclose(f); }
+}
+
+/* Make the ROM the game reads match the slot being played: its randomizer
+ * layout and, in New Game+, tougher enemies. */
+static int applied_ngplus;
+static void apply_slot(const eb_rando_settings *r, int ngplus)
+{
+    if (applied_set && !memcmp(&applied, r, sizeof applied) && applied_ngplus == ngplus) return;
+    applied = *r;
+    applied_ngplus = ngplus;
+    applied_set = 1;
+    eb_log("replay: randomizer %d,%08X,%d,%d,%d,%d (frame %u)", (int)r->mode, (unsigned)r->seed,
+           r->gift_boxes, r->shops, r->enemy_drops, ngplus, g_hw.frame);
+    if (r->mode == EB_RANDO_ORIGINAL && !ngplus) { g_rom = orig_rom; return; }
+    if (!rando_rom) rando_rom = malloc(orig_len);
+    if (!rando_rom) { eb_log("randomizer: ERROR out of memory, original layout"); g_rom = orig_rom; return; }
+    memcpy(rando_rom, orig_rom, orig_len);
+    if (r->mode != EB_RANDO_ORIGINAL) {
+        eb_rando_result res;
+        if (eb_rando_apply(rando_rom, orig_len, r, &res) != 0) {
+            eb_log("randomizer: ERROR not applied, original layout");
+            memcpy(rando_rom, orig_rom, orig_len);
+        } else {
+            char code[12];
+            eb_rando_seed_code(r->seed, code);
+            eb_log("randomizer: %s %s (boxes %u, shop slots %u, drops %u changed)", saves_mode_name(r->mode), code,
+                   res.gift_boxes, res.shop_slots, res.enemy_drops);
+        }
+    }
+    if (ngplus) {
+        int n = eb_ngplus_scale_enemies(rando_rom, orig_len, ngplus);
+        int f = eb_ngplus_factor10(ngplus);
+        eb_log("new game+: cycle %d, %d enemies x%d.%d", ngplus, n, f / 10, f % 10);
+    }
+    g_rom = rando_rom;
+}
+
+static void refresh_game_info(void)
+{
+    char l1[48], l2[48], l3[48];
+    int slot = g_wram[WR_SAVE_SLOT];
+    snprintf(l1, sizeof l1, "Save page %d of %d", cur_page, EB_SAVE_PAGES);
+    if (slot >= 1 && slot <= 3) {
+        eb_slot_meta m;
+        saves_get(cur_page, slot, &m);
+        char lab[40];
+        saves_label(&m, lab, sizeof lab);
+        snprintf(l2, sizeof l2, "Slot %d: %s", slot, lab);
+        snprintf(l3, sizeof l3, "%s", m.rando.mode != EB_RANDO_ORIGINAL ? "Randomizer locked for this save." : "");
+    } else {
+        snprintf(l2, sizeof l2, "No save loaded yet");
+        l3[0] = 0;
+    }
+    eb_menu_set_game_info(l1, l2, l3);
+}
+
+/* the save page in g_sram and the file the game saves to */
+static void set_page(int page, int log_it)
+{
+    if (page < 1 || page > EB_SAVE_PAGES) page = 1;
+    cur_page = page;
+    saves_page_path(page, sram_path, sizeof sram_path);
+    g_settings.save_page = page;
+    if (log_it) {
+        sram_load();
+        {   /* a page never used: three empty slots, as the game makes them */
+            int blank = 1;
+            for (size_t i = 0; i < sizeof g_sram && blank; i++) if (g_sram[i]) blank = 0;
+            if (blank) for (int sl = 1; sl <= 3; sl++) erase_slot(sl);
+        }
+        replay_snapshot_page(page);
+        eb_log("replay: page %d (frame %u)", page, g_hw.frame);
+    }
+    refresh_game_info();
+}
+
+static eb_ngplus_carry ngp_end;          /* the party as the credits started */
+static int ngp_state, ngp_timer;         /* 0 playing, 1 credits running, 2 after them, 3 done */
+static eb_ngplus_carry ngp_new;          /* being applied to a new game */
+static int ngp_apply, ngp_apply_wait, ngp_saw_confirm;
+
+/* after power-on / Restart game: nothing chosen yet */
+static void slot_reset(void)
+{
+    ngp_state = 0;
+    ngp_apply = 0;
+    applied_set = 0;
+    slot_key = -1;
+    eb_rando_settings off;
+    memset(&off, 0, sizeof off);
+    apply_slot(&off, 0);
+}
+
+static uint32_t fresh_seed(void)
+{
+    uint32_t x = (uint32_t)SDL_GetTicks() * 2654435761u ^ (uint32_t)time(NULL) ^ g_hw.frame * 0x9E3779B9u;
+    x ^= x >> 16; x *= 0x7FEB352Du; x ^= x >> 15; x *= 0x846CA68Bu; x ^= x >> 16;
+    return x ? x : 1;
+}
+
+/* ------------------------------------------------------------ New Game+ */
+#define WR_IRQ_CALLBACK       0x0020     /* IRQ_CALLBACK (bank C0 address) */
+#define IRQ_CREDITS           0xF41E     /* CREDITS_SCROLL_FRAME */
+#define IRQ_OVERWORLD         0xDC4E     /* PROCESS_OVERWORLD_TASKS */
+#define WIN_NAMING_CONFIRM    0x24       /* FILE_SELECT_NAMING_CONFIRMATION_MESSAGE ("Are you sure?") */
+
+
+static void ngp_path(int page, int slot, char *out, size_t cap)
+{
+    snprintf(out, cap, "%s/ngplus-page%d-slot%d.bin", EB_SAVE_DIR, page, slot);
+}
+
+static int ngp_load(int page, int slot, eb_ngplus_carry *c)
+{
+    char p[256];
+    ngp_path(page, slot, p, sizeof p);
+    FILE *f = fopen(p, "rb");
+    if (!f) return 0;
+    size_t got = fread(c, 1, sizeof *c, f);
+    fclose(f);
+    return got == sizeof *c && c->magic == EB_NGP_MAGIC;
+}
+
+static int ngp_store(int page, int slot, const eb_ngplus_carry *c)
+{
+    char p[256];
+    ngp_path(page, slot, p, sizeof p);
+    FILE *f = fopen(p, "wb");
+    if (!f) return -1;
+    size_t w = fwrite(c, 1, sizeof *c, f);
+    return fclose(f) == 0 && w == sizeof *c ? 0 : -1;
+}
+
+/* the game's own erase: each slot is two 0x500-byte blocks at the start of
+ * SRAM, an empty one holds just the signature */
+static void erase_slot(int slot)
+{
+    static const char sig[] = "HAL Laboratory, inc.";
+    for (int b = (slot - 1) * 2; b < slot * 2; b++) {
+        memset(g_sram + b * 0x500, 0, 0x500);
+        memcpy(g_sram + b * 0x500, sig, sizeof sig - 1);
+    }
+}
+
+static int slot_in_use(int slot)
+{
+    const uint8_t *b = g_sram + (slot - 1) * 2 * 0x500;
+    for (int i = 0x20; i < 0x500; i++) if (b[i]) return 1;
+    return 0;
+}
+
+static void ngplus_frame(void)
+{
+    uint16_t irq = wram16(WR_IRQ_CALLBACK);
+    if (ngp_state == 0 && irq == IRQ_CREDITS) {
+        int slot = g_wram[WR_SAVE_SLOT];
+        eb_slot_meta m;
+        saves_get(cur_page, slot, &m);
+        eb_ngplus_capture(&ngp_end, g_wram, m.ngplus + 1);
+        ngp_state = 1;
+        eb_log("new game+: the credits started; party captured (Ness level %u)",
+               ngp_end.chars[0][5]);
+    } else if (ngp_state == 1 && irq != IRQ_CREDITS) {
+        ngp_state = 2;
+        ngp_timer = 0;
+    } else if (ngp_state == 2 && ++ngp_timer >= 5 * 60) {
+        ngp_state = 3;
+        char l[3][48];
+        for (int s = 1; s <= 3; s++)
+            snprintf(l[s - 1], sizeof l[0], "Slot %d: %s", s, slot_in_use(s) ? "in use (replaces it)" : "empty");
+        eb_menu_open_ngplus(l[0], l[1], l[2]);
+        open_menu_kind(MENU_NGPLUS);
+        int slot = eb_menu_ngplus_slot();
+        if (slot >= 1 && slot <= 3) {
+            if (ngp_store(cur_page, slot, &ngp_end) != 0) { eb_log("new game+: ERROR could not write its file"); return; }
+            eb_slot_meta m;
+            memset(&m, 0, sizeof m);
+            m.ngplus = (int)ngp_end.cycle;
+            saves_set(cur_page, slot, &m);
+            erase_slot(slot);
+            sram_flush();
+            eb_log("new game+: cycle %d ready in page %d slot %d; restarting", m.ngplus, cur_page, slot);
+            snprintf(toast_text, sizeof toast_text, "New Game+ is ready in slot %d!", slot);
+            toast_frames = 6 * 60;
+            keep_toast = 1;
+            longjmp(exit_jmp, JMP_RESTART);
+        }
+        eb_log("new game+: not now");
+    }
+
+    /* a New Game+ being started: put the party back once the game has set
+     * up the new file ("Are you sure? Yep" closes the naming windows) */
+    if (ngp_apply) {
+        uint16_t focus = wram16(WR_FOCUS_WINDOW);
+        if (focus == WIN_NAMING_CONFIRM) ngp_saw_confirm = 1;
+        if (ngp_saw_confirm && focus == 0xFFFF) {
+            if (++ngp_apply_wait >= 30) {
+                eb_ngplus_apply(&ngp_new, g_wram, orig_rom);
+                ngp_apply = 0;
+                eb_log("replay: ngplus applied (frame %u)", g_hw.frame);
+                eb_log("new game+: party back (Ness level %u)%s", ngp_new.chars[0][5],
+                       ngp_new.gear ? ", with gear and money" : "");
+            }
+        } else ngp_apply_wait = 0;
+    }
+}
+
+/* Per frame: page flips on the file screen, the randomizer question after
+ * the window flavour of a new game, and the slot's randomizer. Returns the
+ * pad the game should see. */
+static uint16_t saves_frame(uint16_t pad)
+{
+    static uint16_t prev_pad, prev_focus;
+    static int flip, flip_wait;
+    uint16_t focus = wram16(WR_FOCUS_WINDOW);
+    uint16_t pressed = (uint16_t)(pad & ~prev_pad);
+    prev_pad = pad;
+
+    /* 1. flipping: rebuild the file list by opening and closing a slot's
+     *    menu (the game re-reads the slots when that menu closes) */
+    if (flip) {
+        uint16_t out = 0;
+        if (++flip_wait > 120) { flip = 0; eb_log("saves: page flip timed out"); }
+        else if (flip == 1) { out = J_A; flip = 2; flip_wait = 0; }
+        else if (flip == 2) { if (focus != WIN_FILE_MAIN) { flip = 3; } }
+        else if (flip == 3) { out = J_B; flip = 4; }
+        else if (flip == 4) { if (focus == WIN_FILE_MAIN && flip_wait > 2) flip = 0; }
+        prev_focus = focus;
+        return out;
+    }
+    if (focus == WIN_FILE_MAIN) {
+        snprintf(page_banner, sizeof page_banner, "L  Page %d of %d  R", cur_page, EB_SAVE_PAGES);
+        if (pressed & (J_L | J_R)) {
+            int np = cur_page + ((pressed & J_R) ? 1 : -1);
+            if (np < 1) np = EB_SAVE_PAGES;
+            if (np > EB_SAVE_PAGES) np = 1;
+            sram_flush();
+            set_page(np, 1);
+            if (eb_settings_save(EB_SETTINGS_FILE) != 0) eb_log("saves: could not save the page in settings");
+            eb_log("saves: page %d", np);
+            /* every slot "present" so the game takes the same short path
+             * (slot menu, then back) whatever the old page had there */
+            g_wram[WR_FILES_PRESENT] = g_wram[WR_FILES_PRESENT + 1] = g_wram[WR_FILES_PRESENT + 2] = 1;
+            flip = 1; flip_wait = 0;
+            prev_focus = focus;
+            return 0;
+        }
+        pad &= (uint16_t)~(J_L | J_R);           /* L would confirm in the game's menus */
+    } else {
+        page_banner[0] = 0;
+    }
+
+    /* 2. the window flavour of a new game was just chosen (not "back") */
+    if (prev_focus == WIN_FILE_FLAVOUR && focus != WIN_FILE_FLAVOUR && focus != WIN_FILE_MUSIC) {
+        int slot = g_wram[WR_SAVE_SLOT];
+        if (slot >= 1 && slot <= 3 && !g_wram[WR_FILES_PRESENT + slot - 1]) {
+            open_menu_kind(MENU_NEWGAME);
+            int mode = eb_menu_newgame_mode();
+            eb_slot_meta m;
+            memset(&m, 0, sizeof m);
+            if (mode > EB_RANDO_ORIGINAL) {
+                eb_rando_defaults(&m.rando, fresh_seed());
+                m.rando.mode = (eb_rando_mode)mode;
+            }
+            ngp_apply = 0;
+            if (ngp_load(cur_page, slot, &ngp_new)) {          /* this slot was set up for New Game+ */
+                open_menu_kind(MENU_GEAR);
+                ngp_new.gear = eb_menu_gear_answer() == 1;
+                ngp_store(cur_page, slot, &ngp_new);
+                m.ngplus = (int)ngp_new.cycle;
+                ngp_apply = 1; ngp_apply_wait = 0; ngp_saw_confirm = 0;
+            }
+            if (saves_set(cur_page, slot, &m) != 0) eb_log("saves: ERROR could not write slots.ini");
+            char lab[40];
+            saves_label(&m, lab, sizeof lab);
+            eb_log("new game: page %d slot %d, %s", cur_page, slot, lab);
+            slot_key = -1;                            /* apply below */
+            pad = 0;
+        }
+    }
+    prev_focus = focus;
+
+    ngplus_frame();
+
+    /* 3. the slot being played decides the item layout */
+    int slot = g_wram[WR_SAVE_SLOT];
+    int key = (slot >= 1 && slot <= 3) ? cur_page * 4 + slot : 0;
+    if (key != slot_key) {
+        slot_key = key;
+        eb_slot_meta m;
+        saves_get(cur_page, key ? slot : 0, &m);
+        apply_slot(&m.rando, m.ngplus);
+        refresh_game_info();
+        if (key && slot_in_use(slot) && !ngp_apply) {
+            /* an existing save in a New Game+ slot: its party was carried
+             * over and saved, the carry file is no longer needed */
+            char np[256];
+            ngp_path(cur_page, slot, np, sizeof np);
+            remove(np);
+        }
+    }
+    return pad;
 }
 
 /* -------------------------------------------------------------- per frame */
@@ -517,7 +867,7 @@ void hw_frame_hook(void)
     if (combo && !combo_prev) want_menu = 1;
     combo_prev = combo;
     if (want_menu) {
-        open_menu();
+        open_menu_kind(MENU_OPTIONS);
         pad = 0;
     }
     if (input_hold) {
@@ -525,7 +875,14 @@ void hw_frame_hook(void)
         pad = 0;
     }
     if (combo) pad &= (uint16_t)~(J_SELECT | J_START);
-    if (pad != last) { eb_log("input: %04X", pad); last = pad; }
+    pad = saves_frame(pad);
+    /* with the frame number, so tools/native/replay.py can play a session
+     * back exactly (the game is deterministic given its inputs) */
+    if (pad != last) { eb_log("input: %04X (frame %u)", pad, g_hw.frame); last = pad; }
+    {
+        static int last_margin = -1;
+        if (g_wide_margin != last_margin) { eb_log("replay: wide margin %d (frame %u)", g_wide_margin, g_hw.frame); last_margin = g_wide_margin; }
+    }
     g_hw.pad[0] = pad;
     audio_frame();
 
@@ -653,33 +1010,6 @@ static void audio_frame(void)
  * as modules and calls it; elsewhere main() below calls it directly. */
 /* The ROM: rom/earthbound.sfc, or else the first .sfc/.smc in rom/ (players
  * may keep whatever name their file has). */
-/* Switch to profile idx: its save file, and for randomizer profiles a copy
- * of the ROM in memory with the item layout applied. The ROM file and the
- * built game code are the same for every profile. */
-static uint8_t *rando_rom;
-static const uint8_t *use_profile(int idx, const uint8_t *orig, size_t len)
-{
-    if (idx < 0 || idx >= prof_count()) idx = 0;
-    const eb_profile_t *p = prof_get(idx);
-    g_settings.profile = idx;
-    prof_save_path(idx, sram_path, sizeof sram_path);
-    if (p->rando.mode == EB_RANDO_ORIGINAL) {
-        eb_log("profile: %s", p->label);
-        return orig;
-    }
-    if (!rando_rom) rando_rom = malloc(len);
-    if (!rando_rom) { eb_log("profile: ERROR out of memory, playing the original layout"); return orig; }
-    memcpy(rando_rom, orig, len);
-    eb_rando_result r;
-    if (eb_rando_apply(rando_rom, len, &p->rando, &r) != 0) {
-        eb_log("profile: ERROR randomizer refused this ROM, playing the original layout");
-        return orig;
-    }
-    eb_log("profile: %s (boxes %u, shop slots %u, drops %u changed; save %s)", p->label,
-           r.gift_boxes, r.shop_slots, r.enemy_drops, sram_path);
-    return rando_rom;
-}
-
 static FILE *open_rom(char *path, size_t cap)
 {
     snprintf(path, cap, "%s", EB_ROM_FILE);
@@ -790,25 +1120,31 @@ int eb_engine_main(int argc, char **argv)
             /* code built here always fits the engine, so any engine update applies */
             upd_init(EB_VERSION_STRING, self_built ? 0 : (g_game ? g_game->abi : 0), eb_launcher_version);
             for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) pad_added(i);
-            prof_load();
-            const uint8_t *game_rom = use_profile(g_settings.profile, rom + info.offset, info.size);
-            hw_reset(game_rom);
+            orig_rom = rom + info.offset;
+            orig_len = info.size;
+            {
+                int moved = saves_init();
+                if (moved) eb_log("saves: %d randomizer profile(s) from 0.4.23 are now save pages", moved);
+            }
+            set_page(g_settings.save_page >= 1 && g_settings.save_page <= EB_SAVE_PAGES ? g_settings.save_page : 1, 0);
+            hw_reset(orig_rom);
+            slot_reset();
             sram_load();
+            replay_mark_start();
             for (;;) {
                 int why = setjmp(exit_jmp);
                 if (why == 0) hw_run();
-                if (why == JMP_RESTART || why == JMP_PROFILE) {   /* from power-on, saves kept */
+                if (why == JMP_RESTART) {          /* from power-on, saves kept */
                     sram_flush();
                     if (audio_dev) SDL_ClearQueuedAudio(audio_dev);
-                    if (why == JMP_PROFILE) {
-                        game_rom = use_profile(eb_menu_requested_profile(), rom + info.offset, info.size);
-                        if (eb_settings_save(EB_SETTINGS_FILE) != 0) eb_log("profile: could not save settings");
-                    }
-                    hw_reset(game_rom);
+                    hw_reset(orig_rom);
+                    slot_reset();
                     sram_load();
+                    replay_mark_start();
                     input_hold = 1;
                     perf_reset = 1;
-                    toast_frames = 0;
+                    if (!keep_toast) toast_frames = 0;
+                    keep_toast = 0;
                     continue;
                 }
                 eb_log("leaving game (%s) after %u frames", why == JMP_QUIT ? "quit" : "error", g_hw.frame);

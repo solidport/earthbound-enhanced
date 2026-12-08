@@ -3,8 +3,7 @@
 #include "version.h"
 #include "updater.h"
 #include "selfupdate.h"
-#include "profiles.h"
-#include <time.h>
+#include "randomizer.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -62,7 +61,7 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "stick_moves",  offsetof(eb_settings, stick_moves),  2 },
     { "check_updates", offsetof(eb_settings, check_updates), 2 },
     { "save_logs",    offsetof(eb_settings, save_logs),    2 },
-    { "profile",      offsetof(eb_settings, profile),      EB_MAX_PROFILES },
+    { "save_page",    offsetof(eb_settings, save_page),    9 },
 };
 #define NKEYS (int)(sizeof keys / sizeof keys[0])
 
@@ -230,9 +229,9 @@ void eb_dim(uint16_t *px, size_t n)
 
 /* ----------------------------------------------------------------- menu */
 enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
-enum { P_MAIN, P_DISPLAY, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_PROFILES, P_NEWPROF, P_COUNT };
+enum { P_MAIN, P_DISPLAY, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGGEAR, P_NGPLUS, P_COUNT };
 enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE, A_RESTART, A_EXIT,
-       A_CONFIRM_YES, A_SWITCH_PROFILE, A_NEW_SEED, A_CREATE_PROFILE };
+       A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_GEAR_YES, A_GEAR_NO, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER };
 
 typedef struct {
     int kind;
@@ -259,14 +258,10 @@ static char restart_label[32] = "Restart game";
 static char exit_label[32] = "Exit game";
 static char confirm_title[32] = "", confirm_line1[48] = "", confirm_line2[48] = "";
 static int confirm_action, request, can_relaunch;
-/* profiles page */
-static char prof_line1[40] = "", prof_line2[48] = "", newseed_line[32] = "";
-static int prof_pick, prof_error, requested_profile = -1;
-static int np_mode = 1, np_boxes = 1, np_shops = 1, np_drops = 1;      /* new profile: Balanced, all on */
-static uint32_t np_seed;
-static const char *const np_mode_names[3] = { "Shuffle", "Balanced", "Chaos" };
-static const char *const rando_help[3] = { "The game's own items, in new places.", "Items swapped for ones of similar value.",
-                                           "Anything (except key items), anywhere." };
+/* "This game" page and the questions asked in the game's own new-game setup */
+static char game_line1[48] = "", game_line2[48] = "", game_line3[48] = "";
+static int modal, ng_mode = -1, ng_gear = -1, ngp_slot = -1;
+static char ngp_label[3][48];
 static const char installed_line[] = "Installed version: " EB_VERSION_STRING;
 
 /* refresh the lines that show the updater's state */
@@ -281,8 +276,16 @@ static void refresh_update_lines(void)
         snprintf(update_line, sizeof update_line, "Installed: choose Exit and update");
     else
         snprintf(update_line, sizeof update_line, "%s", upd_status_text());
-    snprintf(launcher_line, sizeof launcher_line, "%s",
-             upd_newer_launcher() && !lu_available() ? "Optional: newer launcher in the Wii U ZIP" : "");
+    if (!upd_launcher_version())
+        launcher_line[0] = 0;                                  /* PC: no separate launcher */
+    else if (upd_newer_launcher() && !lu_available())
+        snprintf(launcher_line, sizeof launcher_line, "Launcher v%d (v%d in the Wii U ZIP)",
+                 upd_launcher_version(), upd_latest_launcher());
+    else if (upd_newer_launcher())
+        snprintf(launcher_line, sizeof launcher_line, "Launcher v%d (v%d available)",
+                 upd_launcher_version(), upd_latest_launcher());
+    else
+        snprintf(launcher_line, sizeof launcher_line, "Launcher version: v%d", upd_launcher_version());
     snprintf(exit_label, sizeof exit_label, "%s", installed && !can_relaunch ? "Exit and update" : "Exit game");
     snprintf(restart_label, sizeof restart_label, "%s",
              u->state == UPD_INSTALLED && can_relaunch ? "Restart and update" : "Restart game");
@@ -290,35 +293,13 @@ static void refresh_update_lines(void)
 
 void eb_menu_set_can_relaunch(int yes) { can_relaunch = yes; }
 
-int eb_menu_requested_profile(void) { return requested_profile; }
-
-static void new_seed(void)
+void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3)
 {
-    static uint32_t n;
-    uint32_t x = (uint32_t)time(NULL) ^ (++n * 0x9E3779B9u) ^ (uint32_t)(uintptr_t)&n;
-    x ^= x >> 16; x *= 0x7FEB352Du; x ^= x >> 15; x *= 0x846CA68Bu; x ^= x >> 16;
-    np_seed = x;
-    char code[12];
-    eb_rando_seed_code(np_seed, code);
-    snprintf(newseed_line, sizeof newseed_line, "Seed: %s", code);
+    snprintf(game_line1, sizeof game_line1, "%s", l1 ? l1 : "");
+    snprintf(game_line2, sizeof game_line2, "%s", l2 ? l2 : "");
+    snprintf(game_line3, sizeof game_line3, "%s", l3 ? l3 : "");
 }
 
-static void refresh_profile_lines(void)
-{
-    const eb_profile_t *p = prof_get(g_settings.profile);
-    snprintf(prof_line1, sizeof prof_line1, "Playing: %s", p->label);
-    if (prof_error) snprintf(prof_line2, sizeof prof_line2, "Couldn't create it (max %d, or exists).", EB_MAX_PROFILES - 1);
-    else if (p->rando.mode == EB_RANDO_ORIGINAL) snprintf(prof_line2, sizeof prof_line2, "No randomizer");
-    else
-        snprintf(prof_line2, sizeof prof_line2, "Locked: %s%s%s", p->rando.gift_boxes ? "boxes " : "",
-                 p->rando.shops ? "shops " : "", p->rando.enemy_drops ? "drops" : "");
-    page_t *pp = &pages[P_PROFILES];
-    pp->items[2].names = prof_labels();
-    pp->items[2].count = prof_count();
-    if (prof_pick >= prof_count()) prof_pick = 0;
-    pages[P_NEWPROF].items[0].help = rando_help[np_mode];
-    if (!np_seed) new_seed();
-}
 
 int eb_menu_take_request(void)
 {
@@ -389,7 +370,7 @@ static void build_pages(void)
         { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "Volume." },
         { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what." },
         { K_PAGE, "Interface", 0, 0, 0, P_INTERFACE, "On-screen information." },
-        { K_PAGE, "Profiles and randomizer", 0, 0, 0, P_PROFILES, "Separate save sets; item randomizer." },
+        { K_PAGE, "This game", 0, 0, 0, P_GAMEINFO, "Save page, slot and randomizer." },
         { K_PAGE, updates_label, 0, 0, 0, P_UPDATES, "Check for and install new versions." },
         { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Log files." },
         { K_PAGE, "About", 0, 0, 0, P_ABOUT, "Version and help." },
@@ -434,12 +415,12 @@ static void build_pages(void)
     p = &pages[P_UPDATES];
     *p = (page_t){ "Updates", {
         { K_TEXT, installed_line, 0, 0, 0, 0, "" },
+        { K_TEXT, launcher_line, 0, 0, 0, 0, "" },
         { K_TEXT, update_line, 0, 0, 0, 0, "" },
         { K_ACTION, "Check now", 0, 0, 0, A_CHECK_UPDATE, "Ask GitHub for the newest version." },
         { K_ACTION, "Download and install", 0, 0, 0, A_INSTALL_UPDATE,
           "Your game code, saves and settings are kept." },
         { K_CHOICE, "Check at start-up", &s->check_updates, 2, onoff_names, 0, "Look for updates each time you play." },
-        { K_TEXT, launcher_line, 0, 0, 0, 0, "" },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
     }, 7 };
 
@@ -453,27 +434,40 @@ static void build_pages(void)
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
     }, 2 };
 
-    p = &pages[P_PROFILES];
-    *p = (page_t){ "Profiles", {
-        { K_TEXT, prof_line1, 0, 0, 0, 0, "" },
-        { K_TEXT, prof_line2, 0, 0, 0, 0, "" },
-        { K_CHOICE, "Profile", &prof_pick, 1, NULL, 0, "Each profile has its own saves." },
-        { K_ACTION, "Play this profile", 0, 0, 0, A_SWITCH_PROFILE, "Restarts the game with that profile." },
-        { K_PAGE, "New randomizer profile", 0, 0, 0, P_NEWPROF, "Item Randomizer with a fresh save set." },
+    p = &pages[P_GAMEINFO];
+    *p = (page_t){ "This game", {
+        { K_TEXT, game_line1, 0, 0, 0, 0, "" },
+        { K_TEXT, game_line2, 0, 0, 0, 0, "" },
+        { K_TEXT, game_line3, 0, 0, 0, 0, "" },
+        { K_TEXT, "More slots: L or R on the file screen.", 0, 0, 0, 0, "" },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
-    }, 6 };
+    }, 5 };
 
-    p = &pages[P_NEWPROF];
-    *p = (page_t){ "New randomizer profile", {
-        { K_CHOICE, "Mode", &np_mode, 3, np_mode_names, 0, "" },
-        { K_CHOICE, "Gift boxes", &np_boxes, 2, onoff_names, 0, "Randomize what is inside presents." },
-        { K_CHOICE, "Shops", &np_shops, 2, onoff_names, 0, "Randomize what shops sell." },
-        { K_CHOICE, "Enemy drops", &np_drops, 2, onoff_names, 0, "Randomize what enemies leave behind." },
-        { K_TEXT, newseed_line, 0, 0, 0, 0, "" },
-        { K_ACTION, "New seed", 0, 0, 0, A_NEW_SEED, "Roll a different layout." },
-        { K_ACTION, "Create and play", 0, 0, 0, A_CREATE_PROFILE, "Settings lock once created." },
-        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
-    }, 8 };
+    p = &pages[P_NEWGAME];
+    *p = (page_t){ "Item Randomizer", {
+        { K_ACTION, "Original game", 0, 0, 0, A_NG_ORIGINAL, "Every item where it always was." },
+        { K_ACTION, "Shuffle", 0, 0, 0, A_NG_SHUFFLE, "The game's own items, in new places." },
+        { K_ACTION, "Balanced", 0, 0, 0, A_NG_BALANCED, "Items swapped for ones of similar value." },
+        { K_ACTION, "Chaos", 0, 0, 0, A_NG_CHAOS, "Anything (except key items), anywhere." },
+        { K_TEXT, "Locked for this save once chosen.", 0, 0, 0, 0, "" },
+    }, 5 };
+
+    p = &pages[P_NGGEAR];
+    *p = (page_t){ "New Game+", {
+        { K_TEXT, "Levels and stats come with you.", 0, 0, 0, 0, "" },
+        { K_ACTION, "Keep gear and money", 0, 0, 0, A_GEAR_YES, "Equipment, items and cash carry over." },
+        { K_ACTION, "Start with nothing", 0, 0, 0, A_GEAR_NO, "Only levels and stats carry over." },
+    }, 3 };
+
+    p = &pages[P_NGPLUS];
+    *p = (page_t){ "You did it!  New Game+", {
+        { K_TEXT, "Start again with your party's levels.", 0, 0, 0, 0, "" },
+        { K_TEXT, "Enemies get tougher each time.", 0, 0, 0, 0, "" },
+        { K_ACTION, ngp_label[0], 0, 0, 0, A_NGP_SLOT1, "Set up New Game+ in this slot." },
+        { K_ACTION, ngp_label[1], 0, 0, 0, A_NGP_SLOT2, "Set up New Game+ in this slot." },
+        { K_ACTION, ngp_label[2], 0, 0, 0, A_NGP_SLOT3, "Set up New Game+ in this slot." },
+        { K_ACTION, "Not now", 0, 0, 0, A_NGP_LATER, "Keep your saves as they are." },
+    }, 6 };
 
     p = &pages[P_CONFIRM];
     *p = (page_t){ confirm_title, {
@@ -531,20 +525,39 @@ void eb_menu_open(void)
     anim = 0;
     prev_pad = 0xFFFF;              /* ignore buttons still held from opening */
     cursor[P_MAIN] = 0;
-    prof_error = 0;
-    prof_pick = g_settings.profile;
-    refresh_profile_lines();
+    modal = 0;
     go_page(P_MAIN);
 }
+
+static void open_modal(int pg)
+{
+    active = 1; editing = 0; capturing = 0; saved_timer = 0; anim = 0;
+    prev_pad = 0xFFFF;
+    modal = 1;
+    cursor[pg] = 0;
+    go_page(pg);
+}
+
+void eb_menu_open_newgame(void) { ng_mode = -1; open_modal(P_NEWGAME); }
+int  eb_menu_newgame_mode(void) { return ng_mode; }
+void eb_menu_open_gear_question(void) { ng_gear = -1; open_modal(P_NGGEAR); }
+int  eb_menu_gear_answer(void) { return ng_gear; }
+void eb_menu_open_ngplus(const char *s1, const char *s2, const char *s3)
+{
+    snprintf(ngp_label[0], sizeof ngp_label[0], "%s", s1);
+    snprintf(ngp_label[1], sizeof ngp_label[1], "%s", s2);
+    snprintf(ngp_label[2], sizeof ngp_label[2], "%s", s3);
+    ngp_slot = -1;
+    open_modal(P_NGPLUS);
+}
+int  eb_menu_ngplus_slot(void) { return ngp_slot; }
 
 int eb_menu_active(void) { return active; }
 
 static void back(void)
 {
+    if (modal) return;                     /* a question in the game's setup must be answered */
     if (page == P_MAIN) active = 0;
-    else if (page == P_NEWPROF) go_page(P_PROFILES);
-    else if (page == P_CONFIRM && confirm_action == A_SWITCH_PROFILE) go_page(P_PROFILES);
-    else if (page == P_CONFIRM && confirm_action == A_CREATE_PROFILE) go_page(P_NEWPROF);
     else go_page(P_MAIN);
 }
 
@@ -557,6 +570,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
         return 0;
     }
     if (capture_result) { capture_result = 0; saved_timer = 90; return EB_MENU_CHANGED | EB_MENU_SAVE; }
+    if (modal) close_pressed = 0;
     if (close_pressed) {
         int r = 0;
         if (editing) {                       /* closing mid-edit cancels the edit */
@@ -638,40 +652,17 @@ int eb_menu_update(uint16_t pad, int close_pressed)
                     confirm_line2[0] = 0;
                 cursor[P_CONFIRM] = 2;                    /* "No" */
                 page = P_CONFIRM;
-            } else if (it->target == A_SWITCH_PROFILE || it->target == A_CREATE_PROFILE) {
-                confirm_action = it->target;
-                if (it->target == A_SWITCH_PROFILE && prof_pick == g_settings.profile) { page = P_MAIN; active = 0; }
-                else {
-                    snprintf(confirm_title, sizeof confirm_title, "%s",
-                             it->target == A_CREATE_PROFILE ? "Create this profile?" : "Switch profile?");
-                    snprintf(confirm_line1, sizeof confirm_line1, "Progress since your last save is lost.");
-                    snprintf(confirm_line2, sizeof confirm_line2, "%s",
-                             it->target == A_CREATE_PROFILE ? "Its settings can't be changed later." : "The game restarts.");
-                    cursor[P_CONFIRM] = 2;
-                    page = P_CONFIRM;
-                }
-            } else if (it->target == A_NEW_SEED) {
-                new_seed();
+            } else if (it->target >= A_NG_ORIGINAL && it->target <= A_NG_CHAOS) {
+                ng_mode = EB_RANDO_ORIGINAL + (it->target - A_NG_ORIGINAL);
+                active = 0; modal = 0;
+            } else if (it->target >= A_NGP_SLOT1 && it->target <= A_NGP_LATER) {
+                ngp_slot = it->target == A_NGP_LATER ? 0 : it->target - A_NGP_SLOT1 + 1;
+                active = 0; modal = 0;
+            } else if (it->target == A_GEAR_YES || it->target == A_GEAR_NO) {
+                ng_gear = it->target == A_GEAR_YES;
+                active = 0; modal = 0;
             } else if (it->target == A_CONFIRM_YES) {
-                if (confirm_action == A_SWITCH_PROFILE) {
-                    requested_profile = prof_pick;
-                    request = EB_REQ_PROFILE;
-                } else if (confirm_action == A_CREATE_PROFILE) {
-                    eb_rando_settings r;
-                    eb_rando_defaults(&r, np_seed);
-                    r.mode = (eb_rando_mode)(EB_RANDO_SHUFFLE + np_mode);
-                    r.gift_boxes = (uint8_t)np_boxes; r.shops = (uint8_t)np_shops; r.enemy_drops = (uint8_t)np_drops;
-                    int idx = prof_add(&r);
-                    if (idx < 0) {                      /* list full, or this exact one exists */
-                        prof_error = 1;
-                        page = P_PROFILES;
-                        return 0;
-                    }
-                    requested_profile = idx;
-                    prof_pick = idx;
-                    np_seed = 0;
-                    request = EB_REQ_PROFILE;
-                } else request = confirm_action == A_RESTART ? EB_REQ_RESTART : EB_REQ_EXIT;
+                request = confirm_action == A_RESTART ? EB_REQ_RESTART : EB_REQ_EXIT;
                 active = 0;
             }
             else if (it->target == A_RESET_CONTROLS) {
@@ -687,7 +678,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
         }
     } else if (press & EBM_B) {
         back();
-    } else if (press & EBM_START) {
+    } else if ((press & EBM_START) && !modal) {
         active = 0;
     }
     return result;
@@ -696,7 +687,6 @@ int eb_menu_update(uint16_t pad, int close_pressed)
 void eb_menu_draw(uint16_t *out, const uint16_t *game)
 {
     refresh_update_lines();
-    refresh_profile_lines();
     int keep = 256 - anim * 18;                 /* fade the game to ~44% */
     for (int i = 0; i < EB_SCR_W * EB_SCR_H; i++) out[i] = dim565(game[i], keep);
 

@@ -1,22 +1,16 @@
 # Item Randomizer (Enhanced Mode)
 
-## Player experience (0.4.23)
-- **Enhanced Options -> Profiles and randomizer -> New randomizer profile**:
-  Shuffle / Balanced / Chaos, toggles for Gift boxes, Shops and Enemy drops,
-  and a seed (**New seed** rolls another). **Create and play** restarts the
-  game in the new profile with empty save slots.
-- **Profile** + **Play this profile** switches between profiles (the game
-  restarts). "Original game" is always there and uses the usual
-  `saves/earthbound.srm`, so existing saves are untouched.
-- Each randomizer profile has its own save file, `saves/rando-<mode>-<seed>.srm`,
-  and is listed in `profiles.ini`. Up to 7 randomizer profiles.
-- Typing in a friend's seed is planned; for now copy their `randomizer=` line
-  into `profiles.ini`.
-- Seeds show as a shareable code like `3FBV-FQFQ`; leave blank for a random one.
-  The last character is a checksum, so typos are caught.
-- Once the profile is created, the setting is **locked** for that profile in
-  both Offline and Online modes. Enhanced Options shows it greyed out with a
-  lock icon and the seed code.
+## Player experience (0.4.24)
+- Start a new game: after text speed, sound and window flavour, the game asks
+  **Item Randomizer**: **Original game** / Shuffle / Balanced / Chaos. Gift
+  boxes, shops and enemy drops are all randomized, with a fresh seed.
+- The choice is locked to that save slot (`saves/slots.ini`, by save page
+  and slot) and used every time the slot is continued. Enhanced Options >
+  This game shows it.
+- Save pages: L or R on the file screen flips between 8 pages of 3 slots.
+- 0.4.23 profiles were moved to save pages (their slots keep the profile's
+  randomizer).
+- New Game+ slots can be randomized too; enemies are also tougher there.
 
 ## Modes
 | Mode | What happens |

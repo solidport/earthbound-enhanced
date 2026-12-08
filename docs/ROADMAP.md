@@ -7,10 +7,10 @@ off in the original mode, and lives under Enhanced Mode.
 |---|---|---|
 | **M0** | Toolchain, CI, patcher, debug logging, Wii U diagnostics app (ROM + controllers) | done |
 | **M1** | **Native** game runs 1:1 on Wii U and PC: translated game code, native PPU renderer, native audio, saves (see NATIVE.md) | done |
-| **M2** | Enhanced Options: resolution/scaling/widescreen, filters, remapping, QoL toggles, auto-updater, New Game+ | in progress: engine/game split, automatic releases, menu, control remapping, native TV resolution (1080p), picture size incl. 16:9 stretch and true widescreen (overworld), smoothing, scanlines, ambient borders, volume, FPS counter done |
+| **M2** | Enhanced Options: resolution/scaling/widescreen, filters, remapping, QoL toggles, auto-updater, New Game+ | done (New Game+ 0.4.24: offered after the credits; levels and stats, optionally gear and money; enemies x1.5 per cycle up to x3). Earlier: engine/game split, automatic releases, menu, control remapping, native TV resolution (1080p), picture size incl. 16:9 stretch and true widescreen (overworld), smoothing, scanlines, ambient borders, volume, FPS counter done |
 | **M2B** | **Self-building engine**: players only supply their `.sfc`; the game builds itself on first start and after updates (see SELF_BUILD.md) | done on Wii U (0.4.20, cached from 0.4.21) |
 | **M2C** | Automatic launcher updates, built in (no plugin): the updater downloads the new launcher and a tiny helper into `update/`; on Exit/Restart and update the game opens the helper, which swaps the launcher (possible once the game is closed) and opens the game again. Hand-over test: tools/handover-test. Done in 0.4.22 without the helper: unmounting the running bundle (Aroma's loader) lets the game replace its own .wuhb | done |
-| **M3** | Item Randomizer (Enhanced Mode, locked per profile; see RANDOMIZER.md) | done (0.4.23): Profiles page in Enhanced Options, one save file per profile, layout applied to a copy of the ROM in memory |
+| **M3** | Item Randomizer (Enhanced Mode, locked per profile; see RANDOMIZER.md) | done: chosen per save slot in the game's own new-game setup (0.4.24; 0.4.23 had profiles), layout applied to a copy of the ROM in memory. Save pages: L/R on the file screen, 8 pages of 3 slots |
 | **M4** | 3D mode: 2.5D renderer over the same game state; top-down, third-person, first-person cameras | planned |
 | **M5** | Online Mode: host/join, LAN, direct connect, Diablo II style (see ONLINE.md) | planned |
 | **M6** | WUP for WUP Installer GX2 | planned |

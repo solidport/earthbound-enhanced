@@ -8,11 +8,24 @@
  * Built twice: with the generated C (EB_NATIVE_GEN) and with -DJIT, where
  * the game code is built in memory from the ROM and codemap.bin instead.
  * script: as widetest ("frames:buttons" steps, "pulse:N:B").
+ *
+ * Playing back a player's session (tools/native/replay.py does all this):
+ *   EB_REPLAY=events.txt   lines "frame pad margin" from the game's log;
+ *                          replaces the script. Also "frame page N file"
+ *                          (save page flip) and "frame rando spec"
+ *                          (needs -DJT_RANDO)
+ *   EB_DUMP_DIR, EB_DUMP_FROM, EB_DUMP_EVERY   write pictures (PPM) there
+ *   EB_QUIET=1             no per-frame fingerprints
+ * Built with -DJT_RANDO (and common/randomizer.c): EB_RANDO=mode,seed,g,s,d
  */
 #include "snes_hw.h"
 #include "cpu65.h"
 #include "eb_game.h"
 #include "rominfo.h"
+#ifdef JT_RANDO
+#include "randomizer.h"
+#include "ngplus.h"
+#endif
 
 #include <setjmp.h>
 #include <stdarg.h>
@@ -82,16 +95,99 @@ static uint64_t fnv(const void *p, size_t n, uint64_t h)
     return h;
 }
 
+typedef struct { unsigned frame; uint16_t pad; int margin; int kind; int page; char arg[160]; } replay_ev;
+enum { EV_PAD, EV_PAGE, EV_RANDO };
+static const uint8_t *orig_rom_p;
+static size_t orig_len_v;
+static uint8_t *pages_sram[16];
+static int cur_page_v = 1;
+
+static void ev_page(int page, const char *file)
+{
+    if (page < 1 || page > 15) return;
+    if (!pages_sram[cur_page_v]) pages_sram[cur_page_v] = malloc(sizeof g_sram);
+    memcpy(pages_sram[cur_page_v], g_sram, sizeof g_sram);      /* what the game saved there */
+    if (pages_sram[page]) memcpy(g_sram, pages_sram[page], sizeof g_sram);
+    else {
+        memset(g_sram, 0, sizeof g_sram);
+        FILE *f = fopen(file, "rb");
+        if (f) { size_t got = fread(g_sram, 1, sizeof g_sram, f); fclose(f); (void)got; }
+        else fprintf(stderr, "replay: no %s (page %d starts empty)\n", file, page);
+    }
+    cur_page_v = page;
+}
+
+static void ev_rando(const char *spec)
+{
+#ifdef JT_RANDO
+    static uint8_t *copy;
+    int m, g, sh, d, ng = 0; unsigned seed;
+    if (sscanf(spec, "%d,%x,%d,%d,%d,%d", &m, &seed, &g, &sh, &d, &ng) < 5 || (!m && !ng)) { g_rom = orig_rom_p; return; }
+    if (!copy) copy = malloc(orig_len_v);
+    memcpy(copy, orig_rom_p, orig_len_v);
+    if (m) {
+        eb_rando_settings rs; eb_rando_result rr;
+        eb_rando_defaults(&rs, seed);
+        rs.mode = (eb_rando_mode)m; rs.gift_boxes = (uint8_t)g; rs.shops = (uint8_t)sh; rs.enemy_drops = (uint8_t)d;
+        if (eb_rando_apply(copy, orig_len_v, &rs, &rr) != 0) memcpy(copy, orig_rom_p, orig_len_v);
+    }
+    if (ng) eb_ngplus_scale_enemies(copy, orig_len_v, ng);
+    g_rom = copy;
+#else
+    (void)spec;
+    fprintf(stderr, "replay: randomizer event ignored (build with -DJT_RANDO)\n");
+#endif
+}
+static replay_ev *rev;
+static size_t nrev, irev;
+static int replaying;
+
+static void dump_frame(void)
+{
+    static const char *dir; static unsigned from, every; static int init;
+    if (!init) {
+        init = 1; dir = getenv("EB_DUMP_DIR");
+        from = getenv("EB_DUMP_FROM") ? (unsigned)atoi(getenv("EB_DUMP_FROM")) : 0;
+        every = getenv("EB_DUMP_EVERY") ? (unsigned)atoi(getenv("EB_DUMP_EVERY")) : 1;
+        if (!every) every = 1;
+    }
+    if (!dir || g_hw.frame < from || (g_hw.frame - from) % every) return;
+    char fn[512];
+    snprintf(fn, sizeof fn, "%s/f%06u.ppm", dir, g_hw.frame);
+    FILE *o = fopen(fn, "wb");
+    if (!o) return;
+    int w = g_wide_margin ? 256 + 2 * g_wide_margin : 256;
+    const uint16_t *src = g_wide_margin ? g_frame_wide : g_frame;
+    fprintf(o, "P6 %d 224 255\n", w);
+    for (int i = 0; i < w * 224; i++) {
+        uint16_t c = src[i];
+        uint8_t px[3] = { (uint8_t)((c >> 11) << 3), (uint8_t)(((c >> 5) & 63) << 2), (uint8_t)((c & 31) << 3) };
+        fwrite(px, 1, 3, o);
+    }
+    fclose(o);
+}
+
 void hw_frame_hook(void)
 {
+    dump_frame();
     uint64_t h = fnv(g_wram, sizeof g_wram, 0xcbf29ce484222325ull);
     uint64_t f = fnv(g_frame, 256 * 224 * 2, 0xcbf29ce484222325ull);
     static uint64_t snd = 0xcbf29ce484222325ull;
-    printf("frame %u wram %016llx picture %016llx sound %016llx\n", g_hw.frame, (unsigned long long)h, (unsigned long long)f,
+    if (!getenv("EB_QUIET")) printf("frame %u wram %016llx picture %016llx sound %016llx\n", g_hw.frame, (unsigned long long)h, (unsigned long long)f,
            (unsigned long long)snd);
     if ((int)g_hw.frame >= max_frames) longjmp(stop_jmp, 1);
     uint16_t pad = 0;
-    if (cur < nsteps) {
+    if (replaying) {
+        static uint16_t rpad;
+        while (irev < nrev && rev[irev].frame <= g_hw.frame) {
+            replay_ev *e = &rev[irev++];
+            if (e->kind == EV_PAGE) { ev_page(e->page, e->arg); continue; }
+            if (e->kind == EV_RANDO) { ev_rando(e->arg); continue; }
+            rpad = e->pad;
+            if (e->margin >= 0) g_wide_margin = e->margin;
+        }
+        pad = rpad;
+    } else if (cur < nsteps) {
         step_t *s = &steps[cur];
         pad = s->pulse ? ((cur_frame % 30) < 6 ? s->pad : 0) : s->pad;
         if (++cur_frame >= s->frames) { cur++; cur_frame = 0; }
@@ -174,7 +270,39 @@ int main(int argc, char **argv)
     eb_rom_info info;
     if (!eb_rom_identify(rom, n, &info)) return 1;
     max_frames = atoi(argv[3]);
-    for (char *p = argv[4]; *p && nsteps < 256;) {
+    if (getenv("EB_REPLAY")) {
+        FILE *ef = fopen(getenv("EB_REPLAY"), "r");
+        if (!ef) { fprintf(stderr, "no %s\n", getenv("EB_REPLAY")); return 2; }
+        unsigned fr, pd; int mg, pg; size_t cap = 0;
+        char line[256], a1[160];
+        while (fgets(line, sizeof line, ef)) {
+            replay_ev e;
+            memset(&e, 0, sizeof e);
+            if (sscanf(line, "%u page %d %159s", &fr, &pg, a1) == 3) { e.kind = EV_PAGE; e.page = pg; snprintf(e.arg, sizeof e.arg, "%s", a1); }
+            else if (sscanf(line, "%u rando %159s", &fr, a1) == 2) { e.kind = EV_RANDO; snprintf(e.arg, sizeof e.arg, "%s", a1); }
+            else if (sscanf(line, "%u %x %d", &fr, &pd, &mg) == 3) { e.kind = EV_PAD; e.pad = (uint16_t)pd; e.margin = mg; }
+            else continue;
+            e.frame = fr;
+            if (nrev == cap) { cap = cap ? cap * 2 : 1024; rev = realloc(rev, cap * sizeof *rev); }
+            rev[nrev++] = e;
+        }
+        if (getenv("EB_REPLAY_PAGE")) cur_page_v = atoi(getenv("EB_REPLAY_PAGE"));
+        fclose(ef);
+        replaying = 1;
+        fprintf(stderr, "replay: %zu events\n", nrev);
+    }
+#ifdef JT_RANDO
+    if (getenv("EB_RANDO")) {
+        int m, g, sh, d; unsigned seed;
+        if (sscanf(getenv("EB_RANDO"), "%d,%x,%d,%d,%d", &m, &seed, &g, &sh, &d) == 5 && m) {
+            eb_rando_settings rs; eb_rando_result rr;
+            eb_rando_defaults(&rs, seed);
+            rs.mode = (eb_rando_mode)m; rs.gift_boxes = (uint8_t)g; rs.shops = (uint8_t)sh; rs.enemy_drops = (uint8_t)d;
+            fprintf(stderr, "randomizer: %d\n", eb_rando_apply(rom + info.offset, info.size, &rs, &rr));
+        }
+    }
+#endif
+    for (char *p = argv[4]; *p && nsteps < 256 && !replaying;) {
         step_t *s = &steps[nsteps++];
         memset(s, 0, sizeof *s);
         if (strncmp(p, "pulse:", 6) == 0) { s->pulse = 1; p += 6; }
@@ -187,6 +315,8 @@ int main(int argc, char **argv)
 #ifdef JIT
     if (argc < 6 || build_jit(rom + info.offset, info.size, argv[5]) != 0) return 1;
 #endif
+    orig_rom_p = rom + info.offset;
+    orig_len_v = info.size;
     hw_reset(rom + info.offset);
     if (strcmp(argv[2], "-") != 0) {
         FILE *sf = fopen(argv[2], "rb");
