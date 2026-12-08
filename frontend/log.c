@@ -105,14 +105,15 @@ void eb_log_write_pending(void)
     batch = 1;
     size_t at = 0;
     while (at < n) {                     /* line by line, for the size limit */
-        char *nl = memchr(pend_out + at, '\n', n - at);
-        size_t len = nl ? (size_t)(nl - (pend_out + at)) : n - at;
+        size_t len = 0;                  /* to the end of the line (no memchr: older launchers lack it) */
+        while (at + len < n && pend_out[at + len] != '\n') len++;
+        size_t step = len + 1;
         char line[600];
         if (len >= sizeof line) len = sizeof line - 1;
         memcpy(line, pend_out + at, len);
         line[len] = 0;
         write_line(line);
-        at += (nl ? (size_t)(nl - (pend_out + at)) : n - at) + 1;
+        at += step;
     }
     if (dropped) { char m[80]; snprintf(m, sizeof m, "[log] %d lines not saved (logging too fast)", dropped); write_line(m); }
     batch = 0;

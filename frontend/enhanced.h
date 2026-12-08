@@ -79,6 +79,7 @@ enum { EB_REQ_NONE, EB_REQ_RESTART, EB_REQ_EXIT };
 int  eb_menu_take_request(void);
 /* "This game" page: three lines about the save being played */
 void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3, const char *l4);
+void eb_menu_show_game_info(int show);   /* "This game" in the menu: only while playing */
 /* Questions asked in the game's own new-game setup, as a modal window (no
  * way out except answering). Run them like the menu: eb_menu_update and
  * eb_menu_draw until eb_menu_active() is 0, then read the answer. */

@@ -20,6 +20,12 @@ section here.
     log lines, which used to make the screen hang briefly on the black frame.
 - If the game ever does fall behind, the sound now bends by at most 1.5%
   (half what it was) while it catches up, so it's much harder to hear.
+### Changed
+- **Enhanced Options > This game** only appears while you're playing a
+  save. It no longer shows on the title or file screens, where there's no
+  game loaded yet to describe.
+- The main menu's last item, **Exit game**, had dropped off the list
+  (since 0.4.25). It's back.
 
 ## [0.4.36] - 2026-12-09
 ### Changed

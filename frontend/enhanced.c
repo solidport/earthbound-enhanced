@@ -378,6 +378,22 @@ void eb_menu_capture(int pb)
     prev_pad = 0xFFFF;                       /* ignore that press in the menu */
 }
 
+/* The main page as built; "This game" is shown only while a game is being
+ * played (not on the title or file screens). */
+static page_t main_all;
+static int game_info_shown;
+void eb_menu_show_game_info(int show) { game_info_shown = show; }
+static void filter_main(void)
+{
+    page_t *p = &pages[P_MAIN];
+    int n = 0;
+    for (int i = 0; i < main_all.n; i++) {
+        if (!game_info_shown && main_all.items[i].kind == K_PAGE && main_all.items[i].target == P_GAMEINFO) continue;
+        p->items[n++] = main_all.items[i];
+    }
+    p->n = n;
+}
+
 static void build_pages(void)
 {
     eb_settings *s = &g_settings;
@@ -396,7 +412,8 @@ static void build_pages(void)
         { K_PAGE, "About", 0, 0, 0, P_ABOUT, "Version and help." },
         { K_ACTION, restart_label, 0, 0, 0, A_RESTART, "Start again from the title screen." },
         { K_ACTION, exit_label, 0, 0, 0, A_EXIT, "Close EarthBound Enhanced." },
-    }, 10 };
+    }, 11 };
+    main_all = pages[P_MAIN];
 
     p = &pages[P_DISPLAY];
     *p = (page_t){ "Display", {
@@ -557,6 +574,7 @@ void eb_menu_open(void)
     prev_pad = 0xFFFF;              /* ignore buttons still held from opening */
     cursor[P_MAIN] = 0;
     modal = 0;
+    filter_main();
     go_page(P_MAIN);
 }
 

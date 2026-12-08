@@ -99,6 +99,8 @@ void hw_fatal(void)
 static char sram_path[256] = EB_SRAM_FILE;      /* the save page's file (saves.c) */
 static char page_banner[40];                    /* "L  Page 2 of 8  R" on the file screen */
 static int cur_page = 1;                        /* save page, 1..EB_SAVE_PAGES */
+static int in_game;                              /* a save is being played (out on the map once since the file screen) */
+static void refresh_game_info(void);
 #define SLOT_PANEL_Y 86
 static char slot_info1[48], slot_info2[48], slot_info3[48];
 static int file_list_ready;                     /* the file list is on screen (not fading in) */
@@ -283,7 +285,12 @@ enum { MENU_OPTIONS, MENU_NEWGAME, MENU_GEAR, MENU_NGPLUS };
 static void open_menu_kind(int kind)
 {
     eb_settings before = g_settings;
-    if (kind == MENU_OPTIONS) { eb_log("menu: Enhanced Options opened"); eb_menu_open(); }
+    if (kind == MENU_OPTIONS) {
+        eb_log("menu: Enhanced Options opened");
+        refresh_game_info();
+        eb_menu_show_game_info(in_game);
+        eb_menu_open();
+    }
     else if (kind == MENU_NEWGAME) { eb_log("new game: asking about the randomizer"); eb_menu_open_newgame(); }
     else if (kind == MENU_GEAR) { eb_log("new game+: asking about gear and money"); eb_menu_open_gear_question(); }
     else eb_log("new game+: offering it");                    /* opened by the caller with its labels */
@@ -902,6 +909,11 @@ static uint16_t saves_frame(uint16_t pad)
     static int ask_on_flavour, ask_wait, confirm_flavour, held_back;
     uint16_t focus = wram16(WR_FOCUS_WINDOW);
     uint16_t pressed = (uint16_t)(pad & ~prev_pad);
+    {
+        int sl = g_wram[WR_SAVE_SLOT];
+        if (focus == WIN_FILE_MAIN || sl < 1 || sl > 3) in_game = 0;      /* file screen, title, restart */
+        else if (g_wide_overworld) in_game = 1;
+    }
     prev_pad = pad;
     uint16_t prev_real = last_real;
     if (focus != 0xFFFF) last_real = focus;
@@ -1179,13 +1191,13 @@ void hw_frame_hook(void)
  * frame, and the music slows to cover it). */
 static SDL_mutex *log_mx[2];
 static SDL_Thread *log_thr;
-static SDL_atomic_t log_run;
+static volatile int log_run;              /* set and cleared by the game thread only */
 static void log_lock(int w) { SDL_LockMutex(log_mx[w]); }
 static void log_unlock(int w) { SDL_UnlockMutex(log_mx[w]); }
 static int log_writer(void *u)
 {
     (void)u;
-    while (SDL_AtomicGet(&log_run)) { eb_log_write_pending(); SDL_Delay(200); }
+    while (log_run) { eb_log_write_pending(); SDL_Delay(200); }
     return 0;
 }
 static void log_writer_start(void)
@@ -1193,7 +1205,7 @@ static void log_writer_start(void)
     log_mx[0] = SDL_CreateMutex();
     log_mx[1] = SDL_CreateMutex();
     if (!log_mx[0] || !log_mx[1]) return;
-    SDL_AtomicSet(&log_run, 1);
+    log_run = 1;
     eb_log_set_async(log_lock, log_unlock);
     log_thr = SDL_CreateThread(log_writer, "log writer", NULL);
     if (!log_thr) { eb_log_set_async(NULL, NULL); eb_log("log: no writer thread, writing directly"); }
@@ -1201,7 +1213,7 @@ static void log_writer_start(void)
 static void log_writer_stop(void)
 {
     if (!log_thr) return;
-    SDL_AtomicSet(&log_run, 0);
+    log_run = 0;
     SDL_WaitThread(log_thr, NULL);
     log_thr = NULL;
     eb_log_write_pending();
