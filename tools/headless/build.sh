@@ -12,4 +12,4 @@ cc -O2 -w -DEB_SELFBUILD -I"$1" -I"$R/frontend" -I"$R/common" -I"$R/native/runti
   "$R"/native/translator/recomp65.c "$R"/native/translator/recomp_spc.c "$R"/native/translator/optables.c \
   "$R"/native/translator/sbuf.c "$R"/native/translator/mc.c "$R"/native/translator/mc_x64.c \
   "$R"/common/sha1.c "$R"/common/rominfo.c "$R"/common/randomizer.c "$R"/common/ngplus.c \
-  "$2.codemap.c" "$R"/tools/headless/sdl_headless.c -o "$2" -lm
+  "$2.codemap.c" "$R"/tools/headless/sdl_headless.c -o "$2" -lm -lpthread

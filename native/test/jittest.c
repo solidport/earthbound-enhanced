@@ -16,6 +16,7 @@
  *                          (needs -DJT_RANDO)
  *   EB_DUMP_DIR, EB_DUMP_FROM, EB_DUMP_EVERY   write pictures (PPM) there
  *   EB_QUIET=1             no per-frame fingerprints
+ *   EB_FTIME=1             print how long each frame took (stderr)
  *   EB_AUDIO_OUT=file      write the sound (32 kHz stereo, 16-bit raw)
  * Built with -DJT_RANDO (and common/randomizer.c): EB_RANDO=mode,seed,g,s,d
  */
@@ -170,6 +171,13 @@ static void dump_frame(void)
 
 void hw_frame_hook(void)
 {
+    if (getenv("EB_FTIME")) {                    /* time each frame took (for profiling) */
+        static struct timespec last;
+        struct timespec now;
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        if (last.tv_sec) fprintf(stderr, "ftime %u %.3f\n", g_hw.frame, (now.tv_sec - last.tv_sec) * 1e3 + (now.tv_nsec - last.tv_nsec) / 1e6);
+        last = now;
+    }
     dump_frame();
     uint64_t h = fnv(g_wram, sizeof g_wram, 0xcbf29ce484222325ull);
     uint64_t f = fnv(g_frame, 256 * 224 * 2, 0xcbf29ce484222325ull);

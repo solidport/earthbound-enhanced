@@ -4,6 +4,23 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.37] - 2026-12-09
+### Fixed
+- **Battle transitions no longer slow the music down.** The swirl into a
+  battle (especially indoors) could take longer than a frame to draw on Wii
+  U. When frames are missed, the sound is stretched to cover the gap, so the
+  battle music came out flat and slow. Three changes stop that:
+  - The swirl draws about 40% faster: the screen's window and colour
+    effects are now worked out per span instead of per pixel, with
+    identical pictures.
+  - The indoor widescreen edge check is about 7 times cheaper, and is
+    skipped entirely when there's nothing to trim.
+  - Log lines are now written to the SD card by a background thread, so a
+    slow card write can no longer stall a frame. Battles start with several
+    log lines, which used to make the screen hang briefly on the black frame.
+- If the game ever does fall behind, the sound now bends by at most 1.5%
+  (half what it was) while it catches up, so it's much harder to hear.
+
 ## [0.4.36] - 2026-12-09
 ### Changed
 - **Slot window:** a new **Date** line shows when the slot was last saved,

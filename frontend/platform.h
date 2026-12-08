@@ -31,6 +31,12 @@ void eb_log_start_file(int save);          /* after settings load */
 void eb_log_set_saving(int save);          /* the menu toggle */
 void eb_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void eb_log_shutdown(void);
+/* Off the game's thread: once hooks are set, lines meant for the log file
+ * are queued and eb_log_write_pending (called by a background thread, and at
+ * shutdown) writes them, so a slow SD card never holds up a frame.
+ * lock/unlock(0) guard the queue, lock/unlock(1) the file. */
+void eb_log_set_async(void (*lock)(int which), void (*unlock)(int which));
+void eb_log_write_pending(void);
 /* the last EB_LOG_MEMORY bytes of this session's log */
 const char *eb_log_memory(size_t *len);
 /* The previous session's log if it ended without shutting down cleanly

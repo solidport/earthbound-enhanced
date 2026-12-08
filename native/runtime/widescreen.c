@@ -132,63 +132,88 @@ void wide_frame_start(void)
  * each line walk outward from the original screen edge; once a full tile's
  * width (8 pixels) of that darkness has been crossed, hide the rest of that
  * side. Rooms bigger than the screen, or spanning map sectors, show on as
- * before. */
-#define VOID_MIN_AREA 1600              /* pixels; a cave entrance is ~600 */
-/* One byte per pixel with a 1-pixel border: 0 black (unvisited), 1 small
- * black area, 2 darkness, 3 not black or border. */
-#define CLIP_W (PPU_WIDE_MAX + 2)
-static uint8_t  clip_mark[CLIP_W * (224 + 2)];
-static uint32_t clip_stack[CLIP_W * (224 + 2)];
+ * before.
+ *
+ * Kept cheap (it runs every indoor frame): nothing to do unless a side has
+ * 8 black pixels in a row; the areas are measured in 8x8 cells. */
+#define CELL 8
+#define CELLS_X ((PPU_WIDE_MAX + CELL - 1) / CELL + 2)
+#define CELLS_Y (224 / CELL + 2)
+#define VOID_MIN_CELLS 25               /* 1600 pixels; a cave entrance fills ~4 */
+static uint8_t  cell_mark[CELLS_X * CELLS_Y];   /* 0 black, 1 small area, 2 darkness, 3 not black / border */
+static uint16_t cell_stack[CELLS_X * CELLS_Y];
 
-/* Turns the black area around p from `from` to `to`; returns its size. */
-static int clip_flood(int stride, uint32_t p, uint8_t from, uint8_t to)
+static int cell_flood(int p, uint8_t from, uint8_t to)
 {
     int sp = 0, cn = 0;
-    clip_stack[sp++] = p;
-    clip_mark[p] = to;
+    cell_stack[sp++] = (uint16_t)p;
+    cell_mark[p] = to;
     while (sp) {
-        uint32_t q = clip_stack[--sp];
+        int q = cell_stack[--sp];
         cn++;
-        if (clip_mark[q - 1] == from)      { clip_mark[q - 1] = to;      clip_stack[sp++] = q - 1; }
-        if (clip_mark[q + 1] == from)      { clip_mark[q + 1] = to;      clip_stack[sp++] = q + 1; }
-        if (clip_mark[q - stride] == from) { clip_mark[q - stride] = to; clip_stack[sp++] = q - stride; }
-        if (clip_mark[q + stride] == from) { clip_mark[q + stride] = to; clip_stack[sp++] = q + stride; }
+        static const int d[4] = { -1, 1, -CELLS_X, CELLS_X };
+        for (int k = 0; k < 4; k++)
+            if (cell_mark[q + d[k]] == from) { cell_mark[q + d[k]] = to; cell_stack[sp++] = (uint16_t)(q + d[k]); }
     }
     return cn;
+}
+
+static int side_has_dark_run(const uint16_t *f, int w, int lines, int margin)
+{
+    for (int y = 0; y < lines; y++) {
+        const uint16_t *row = f + y * w;
+        int run = 0;
+        for (int x = 0; x < margin + 8; x++) { run = row[x] ? 0 : run + 1; if (run >= 8) return 1; }
+        run = 0;
+        for (int x = margin + 248; x < w; x++) { run = row[x] ? 0 : run + 1; if (run >= 8) return 1; }
+    }
+    return 0;
 }
 
 void wide_clip_frame(int margin, int lines)
 {
     if (!g_wide_indoors || margin <= 0) return;
-    int w = 256 + 2 * margin, stride = w + 2;
+    int w = 256 + 2 * margin;
     if (lines > 224) lines = 224;
     uint16_t *f = g_frame_wide;
-    memset(clip_mark, 3, (size_t)stride * (size_t)(lines + 2));
-    for (int y = 0; y < lines; y++) {
-        uint8_t *m = clip_mark + (y + 1) * stride + 1;
-        const uint16_t *row = f + y * w;
-        for (int x = 0; x < w; x++) if (!row[x]) m[x] = 0;
-    }
-    for (int y = 0; y < lines; y++)
-        for (int x = 0; x < w; x++) {
-            uint32_t p = (uint32_t)((y + 1) * stride + x + 1);
-            if (clip_mark[p]) continue;
-            if (clip_flood(stride, p, 0, 1) >= VOID_MIN_AREA)
-                clip_flood(stride, p, 1, 2);         /* big enough: darkness between rooms */
+    if (!side_has_dark_run(f, w, lines, margin)) return;
+
+    /* cells that are wholly black */
+    int cw = (w + CELL - 1) / CELL, ch = (lines + CELL - 1) / CELL;
+    memset(cell_mark, 3, sizeof cell_mark);
+    for (int cy = 0; cy < ch; cy++)
+        for (int cx = 0; cx < cw; cx++) {
+            int black = 1;
+            for (int y = cy * CELL; y < cy * CELL + CELL && y < lines && black; y++) {
+                const uint16_t *row = f + y * w;
+                for (int x = cx * CELL; x < cx * CELL + CELL && x < w; x++) if (row[x]) { black = 0; break; }
+            }
+            if (black) cell_mark[(cy + 1) * CELLS_X + cx + 1] = 0;
         }
+    for (int cy = 0; cy < ch; cy++)
+        for (int cx = 0; cx < cw; cx++) {
+            int p = (cy + 1) * CELLS_X + cx + 1;
+            if (cell_mark[p]) continue;
+            if (cell_flood(p, 0, 1) >= VOID_MIN_CELLS) cell_flood(p, 1, 2);
+        }
+
+    /* a black pixel is darkness if its cell, or a cell next to it, is */
     for (int y = 0; y < lines; y++) {
         uint16_t *out = f + y * w;
-        const uint8_t *m = clip_mark + (y + 1) * stride + 1;
+        const uint8_t *c0 = cell_mark + (y / CELL + 1) * CELLS_X + 1;
+#define DARK(x) (!out[x] && (c0[(x) / CELL] == 2 || c0[(x) / CELL - 1] == 2 || c0[(x) / CELL + 1] == 2 || \
+                             c0[(x) / CELL - CELLS_X] == 2 || c0[(x) / CELL + CELLS_X] == 2))
         int run = 0;
         for (int x = margin - 1; x >= 0; x--) {             /* left side, outward */
             if (run >= 8) { out[x] = 0; continue; }
-            run = m[x] == 2 ? run + 1 : 0;
+            run = DARK(x) ? run + 1 : 0;
         }
         run = 0;
         for (int x = margin + 256; x < w; x++) {             /* right side, outward */
             if (run >= 8) { out[x] = 0; continue; }
-            run = m[x] == 2 ? run + 1 : 0;
+            run = DARK(x) ? run + 1 : 0;
         }
+#undef DARK
     }
 }
 

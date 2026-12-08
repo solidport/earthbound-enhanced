@@ -39,6 +39,20 @@ static char mem[EB_LOG_MEMORY];
 static size_t mem_len;
 static char unclean_path[256];
 
+/* queued file lines (async mode) */
+static void (*a_lock)(int), (*a_unlock)(int);
+static char pend[64 * 1024], pend_out[64 * 1024];
+static size_t pend_len;
+static int pend_dropped;
+#define LOCK(w)   do { if (a_lock) a_lock(w); } while (0)
+#define UNLOCK(w) do { if (a_unlock) a_unlock(w); } while (0)
+
+void eb_log_set_async(void (*lock)(int), void (*unlock)(int))
+{
+    a_lock = lock;
+    a_unlock = unlock;
+}
+
 static void remember(const char *line)
 {
     size_t n = strlen(line) + 1;
@@ -60,7 +74,53 @@ const char *eb_log_memory(size_t *len)
     return mem;
 }
 
+static int batch;                       /* in eb_log_write_pending: flush once at the end */
+static void write_line(const char *line);
 static void to_file(const char *line)
+{
+    if (a_lock) {                       /* queue it for the writer thread */
+        size_t n = strlen(line);
+        LOCK(0);
+        if (pend_len + n + 1 <= sizeof pend) { memcpy(pend + pend_len, line, n); pend[pend_len + n] = '\n'; pend_len += n + 1; }
+        else pend_dropped++;
+        UNLOCK(0);
+        return;
+    }
+    LOCK(1);
+    write_line(line);
+    UNLOCK(1);
+}
+
+void eb_log_write_pending(void)
+{
+    LOCK(0);
+    size_t n = pend_len;
+    int dropped = pend_dropped;
+    memcpy(pend_out, pend, n);
+    pend_len = 0;
+    pend_dropped = 0;
+    UNLOCK(0);
+    if (!n && !dropped) return;
+    LOCK(1);
+    batch = 1;
+    size_t at = 0;
+    while (at < n) {                     /* line by line, for the size limit */
+        char *nl = memchr(pend_out + at, '\n', n - at);
+        size_t len = nl ? (size_t)(nl - (pend_out + at)) : n - at;
+        char line[600];
+        if (len >= sizeof line) len = sizeof line - 1;
+        memcpy(line, pend_out + at, len);
+        line[len] = 0;
+        write_line(line);
+        at += (nl ? (size_t)(nl - (pend_out + at)) : n - at) + 1;
+    }
+    if (dropped) { char m[80]; snprintf(m, sizeof m, "[log] %d lines not saved (logging too fast)", dropped); write_line(m); }
+    batch = 0;
+    if (log_file) fflush(log_file);
+    UNLOCK(1);
+}
+
+static void write_line(const char *line)
 {
     if (!log_file) return;
     size_t n = strlen(line) + 1;
@@ -73,7 +133,7 @@ static void to_file(const char *line)
     }
     fputs(line, log_file);
     fputc('\n', log_file);
-    fflush(log_file);
+    if (!batch) fflush(log_file);
     file_bytes += n;
 }
 
@@ -197,12 +257,17 @@ void eb_log_start_file(int save)
 void eb_log_set_saving(int save)
 {
     if (save && !log_file && !file_full) {
+        LOCK(1);
         open_file("a");
+        UNLOCK(1);
         if (log_file) eb_log("log: saving turned on");
     } else if (!save && log_file) {
         eb_log("log: saving turned off");
+        eb_log_write_pending();
+        LOCK(1);
         fclose(log_file);
         log_file = NULL;
+        UNLOCK(1);
     }
 }
 
@@ -238,7 +303,12 @@ void eb_log(const char *fmt, ...)
 void eb_log_shutdown(void)
 {
     eb_log(CLEAN_END);
-    if (log_file) { fclose(log_file); log_file = NULL; }
+    eb_log_write_pending();
+    LOCK(1);
+    FILE *closing = log_file;
+    log_file = NULL;
+    UNLOCK(1);
+    if (closing) fclose(closing);
     else if (file_full) {                /* mark the full log as ended normally */
         FILE *f = fopen(LATEST, "a");
         if (f) { fputs("[log] " CLEAN_END "\n", f); fclose(f); }

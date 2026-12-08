@@ -157,3 +157,25 @@ Uint32 SDL_GetQueuedAudioSize(SDL_AudioDeviceID d) { (void)d; return 0; }
 void SDL_ClearQueuedAudio(SDL_AudioDeviceID d) { (void)d; }
 void *SDL_memset(void *d, int c, size_t n) { return memset(d, c, n); }
 Uint64 SDL_GetTicks64(void) { return SDL_GetTicks(); }
+
+/* threads and locks (the log writer) */
+#include <pthread.h>
+#include <unistd.h>
+SDL_mutex *SDL_CreateMutex(void) { pthread_mutex_t *m = malloc(sizeof *m); pthread_mutex_init(m, NULL); return (SDL_mutex *)m; }
+int SDL_LockMutex(SDL_mutex *m) { return pthread_mutex_lock((pthread_mutex_t *)m); }
+int SDL_UnlockMutex(SDL_mutex *m) { return pthread_mutex_unlock((pthread_mutex_t *)m); }
+void SDL_DestroyMutex(SDL_mutex *m) { pthread_mutex_destroy((pthread_mutex_t *)m); free(m); }
+struct thr { pthread_t t; SDL_ThreadFunction fn; void *data; int ret; };
+static void *thr_main(void *p) { struct thr *t = p; t->ret = t->fn(t->data); return NULL; }
+SDL_Thread *SDL_CreateThread(SDL_ThreadFunction fn, const char *name, void *data)
+{
+    (void)name;
+    struct thr *t = malloc(sizeof *t);
+    t->fn = fn; t->data = data;
+    if (pthread_create(&t->t, NULL, thr_main, t) != 0) { free(t); return NULL; }
+    return (SDL_Thread *)t;
+}
+void SDL_WaitThread(SDL_Thread *th, int *status) { struct thr *t = (struct thr *)th; pthread_join(t->t, NULL); if (status) *status = t->ret; free(t); }
+void SDL_Delay(Uint32 ms) { usleep(ms * 1000); }
+int SDL_AtomicSet(SDL_atomic_t *a, int v) { return __atomic_exchange_n(&a->value, v, __ATOMIC_SEQ_CST); }
+int SDL_AtomicGet(SDL_atomic_t *a) { return __atomic_load_n(&a->value, __ATOMIC_SEQ_CST); }

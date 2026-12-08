@@ -40,33 +40,41 @@ static uint8_t rank_bg[4][2], rank_obj[4];  /* drawing order, see build_ranks */
 static uint8_t win_used[6];
 
 /* --------------------------------------------------------------- windows */
+/* window 1 or 2 as a mask over the line: inside [l, r] of the original 256
+ * columns; the sides beyond take the value of the nearest edge column */
+static void window_span(uint8_t *m, int l, int r)
+{
+    memset(m, 0, (size_t)W);
+    if (l > r) return;
+    int lo = l == 0 ? 0 : l + M, hi = r == 255 ? W - 1 : r + M;
+    memset(m + lo, 1, (size_t)(hi - lo + 1));
+}
+
 static void build_windows(void)
 {
+    static uint8_t w1m[LB], w2m[LB];
     uint8_t l1 = R(0x26), r1 = R(0x27), l2 = R(0x28), r2 = R(0x29);
+    uint8_t sel6[6] = { (uint8_t)(R(0x23) & 15), (uint8_t)(R(0x23) >> 4), (uint8_t)(R(0x24) & 15),
+                        (uint8_t)(R(0x24) >> 4), (uint8_t)(R(0x25) & 15), (uint8_t)(R(0x25) >> 4) };
+    int need1 = 0, need2 = 0;
+    for (int layer = 0; layer < 6; layer++) { need1 |= sel6[layer] & 2; need2 |= sel6[layer] & 8; }
+    if (need1) window_span(w1m, l1, r1);
+    if (need2) window_span(w2m, l2, r2);
     for (int layer = 0; layer < 6; layer++) {
-        uint8_t sel = (layer < 2) ? R(0x23) >> (layer * 4) : (layer < 4) ? R(0x24) >> ((layer - 2) * 4) : R(0x25) >> ((layer - 4) * 4);
-        sel &= 0x0F;
-        int w1en = sel & 2, w1inv = sel & 1, w2en = sel & 8, w2inv = sel & 4;
+        uint8_t sel = sel6[layer];
+        int w1en = sel & 2, w2en = sel & 8;
+        uint8_t inv1 = (uint8_t)(sel & 1), inv2 = (uint8_t)((sel >> 2) & 1);
         win_used[layer] = (w1en || w2en) ? 1 : 0;
         if (!win_used[layer]) continue;
         uint8_t logic = (layer < 4) ? (R(0x2A) >> (layer * 2)) & 3 : (R(0x2B) >> ((layer - 4) * 2)) & 3;
-        for (int i = 0; i < W; i++) {
-            int x = i - M;
-            if (x < 0) x = 0;              /* beyond the original edges: extend the edge */
-            if (x > 255) x = 255;
-            int in1 = x >= l1 && x <= r1, in2 = x >= l2 && x <= r2;
-            if (w1inv) in1 = !in1;
-            if (w2inv) in2 = !in2;
-            int v;
-            if (w1en && !w2en) v = in1;
-            else if (w2en && !w1en) v = in2;
-            else switch (logic) {
-                case 0: v = in1 | in2; break;
-                case 1: v = in1 & in2; break;
-                case 2: v = in1 ^ in2; break;
-                default: v = !(in1 ^ in2); break;
-            }
-            win_mask[layer][i] = (uint8_t)v;
+        uint8_t *m = win_mask[layer];
+        if (w1en && !w2en)      for (int i = 0; i < W; i++) m[i] = w1m[i] ^ inv1;
+        else if (w2en && !w1en) for (int i = 0; i < W; i++) m[i] = w2m[i] ^ inv2;
+        else switch (logic) {
+            case 0:  for (int i = 0; i < W; i++) m[i] = (uint8_t)((w1m[i] ^ inv1) | (w2m[i] ^ inv2)); break;
+            case 1:  for (int i = 0; i < W; i++) m[i] = (uint8_t)((w1m[i] ^ inv1) & (w2m[i] ^ inv2)); break;
+            case 2:  for (int i = 0; i < W; i++) m[i] = (uint8_t)((w1m[i] ^ inv1) ^ (w2m[i] ^ inv2)); break;
+            default: for (int i = 0; i < W; i++) m[i] = (uint8_t)(1 ^ (w1m[i] ^ inv1) ^ (w2m[i] ^ inv2)); break;
         }
     }
 }
@@ -360,15 +368,23 @@ void ppu_render_line(int y)
     } else {
         if (cgwsel & 2) build_screen(sub_rk, sp, ts, tsw, nbg);
         uint16_t fixed = (uint16_t)(g_ppu.coldata[0] | g_ppu.coldata[1] << 5 | g_ppu.coldata[2] << 10);
+        /* clip to black / prevent maths, outside (index 0) or inside (1) the colour window */
+        uint8_t clip_in[2], prevent_in[2];
+        for (int w = 0; w < 2; w++) {
+            clip_in[w] = (uint8_t)(clip_mode == 3 || (clip_mode == 1 && !w) || (clip_mode == 2 && w));
+            prevent_in[w] = (uint8_t)(prevent_mode == 3 || (prevent_mode == 1 && !w) || (prevent_mode == 2 && w));
+        }
+        static const uint8_t layer_bits[6] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20 };
+        const uint8_t *cwin = win_used[5] ? win_mask[5] : NULL;
         for (int x = 0; x < W; x++) {
             int layer = pick(mp, x);
             uint16_t c = layer_color(layer, x);
             int math_ok = layer == 4 ? obj_math[x] : 1;
-            int in_cwin = win_used[5] ? win_mask[5][x] : 0;
-            int clip = clip_mode == 3 || (clip_mode == 1 && !in_cwin) || (clip_mode == 2 && in_cwin);
-            int prevent = prevent_mode == 3 || (prevent_mode == 1 && !in_cwin) || (prevent_mode == 2 && in_cwin);
+            int in_cwin = cwin ? cwin[x] : 0;
+            int clip = clip_in[in_cwin];
+            int prevent = prevent_in[in_cwin];
             if (clip) c = 0;
-            int layer_bit = layer == 5 ? 0x20 : layer == 4 ? 0x10 : (1 << layer);
+            int layer_bit = layer_bits[layer];
             if ((cgadsub & layer_bit) && math_ok && !prevent) {
                 uint16_t sc;
                 int half = (cgadsub & 0x40) != 0;

@@ -1173,6 +1173,41 @@ void hw_frame_hook(void)
     }
 }
 
+/* ------------------------------------------------------------- log writer */
+/* Writing to the SD card can take many milliseconds; a background thread
+ * does it so the game never waits on it (a frame that waits is a dropped
+ * frame, and the music slows to cover it). */
+static SDL_mutex *log_mx[2];
+static SDL_Thread *log_thr;
+static SDL_atomic_t log_run;
+static void log_lock(int w) { SDL_LockMutex(log_mx[w]); }
+static void log_unlock(int w) { SDL_UnlockMutex(log_mx[w]); }
+static int log_writer(void *u)
+{
+    (void)u;
+    while (SDL_AtomicGet(&log_run)) { eb_log_write_pending(); SDL_Delay(200); }
+    return 0;
+}
+static void log_writer_start(void)
+{
+    log_mx[0] = SDL_CreateMutex();
+    log_mx[1] = SDL_CreateMutex();
+    if (!log_mx[0] || !log_mx[1]) return;
+    SDL_AtomicSet(&log_run, 1);
+    eb_log_set_async(log_lock, log_unlock);
+    log_thr = SDL_CreateThread(log_writer, "log writer", NULL);
+    if (!log_thr) { eb_log_set_async(NULL, NULL); eb_log("log: no writer thread, writing directly"); }
+}
+static void log_writer_stop(void)
+{
+    if (!log_thr) return;
+    SDL_AtomicSet(&log_run, 0);
+    SDL_WaitThread(log_thr, NULL);
+    log_thr = NULL;
+    eb_log_write_pending();
+    eb_log_set_async(NULL, NULL);
+}
+
 /* ----------------------------------------------------------------- audio */
 /* The native sound chip produces 32 kHz stereo. Each frame we resample it
  * to the device rate and queue it. The resampling ratio is nudged by how
@@ -1207,13 +1242,14 @@ static void audio_frame(void)
 
     Uint32 queued = SDL_GetQueuedAudioSize(audio_dev) / 4;       /* frames */
     /* Keep ~80 ms queued. If the game falls a little behind (a slow frame),
-     * the queue shrinks and playback is slowed by up to 3% to bridge it,
-     * smoothly, instead of running dry and crackling. */
+     * the queue shrinks and playback is slowed by up to 1.5% to bridge it,
+     * smoothly, instead of running dry and crackling. (More than that is
+     * heard as the music going flat.) */
     Uint32 target = (Uint32)(audio_rate / 12);
     static double adjust_s = 1.0;
-    double want = 1.0 + 0.03 * ((double)target - (double)queued) / (double)target;
-    if (want < 0.97) want = 0.97;
-    if (want > 1.03) want = 1.03;
+    double want = 1.0 + 0.015 * ((double)target - (double)queued) / (double)target;
+    if (want < 0.985) want = 0.985;
+    if (want > 1.015) want = 1.015;
     adjust_s += (want - adjust_s) * 0.1;                          /* glide, no sudden pitch jumps */
     double adjust = adjust_s;
     double step = (double)DSP_RATE / (double)audio_rate / adjust;   /* input frames per output frame */
@@ -1386,6 +1422,7 @@ static int engine_body(int argc, char **argv)
     else eb_log("settings: defaults (no %s yet)", EB_SETTINGS_FILE);
     log_saving = g_settings.save_logs;
     eb_log_start_file(log_saving);
+    log_writer_start();
     lu_cleanup();
 #ifdef __WIIU__
     eb_menu_set_can_relaunch(SYSRelaunchTitle != NULL || lu_available());
@@ -1502,6 +1539,7 @@ no_game:;
     SDL_DestroyTexture(tex);
     SDL_DestroyRenderer(ren);
     SDL_DestroyWindow(win);
+    log_writer_stop();
     eb_log_shutdown();
     SDL_Quit();
     free(rom);
