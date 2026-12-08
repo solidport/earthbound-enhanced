@@ -514,6 +514,7 @@ static void present_game(const uint16_t *center)
 #define WIN_FILE_MAIN    0x13            /* WINDOW::FILE_SELECT_MAIN */
 #define WIN_FILE_MUSIC   0x19            /* WINDOW::FILE_SELECT_MUSIC_MODE */
 #define WIN_FILE_FLAVOUR 0x32            /* WINDOW::FILE_SELECT_FLAVOUR_CHOICE */
+#define WIN_NAMING_BOX   0x1A            /* WINDOW::FILE_SELECT_NAMING_NAME_BOX */
 #define WIN_NAMING_KEYBOARD 0x1C         /* WINDOW::FILE_SELECT_NAMING_KEYBOARD */
 
 #include "cpu65.h"                       /* g_rom */
@@ -748,20 +749,49 @@ static void ngplus_frame(void)
  * pad the game should see. */
 static uint16_t saves_frame(uint16_t pad)
 {
-    static uint16_t prev_pad, prev_focus;
+    static uint16_t prev_pad;
     static int flip, flip_wait, back_to_flavour, back_wait;
+    static uint16_t last_real = 0xFFFF;       /* last focused window (0xFFFF: none, skipped) */
+    static int auto_flavour, auto_wait, skip_auto;
     uint16_t focus = wram16(WR_FOCUS_WINDOW);
     uint16_t pressed = (uint16_t)(pad & ~prev_pad);
     prev_pad = pad;
+    uint16_t prev_real = last_real;
+    if (focus != 0xFFFF) last_real = focus;
+    int ng_slot = g_wram[WR_SAVE_SLOT];
+    int new_file = ng_slot >= 1 && ng_slot <= 3 && !g_wram[WR_FILES_PRESENT + ng_slot - 1];
+    int naming = focus >= WIN_NAMING_BOX && focus <= WIN_NAMING_KEYBOARD;
+    int was_naming = prev_real >= WIN_NAMING_BOX && prev_real <= WIN_NAMING_KEYBOARD;
+
+    /* B on the empty first name: the game goes back through the setup
+     * windows to the window flavour. The randomizer question sits between
+     * the two now, so confirm the flavour again for the player (the cursor
+     * is on the one they chose) and the question comes up. */
+    if (new_file && was_naming && focus == WIN_FILE_MAIN && !back_to_flavour) {
+        if (skip_auto) skip_auto = 0;              /* our own B from the question: stay on the flavour */
+        else { auto_flavour = 1; auto_wait = 0; eb_log("new game: back from naming, to the randomizer question"); }
+    }
+    if (auto_flavour) {
+        if (++auto_wait > 300) { auto_flavour = 0; return pad; }
+        if (auto_flavour == 1) { if (focus == WIN_FILE_FLAVOUR) auto_flavour = 2; return 0; }
+        if (++auto_flavour <= 36) return 0;          /* let the window take input */
+        if (auto_flavour <= 39) return J_A;
+        auto_flavour = 0;
+        return 0;
+    }
 
     if (back_to_flavour) {                    /* press B once naming is up */
-        prev_focus = focus;
         if (++back_wait > 600) { back_to_flavour = 0; return pad; }
         /* the naming screen takes input once its windows are up: wait a
          * moment, then hold B for a few frames */
-        if (back_to_flavour == 1) { if (focus == WIN_NAMING_KEYBOARD) back_to_flavour = 2; return 0; }
+        if (back_to_flavour == 1) {
+            if (focus == WIN_NAMING_KEYBOARD) back_to_flavour = 2;
+            else if (focus == WIN_NAMING_KEYBOARD - 1)           /* "Please name him." waits for a button */
+                return (back_wait % 10) < 3 ? J_B : 0;
+            return 0;
+        }
         if (++back_to_flavour <= 22) return 0;
-        if (back_to_flavour <= 25) return J_B;
+        if (back_to_flavour <= 25) { skip_auto = 1; return J_B; }
         back_to_flavour = 0;
         return 0;
     }
@@ -775,7 +805,6 @@ static uint16_t saves_frame(uint16_t pad)
         else if (flip == 2) { if (focus != WIN_FILE_MAIN) { flip = 3; } }
         else if (flip == 3) { out = J_B; flip = 4; }
         else if (flip == 4) { if (focus == WIN_FILE_MAIN && flip_wait > 2) flip = 0; }
-        prev_focus = focus;
         return out;
     }
     if (focus == WIN_FILE_MAIN) {
@@ -792,7 +821,6 @@ static uint16_t saves_frame(uint16_t pad)
              * (slot menu, then back) whatever the old page had there */
             g_wram[WR_FILES_PRESENT] = g_wram[WR_FILES_PRESENT + 1] = g_wram[WR_FILES_PRESENT + 2] = 1;
             flip = 1; flip_wait = 0;
-            prev_focus = focus;
             return 0;
         }
         pad &= (uint16_t)~(J_L | J_R);           /* L would confirm in the game's menus */
@@ -800,10 +828,12 @@ static uint16_t saves_frame(uint16_t pad)
         page_banner[0] = 0;
     }
 
-    /* 2. the window flavour of a new game was just chosen (not "back") */
-    if (prev_focus == WIN_FILE_FLAVOUR && focus != WIN_FILE_FLAVOUR && focus != WIN_FILE_MUSIC) {
-        int slot = g_wram[WR_SAVE_SLOT];
-        if (slot >= 1 && slot <= 3 && !g_wram[WR_FILES_PRESENT + slot - 1]) {
+    /* 2. the window flavour of a new game was just chosen: the naming
+     *    windows open right after it (B there goes back to sound setting
+     *    instead, never to naming) */
+    if (prev_real == WIN_FILE_FLAVOUR && naming) {
+        int slot = ng_slot;
+        if (new_file) {
             open_menu_kind(MENU_NEWGAME);
             int mode = eb_menu_newgame_mode();
             if (mode == -2) {
@@ -812,7 +842,6 @@ static uint16_t saves_frame(uint16_t pad)
                  * which asks this question again once a flavour is picked */
                 eb_log("new game: back to the window flavour");
                 back_to_flavour = 1; back_wait = 0;
-                prev_focus = focus;
                 return 0;
             }
             eb_slot_meta m;
@@ -837,7 +866,6 @@ static uint16_t saves_frame(uint16_t pad)
             pad = 0;
         }
     }
-    prev_focus = focus;
 
     ngplus_frame();
 

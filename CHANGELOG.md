@@ -4,6 +4,16 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.26] - 2026-12-08
+### Fixed
+- New-game setup with the randomizer question now goes both ways cleanly:
+  - **B on "Please name him"** (empty name) brings back the **Item
+    Randomizer** question, as the step before naming.
+  - **B in the question** goes back to the window flavour.
+  - B on the window flavour goes back to the sound setting without the
+    question popping up by mistake (it did in 0.4.25, and buttons could then
+    stop answering for a few seconds).
+
 ## [0.4.25] - 2026-12-08
 ### Fixed
 - **Junk tiles filling the screen in story transitions on the Wii U** (e.g.
