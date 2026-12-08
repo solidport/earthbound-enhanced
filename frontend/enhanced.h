@@ -37,8 +37,20 @@ typedef struct {
     int save_logs;      /* write logs/latest.log, 0/1 */
     int save_page;      /* save page shown on the file screen, 1..8 (saves.c); 0 = not set yet */
     int view3d;         /* EB_VIEW_*: the 3D view while walking around */
-    int gamepad_view;   /* Wii U: 0 GamePad shows the TV picture, 1 the original 2D view (from the next start) */
+    int gamepad_view;   /* Wii U: 0 GamePad shows the TV picture, 1 the original 2D view */
+    int colours;        /* EB_COLOURS_* */
+    int day_night;      /* tint the world by the real time of day, 0/1 */
+    int pixel_filter;   /* EB_FILTER_* */
+    int v3_smooth;      /* 3D view: smooth the distant ground, 0/1 */
+    int v3_shadows;     /* 3D view: shadows under characters, 0/1 */
+    int instant_text;   /* text appears a whole window at a time, 0/1 */
+    int quick_battle;   /* battle messages move on sooner, 0/1 */
+    int rumble;         /* SMAAAASH hits shake the controller, 0/1 */
 } eb_settings;
+
+enum { EB_COLOURS_ORIGINAL, EB_COLOURS_WARM, EB_COLOURS_VIVID, EB_COLOURS_PASTEL, EB_COLOURS_SEPIA,
+       EB_COLOURS_GREY, EB_COLOURS_GAMEBOY, EB_COLOURS_COUNT };
+enum { EB_FILTER_OFF, EB_FILTER_2X, EB_FILTER_3X, EB_FILTER_COUNT };
 
 enum { EB_VIEW_ORIGINAL, EB_VIEW_TILTED, EB_VIEW_THIRD, EB_VIEW_FIRST, EB_VIEW_COUNT };
 
@@ -79,7 +91,7 @@ int  eb_menu_active(void);
 int  eb_menu_update(uint16_t pad, int close_pressed);
 /* Restart / Exit, chosen and confirmed in the menu (the menu has closed).
  * eb_menu_take_request returns one of these once, then EB_REQ_NONE. */
-enum { EB_REQ_NONE, EB_REQ_RESTART, EB_REQ_EXIT };
+enum { EB_REQ_NONE, EB_REQ_RESTART, EB_REQ_EXIT, EB_REQ_SAVE_HERE, EB_REQ_SAVE_EXIT };
 int  eb_menu_take_request(void);
 /* "Game Session" page: five lines about the save being played */
 void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3, const char *l4, const char *l5);
@@ -96,6 +108,8 @@ void eb_menu_open_ngplus(const char *slot1, const char *slot2, const char *slot3
 int  eb_menu_ngplus_slot(void);       /* 1..3, 0 not now, -1 not answered */
 /* whether Restart can also start a newly installed update (a full relaunch) */
 void eb_menu_set_can_relaunch(int yes);
+/* Game Session > Save here: possible now (walking freely), and the slot */
+void eb_menu_set_can_save(int yes, int slot);
 /* Draws the dimmed game picture plus the menu into out. */
 void eb_menu_draw(uint16_t *out, const uint16_t *game);
 

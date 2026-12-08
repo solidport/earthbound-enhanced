@@ -148,6 +148,7 @@ SDL_GameController *SDL_GameControllerOpen(int i) { (void)i; return NULL; }
 void SDL_GameControllerClose(SDL_GameController *c) { (void)c; }
 const char *SDL_GameControllerName(SDL_GameController *c) { (void)c; return ""; }
 Sint16 SDL_GameControllerGetAxis(SDL_GameController *c, SDL_GameControllerAxis a) { (void)c; (void)a; return 0; }
+int SDL_GameControllerRumble(SDL_GameController *c, Uint16 a, Uint16 b, Uint32 ms) { (void)c; (void)a; (void)b; (void)ms; return 0; }
 Uint8 SDL_GameControllerGetButton(SDL_GameController *c, SDL_GameControllerButton b) { (void)c; (void)b; return 0; }
 SDL_Joystick *SDL_GameControllerGetJoystick(SDL_GameController *c) { (void)c; return NULL; }
 SDL_JoystickID SDL_JoystickInstanceID(SDL_Joystick *j) { (void)j; return 0; }

@@ -297,22 +297,48 @@ static inline uint16_t layer_color(int layer, int x)
 }
 
 /* BGR555 -> RGB565 with the screen brightness applied, one table per
- * brightness level, built the first time that level is used. */
-static uint16_t *conv_tab[16];
+ * brightness level, built the first time that level is used. The frontend
+ * can grade the colours (colour options, the day/night tint): set 1 is the
+ * tinted grade, used while g_ppu_tint is set. A grade is applied before the
+ * brightness, so fades still go to black. */
+static uint16_t *conv_tab[2][16];
+static ppu_grade_fn grade;
+static unsigned grade_gen, built_gen;
+int g_ppu_tint;
+void ppu_set_grade(ppu_grade_fn f) { grade = f; grade_gen++; }
+void ppu_grade_changed(void) { grade_gen++; }
 static const uint16_t *conv_for(int bright);
 const uint16_t *ppu_conv(int bright) { return conv_for(bright & 15); }
 static const uint16_t *conv_for(int bright)
 {
-    if (!conv_tab[bright]) {
+    if (built_gen != grade_gen) {                    /* a new grade: build again as needed */
+        for (int s = 0; s < 2; s++)
+            for (int b = 0; b < 16; b++) { free(conv_tab[s][b]); conv_tab[s][b] = NULL; }
+        built_gen = grade_gen;
+    }
+    int set = g_ppu_tint && grade ? 1 : 0;
+    if (!conv_tab[set][bright]) {
         uint16_t *t = (uint16_t *)malloc(32768 * sizeof *t);
         if (!t) return NULL;
-        for (int c = 0; c < 32768; c++) {
-            int r5 = (c & 31) * bright / 15, g5 = ((c >> 5) & 31) * bright / 15, b5 = ((c >> 10) & 31) * bright / 15;
-            t[c] = (uint16_t)(r5 << 11 | (g5 << 1 | g5 >> 4) << 5 | b5);
+        if (!grade) {
+            for (int c = 0; c < 32768; c++) {
+                int r5 = (c & 31) * bright / 15, g5 = ((c >> 5) & 31) * bright / 15, b5 = ((c >> 10) & 31) * bright / 15;
+                t[c] = (uint16_t)(r5 << 11 | (g5 << 1 | g5 >> 4) << 5 | b5);
+            }
+        } else {
+            for (int c = 0; c < 32768; c++) {
+                int rgb[3] = { (c & 31) * 255 / 31, ((c >> 5) & 31) * 255 / 31, ((c >> 10) & 31) * 255 / 31 };
+                grade(rgb, set);
+                for (int k = 0; k < 3; k++) {
+                    int v = rgb[k] * bright / 15;
+                    rgb[k] = v < 0 ? 0 : v > 255 ? 255 : v;
+                }
+                t[c] = (uint16_t)((rgb[0] >> 3) << 11 | (rgb[1] >> 2) << 5 | (rgb[2] >> 3));
+            }
         }
-        conv_tab[bright] = t;
+        conv_tab[set][bright] = t;
     }
-    return conv_tab[bright];
+    return conv_tab[set][bright];
 }
 
 void ppu_render_line(int y)

@@ -65,8 +65,15 @@ extern uint8_t g_wide_bg_mask;       /* BG layers widened this frame (widescreen
 extern int g_wide_overworld;
 extern int g_wide_indoors;
 extern uint16_t g_vram_gen[0x8000 / 16];
+/* colour grading (ppu_render.c): rgb in 0..255, changed in place; tinted:
+ * 1 for the day/night set, used while g_ppu_tint is set */
+typedef void (*ppu_grade_fn)(int rgb[3], int tinted);
+void ppu_set_grade(ppu_grade_fn f);   /* NULL: the original colours */
+void ppu_grade_changed(void);         /* the grade's settings changed: tables built again */
+extern int g_ppu_tint;
+const uint16_t *ppu_conv(int bright);
 /* 3D view (view3d.c) */
-extern int g_v3_mode, g_v3_capture, g_v3_math, g_v3_ready;
+extern int g_v3_mode, g_v3_capture, g_v3_math, g_v3_ready, g_v3_smooth, g_v3_shadows;
 extern float g_v3_yaw;
 extern int g_v3_leader_x, g_v3_leader_y, g_v3_have_leader;
 extern uint8_t g_v3_layer[PPU_WIDE_MAX * 224], g_v3_owner[PPU_WIDE_MAX * 224];

@@ -29,6 +29,8 @@
 #include <string.h>
 
 int g_v3_mode;                 /* 0 off, 1 tilted overhead, 2 third person, 3 first person */
+int g_v3_smooth = 1;           /* smooth the distant ground */
+int g_v3_shadows = 1;          /* shadows under characters */
 float g_v3_yaw;                /* camera heading, radians, 0 = north (third and first person) */
 int g_v3_capture;              /* this frame records layers and sprite owners */
 int g_v3_math;                 /* this frame used windows or colour maths */
@@ -426,6 +428,70 @@ static inline int haze_k(float d, float d0, float d1)
 #define GS_LEADER_Y (0x97F5 + 134)
 typedef struct { int bx, by, x0, y0, x1, y1; float depth, sx, sy, scale, ahead; int leader; } group_t;
 
+/* What a ground row needs from the camera */
+static float g_cy;
+typedef struct {
+    float camx, camy, fx, fy, rx, ry, cp, spch, H, F, cx;
+    int W, indoors;
+    uint16_t blank;
+    const uint16_t *pal;
+} ground_ctx;
+static ground_ctx gc;
+
+/* the ray through screen row yf: distance along it to the ground (t) and
+ * the distance ahead of the camera */
+static void ground_ray(float yf, float *t, float *dist)
+{
+    float vy = (yf - g_cy) / gc.F;
+    float dz = -gc.spch - vy * gc.cp, along = gc.cp - vy * gc.spch;
+    *t = dz < -0.0005f ? gc.H / -dz : 1e9f;
+    *dist = *t * along;
+}
+
+/* one row of ground: screen row yf (may be between rows), starting xoff
+ * of a pixel to the right */
+static void ground_row(uint16_t *out, float yf, float xoff)
+{
+    float vy = (yf - g_cy) / gc.F;
+    float dz = -gc.spch - vy * gc.cp, along = gc.cp - vy * gc.spch;
+    float t = dz < -0.0005f ? gc.H / -dz : 1e9f;
+    float k0 = (xoff - gc.cx) / gc.F;
+    float gx0 = gc.camx + t * (gc.fx * along + gc.rx * k0), gy0 = gc.camy + t * (gc.fy * along + gc.ry * k0);
+    int32_t gx = (int32_t)(gx0 * 65536.0f), gy = (int32_t)(gy0 * 65536.0f);
+    int32_t sx = (int32_t)(t * gc.rx / gc.F * 65536.0f), sy = (int32_t)(t * gc.ry / gc.F * 65536.0f);
+    int last_tx = 1 << 30, last_ty = 0, W = gc.W, indoors = gc.indoors;
+    const uint8_t *tp = NULL;
+    const uint16_t *pal = gc.pal;
+    int inroom = 1;
+    uint16_t blank = gc.blank;
+    if (sy == 0) {
+        /* camera facing north (tilted, third person): the row is one map
+         * row, so only x moves */
+        int wy = gy >> 16, cty2 = wy >> 3, row = (wy & 7) * 8;
+        for (int x = 0; x < W; x++, gx += sx) {
+            int wx = gx >> 16, ctx2 = wx >> 3;
+            if (ctx2 != last_tx) {
+                last_tx = ctx2;
+                tp = tile_pixels(ctx2, cty2);
+                if (indoors) inroom = inroom_tile(ctx2, cty2);
+                if (!inroom) tp = NULL;
+            }
+            out[x] = tp ? pal[tp[row + (wx & 7)]] : (inroom ? blank : 0);
+        }
+    } else {
+        for (int x = 0; x < W; x++, gx += sx, gy += sy) {
+            int wx = gx >> 16, wy = gy >> 16, ctx2 = wx >> 3, cty2 = wy >> 3;
+            if (ctx2 != last_tx || cty2 != last_ty) {        /* a new tile */
+                last_tx = ctx2; last_ty = cty2;
+                tp = tile_pixels(ctx2, cty2);
+                if (indoors) inroom = inroom_tile(ctx2, cty2);
+                if (!inroom) tp = NULL;
+            }
+            out[x] = tp ? pal[tp[(wy & 7) * 8 + (wx & 7)]] : (inroom ? blank : 0);
+        }
+    }
+}
+
 static void overworld(int M, int lines)
 {
     int W = 256 + 2 * M;
@@ -546,13 +612,13 @@ static void overworld(int M, int lines)
     for (int i = 0; i < 256; i++) pal[i] = conv[g_ppu.cgram[i] & 0x7FFF];
     /* ground, row by row */
     float horizon = cy - F * spch / cp;
+    gc = (ground_ctx){ camx, camy, fx, fy, rx, ry, cp, spch, H, F, cx, W, indoors, dark ? 0 : land, pal };
+    g_cy = cy;
+    static uint16_t ss[3][PPU_WIDE_MAX];
     for (int y = 0; y < lines; y++) {
         uint16_t *out = g_v3_frame + (size_t)y * W;
-        float vy = (y - cy) / F;
-        float dz = -spch - vy * cp;                     /* ray's downward slope */
-        float along = cp - vy * spch;                   /* forward part of the ray */
-        float t = dz < -0.0005f ? H / -dz : 1e9f;
-        float dist = t * along;                         /* distance ahead of the camera */
+        float t, dist;
+        ground_ray(y + 0.0f, &t, &dist);
         if (dist >= D1) {                               /* haze, then a dark sky above */
             int k = (int)(horizon - y);
             uint16_t sky = k <= 0 ? fog : k >= 90 ? sky_top : mix565(fog, sky_top, (90 - k) * 256 / 90);
@@ -560,43 +626,19 @@ static void overworld(int M, int lines)
             continue;
         }
         int haze = dist > D0 ? (int)(256.0f * (D1 - dist) / (D1 - D0)) : 256;
-        float gx0 = camx + t * (fx * along + rx * (0 - cx) / F), gy0 = camy + t * (fy * along + ry * (0 - cx) / F);
-        int32_t gx = (int32_t)(gx0 * 65536.0f), gy = (int32_t)(gy0 * 65536.0f);
-        int32_t sx = (int32_t)(t * rx / F * 65536.0f), sy = (int32_t)(t * ry / F * 65536.0f);
-        int last_tx = 1 << 30, last_ty = 0;
-        const uint8_t *tp = NULL;
-        int inroom = 1;
-        uint16_t blank = dark ? 0 : land;
-        if (sy == 0) {
-            /* camera facing north (tilted, third person): the row is one map
-             * row, so only x moves */
-            int wy = gy >> 16, cty2 = wy >> 3, row = (wy & 7) * 8;
-            for (int x = 0; x < W; x++, gx += sx) {
-                int wx = gx >> 16, ctx2 = wx >> 3;
-                if (ctx2 != last_tx) {
-                    last_tx = ctx2;
-                    tp = tile_pixels(ctx2, cty2);
-                    if (indoors) {
-                        int ti = ctx2 - rw_x0, tj = cty2 - rw_y0;
-                        inroom = (unsigned)ti < RW && (unsigned)tj < RW && room[tj * RW + ti];
-                    }
-                    if (!inroom) tp = NULL;
-                }
-                out[x] = tp ? pal[tp[row + (wx & 7)]] : (inroom ? blank : 0);
-            }
-        } else {
-            for (int x = 0; x < W; x++, gx += sx, gy += sy) {
-                int wx = gx >> 16, wy = gy >> 16, ctx2 = wx >> 3, cty2 = wy >> 3;
-                if (ctx2 != last_tx || cty2 != last_ty) {        /* a new tile */
-                    last_tx = ctx2; last_ty = cty2;
-                    tp = tile_pixels(ctx2, cty2);
-                    if (indoors) {
-                        int ti = ctx2 - rw_x0, tj = cty2 - rw_y0;
-                        inroom = (unsigned)ti < RW && (unsigned)tj < RW && room[tj * RW + ti];
-                    }
-                    if (!inroom) tp = NULL;
-                }
-                out[x] = tp ? pal[tp[(wy & 7) * 8 + (wx & 7)]] : (inroom ? blank : 0);
+        ground_row(out, y + 0.0f, 0.0f);
+        if (g_v3_smooth && t > F * 1.15f) {
+            /* far away a screen pixel covers several map pixels: four samples
+             * a pixel, averaged, so the ground does not shimmer */
+            ground_row(ss[0], y + 0.0f, 0.5f);
+            ground_row(ss[1], y + 0.5f, 0.0f);
+            ground_row(ss[2], y + 0.5f, 0.5f);
+            for (int x = 0; x < W; x++) {
+                uint16_t c0 = out[x], c1 = ss[0][x], c2 = ss[1][x], c3 = ss[2][x];
+                int r = ((c0 >> 11) + (c1 >> 11) + (c2 >> 11) + (c3 >> 11) + 2) >> 2;
+                int g = (((c0 >> 5) & 63) + ((c1 >> 5) & 63) + ((c2 >> 5) & 63) + ((c3 >> 5) & 63) + 2) >> 2;
+                int bl = ((c0 & 31) + (c1 & 31) + (c2 & 31) + (c3 & 31) + 2) >> 2;
+                out[x] = (uint16_t)(r << 11 | g << 5 | bl);
             }
         }
         if (haze < 256)
@@ -736,6 +778,34 @@ static void overworld(int M, int lines)
         G->sx = cx + b * G->scale;
         G->sy = cy - yc * G->scale;
         order[n++] = g;
+    }
+    /* soft shadows on the ground under each character */
+    if (g_v3_shadows) {
+        for (int k = 0; k < n; k++) {
+            group_t *G = &gr[order[k]];
+            float rw = (G->x1 - G->x0 + 1) * 0.46f;      /* about half the sprite's width */
+            if (rw < 3.0f) continue;
+            float zc = G->depth;
+            float hx = rw * G->scale, hy = rw * F * H / (zc * zc);   /* a ground circle seen from the camera */
+            if (hx < 1.0f || hy < 0.5f) continue;
+            int x0 = ifloor(G->sx - hx), x1 = iceil(G->sx + hx), y0 = ifloor(G->sy - hy), y1 = iceil(G->sy + hy);
+            if (x0 < 0) x0 = 0;
+            if (y0 < 0) y0 = 0;
+            if (x1 > W - 1) x1 = W - 1;
+            if (y1 > lines - 1) y1 = lines - 1;
+            uint16_t za = (uint16_t)(G->ahead > 0 ? G->ahead : 0);
+            for (int y = y0; y <= y1; y++) {
+                float dy = (y + 0.5f - G->sy) / hy;
+                for (int x = x0; x <= x1; x++) {
+                    float dx = (x + 0.5f - G->sx) / hx, d2 = dx * dx + dy * dy;
+                    if (d2 >= 1.0f) continue;
+                    int pi = y * W + x;
+                    if (walls && zw[pi] < za) continue;   /* a wall in front */
+                    int keep = 256 - (int)(150.0f * (1.0f - d2));   /* darkest in the middle */
+                    g_v3_frame[pi] = mix565(g_v3_frame[pi], 0, keep);
+                }
+            }
+        }
     }
     for (int i = 1; i < n; i++)                         /* insertion sort, far first */
         for (int j = i; j > 0 && gr[order[j]].depth > gr[order[j - 1]].depth; j--) { int t2 = order[j]; order[j] = order[j - 1]; order[j - 1] = t2; }

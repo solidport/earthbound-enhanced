@@ -75,18 +75,23 @@ way for those PCs, and Android is on the list too.
   - Back to the game
   - Display: native TV resolution (1080p), 4:3, pixel perfect, square pixels,
     16:9 stretch and **true 16:9 widescreen** (more of the world on the
-    overworld and in battles), smoothing (off / sharp / soft), scanlines,
-    ambient side borders, and **3D view**: walk around **tilted**, in
-    **third person** or in **first person** (buildings and trees stand
-    up; in first person the right stick turns), seeing far across the
-    world. Battles and story scenes stay as they are. On Wii U the
-    GamePad can keep the original 2D view
+    overworld and in battles), smoothing (off / sharp / soft), **pixel
+    filters** (Smooth edges, Extra smooth), scanlines, ambient side
+    borders, **colours** (Original, Warm TV, Vivid, Pastel, Sepia,
+    Greyscale, Game Boy), **day and night** (outdoors follows your real
+    clock), and **3D view**: walk around **tilted**, in **third person**
+    or in **first person** (buildings and trees stand up; in first person
+    the right stick turns), seeing far across the world, with smooth
+    distant ground and soft shadows. Battles and story scenes stay as
+    they are. On Wii U the GamePad can keep the original 2D view
   - Sound: volume
-  - Controls: remap every game button, left stick on/off
-  - Interface: FPS counter
+  - Controls: remap every game button, left stick on/off, rumble on
+    SMAAAASH!! hits
+  - Interface: FPS counter, **instant text**, **quick battle text**
   - Game Session: the save page and slot you're playing, play time (as
     of your last save), game mode (Original or New Game+), randomizer
-    mode and seed
+    mode and seed, and **Save here** / **Save and exit**: save right
+    where you are while walking around, no phone needed
   - Updates: checks for a new version as soon as you open it; Download
     and install, then choose **Restart now** in the window that asks
     (and see your launcher version)

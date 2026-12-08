@@ -5,7 +5,7 @@ set -e
 R="$(cd "$(dirname "$0")/../.." && pwd)"
 cmake -DIN="$R/data/codemap.bin" -DOUT="$2.codemap.c" -P "$R/cmake/embed_codemap.cmake"
 cc -O2 -w -DEB_SELFBUILD -I"$1" -I"$R/frontend" -I"$R/common" -I"$R/native/runtime" -I"$R/native/translator" \
-  "$R"/frontend/main_native.c "$R"/frontend/enhanced.c "$R"/frontend/log.c "$R"/frontend/updater.c "$R"/frontend/selfbuild.c \
+  "$R"/frontend/main_native.c "$R"/frontend/enhanced.c "$R"/frontend/looks.c "$R"/frontend/log.c "$R"/frontend/updater.c "$R"/frontend/selfbuild.c \
   "$R"/frontend/selfupdate.c "$R"/frontend/profiles.c "$R"/frontend/saves.c \
   "$R"/native/runtime/snes_hw.c "$R"/native/runtime/ppu_render.c "$R"/native/runtime/widescreen.c "$R"/native/runtime/view3d.c "$R"/native/runtime/spc.c \
   "$R"/native/runtime/dsp.c "$R"/native/runtime/jit_rt.c "$R"/native/runtime/jit_spc_rt.c "$R"/native/runtime/jit_spc.c \

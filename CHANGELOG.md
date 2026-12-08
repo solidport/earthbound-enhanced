@@ -4,6 +4,36 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.5.3] - 2026-12-09
+### Added
+- **Colours** (Display): Original, Warm TV, Vivid, Pastel, Sepia,
+  Greyscale and Game Boy. They are built into the game's own colour
+  tables, so they cost nothing per frame and the menus keep their look.
+- **Day and night** (Display, off at first): outdoors, the world follows
+  your real clock: pink at dawn, orange at sunset, purple at dusk, blue
+  at night. Indoors and battles are unchanged.
+- **Pixel filter** (Display): Smooth edges (Scale2x) and Extra smooth
+  (Scale3x) round off jagged pixel edges and leave flat areas sharp.
+- **3D view: Smooth distance** (on at first): far ground is drawn with
+  four samples a pixel, so it no longer shimmers as you walk. Off is a
+  little faster.
+- **3D view: Shadows** (on at first): soft shadows under people and
+  cars, hidden by walls in front of them.
+- **Instant text** (Interface): each window's text appears at once. The
+  game still waits at each prompt and keeps every pause it needs.
+- **Quick battle text** (Interface): battle messages move on after a
+  quarter of a second (the "Slow" text speed, which waits for a button,
+  is left alone).
+- **Save here / Save and exit** (Game Session): saves the game exactly
+  where you are, the way a phone save does, while walking around freely
+  (not in battles, menus or story scenes). Continue it from the file
+  screen as usual.
+- **Rumble** (Controls, on at first): SMAAAASH!! hits shake the GamePad
+  (and controllers that rumble on PC).
+### Changed
+- The Display page has the new picture options; the Interface page has
+  the text options.
+
 ## [0.5.2] - 2026-12-09
 ### Added
 - **Play time.** The file screen's slot window and the in-game menu both

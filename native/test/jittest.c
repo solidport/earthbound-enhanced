@@ -172,6 +172,13 @@ static void dump_frame(void)
 
 void hw_frame_hook(void)
 {
+    if (getenv("EB_INSTANT")) {                /* the frontend's Instant text + Quick battle text */
+        int sp = g_wram[0x97F5 + 193];
+        if (sp >= 1 && sp <= 3) {
+            g_wram[0x9625] = 0xFF; g_wram[0x9626] = 0xFF;
+            if (sp < 3) { g_wram[0x964B] = 15; g_wram[0x964C] = 0; }
+        }
+    }
     if (getenv("EB_FTIME")) {                    /* time each frame took (for profiling) */
         static struct timespec last;
         struct timespec now;
@@ -352,6 +359,8 @@ int main(int argc, char **argv)
     if (argc < 6 || build_jit(rom + info.offset, info.size, argv[5]) != 0) return 1;
 #endif
     if (getenv("EB_V3")) g_v3_mode = atoi(getenv("EB_V3"));
+    if (getenv("EB_V3SMOOTH")) g_v3_smooth = atoi(getenv("EB_V3SMOOTH"));
+    if (getenv("EB_V3SHADOWS")) g_v3_shadows = atoi(getenv("EB_V3SHADOWS"));
     if (getenv("EB_YAW")) { extern float g_v3_yaw; g_v3_yaw = (float)atof(getenv("EB_YAW")) * 0.0174532925f; }
     orig_rom_p = rom + info.offset;
     orig_len_v = info.size;

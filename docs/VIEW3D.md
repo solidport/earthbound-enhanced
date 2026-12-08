@@ -52,6 +52,13 @@ scenes stay exactly as they are.
 - **Indoors.** Rooms sit next to each other on the map with darkness in
   between: only tiles reachable from the camera's tile without crossing a
   blank tile are drawn.
+- **Smooth distance.** Where a screen pixel covers more than about one map
+  pixel (far away), the ground is sampled four times a pixel (a half pixel
+  across and a half row down) and averaged, so it does not shimmer.
+- **Shadows.** Each character gets a soft dark ellipse on the ground under
+  its feet: a ground circle about half the sprite's width, projected (its
+  height on screen is the width times F·H/z²), hidden where a wall is
+  nearer.
 - **Haze and sky.** The ground fades by distance ahead of the camera into a
   pale haze (black in dark places), so it meets the sky in a straight line.
 - **2D frames.** Screens using window or colour-maths effects (the battle

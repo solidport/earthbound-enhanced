@@ -9,6 +9,7 @@
 #include "snes_hw.h"
 #include "eb_game.h"
 #include "enhanced.h"
+#include "looks.h"
 #include "updater.h"
 #include "selfbuild.h"
 #include "selfupdate.h"
@@ -62,6 +63,9 @@ static SDL_Texture *tex_scan;     /* scanline pattern */
 static SDL_Window *win_drc;
 static SDL_Renderer *ren_drc;
 static SDL_Texture *tex_drc, *tex_drc_wide;
+static SDL_Texture *tex_filt;      /* the picture after the pixel filter (made when first needed) */
+static int tex_filt_w, tex_filt_h;
+static uint16_t filt_buf[EB_WIDE_W * 3 * 224 * 3];
 static const uint16_t *drc_px;            /* this frame's GamePad picture (NULL: the TV's) */
 static int drc_w;
 static uint16_t frame_buf[256 * 224];   /* game picture plus overlays */
@@ -113,6 +117,13 @@ static int cur_page = 1;                        /* save page, 1..EB_SAVE_PAGES *
 static uint16_t view3d_input(uint16_t pad);
 static int in_game;                              /* a save is being played (out on the map once since the file screen) */
 static void refresh_game_info(void);
+#define WR_FOCUS_WINDOW  0x8958          /* CURRENT_FOCUS_WINDOW */
+#define WR_SAVE_SLOT     0xB4A1          /* CURRENT_SAVE_SLOT, 1..3 */
+static int can_save_here(void);
+static int save_here(void);
+static void text_options(int in_game);
+static void rumble_frame(void);
+static int current_slot(void);
 static int play_time_text(int slot, char *out, size_t cap);
 #define SLOT_PANEL_Y 86
 static char slot_info1[48], slot_info2[48], slot_info3[48], slot_info4[48];
@@ -304,6 +315,7 @@ static void open_menu_kind(int kind)
     if (kind == MENU_OPTIONS) {
         eb_log("menu: Enhanced Options opened");
         refresh_game_info();
+        eb_menu_set_can_save(can_save_here(), current_slot());
         eb_menu_show_game_info(in_game);
         eb_menu_open();
     }
@@ -388,7 +400,16 @@ static void open_menu_kind(int kind)
     audio_settle = 90;           /* the queue emptied while paused: refilling is not an underrun */
     input_hold = 1;
     perf_reset = 1;
-    switch (eb_menu_take_request()) {
+    int req = eb_menu_take_request();
+    if (req == EB_REQ_SAVE_HERE || req == EB_REQ_SAVE_EXIT) {
+        int ok = save_here();
+        snprintf(toast_text, sizeof toast_text, "%s", ok ? "Saved." : "Could not save here.");
+        toast_frames = 3 * 60;
+        refresh_game_info();
+        if (req == EB_REQ_SAVE_EXIT && ok) req = EB_REQ_EXIT;
+        else req = EB_REQ_NONE;
+    }
+    switch (req) {
     case EB_REQ_EXIT:
         eb_log("menu: exit chosen");
         leaving = 1;
@@ -496,7 +517,23 @@ static void present(const uint16_t *px, int width)
     int wide = width == EB_WIDE_W && tex_wide;
     SDL_Texture *t = wide ? tex_wide : tex;
     SDL_Texture *ts = wide ? tex_sharp_wide : tex_sharp;
-    SDL_UpdateTexture(t, NULL, px, (wide ? EB_WIDE_W : 256) * 2);
+    int pw = wide ? EB_WIDE_W : 256;
+    int ff = looks_filter_factor();
+    if (ff > 1) {                                  /* pixel filter: a bigger picture, edges rounded */
+        int fw = pw * ff, fh = 224 * ff;
+        if (!tex_filt || tex_filt_w != fw || tex_filt_h != fh) {
+            if (tex_filt) SDL_DestroyTexture(tex_filt);
+            tex_filt = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, fw, fh);
+            tex_filt_w = fw; tex_filt_h = fh;
+        }
+        if (tex_filt) {
+            looks_filter(px, pw, 224, filt_buf);
+            SDL_UpdateTexture(tex_filt, NULL, filt_buf, fw * 2);
+            t = tex_filt;
+            ts = NULL;                             /* already enlarged: no Sharp step */
+        }
+    }
+    if (t != tex_filt || !tex_filt || ff == 1) SDL_UpdateTexture(t, NULL, px, pw * 2);
 #ifndef __WIIU__
     SDL_GetRendererOutputSize(ren, &out_w, &out_h);
 #endif
@@ -517,6 +554,7 @@ static void present(const uint16_t *px, int width)
     }
 
     int smooth = g_settings.smoothing;
+    if (t == tex_filt && smooth == EB_SMOOTH_SHARP) smooth = EB_SMOOTH_SOFT;   /* the filter did the sharp part */
     if (smooth == EB_SMOOTH_SHARP && ts && SDL_SetRenderTarget(ren, ts) == 0) {
         SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
         SDL_RenderCopy(ren, t, NULL, NULL);
@@ -578,8 +616,6 @@ static void present_game(const uint16_t *center)
  * The game's file screen shows three slots. L and R flip between pages of
  * three (saves.c); each slot remembers the randomizer (and New Game+ cycle)
  * chosen when it was started. WRAM addresses are from ebsrc's symbol map. */
-#define WR_FOCUS_WINDOW  0x8958          /* CURRENT_FOCUS_WINDOW */
-#define WR_SAVE_SLOT     0xB4A1          /* CURRENT_SAVE_SLOT, 1..3 */
 #define WR_FILES_PRESENT 0xB49E          /* SAVE_FILES_PRESENT[3] */
 #define WIN_FILE_MAIN    0x13            /* WINDOW::FILE_SELECT_MAIN */
 #define WIN_FILE_SLOT    0x14            /* the slot's Continue / Copy / Delete / Set Up */
@@ -598,6 +634,7 @@ static int applied_set, slot_key = -1;
 
 static void erase_slot(int slot);
 static uint16_t wram16(uint32_t a) { return (uint16_t)(g_wram[a] | g_wram[a + 1] << 8); }
+static int current_slot(void) { return g_wram[WR_SAVE_SLOT]; }
 
 static void replay_snapshot_page(int page)
 {
@@ -858,6 +895,121 @@ static int play_time_text(int slot, char *out, size_t cap)
     if (f < 0) return 0;
     long min = (long)((double)f / 60.0988 / 60.0);     /* the SNES runs 60.0988 frames a second */
     snprintf(out, cap, "Play time: %ldh %02ldm", min / 60, min % 60);
+    return 1;
+}
+
+/* ------------------------------------------------- text speed options */
+/* Instant text: the game waits SELECTED_TEXT_SPEED + 1 frames after each
+ * letter (print_letter and two copies of it), counting down after INX; at
+ * $FFFF the INX gives 0 and no wait at all, so a window's text is drawn in
+ * one go at its next frame, through the game's own window drawing (the
+ * game's INSTANT_PRINTING flag is not used: it also skips frames, which
+ * input loops depend on). Quick battle text: battle messages move on after
+ * TEXT_SPEED_BASED_WAIT frames (30 per speed step; 0 means wait for a
+ * button, kept as it is). Both are put back from the save's text speed. */
+#define WR_TEXT_SPEED_SEL  0x9625        /* SELECTED_TEXT_SPEED, word */
+#define WR_TEXT_WAIT       0x964B        /* TEXT_SPEED_BASED_WAIT, word */
+#define GS_TEXT_SPEED      (0x97F5 + 193)
+static void text_options(int in_game)
+{
+    int speed = g_wram[GS_TEXT_SPEED];               /* 1 fast, 2 medium, 3 slow */
+    if (!in_game || speed < 1 || speed > 3) return;
+    uint16_t sel = g_settings.instant_text ? 0xFFFF : (uint16_t)(speed - 1);
+    g_wram[WR_TEXT_SPEED_SEL] = (uint8_t)sel; g_wram[WR_TEXT_SPEED_SEL + 1] = (uint8_t)(sel >> 8);
+    uint16_t wait = speed == 3 ? 0 : (uint16_t)(30 * speed);
+    if (g_settings.quick_battle && wait) wait = 15;
+    g_wram[WR_TEXT_WAIT] = (uint8_t)wait; g_wram[WR_TEXT_WAIT + 1] = (uint8_t)(wait >> 8);
+}
+
+/* -------------------------------------------------------------- rumble */
+/* A SMAAAASH!! hit shakes the controller: the game's sound-effect queue
+ * (SOUND_EFFECT_QUEUE, 8 entries, end index at $CA) is read as it fills. */
+#define WR_SFX_QUEUE     0x1AC2
+#define WR_SFX_QUEUE_END 0x00CA
+#define SFX_SMAAAASH     31
+#ifdef __WIIU__
+extern int OSDynLoad_Acquire(const char *name, void **module) __attribute__((weak));
+extern int OSDynLoad_FindExport(void *module, int is_data, const char *name, void **addr) __attribute__((weak));
+static int32_t (*vpad_motor)(int chan, const uint8_t *pattern, uint8_t length);
+#endif
+static void rumble_now(void)
+{
+    if (!g_settings.rumble) return;
+#ifdef __WIIU__
+    static int looked;
+    if (!looked) {
+        looked = 1;
+        void *m = NULL;
+        if (OSDynLoad_Acquire && OSDynLoad_FindExport && OSDynLoad_Acquire("vpad.rpl", &m) == 0 && m)
+            OSDynLoad_FindExport(m, 0, "VPADControlMotor", (void **)&vpad_motor);
+        eb_log("rumble: GamePad motor %s", vpad_motor ? "ready" : "not found");
+    }
+    if (vpad_motor) {
+        static const uint8_t pattern[15] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xF0 };   /* 36/120 s */
+        vpad_motor(0, pattern, 36);
+    }
+#endif
+    for (int i = 0; i < MAX_PADS; i++) if (pads[i]) SDL_GameControllerRumble(pads[i], 0xC000, 0xFFFF, 300);
+}
+
+static void rumble_frame(void)
+{
+    static int idx = -1;
+    int end = g_wram[WR_SFX_QUEUE_END] & 7;
+    if (idx < 0) idx = end;
+    while (idx != end) {
+        if ((g_wram[WR_SFX_QUEUE + idx] & 0x7F) == SFX_SMAAAASH) rumble_now();
+        idx = (idx + 1) & 7;
+    }
+}
+
+/* ---------------------------------------------------------- save here */
+/* The game's own save (SAVE_GAME_BLOCK) done from here: GAME_STATE (with
+ * the play-time counter), the six characters and the event flags go into
+ * both of the slot's blocks with their checksums. Only while walking
+ * freely: the tests the game's main loop makes before it lets you open the
+ * menu, plus no window, no special movement and no camera script. */
+#define WR_GAME_STATE      0x97F5
+#define WR_PARTY_CHARS     0x99CE
+#define WR_EVENT_FLAGS     0x9C08
+#define WR_TIMER           0x00A7
+#define SAVE_GS_SIZE       473              /* USA GAME_STATE, up to text_flavour */
+#define SAVE_CHARS_SIZE    564
+#define SAVE_FLAGS_SIZE    128
+static int can_save_here(void)
+{
+    int slot = g_wram[WR_SAVE_SLOT];
+    if (slot < 1 || slot > 3 || !g_wide_overworld) return 0;
+    if (wram16(WR_FOCUS_WINDOW) != 0xFFFF) return 0;
+    static const uint16_t zero[] = { 0x4DC2 /* BATTLE_MODE */, 0x5D60 /* BATTLE_SWIRL_COUNTDOWN */,
+        0x4DBA /* ENEMY_HAS_BEEN_TOUCHED */, 0x5D74 /* INPUT_DISABLE_FRAME_COUNTER */,
+        0x5D9A /* PENDING_INTERACTIONS */, 0x9F3F /* PSI_TELEPORT_DESTINATION */,
+        WR_GAME_STATE + 142 /* walking_style */, WR_GAME_STATE + 144 /* special_game_state */,
+        WR_GAME_STATE + 176 /* camera_mode */, WR_GAME_STATE + 178 /* auto_scroll_frames */ };
+    for (size_t i = 0; i < sizeof zero / sizeof zero[0]; i++) if (wram16(zero[i])) return 0;
+    if (wram16(0x5E02) != wram16(0x5E04)) return 0;  /* CURRENT/NEXT_QUEUED_INTERACTION */
+    return 1;
+}
+
+static int save_here(void)
+{
+    if (!can_save_here()) return 0;
+    int slot = g_wram[WR_SAVE_SLOT];
+    memcpy(&g_wram[WR_GAME_STATE + 468], &g_wram[WR_TIMER], 4);   /* GAME_STATE::timer = TIMER */
+    static const char sig[] = "HAL Laboratory, inc.";
+    for (int c = 0; c < 2; c++) {
+        uint8_t *b = g_sram + ((slot - 1) * 2 + c) * 0x500;
+        if (memcmp(b, sig, sizeof sig - 1) != 0) { memset(b, 0, 32); memcpy(b, sig, sizeof sig - 1); }
+        memcpy(b + 32, &g_wram[WR_GAME_STATE], SAVE_GS_SIZE);
+        memcpy(b + 32 + SAVE_GS_SIZE, &g_wram[WR_PARTY_CHARS], SAVE_CHARS_SIZE);
+        memcpy(b + 32 + SAVE_GS_SIZE + SAVE_CHARS_SIZE, &g_wram[WR_EVENT_FLAGS], SAVE_FLAGS_SIZE);
+        unsigned add = 0, xo = 0;
+        for (int i = 32; i < 0x500; i += 2) { add += b[i] + b[i + 1]; xo ^= (unsigned)(b[i] | b[i + 1] << 8); }
+        b[28] = (uint8_t)add; b[29] = (uint8_t)(add >> 8);
+        b[30] = (uint8_t)xo; b[31] = (uint8_t)(xo >> 8);
+    }
+    sram_flush();
+    eb_log("save: saved here (slot %d, %d,%d)", slot, (int16_t)wram16(WR_GAME_STATE + 130), (int16_t)wram16(WR_GAME_STATE + 134));
     return 1;
 }
 
@@ -1221,6 +1373,9 @@ void hw_frame_hook(void)
         if (!checked && g_hw.frame >= 300) { checked = 1; if (g_settings.check_updates) upd_check(); }
     }
     upd_tick();
+    looks_frame(g_wide_overworld && !g_wide_indoors);
+    text_options(in_game);
+    rumble_frame();
     {
         static int last_state = -1;
         int sstate = upd_status()->state;
