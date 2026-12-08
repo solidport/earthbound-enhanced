@@ -1303,61 +1303,29 @@ static void log_writer_stop(void)
 }
 
 /* ------------------------------------------------------------- 3D view */
-/* Third and first person: the right stick (or , and . on a keyboard) turns
- * the camera in eighths of a turn, and while walking the D-pad is turned to
- * match, so Up always walks away from the camera. */
-#define WR_LEADER_DIR (0x97F5 + 138)             /* GAME_STATE::leader_direction */
+/* The game's sprites show characters facing the world's directions, so the
+ * tilted and third-person cameras always look north and the D-pad works as
+ * in the original. First person looks the way Ness faces, turning smoothly
+ * as he does (he is not drawn, so nothing looks the wrong way). */
+#define WR_LEADER_DIR (0x97F5 + 138)             /* GAME_STATE::leader_direction, 0 = up, clockwise */
 static uint16_t view3d_input(uint16_t pad)
 {
-    static const uint16_t dir_bits[8] = { J_UP, J_UP | J_RIGHT, J_RIGHT, J_DOWN | J_RIGHT, J_DOWN, J_DOWN | J_LEFT, J_LEFT, J_UP | J_LEFT };
-    static int step, was_turning, repeat;
     static float yaw;
-    const float PI4 = 0.785398163f;
-    g_v3_mode = g_settings.view3d;
-    g_v3_battle = g_settings.view3d_battle;
-    int turning = g_v3_mode == EB_VIEW_THIRD || g_v3_mode == EB_VIEW_FIRST;
-    /* start behind Ness, facing his way: when the view is turned on, and
-     * when the map comes back after a while away (loading a save, a door,
-     * a battle) */
     static int away = 1000;
+    const float PI4 = 0.785398163f, TWO_PI = 6.28318531f;
+    g_v3_mode = g_settings.view3d;
+    if (g_v3_mode != EB_VIEW_FIRST) return pad;
+    float target = (g_wram[WR_LEADER_DIR] & 7) * PI4;
     away = g_v3_ready ? 0 : away + 1;
-    if (turning && (!was_turning || (away > 20 && g_wide_overworld))) {
-        step = g_wram[WR_LEADER_DIR] & 7;
-        yaw = step * PI4;
-    }
-    was_turning = turning;
-    if (!turning) return pad;
-
-    int rot = 0;
-    for (int i = 0; i < MAX_PADS; i++) {
-        if (!pads[i]) continue;
-        int x = SDL_GameControllerGetAxis(pads[i], SDL_CONTROLLER_AXIS_RIGHTX);
-        if (x < -20000) rot = -1;
-        if (x > 20000) rot = 1;
-    }
-    const Uint8 *k = SDL_GetKeyboardState(NULL);
-    if (k[SDL_SCANCODE_COMMA]) rot = -1;
-    if (k[SDL_SCANCODE_PERIOD]) rot = 1;
-    if (!rot) repeat = 0;
-    else if (repeat-- <= 0 && g_wide_overworld && !eb_menu_active()) {
-        step = (step + rot + 8) & 7;
-        repeat = 14;                                /* held: another eighth every 14 frames */
-    }
-    float target = step * PI4, d = target - yaw;
-    while (d > 3.14159265f) d -= 6.28318531f;
-    while (d < -3.14159265f) d += 6.28318531f;
-    yaw += d * 0.25f;
-    if (yaw > 6.28318531f) yaw -= 6.28318531f;
-    if (yaw < 0) yaw += 6.28318531f;
+    if (away > 20) yaw = target;                   /* back on the map: face his way at once */
+    float d = target - yaw;
+    while (d > 3.14159265f) d -= TWO_PI;
+    while (d < -3.14159265f) d += TWO_PI;
+    yaw += d * 0.18f;
+    if (yaw >= TWO_PI) yaw -= TWO_PI;
+    if (yaw < 0) yaw += TWO_PI;
     g_v3_yaw = yaw;
-
-    /* walking (no window open): turn the D-pad with the camera */
-    if (!g_wide_overworld || wram16(WR_FOCUS_WINDOW) != 0xFFFF) return pad;
-    uint16_t dirs = pad & (J_UP | J_DOWN | J_LEFT | J_RIGHT);
-    int dir = -1;
-    for (int i = 0; i < 8; i++) if (dirs == dir_bits[i]) dir = i;
-    if (dir < 0) return pad;
-    return (uint16_t)((pad & ~(J_UP | J_DOWN | J_LEFT | J_RIGHT)) | dir_bits[(dir + step) & 7]);
+    return pad;
 }
 
 /* ----------------------------------------------------------------- audio */

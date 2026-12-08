@@ -7,14 +7,21 @@ from that frame and the game's own data.
 
 | Setting | Values |
 |---|---|
-| Walking around | Original, Tilted, Third person, First person |
-| Battles | Original, Tilted |
+| View | Original, Tilted, Third person, First person |
 | GamePad screen (Wii U) | Same as TV, Original 2D (from the next start) |
+
+The 3D view is only used while walking around. Battles, menus and story
+scenes stay exactly as they are.
 
 ## How it is drawn (`native/runtime/view3d.c`)
 
-- **Ground.** EarthBound keeps the map blocks around the camera in WRAM (the
-  widescreen sides use the same cache). Each map tile (BG1 and BG2 together,
+- **Ground.** The world map is read from the ROM the way the game's own
+  `LOAD_MAP_BLOCK` does (256 x 320 blocks of 4x4 tiles), with the tile
+  arrangements the game has in WRAM, so the view reaches 512 pixels each
+  way instead of the few blocks the game keeps loaded. Only sectors drawn
+  with the tile set now in VRAM can be shown; others become plain land
+  colour in the distance. The camera's world position is BG1's scroll with
+  the high bits from `BG1_X_POS` / `BG1_Y_POS`. Each map tile (BG1 and BG2 together,
   in mode 1 order) is decoded once and kept until its graphics change in
   VRAM (`g_vram_gen`). The ground is drawn row by row like Mode 7: a ray
   for each screen row hits the ground at one distance, so a row is a
@@ -31,23 +38,28 @@ from that frame and the game's own data.
 - **Indoors.** Rooms sit next to each other on the map with darkness in
   between: only tiles reachable from the camera's tile without crossing a
   blank tile are drawn.
-- **Haze.** The map cache reaches about 32 tiles from the camera, so the
-  ground fades into a haze (black in dark places) before that.
-- **Battles.** The battle background, as drawn, becomes a floor: its band of
-  rows is laid out into the distance (mirrored) and the enemies, text and
-  windows stay where they are.
+- **Haze and sky.** The ground fades by distance ahead of the camera into a
+  pale haze (black in dark places), so it meets the sky in a straight line.
 - **2D frames.** Screens using window or colour-maths effects (the battle
   swirl, some flashes) are shown in 2D for those frames.
 
-## Controls (third and first person)
+## Cameras and controls
 
-The right stick (or `,` and `.` on a keyboard) turns the camera an eighth
-of a turn; while walking, the D-pad turns with it, so Up always walks away
-from the camera. The camera starts behind Ness, facing his way, whenever
-the map comes back (loading, doors, after battles).
+The game's sprites show characters facing the world's directions (up is
+north). So the tilted and third-person cameras always look north, and the
+D-pad works exactly as in the original. First person looks the way Ness
+faces and turns smoothly when he does; he is not drawn, so no sprite looks
+the wrong way.
 
 ## Limits
 
 EarthBound's world is painted at an angle with no height information, so
 buildings, cliffs and trees lie flat on the ground. Tilted looks closest to
 the original; first person is the most unusual.
+
+## Testing
+
+`native/test/jittest` takes `EB_V3=n` (dumps then show the 3D picture) and
+`EB_WORLDCHK=1` (checks the ROM map lookup against the game's own map
+cache). `tools/headless` runs the real frontend with `view3d = n` in its
+settings.

@@ -1,14 +1,14 @@
 /* 3D view (milestone M4): a tilted 2.5D picture of the same game.
  *
  * Nothing about the game changes. Each frame the normal picture is drawn
- * as always (it is still what the GamePad mirror, fades and the 2D view
- * use); while the player walks around the overworld, and in battles if
- * asked, a second picture is made from the same frame:
+ * as always (the GamePad option, fades, menus, battles and story scenes use
+ * it); while the player walks around the overworld a second picture is
+ * made from the same frame:
  *
  *  - The ground: the map itself (BG1 and BG2, the layer over the player),
- *    read tile by tile from the game's own map cache around the camera
- *    (the same data the widescreen sides use), laid out as a plane and seen
- *    through a camera: tilted overhead, third person or first person.
+ *    from the game's own world map in ROM and tile arrangements in WRAM,
+ *    laid out as a plane and seen through a camera: tilted overhead, third
+ *    person (behind, looking north) or first person (facing Ness's way).
  *  - The characters: every sprite the game draws through
  *    RENDER_SPRITE_TO_OAM belongs to an entity drawn at a screen position;
  *    the hook in that routine notes it. Each entity becomes a billboard
@@ -29,7 +29,6 @@
 #include <string.h>
 
 int g_v3_mode;                 /* 0 off, 1 tilted overhead, 2 third person, 3 first person */
-int g_v3_battle;               /* battles: tilt the background */
 float g_v3_yaw;                /* camera heading, radians, 0 = north (third and first person) */
 int g_v3_capture;              /* this frame records layers and sprite owners */
 int g_v3_math;                 /* this frame used windows or colour maths */
@@ -38,8 +37,8 @@ int g_v3_leader_x, g_v3_leader_y, g_v3_have_leader;   /* last camera target (wor
 uint8_t g_v3_layer[PPU_WIDE_MAX * 224];
 uint8_t g_v3_owner[PPU_WIDE_MAX * 224];
 uint16_t g_v3_frame[PPU_WIDE_MAX * 224];
+uint8_t g_v3_rowtop[224];      /* a row has text, windows (BG3) or a sprite in front */
 
-extern int g_wide_battle;
 
 /* small maths of our own: the engine may only use library functions every
  * launcher has, and those do not include sinf/cosf/floorf/sqrtf */
@@ -84,15 +83,83 @@ void view3d_note_oam(void)
     a->frame = g_hw.frame;
 }
 
+#define GS_CAMERA_MODE (0x97F5 + 176)          /* GAME_STATE::camera_mode */
 void view3d_frame_start(void)
 {
-    g_v3_capture = g_v3_mode && (g_wide_overworld || (g_v3_battle && g_wide_battle));
+    /* only while walking around a save: not in the title screen's demo, and
+     * not while the camera is scripted (story scenes pan, follow someone
+     * else or scroll by themselves) */
+    int slot = g_wram[0xB4A1];                       /* CURRENT_SAVE_SLOT: 0 in the title demo */
+    g_v3_capture = g_v3_mode && g_wide_overworld && wram16(GS_CAMERA_MODE) == 0 && slot >= 1 && slot <= 3;
     g_v3_math = 0;
 }
 
 /* -------------------------------------------------------------- ground */
 extern const uint16_t *ppu_conv(int bright);
 uint16_t wide_map_entry(int bg, int tx, int ty);
+
+/* ------------------------------------------------- the whole world map
+ * The game keeps only the map blocks around the camera in WRAM. Further
+ * away the 3D view reads the world map from the ROM the same way
+ * LOAD_MAP_BLOCK does (blocks are 4x4 tiles; the map is 256 x 320 blocks).
+ * Only blocks drawn with the tile set now in VRAM can be shown
+ * (GLOBAL_MAP_TILESETPALETTE_DATA, per sector of 8 x 4 blocks). */
+#define ROM_TILESET_DATA 0xD7A800
+#define ROM_BLOCK_HI_A   0xD75000
+#define ROM_BLOCK_HI_B   0xD78000
+#define ROM_BLOCK_CHUNKS 0xC42F64           /* 8 pointers to the low bytes */
+#define WR_TILE_COMBO    0x436E             /* LOADED_MAP_TILE_COMBO */
+#define ARRANGEMENTS_W   0x18000            /* $7F:8000 */
+static inline uint8_t rom8(uint32_t a) { return g_rom[a & 0x3FFFFF]; }
+
+static int rom_block(int bx, int by)          /* block number, or -1: nothing to show */
+{
+    if (bx < 0 || by < 0 || bx >= 256 || by >= 320) return -1;
+    if ((rom8(ROM_TILESET_DATA + (uint32_t)((by & ~3) * 8 + (bx >> 3))) >> 3) != wram16(WR_TILE_COMBO)) return -1;
+    uint32_t y = (uint32_t)((by >> 3) << 8 | bx);
+    uint32_t hi_at = ((by & 4) ? ROM_BLOCK_HI_B : ROM_BLOCK_HI_A) + y;
+    int hi = ((rom8(hi_at) | rom8(hi_at + 1) << 8) >> ((by & 3) * 2)) & 3;
+    uint32_t cp = ROM_BLOCK_CHUNKS + (uint32_t)(by & 7) * 4;
+    uint32_t chunk = (uint32_t)(rom8(cp) | rom8(cp + 1) << 8 | rom8(cp + 2) << 16);
+    return hi << 8 | rom8(chunk + y);
+}
+
+/* tile map entry of BG1 (bg 0) or BG2 (bg 1) at world tile (tx, ty) */
+static uint16_t world_entry(int bg, int tx, int ty, int *ok)
+{
+    int b = rom_block(tx >> 2, ty >> 2);
+    if (b < 0) { *ok = 0; return 0; }
+    *ok = 1;
+    uint32_t idx = (uint32_t)b * 16 + (uint32_t)((ty & 3) * 4 + (tx & 3));
+    uint16_t e = wram16(ARRANGEMENTS_W + ((idx * 2) & 0x7FFF));
+    if (bg == 0) return e;
+    if (g_wram[0xB4EF]) return 0;               /* PHOTO_MAP_MODE */
+    return (uint16_t)(((e & 0x3FF) < 384) ? (e | 0x2000) : 0);
+}
+
+/* For tests: how many tiles around the camera the ROM lookup gets the same
+ * as the game's own cache. */
+/* BG1's scroll is the camera's world position, but only its low 10 bits
+ * reach the PPU: the full position is in BG1_X_POS / BG1_Y_POS. */
+static int world_scroll(int reg, uint32_t full_at)
+{
+    int full = (int16_t)wram16(full_at), w = (full & ~0x3FF) | (reg & 0x3FF);
+    if (w - full > 512) w -= 1024;
+    if (w - full < -512) w += 1024;
+    return w;
+}
+#define BG1_X_POS 0x0031
+#define BG1_Y_POS 0x0033
+
+int view3d_check_world(int *total)
+{
+    int left = world_scroll(g_ppu.hofs[0], BG1_X_POS) >> 3, top = world_scroll(g_ppu.vofs[0], BG1_Y_POS) >> 3, same = 0, n = 0, ok;
+    for (int ty = top; ty < top + 28; ty++)
+        for (int tx = left; tx < left + 32; tx++, n++)
+            same += world_entry(0, tx, ty, &ok) == wide_map_entry(0, tx, ty) && ok;
+    *total = n;
+    return same;
+}
 
 static uint16_t chr1, chr2;
 static int bg2_on;
@@ -154,8 +221,8 @@ static const uint8_t *decoded(uint16_t e1, uint16_t e2)
 }
 
 /* The map tiles around the camera, looked up once per frame when first
- * needed. A window of TW x TW tiles. */
-#define TW 64
+ * needed: a window of TW x TW tiles (512 pixels each way from the camera). */
+#define TW 128
 static const uint8_t *tptr[TW * TW];
 static uint32_t tstamp[TW * TW];
 static int tw_x0, tw_y0;                  /* world tile at the window's corner */
@@ -167,7 +234,9 @@ static const uint8_t *tile_pixels(int tx, int ty)
     if ((unsigned)i >= TW || (unsigned)j >= TW) return NULL;
     int n = j * TW + i;
     if (tstamp[n] != tframe) {
-        tptr[n] = decoded(wide_map_entry(0, tx, ty), bg2_on ? wide_map_entry(1, tx, ty) : 0);
+        int ok1, ok2 = 1;
+        uint16_t e1 = world_entry(0, tx, ty, &ok1), e2 = bg2_on ? world_entry(1, tx, ty, &ok2) : 0;
+        tptr[n] = ok1 ? decoded(e1, e2) : NULL;
         tstamp[n] = tframe;
     }
     return tptr[n];
@@ -175,45 +244,50 @@ static const uint8_t *tile_pixels(int tx, int ty)
 
 static int tile_blank(const uint8_t *p)
 {
+    if (!p) return 1;
     for (int k = 0; k < 64; k++) if (p[k] && (g_ppu.cgram[p[k]] & 0x7FFF)) return 0;
     return 1;
 }
 
 /* -------------------------------------------------------------- rooms */
 /* Indoors: tiles reachable from the camera's tile without crossing a wholly
- * blank tile (inside the tile window). Worked out again when the camera
- * moves to another tile, or every 16 frames (doors open, rooms light up). */
-static uint8_t room[TW * TW];             /* 1 = part of the room */
+ * blank tile, within RW x RW tiles around the camera. Worked out again when
+ * the camera moves to another tile, or every 16 frames (doors open). */
+#define RW 64
+static uint8_t room[RW * RW];             /* 1 = part of the room */
+static int rw_x0, rw_y0;
 
 static void build_room(int ctx, int cty)
 {
-    static uint16_t stack[TW * TW];
-    static int last_x = -99999, last_y, last_frame;
-    if (ctx == last_x && cty == last_y && tframe - (uint32_t)last_frame < 16) return;
-    last_x = ctx; last_y = cty; last_frame = (int)tframe;
-    static uint8_t tblank[TW * TW];
+    static uint16_t stack[RW * RW];
+    static uint8_t tblank[RW * RW];
+    static int last_x = -99999, last_y;
+    static uint32_t last_frame;
+    if (ctx == last_x && cty == last_y && tframe - last_frame < 16) return;
+    last_x = ctx; last_y = cty; last_frame = tframe;
+    rw_x0 = ctx - RW / 2; rw_y0 = cty - RW / 2;
     memset(room, 0, sizeof room);
-    for (int j = 0; j < TW; j++)
-        for (int i = 0; i < TW; i++) tblank[j * TW + i] = (uint8_t)tile_blank(tile_pixels(tw_x0 + i, tw_y0 + j));
-    int start = (cty - tw_y0) * TW + (ctx - tw_x0), sp = 0;
+    for (int j = 0; j < RW; j++)
+        for (int i = 0; i < RW; i++) tblank[j * RW + i] = (uint8_t)tile_blank(tile_pixels(rw_x0 + i, rw_y0 + j));
+    int start = (RW / 2) * RW + RW / 2, sp = 0;
     if (tblank[start]) {                       /* standing on a dark tile: look a little around */
         int found = 0;
         for (int d = 1; d < 4 && !found; d++)
             for (int k = 0; k < 4 && !found; k++) {
-                int i = (ctx - tw_x0) + (k == 0 ? d : k == 1 ? -d : 0), j = (cty - tw_y0) + (k == 2 ? d : k == 3 ? -d : 0);
-                if (i >= 0 && j >= 0 && i < TW && j < TW && !tblank[j * TW + i]) { start = j * TW + i; found = 1; }
+                int i = RW / 2 + (k == 0 ? d : k == 1 ? -d : 0), j = RW / 2 + (k == 2 ? d : k == 3 ? -d : 0);
+                if (!tblank[j * RW + i]) { start = j * RW + i; found = 1; }
             }
         if (!found) return;
     }
     room[start] = 1;
     stack[sp++] = (uint16_t)start;
     while (sp) {
-        int p = stack[--sp], i = p % TW, j = p / TW;
+        int p = stack[--sp], i = p % RW, j = p / RW;
         static const int di[4] = { 1, -1, 0, 0 }, dj[4] = { 0, 0, 1, -1 };
         for (int k = 0; k < 4; k++) {
             int ni = i + di[k], nj = j + dj[k];
-            if (ni < 0 || nj < 0 || ni >= TW || nj >= TW) continue;
-            int q = nj * TW + ni;
+            if (ni < 0 || nj < 0 || ni >= RW || nj >= RW) continue;
+            int q = nj * RW + ni;
             if (room[q] || tblank[q]) continue;
             room[q] = 1;
             stack[sp++] = (uint16_t)q;
@@ -222,12 +296,14 @@ static void build_room(int ctx, int cty)
 }
 
 /* ------------------------------------------------------------ cameras */
+/* height above the ground, distance behind the target, pitch (radians down
+ * from level), focal length (pixels), screen row of the target */
 typedef struct { float height, back, pitch, focal, cy; } camera_t;
 static const camera_t cams[4] = {
     { 0, 0, 0, 0, 0 },
     { 230.0f, 160.0f, 0.96f, 280.0f, 128.0f },      /* tilted overhead: ~55 degrees */
-    { 105.0f, 150.0f, 0.58f, 240.0f, 150.0f },      /* third person: behind and above */
-    { 30.0f, 2.0f, 0.24f, 170.0f, 100.0f },         /* first person, eye height */
+    { 120.0f, 170.0f, 0.52f, 250.0f, 150.0f },      /* third person: behind and above, looking north */
+    { 34.0f, 0.0f, 0.20f, 170.0f, 104.0f },         /* first person, eye height, facing Ness's way */
 };
 
 /* c blended towards f: k 0..256, 256 = c unchanged */
@@ -238,14 +314,11 @@ static inline uint16_t mix565(uint16_t c, uint16_t f, int k)
     int b = ((c & 31) * k + (f & 31) * (256 - k)) >> 8;
     return (uint16_t)(r << 11 | g << 5 | b);
 }
-static inline uint16_t fade565(uint16_t c, int k)  /* k 0..256: 256 = unchanged */
-{
-    int r = (c >> 11) * k >> 8, g = ((c >> 5) & 63) * k >> 8, b = (c & 31) * k >> 8;
-    return (uint16_t)(r << 11 | g << 5 | b);
-}
 
 /* ------------------------------------------------------------- frame */
 #define MAX_GROUPS 64
+#define GS_LEADER_X (0x97F5 + 130)                 /* GAME_STATE::leader_x_coord */
+#define GS_LEADER_Y (0x97F5 + 134)
 typedef struct { int bx, by, x0, y0, x1, y1; float depth, sx, sy, scale; int leader; } group_t;
 
 static void overworld(int M, int lines)
@@ -258,12 +331,13 @@ static void overworld(int M, int lines)
     chr1 = (uint16_t)((bgsc & 0x0F) << 12);
     chr2 = (uint16_t)((bgsc >> 4) << 12);
     bg2_on = (g_ppu.reg[0x2C] & 2) != 0;
-    int hofs = g_ppu.hofs[0], vofs = g_ppu.vofs[0];
+    int hofs = world_scroll(g_ppu.hofs[0], BG1_X_POS), vofs = world_scroll(g_ppu.vofs[0], BG1_Y_POS);
 
     /* which OAM buffer is on screen, and the entity of each sprite */
     int buf = memcmp(g_ppu.oam, &g_wram[OAM1], 0x200) == 0 ? 0 : memcmp(g_ppu.oam, &g_wram[OAM2], 0x200) == 0 ? 1 : -1;
     static group_t gr[MAX_GROUPS];
-    int8_t gid[128];
+    int8_t gid[256];                                 /* by OAM index; 128-255 (no sprite) stay -1 */
+    memset(gid, -1, sizeof gid);
     int ng = 0;
     for (int i = 0; i < 128; i++) {
         gid[i] = -1;
@@ -279,103 +353,149 @@ static void overworld(int M, int lines)
         }
         gid[i] = (int8_t)g;
     }
-    for (int y = 0; y < lines; y++) {
-        const uint8_t *own = g_v3_owner + (size_t)y * W;
-        for (int x = 0; x < W; x++) {
-            if (own[x] == 0xFF || gid[own[x]] < 0) continue;
-            group_t *g = &gr[gid[own[x]]];
-            if (x < g->x0) g->x0 = x;
-            if (x > g->x1) g->x1 = x;
-            if (y < g->y0) g->y0 = y;
-            if (y > g->y1) g->y1 = y;
+
+    /* each entity's box: its sprites' rectangles in the 2D picture */
+    {
+        static const uint8_t sizes[8][2][2] = {
+            {{8,8},{16,16}}, {{8,8},{32,32}}, {{8,8},{64,64}}, {{16,16},{32,32}},
+            {{16,16},{64,64}}, {{32,32},{64,64}}, {{16,32},{32,64}}, {{16,32},{32,32}} };
+        uint8_t obsel = g_ppu.reg[0x01];
+        for (int i = 0; i < 128; i++) {
+            if (gid[i] < 0) continue;
+            const uint8_t *o = &g_ppu.oam[i * 4];
+            uint8_t hi = (uint8_t)(g_ppu.oam[0x200 + i / 4] >> ((i & 3) * 2));
+            int sx = o[0] | ((hi & 1) << 8);
+            if (sx >= 256 + M) sx -= 512;
+            const uint8_t *sz = sizes[(obsel >> 5) & 7][(hi >> 1) & 1];
+            int x0 = sx + M, y0 = o[1] - 1, x1 = x0 + sz[0] - 1, y1 = y0 + sz[1] - 1;
+            if (y0 >= 224) { y0 -= 256; y1 -= 256; }     /* starts above the top */
+            if (x0 < 0) x0 = 0;
+            if (y0 < 0) y0 = 0;
+            if (x1 > W - 1) x1 = W - 1;
+            if (y1 > lines - 1) y1 = lines - 1;
+            if (x0 > x1 || y0 > y1) continue;
+            group_t *G = &gr[gid[i]];
+            if (x0 < G->x0) G->x0 = x0;
+            if (x1 > G->x1) G->x1 = x1;
+            if (y0 < G->y0) G->y0 = y0;
+            if (y1 > G->y1) G->y1 = y1;
         }
     }
 
-    /* camera target: the entity nearest the middle of the 2D picture (the
-     * game keeps its camera on the party leader) */
-    int lead = -1, best = 48 * 48;
+    /* camera target: the party leader (the entity the game's camera follows,
+     * GAME_STATE's leader position), or the middle of the picture */
+    float tx = (float)(hofs + 128), ty = (float)(vofs + 112);
+    int lx = (int16_t)wram16(GS_LEADER_X), ly = (int16_t)wram16(GS_LEADER_Y);
+    if (lx - (hofs + 128) < 200 && lx - (hofs + 128) > -200 && ly - (vofs + 112) < 200 && ly - (vofs + 112) > -200) {
+        tx = (float)lx; ty = (float)ly;
+    }
+    int lead = -1, best = 24 * 24;
     for (int g = 0; g < ng; g++) {
         if (gr[g].x1 < 0) continue;
-        int dx = gr[g].bx + M - W / 2, dy = gr[g].by - 112;
+        int dx = hofs + gr[g].bx - (int)tx, dy = vofs + gr[g].by - (int)ty;
         if (dx * dx + dy * dy < best) { best = dx * dx + dy * dy; lead = g; }
     }
-    float tx = (float)(hofs + 128), ty = (float)(vofs + 112);
-    if (lead >= 0) { tx = (float)(hofs + gr[lead].bx); ty = (float)(vofs + gr[lead].by); gr[lead].leader = 1; }
+    if (lead >= 0) gr[lead].leader = 1;
     g_v3_leader_x = (int)tx; g_v3_leader_y = (int)ty; g_v3_have_leader = lead >= 0;
 
     const camera_t *cm = &cams[g_v3_mode];
-    float yaw = g_v3_mode == 1 ? 0.0f : g_v3_yaw;
-    float fx = v3_sin(yaw), fy = -v3_cos(yaw);            /* forward on the ground */
-    float rx = v3_cos(yaw), ry = v3_sin(yaw);             /* right */
+    float yaw = g_v3_mode == 3 ? g_v3_yaw : 0.0f;
+    float fx = v3_sin(yaw), fy = -v3_cos(yaw);        /* forward on the ground */
+    float rx = v3_cos(yaw), ry = v3_sin(yaw);         /* right */
     float cp = v3_cos(cm->pitch), spch = v3_sin(cm->pitch);
     float camx = tx - fx * cm->back, camy = ty - fy * cm->back, H = cm->height;
     float F = cm->focal, cx = W / 2.0f, cy = cm->cy;
 
-    /* indoors: just this room */
-    int indoors = g_wide_indoors;
     tframe = g_hw.frame + 1;
     tw_x0 = ((int)tx >> 3) - TW / 2;
     tw_y0 = ((int)ty >> 3) - TW / 2;
+    int indoors = g_wide_indoors;
     if (indoors) build_room((int)tx >> 3, (int)ty >> 3);
-    const float R0 = indoors ? 240.0f : 150.0f, R1 = indoors ? 250.0f : 212.0f;   /* fog: from R0 to R1 */
-    const int r0sq = (int)(R0 * R0), r1sq = (int)(R1 * R1);
-    /* distance haze: a deep blue outdoors (dimmed with the screen), none indoors */
+    /* haze by distance ahead of the camera, so it meets the ground in a
+     * straight line; the map reaches 512 pixels each way */
+    const float D0 = indoors ? 300.0f : 260.0f, D1 = indoors ? 320.0f : 470.0f;
     int dark = indoors;
-    if (!dark) {                                        /* a dark place (house without the indoor flag, night): no blue haze */
+    if (!dark) {                                        /* a dark place (night, a house without the indoor flag) */
         int black = 0, n = 0;
         for (int i = 0; i < W * lines; i += 7, n++) black += src[i] == 0;
         dark = black * 4 > n;
     }
-    uint16_t fog = dark ? 0 : conv[(14 << 10) | (6 << 5) | 3];
+    /* daylight haze: a pale sky blue; at night or in the dark: black */
+    uint16_t fog = dark ? 0 : conv[(31 << 10) | (26 << 5) | 21];
+    uint16_t sky_top = dark ? 0 : conv[(28 << 10) | (17 << 5) | 10];
 
+    /* ground the game has no tiles in VRAM for (another tile set, the
+     * world's edge): the picture's average ground colour, a little muted */
+    uint16_t land = fog;
+    if (!dark) {
+        int r = 0, g = 0, b = 0, n = 0;
+        for (int i = 0; i < W * lines; i += 13) {
+            if (g_v3_layer[i] > 1) continue;
+            uint16_t c = src[i];
+            r += c >> 11; g += (c >> 5) & 63; b += c & 31; n++;
+        }
+        if (n > 50) land = mix565((uint16_t)((r / n) << 11 | (g / n) << 5 | (b / n)), fog, 200);
+    }
+    /* this frame's palette, as screen colours */
+    uint16_t pal[256];
+    for (int i = 0; i < 256; i++) pal[i] = conv[g_ppu.cgram[i] & 0x7FFF];
     /* ground, row by row */
+    float horizon = cy - F * spch / cp;
     for (int y = 0; y < lines; y++) {
         uint16_t *out = g_v3_frame + (size_t)y * W;
         float vy = (y - cy) / F;
         float dz = -spch - vy * cp;                     /* ray's downward slope */
         float along = cp - vy * spch;                   /* forward part of the ray */
-        if (dz >= -0.002f) {                            /* above the horizon: night sky, darker upwards */
-            int k = (int)(cy - F * spch / cp) - y;      /* rows above the horizon */
-            uint16_t sky = k >= 80 ? 0 : fade565(fog, (80 - k) * 256 / 80);
+        float t = dz < -0.0005f ? H / -dz : 1e9f;
+        float dist = t * along;                         /* distance ahead of the camera */
+        if (dist >= D1) {                               /* haze, then a dark sky above */
+            int k = (int)(horizon - y);
+            uint16_t sky = k <= 0 ? fog : k >= 90 ? sky_top : mix565(fog, sky_top, (90 - k) * 256 / 90);
             for (int x = 0; x < W; x++) out[x] = sky;
             continue;
         }
-        float t = H / -dz;
+        int haze = dist > D0 ? (int)(256.0f * (D1 - dist) / (D1 - D0)) : 256;
         float gx0 = camx + t * (fx * along + rx * (0 - cx) / F), gy0 = camy + t * (fy * along + ry * (0 - cx) / F);
-        /* fixed point (16.16) steps along the row */
         int32_t gx = (int32_t)(gx0 * 65536.0f), gy = (int32_t)(gy0 * 65536.0f);
         int32_t sx = (int32_t)(t * rx / F * 65536.0f), sy = (int32_t)(t * ry / F * 65536.0f);
-        int32_t ttx = (int32_t)(tx * 65536.0f), tty = (int32_t)(ty * 65536.0f);
         int last_tx = 1 << 30, last_ty = 0;
         const uint8_t *tp = NULL;
         int inroom = 1;
-        /* the distance from the target grows towards the row's ends: if
-         * both ends are short of the haze, the whole row is */
-        int32_t ex = gx + sx * (W - 1), ey = gy + sy * (W - 1);
-        int e0x = (gx - ttx) >> 16, e0y = (gy - tty) >> 16, e1x = (ex - ttx) >> 16, e1y = (ey - tty) >> 16;
-        int clear = e0x * e0x + e0y * e0y < r0sq && e1x * e1x + e1y * e1y < r0sq;
-        const uint16_t *cg = g_ppu.cgram;
-        for (int x = 0; x < W; x++, gx += sx, gy += sy) {
-            int d2 = 0;
-            if (!clear) {
-                int ddx = (gx - ttx) >> 16, ddy = (gy - tty) >> 16;
-                d2 = ddx * ddx + ddy * ddy;
-                if (d2 >= r1sq) { out[x] = fog; continue; }
-            }
-            int wx = gx >> 16, wy = gy >> 16, ctx2 = wx >> 3, cty2 = wy >> 3;
-            if (ctx2 != last_tx || cty2 != last_ty) {        /* a new tile */
-                last_tx = ctx2; last_ty = cty2;
-                tp = tile_pixels(ctx2, cty2);
-                if (indoors) {
-                    int ti = ctx2 - tw_x0, tj = cty2 - tw_y0;
-                    inroom = (unsigned)ti < TW && (unsigned)tj < TW && room[tj * TW + ti];
+        uint16_t blank = dark ? 0 : land;
+        if (sy == 0) {
+            /* camera facing north (tilted, third person): the row is one map
+             * row, so only x moves */
+            int wy = gy >> 16, cty2 = wy >> 3, row = (wy & 7) * 8;
+            for (int x = 0; x < W; x++, gx += sx) {
+                int wx = gx >> 16, ctx2 = wx >> 3;
+                if (ctx2 != last_tx) {
+                    last_tx = ctx2;
+                    tp = tile_pixels(ctx2, cty2);
+                    if (indoors) {
+                        int ti = ctx2 - rw_x0, tj = cty2 - rw_y0;
+                        inroom = (unsigned)ti < RW && (unsigned)tj < RW && room[tj * RW + ti];
+                    }
+                    if (!inroom) tp = NULL;
                 }
+                out[x] = tp ? pal[tp[row + (wx & 7)]] : (inroom ? blank : 0);
             }
-            if (!inroom) { out[x] = 0; continue; }
-            uint16_t c = tp ? conv[cg[tp[(wy & 7) * 8 + (wx & 7)]] & 0x7FFF] : fog;
-            if (d2 > r0sq) c = mix565(c, fog, (r1sq - d2) * 256 / (r1sq - r0sq));
-            out[x] = c;
+        } else {
+            for (int x = 0; x < W; x++, gx += sx, gy += sy) {
+                int wx = gx >> 16, wy = gy >> 16, ctx2 = wx >> 3, cty2 = wy >> 3;
+                if (ctx2 != last_tx || cty2 != last_ty) {        /* a new tile */
+                    last_tx = ctx2; last_ty = cty2;
+                    tp = tile_pixels(ctx2, cty2);
+                    if (indoors) {
+                        int ti = ctx2 - rw_x0, tj = cty2 - rw_y0;
+                        inroom = (unsigned)ti < RW && (unsigned)tj < RW && room[tj * RW + ti];
+                    }
+                    if (!inroom) tp = NULL;
+                }
+                out[x] = tp ? pal[tp[(wy & 7) * 8 + (wx & 7)]] : (inroom ? blank : 0);
+            }
         }
+        if (haze < 256)
+            for (int x = 0; x < W; x++) out[x] = mix565(out[x], fog, haze);
     }
 
     /* billboards, far to near */
@@ -387,13 +507,11 @@ static void overworld(int M, int lines)
         float px = (float)(hofs + G->bx) - camx, py = (float)(vofs + G->by) - camy;
         float a = px * fx + py * fy, b = px * rx + py * ry;
         float zc = a * cp + H * spch, yc = a * spch - H * cp;
-        if (zc < 8.0f) continue;
+        if (zc < 8.0f || a >= D1) continue;
         G->depth = zc;
         G->scale = F / zc;
         G->sx = cx + b * G->scale;
         G->sy = cy - yc * G->scale;
-        float d2 = (px + camx - tx) * (px + camx - tx) + (py + camy - ty) * (py + camy - ty);
-        if (d2 >= R1 * R1) continue;
         order[n++] = g;
     }
     for (int i = 1; i < n; i++)                         /* insertion sort, far first */
@@ -402,107 +520,42 @@ static void overworld(int M, int lines)
         group_t *G = &gr[order[k]];
         float s = G->scale;
         int ax = G->bx + M, ay = G->by;
-        /* destination box */
-        int dx0 = ifloor(G->sx + (G->x0 - ax) * s), dx1 = (int)(float)iceil(G->sx + (G->x1 + 1 - ax) * s);
-        int dy0 = ifloor(G->sy + (G->y0 - ay) * s), dy1 = (int)(float)iceil(G->sy + (G->y1 + 1 - ay) * s);
+        int dx0 = ifloor(G->sx + (G->x0 - ax) * s), dx1 = iceil(G->sx + (G->x1 + 1 - ax) * s);
+        int dy0 = ifloor(G->sy + (G->y0 - ay) * s), dy1 = iceil(G->sy + (G->y1 + 1 - ay) * s);
         if (dx0 < 0) dx0 = 0;
         if (dy0 < 0) dy0 = 0;
         if (dx1 > W) dx1 = W;
         if (dy1 > lines) dy1 = lines;
-        float inv = 1.0f / s;
+        /* source steps in 16.16 */
+        int32_t inv = (int32_t)(65536.0f / s);
+        int32_t sx0 = (int32_t)(((float)dx0 + 0.5f - G->sx) / s * 65536.0f) + (ax << 16);
         for (int y = dy0; y < dy1; y++) {
-            int syy = ay + ifloor((y + 0.5f - G->sy) * inv);
+            int syy = ay + ifloor((y + 0.5f - G->sy) / s);
             if (syy < G->y0 || syy > G->y1) continue;
             const uint8_t *own = g_v3_owner + (size_t)syy * W;
             const uint16_t *srow = src + (size_t)syy * W;
             uint16_t *out = g_v3_frame + (size_t)y * W;
-            for (int x = dx0; x < dx1; x++) {
-                int sxx = ax + ifloor((x + 0.5f - G->sx) * inv);
-                if (sxx < G->x0 || sxx > G->x1) continue;
-                uint8_t o = own[sxx];
+            int32_t sxx = sx0;
+            for (int x = dx0; x < dx1; x++, sxx += inv) {
+                int ix = sxx >> 16;
+                if (ix < G->x0 || ix > G->x1) continue;
+                uint8_t o = own[ix];
                 if (o == 0xFF || gid[o] != order[k]) continue;
-                out[x] = srow[sxx];
+                out[x] = srow[ix];
             }
         }
     }
 
     /* on top, where they were: windows and text (BG3), other sprites */
     for (int y = 0; y < lines; y++) {
+        if (!g_v3_rowtop[y]) continue;                  /* nothing but ground and characters on this row */
         const uint8_t *lay = g_v3_layer + (size_t)y * W, *own = g_v3_owner + (size_t)y * W;
         const uint16_t *srow = src + (size_t)y * W;
         uint16_t *out = g_v3_frame + (size_t)y * W;
         for (int x = 0; x < W; x++) {
-            if (lay[x] == 2 || (lay[x] == 4 && own[x] != 0xFF && gid[own[x]] < 0)) out[x] = srow[x];
+            uint8_t l = lay[x];
+            if (l == 2 || (l == 4 && gid[own[x]] < 0)) out[x] = srow[x];
         }
-    }
-    g_v3_ready = 1;
-}
-
-/* Battles: the background (BG1 and BG2 as the game drew them, with all
- * their waves and colour cycling) becomes a floor stretching away to a dark
- * horizon; enemies, text and windows stay where they are. Many backgrounds
- * are a band with black above and below: the band is what is laid out,
- * repeated (mirrored) into the distance. */
-static inline int is_bg(uint8_t l) { return l <= 1 || l == 5; }
-
-static void battle(int M, int lines)
-{
-    int W = 256 + 2 * M;
-    const uint16_t *src = M ? g_frame_wide : g_frame;
-    /* the background band: rows where the background shows and is not black */
-    int top = -1, bot = -1, run0 = -1, best = 0;
-    for (int y = 0; y <= lines; y++) {
-        int lit = 0;
-        if (y < lines) {
-            const uint8_t *lay = g_v3_layer + (size_t)y * W;
-            const uint16_t *row = src + (size_t)y * W;
-            for (int x = M; x < M + 256; x += 4) lit += is_bg(lay[x]) && row[x] != 0;
-        }
-        if (y < lines && lit >= 16) { if (run0 < 0) run0 = y; }
-        else if (run0 >= 0) { if (y - run0 > best) { best = y - run0; top = run0; bot = y - 1; } run0 = -1; }
-    }
-    if (best < 16) return;                                   /* nothing to lay out: 2D */
-    int h = bot - top + 1;
-    const float pitch = 0.42f, F = 230.0f, H = 120.0f, cy = 150.0f;
-    float cp = v3_cos(pitch), spch = v3_sin(pitch), cx = W / 2.0f;
-    float dmin = 0;
-    {   /* ground distance seen at the bottom row */
-        float vy = (lines - 1 - cy) / F, dz = -spch - vy * cp;
-        dmin = H / -dz * (cp - vy * spch);
-    }
-    for (int y = 0; y < lines; y++) {
-        uint16_t *out = g_v3_frame + (size_t)y * W;
-        float vy = (y - cy) / F;
-        float dz = -spch - vy * cp, along = cp - vy * spch;
-        if (dz >= -0.002f) { for (int x = 0; x < W; x++) out[x] = 0; continue; }
-        float t = H / -dz, dist = t * along - dmin;
-        int fade = dist > 420.0f ? 0 : dist > 220.0f ? (int)(256.0f * (420.0f - dist) / 200.0f) : 256;
-        if (!fade) { for (int x = 0; x < W; x++) out[x] = 0; continue; }
-        int v = (int)dist % (2 * h);
-        if (v >= h) v = 2 * h - 1 - v;
-        int sy = bot - v;
-        const uint16_t *srow = src + (size_t)sy * W;
-        const uint8_t *lay = g_v3_layer + (size_t)sy * W;
-        float u0 = 128.0f + t * (0 - cx) / F, du = t / F;
-        for (int x = 0; x < W; x++) {
-            int u = ifloor(u0 + du * x);
-            u = ((u % 256) + 256) % 256 + M;                  /* battle backgrounds repeat every 256 */
-            uint16_t c = srow[u];
-            if (!is_bg(lay[u])) {                              /* covered in 2D (an enemy): nearest background */
-                c = 0;
-                for (int k = 1; k < 32; k++) {
-                    if (u - k >= 0 && is_bg(lay[u - k])) { c = srow[u - k]; break; }
-                    if (u + k < W && is_bg(lay[u + k])) { c = srow[u + k]; break; }
-                }
-            }
-            out[x] = fade < 256 ? fade565(c, fade) : c;
-        }
-    }
-    for (int y = 0; y < lines; y++) {                           /* enemies, text and windows on top */
-        const uint8_t *lay = g_v3_layer + (size_t)y * W;
-        const uint16_t *srow = src + (size_t)y * W;
-        uint16_t *out = g_v3_frame + (size_t)y * W;
-        for (int x = 0; x < W; x++) if (!is_bg(lay[x])) out[x] = srow[x];
     }
     g_v3_ready = 1;
 }
@@ -512,12 +565,8 @@ void view3d_frame_end(int M, int lines)
     g_v3_ready = 0;
     if (!g_v3_capture) return;
     if (g_ppu.reg[0x00] & 0x80) return;                         /* screen off */
-    if (g_wide_overworld) {
-        if (g_v3_math) return;                                  /* swirl, flashes: 2D this frame */
-        overworld(M, lines);
-    } else if (g_wide_battle && g_v3_battle) {
-        battle(M, lines);
-    }
+    if (g_v3_math) return;                                      /* swirl, flashes: 2D this frame */
+    overworld(M, lines);
     if (g_v3_ready)                                             /* the last line, never drawn */
         memset(g_v3_frame + (size_t)lines * (256 + 2 * M), 0, (size_t)(256 + 2 * M) * 2);
 }

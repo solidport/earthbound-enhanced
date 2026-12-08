@@ -37,7 +37,6 @@ typedef struct {
     int save_logs;      /* write logs/latest.log, 0/1 */
     int save_page;      /* save page shown on the file screen, 1..8 (saves.c); 0 = not set yet */
     int view3d;         /* EB_VIEW_*: the 3D view while walking around */
-    int view3d_battle;  /* battles: 0 flat, 1 tilted background */
     int gamepad_view;   /* Wii U: 0 GamePad shows the TV picture, 1 the original 2D view (from the next start) */
 } eb_settings;
 

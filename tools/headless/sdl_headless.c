@@ -2,7 +2,7 @@
  * runs headless for testing: no window, no sound, keyboard driven by a
  * script, and the presented pictures written to disk. Development only.
  *
- *   EB_KEYS="frames:keys,..."  keys held per presented frame (M=F1 menu, C/P=turn camera, X=A Z=B
+ *   EB_KEYS="frames:keys,..."  keys held per presented frame (M=F1 menu, X=A Z=B
  *                               Q=L W=R U D L R arrows, E=Start), "-" none
  *   EB_SHOTS="from,every,dir"  write presented frame n (n>=from, every N) as PPM
  *   EB_FRAMES=n                 quit after n presented frames
@@ -57,8 +57,6 @@ static void set_keys(unsigned n)
                 case 'R': keys[SDL_SCANCODE_RIGHT] = 1; break;
                 case 'E': keys[SDL_SCANCODE_RETURN] = 1; break;
                 case 'M': f1_step = i; break;
-                case 'C': keys[SDL_SCANCODE_COMMA] = 1; break;    /* 3D view: turn left */
-                case 'P': keys[SDL_SCANCODE_PERIOD] = 1; break;   /* 3D view: turn right */
                 default: break;
             }
             return;

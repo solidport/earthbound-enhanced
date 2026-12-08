@@ -335,6 +335,7 @@ void ppu_render_line(int y)
         if (g_v3_capture && y < 224) {
             memset(g_v3_layer + (size_t)(y - 1) * (size_t)W, 5, (size_t)W);
             memset(g_v3_owner + (size_t)(y - 1) * (size_t)W, 0xFF, (size_t)W);
+            g_v3_rowtop[y - 1] = 0;
         }
         memset(out, 0, (size_t)W * 2);
         if (M) memset(&g_frame[(y - 1) * 256], 0, 256 * 2);
@@ -373,6 +374,7 @@ void ppu_render_line(int y)
     uint8_t *cap_layer = NULL;
     if (g_v3_capture) {
         cap_layer = g_v3_layer + (size_t)(y - 1) * (size_t)W;
+        g_v3_rowtop[y - 1] = 0;
         uint8_t *own = g_v3_owner + (size_t)(y - 1) * (size_t)W;
         for (int x = 0; x < W; x++) own[x] = obj_col[x] ? obj_idx[x] : 0xFF;
         g_v3_math |= (cgadsub & 0x3F) || win_used[5] || (tmw & 0x1F);
@@ -382,7 +384,9 @@ void ppu_render_line(int y)
 
     if (!(cgadsub & 0x3F) && clip_mode == 0) {       /* no colour maths: the common case */
         if (cap_layer) {
-            for (int x = 0; x < W; x++) { int l = pick(mp, x); cap_layer[x] = (uint8_t)l; out[x] = conv[layer_color(l, x) & 0x7FFF]; }
+            int top = 0;
+            for (int x = 0; x < W; x++) { int l = pick(mp, x); cap_layer[x] = (uint8_t)l; top |= l == 2 || l == 4; out[x] = conv[layer_color(l, x) & 0x7FFF]; }
+            g_v3_rowtop[y - 1] = (uint8_t)top;
         } else {
             for (int x = 0; x < W; x++) out[x] = conv[layer_color(pick(mp, x), x) & 0x7FFF];
         }
@@ -399,7 +403,7 @@ void ppu_render_line(int y)
         const uint8_t *cwin = win_used[5] ? win_mask[5] : NULL;
         for (int x = 0; x < W; x++) {
             int layer = pick(mp, x);
-            if (cap_layer) cap_layer[x] = (uint8_t)layer;
+            if (cap_layer) { cap_layer[x] = (uint8_t)layer; if (layer == 2 || layer == 4) g_v3_rowtop[y - 1] = 1; }
             uint16_t c = layer_color(layer, x);
             int math_ok = layer == 4 ? obj_math[x] : 1;
             int in_cwin = cwin ? cwin[x] : 0;

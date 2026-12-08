@@ -1,8 +1,39 @@
 # Changelog
 
-All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
-bumps the last number. Each release's notes on GitHub are taken from its
+All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
+the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
+
+## [0.5.0] - 2026-12-09
+The 3D view milestone (M4).
+### Changed
+- **Seeing far.** The 3D view now reads the world map from the game itself,
+  so it reaches about 60 tiles in every direction (it used to stop at the
+  few blocks the game keeps loaded). The ground fades into a pale haze
+  that meets a sky in a straight horizon, instead of the dark arc at the
+  top of the screen. In dark places the haze is black.
+- **Third person looks north.** EarthBound's sprites face the world's
+  directions, so a turning camera made Ness face the wrong way on screen
+  (Left walked him "up", and so on). The third-person camera now stays
+  behind Ness facing north, and the D-pad works as in the original.
+  Turning with the right stick is gone.
+- **First person** now looks the way Ness faces and turns smoothly when
+  he does.
+- **Battles and story scenes stay as they are.** The tilted battle floor
+  is removed. The 3D view is used only while walking around a save, not
+  in the title demo or while the game is moving the camera itself.
+- The menu page is simpler: **Enhanced Options > 3D view > View**
+  (Original, Tilted, Third person, First person), plus **GamePad screen**
+  on Wii U.
+- **Faster:** building the 3D picture takes about a third less work than in 0.4.39.
+  Map rows are drawn in one sweep when the camera faces north, the
+  palette is converted once per frame, and sprites are boxed from their
+  sprite data instead of by scanning the picture.
+### Checked
+- With the 3D view off, the picture is identical to before, frame by frame
+  (intro, Onett, a house, Giant's Step and a battle).
+- Ran the 3D views with address and undefined-behaviour checks over towns,
+  caves, houses and battles: no faults in the new code.
 
 ## [0.4.39] - 2026-12-09
 ### Added

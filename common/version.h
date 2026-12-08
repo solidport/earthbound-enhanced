@@ -4,8 +4,8 @@
 /* Bumped on every release; the auto-updater (M2) compares this with the
  * latest GitHub release tag. */
 #define EB_VERSION_MAJOR 0
-#define EB_VERSION_MINOR 4
-#define EB_VERSION_PATCH 39
-#define EB_VERSION_STRING "0.4.39"
+#define EB_VERSION_MINOR 5
+#define EB_VERSION_PATCH 0
+#define EB_VERSION_STRING "0.5.0"
 
 #endif

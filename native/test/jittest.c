@@ -16,7 +16,7 @@
  *                          (needs -DJT_RANDO)
  *   EB_DUMP_DIR, EB_DUMP_FROM, EB_DUMP_EVERY   write pictures (PPM) there
  *   EB_QUIET=1             no per-frame fingerprints
- *   EB_V3=n, EB_V3B=1      3D view mode (view3d.c) and tilted battles
+ *   EB_V3=n                3D view mode (view3d.c)
  *   EB_FTIME=1             print how long each frame took (stderr)
  *   EB_AUDIO_OUT=file      write the sound (32 kHz stereo, 16-bit raw)
  * Built with -DJT_RANDO (and common/randomizer.c): EB_RANDO=mode,seed,g,s,d
@@ -160,7 +160,7 @@ static void dump_frame(void)
     FILE *o = fopen(fn, "wb");
     if (!o) return;
     int w = g_wide_margin ? 256 + 2 * g_wide_margin : 256;
-    const uint16_t *src = g_wide_margin ? g_frame_wide : g_frame;
+    const uint16_t *src = g_v3_ready ? g_v3_frame : g_wide_margin ? g_frame_wide : g_frame;   /* the 3D view when it is on */
     fprintf(o, "P6 %d 224 255\n", w);
     for (int i = 0; i < w * 224; i++) {
         uint16_t c = src[i];
@@ -180,6 +180,11 @@ void hw_frame_hook(void)
         last = now;
     }
     dump_frame();
+    if (getenv("EB_WORLDCHK") && g_wide_overworld && g_hw.frame % 50 == 0) {
+        extern int view3d_check_world(int *total);
+        int n, same = view3d_check_world(&n);
+        fprintf(stderr, "world %u: %d of %d tiles match (hofs %d vofs %d)\n", g_hw.frame, same, n, g_ppu.hofs[0], g_ppu.vofs[0]);
+    }
     uint64_t h = fnv(g_wram, sizeof g_wram, 0xcbf29ce484222325ull);
     uint64_t f = fnv(g_frame, 256 * 224 * 2, 0xcbf29ce484222325ull);
     static uint64_t snd = 0xcbf29ce484222325ull;
@@ -331,7 +336,6 @@ int main(int argc, char **argv)
     if (argc < 6 || build_jit(rom + info.offset, info.size, argv[5]) != 0) return 1;
 #endif
     if (getenv("EB_V3")) g_v3_mode = atoi(getenv("EB_V3"));
-    if (getenv("EB_V3B")) g_v3_battle = atoi(getenv("EB_V3B"));
     orig_rom_p = rom + info.offset;
     orig_len_v = info.size;
     hw_reset(rom + info.offset);
