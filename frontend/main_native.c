@@ -15,6 +15,8 @@
 #include "dsp.h"
 #include "platform.h"
 #include "rominfo.h"
+#include "profiles.h"
+#include "randomizer.h"
 #include "version.h"
 
 #include <SDL.h>
@@ -67,6 +69,7 @@ extern void SYSLaunchMenu(void) __attribute__((weak));
 #define JMP_QUIT    1
 #define JMP_ERROR   2
 #define JMP_RESTART 3
+#define JMP_PROFILE 4
 static uint8_t sram_copy[sizeof g_sram];
 
 /* --------------------------------------------------------------- logging */
@@ -87,11 +90,13 @@ void hw_fatal(void)
 }
 
 /* ----------------------------------------------------------------- saves */
+static char sram_path[256] = EB_SRAM_FILE;      /* the profile's save file */
+
 static void sram_load(void)
 {
-    FILE *f = fopen(EB_SRAM_FILE, "rb");
+    FILE *f = fopen(sram_path, "rb");
 #ifdef EB_OLD_DATA_ROOT
-    if (!f && (f = fopen(EB_OLD_DATA_ROOT "/saves/earthbound.srm", "rb")))
+    if (!f && !strcmp(sram_path, EB_SRAM_FILE) && (f = fopen(EB_OLD_DATA_ROOT "/saves/earthbound.srm", "rb")))
         eb_log("save: using the save from the old earthbound-wiiu folder (new saves go to earthbound-enhanced)");
 #endif
     if (f) {
@@ -99,7 +104,8 @@ static void sram_load(void)
         fclose(f);
         eb_log("save: loaded %u bytes", (unsigned)got);
     } else {
-        eb_log("save: no save file yet");
+        memset(g_sram, 0, sizeof g_sram);        /* new profile: empty save slots */
+        eb_log("save: no save file yet (%s)", sram_path);
     }
     memcpy(sram_copy, g_sram, sizeof g_sram);
 }
@@ -108,14 +114,14 @@ static void sram_flush(void)
 {
     if (memcmp(sram_copy, g_sram, sizeof g_sram) == 0) return;
     char tmp[512];
-    snprintf(tmp, sizeof tmp, "%s.tmp", EB_SRAM_FILE);
+    snprintf(tmp, sizeof tmp, "%s.tmp", sram_path);
     FILE *f = fopen(tmp, "wb");
     if (!f) { eb_log("save: ERROR cannot write %s", tmp); return; }
     size_t w = fwrite(g_sram, 1, sizeof g_sram, f);
     fclose(f);
     if (w != sizeof g_sram) { eb_log("save: ERROR short write"); return; }
-    remove(EB_SRAM_FILE);
-    rename(tmp, EB_SRAM_FILE);
+    remove(sram_path);
+    rename(tmp, sram_path);
     memcpy(sram_copy, g_sram, sizeof g_sram);
     eb_log("save: written");
 }
@@ -348,6 +354,8 @@ static void open_menu(void)
 #endif
         eb_log("menu: restarting the game");
         longjmp(exit_jmp, JMP_RESTART);
+    case EB_REQ_PROFILE:
+        longjmp(exit_jmp, JMP_PROFILE);
     default: break;
     }
     if (quit_requested) longjmp(exit_jmp, JMP_QUIT);
@@ -645,6 +653,33 @@ static void audio_frame(void)
  * as modules and calls it; elsewhere main() below calls it directly. */
 /* The ROM: rom/earthbound.sfc, or else the first .sfc/.smc in rom/ (players
  * may keep whatever name their file has). */
+/* Switch to profile idx: its save file, and for randomizer profiles a copy
+ * of the ROM in memory with the item layout applied. The ROM file and the
+ * built game code are the same for every profile. */
+static uint8_t *rando_rom;
+static const uint8_t *use_profile(int idx, const uint8_t *orig, size_t len)
+{
+    if (idx < 0 || idx >= prof_count()) idx = 0;
+    const eb_profile_t *p = prof_get(idx);
+    g_settings.profile = idx;
+    prof_save_path(idx, sram_path, sizeof sram_path);
+    if (p->rando.mode == EB_RANDO_ORIGINAL) {
+        eb_log("profile: %s", p->label);
+        return orig;
+    }
+    if (!rando_rom) rando_rom = malloc(len);
+    if (!rando_rom) { eb_log("profile: ERROR out of memory, playing the original layout"); return orig; }
+    memcpy(rando_rom, orig, len);
+    eb_rando_result r;
+    if (eb_rando_apply(rando_rom, len, &p->rando, &r) != 0) {
+        eb_log("profile: ERROR randomizer refused this ROM, playing the original layout");
+        return orig;
+    }
+    eb_log("profile: %s (boxes %u, shop slots %u, drops %u changed; save %s)", p->label,
+           r.gift_boxes, r.shop_slots, r.enemy_drops, sram_path);
+    return rando_rom;
+}
+
 static FILE *open_rom(char *path, size_t cap)
 {
     snprintf(path, cap, "%s", EB_ROM_FILE);
@@ -755,15 +790,21 @@ int eb_engine_main(int argc, char **argv)
             /* code built here always fits the engine, so any engine update applies */
             upd_init(EB_VERSION_STRING, self_built ? 0 : (g_game ? g_game->abi : 0), eb_launcher_version);
             for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) pad_added(i);
-            hw_reset(rom + info.offset);
+            prof_load();
+            const uint8_t *game_rom = use_profile(g_settings.profile, rom + info.offset, info.size);
+            hw_reset(game_rom);
             sram_load();
             for (;;) {
                 int why = setjmp(exit_jmp);
                 if (why == 0) hw_run();
-                if (why == JMP_RESTART) {          /* Restart game: from power-on, saves kept */
+                if (why == JMP_RESTART || why == JMP_PROFILE) {   /* from power-on, saves kept */
                     sram_flush();
                     if (audio_dev) SDL_ClearQueuedAudio(audio_dev);
-                    hw_reset(rom + info.offset);
+                    if (why == JMP_PROFILE) {
+                        game_rom = use_profile(eb_menu_requested_profile(), rom + info.offset, info.size);
+                        if (eb_settings_save(EB_SETTINGS_FILE) != 0) eb_log("profile: could not save settings");
+                    }
+                    hw_reset(game_rom);
                     sram_load();
                     input_hold = 1;
                     perf_reset = 1;

@@ -4,6 +4,21 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.23] - 2026-12-08
+### Added
+- **Item Randomizer (M3).** Enhanced Options has a new page, **Profiles and
+  randomizer**. Create a randomizer profile (Shuffle, Balanced or Chaos;
+  gift boxes, shops and enemy drops; a seed shown as a code like
+  `3FBV-FQFQ`) and the game restarts in it with its own empty save slots.
+  Its settings are locked once created. Key items, items given by people
+  and any slot the story relies on are never changed. Switch back to
+  "Original game" at any time: your existing saves are untouched.
+- The layout is applied to a copy of the ROM in memory each time the
+  profile starts. Your ROM file and the game code made from it stay the
+  same, so nothing is rebuilt.
+- Profiles are kept in `profiles.ini`; each randomizer profile saves to
+  `saves/rando-<mode>-<seed>.srm`. The log lists what each profile changed.
+
 ## [0.4.22] - 2026-12-08
 ### Added
 - **Automatic launcher updates (M2C), built in, no plugin.** Tested on a real

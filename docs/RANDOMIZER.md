@@ -1,9 +1,17 @@
 # Item Randomizer (Enhanced Mode)
 
-## Player experience
-- **New Game** (Offline or Online character) -> **Enhanced Options** ->
-  **Item Randomizer**: **Original** (default) / Shuffle / Balanced / Chaos, plus toggles for
-  Gift boxes, Shops and Enemy drops, and a seed.
+## Player experience (0.4.23)
+- **Enhanced Options -> Profiles and randomizer -> New randomizer profile**:
+  Shuffle / Balanced / Chaos, toggles for Gift boxes, Shops and Enemy drops,
+  and a seed (**New seed** rolls another). **Create and play** restarts the
+  game in the new profile with empty save slots.
+- **Profile** + **Play this profile** switches between profiles (the game
+  restarts). "Original game" is always there and uses the usual
+  `saves/earthbound.srm`, so existing saves are untouched.
+- Each randomizer profile has its own save file, `saves/rando-<mode>-<seed>.srm`,
+  and is listed in `profiles.ini`. Up to 7 randomizer profiles.
+- Typing in a friend's seed is planned; for now copy their `randomizer=` line
+  into `profiles.ini`.
 - Seeds show as a shareable code like `3FBV-FQFQ`; leave blank for a random one.
   The last character is a checksum, so typos are caught.
 - Once the profile is created, the setting is **locked** for that profile in
@@ -56,6 +64,4 @@ must match is a host setting, chosen in Online Settings:
 - Other locked profile options (New Game+ cycle) follow the same rule set.
 
 ## Not yet
-- The menu UI arrives with the game menus (M1/M2). The data layer is done
-  and tested now.
 - Possible later options: randomize starting items, PSI order, enemy stats.

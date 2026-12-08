@@ -35,6 +35,7 @@ typedef struct {
     int stick_moves;    /* left stick walks, 0/1 */
     int check_updates;  /* look for a new version at start-up, 0/1 */
     int save_logs;      /* write logs/latest.log, 0/1 */
+    int profile;        /* which save set / randomizer profile is played (profiles.c) */
 } eb_settings;
 
 /* SNES buttons that can be remapped (index into bind[]) */
@@ -74,8 +75,10 @@ int  eb_menu_active(void);
 int  eb_menu_update(uint16_t pad, int close_pressed);
 /* Restart / Exit, chosen and confirmed in the menu (the menu has closed).
  * eb_menu_take_request returns one of these once, then EB_REQ_NONE. */
-enum { EB_REQ_NONE, EB_REQ_RESTART, EB_REQ_EXIT };
+enum { EB_REQ_NONE, EB_REQ_RESTART, EB_REQ_EXIT, EB_REQ_PROFILE };
 int  eb_menu_take_request(void);
+/* EB_REQ_PROFILE: the profile to switch to (already added and saved) */
+int  eb_menu_requested_profile(void);
 /* whether Restart can also start a newly installed update (a full relaunch) */
 void eb_menu_set_can_relaunch(int yes);
 /* Draws the dimmed game picture plus the menu into out. */

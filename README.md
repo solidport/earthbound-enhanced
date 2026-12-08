@@ -67,6 +67,11 @@ own code builder and follows (milestone M7).
   - Sound: volume
   - Controls: remap every game button, left stick on/off
   - Interface: FPS counter
+  - Profiles and randomizer: separate save sets; create an **Item
+    Randomizer** profile (Shuffle, Balanced or Chaos; gift boxes, shops and
+    enemy drops; a shareable seed like `3FBV-FQFQ`). Its settings lock when
+    it is created, key items never move, and the original game stays as it
+    was in the "Original game" profile
   - Updates: check for and install new versions
   - Advanced: save logs to the SD card (kept under 4 MB)
   - Restart game and Exit game (each asks "Are you sure?")
@@ -75,7 +80,7 @@ own code builder and follows (milestone M7).
   x64), each with a `rom` folder for your ROM. Windows x64 and Linux x64
   include the PC game; every PC ZIP has the tools (`ebpatch`, `ebtranslate`).
 
-Planned: randomizer, New Game+, 3D view modes, online co-op with a live
+Planned: New Game+, 3D view modes, online co-op with a live
 server browser. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## On the SD card
@@ -86,7 +91,7 @@ SD:/wiiu/apps/earthbound-enhanced/
   cacert.pem                 certificates for secure downloads
   rom/earthbound.sfc         your ROM
   cache/game-code.bin        game code made from your ROM (made again when needed)
-  saves/  logs/  settings.ini
+  saves/  logs/  settings.ini  profiles.ini (randomizer profiles; each has its own saves/rando-*.srm)
 ```
 
 ## Problems?
@@ -103,7 +108,7 @@ SD:/wiiu/apps/earthbound-enhanced/
 | M2 Enhanced Options, widescreen, remapping, updater, NG+ | in progress |
 | M2B Self-building engine: supply your .sfc, the game does the rest | done on Wii U (0.4.20) ([docs/SELF_BUILD.md](docs/SELF_BUILD.md)) |
 | M2C Automatic launcher updates (built in, no plugin) | done (0.4.22) |
-| M3 Randomizer | data layer done |
+| M3 Item Randomizer: profiles with locked settings ([docs/RANDOMIZER.md](docs/RANDOMIZER.md)) | done (0.4.23) |
 | M4 3D view modes | planned |
 | M5 Online co-op | designed ([docs/ONLINE.md](docs/ONLINE.md)) |
 | M6 WUP installer | planned |
