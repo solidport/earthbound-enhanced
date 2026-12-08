@@ -4,6 +4,26 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.5.5] - 2026-12-09
+### Changed
+- **Saving is the game's own again.** Save here and Save and exit are
+  gone from Game Session: phones (and the end-of-game save for New
+  Game+) are how you save, as in the original.
+- **Save when closing** (Game Session, off at first) takes their place:
+  when it is on, Exit, Restart and closing the app (HOME, or the window
+  on PC) save the game where you stand, if you are walking around freely
+  (not in a battle, a menu or a story scene). The Exit and Restart
+  questions say whether it will save.
+- **Rumble is off at first.** Turn it on in Controls; it then works on
+  every connected controller that can rumble, and off means none do.
+- Instant text and Quick battle text no longer touch the game's text
+  settings at all while both are off (before, the game's own values were
+  written back every frame).
+### Tested
+- With the new options off, the picture and the sound are identical to
+  0.5.0, frame for frame and sample for sample, through a cave walk and a
+  battle.
+
 ## [0.5.4] - 2026-12-09
 ### Added
 - **GamePad screen: Town map** (Display > 3D view > GamePad screen, Wii

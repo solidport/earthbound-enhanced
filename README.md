@@ -87,14 +87,16 @@ way for those PCs, and Android is on the list too.
     TV, the original 2D view, or a live **town map** (the game's own map,
     labels and Ness's marker, once you have a Town map)
   - Sound: volume
-  - Controls: remap every game button, left stick on/off, rumble on
-    SMAAAASH!! hits (GamePad, Pro Controller, Wii Remote with or without
+  - Controls: remap every game button, left stick on/off, **rumble** on
+    SMAAAASH!! hits (off at first) (GamePad, Pro Controller, Wii Remote with or without
     a Nunchuk or Classic Controller; any rumbling controller on PC)
   - Interface: FPS counter, **instant text**, **quick battle text**
   - Game Session: the save page and slot you're playing, play time (as
     of your last save), game mode (Original or New Game+), randomizer
-    mode and seed, and **Save here** / **Save and exit**: save right
-    where you are while walking around, no phone needed
+    mode and seed, and **Save when closing** (off at first): Exit,
+    Restart or closing the app saves where you stand, if you are walking
+    around freely. Otherwise saving stays the game's own (phones, and the
+    end-of-game save for New Game+)
   - Updates: checks for a new version as soon as you open it; Download
     and install, then choose **Restart now** in the window that asks
     (and see your launcher version)

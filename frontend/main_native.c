@@ -123,6 +123,7 @@ static void refresh_game_info(void);
 #define WR_SAVE_SLOT     0xB4A1          /* CURRENT_SAVE_SLOT, 1..3 */
 static int can_save_here(void);
 static int save_here(void);
+static void save_on_leave(const char *why);
 static void text_options(int in_game);
 static void rumble_frame(void);
 static void rumble_stop_check(int now);
@@ -404,17 +405,10 @@ static void open_menu_kind(int kind)
     input_hold = 1;
     perf_reset = 1;
     int req = eb_menu_take_request();
-    if (req == EB_REQ_SAVE_HERE || req == EB_REQ_SAVE_EXIT) {
-        int ok = save_here();
-        snprintf(toast_text, sizeof toast_text, "%s", ok ? "Saved." : "Could not save here.");
-        toast_frames = 3 * 60;
-        refresh_game_info();
-        if (req == EB_REQ_SAVE_EXIT && ok) req = EB_REQ_EXIT;
-        else req = EB_REQ_NONE;
-    }
     switch (req) {
     case EB_REQ_EXIT:
         eb_log("menu: exit chosen");
+        save_on_leave("exit");
         leaving = 1;
         sram_flush();
         lu_apply(0);                 /* a new launcher waiting: put it in place now */
@@ -427,6 +421,7 @@ static void open_menu_kind(int kind)
 #ifdef __WIIU__
         if (upd_status()->state == UPD_INSTALLED && (lu_available() || SYSRelaunchTitle)) {
             eb_log("menu: restarting the app to start the update");
+            save_on_leave("restart for the update");
             leaving = 1;
             sram_flush();
             /* new launcher (if any) put in place, then the app opened again */
@@ -437,6 +432,7 @@ static void open_menu_kind(int kind)
         }
 #endif
         eb_log("menu: restarting the game");
+        save_on_leave("restart");
         longjmp(exit_jmp, JMP_RESTART);
     default: break;
     }
@@ -952,8 +948,12 @@ static int play_time_text(int slot, char *out, size_t cap)
 #define GS_TEXT_SPEED      (0x97F5 + 193)
 static void text_options(int in_game)
 {
+    static int applied;                              /* the game's values were changed: put them back when both are off */
     int speed = g_wram[GS_TEXT_SPEED];               /* 1 fast, 2 medium, 3 slow */
     if (!in_game || speed < 1 || speed > 3) return;
+    int want = g_settings.instant_text || g_settings.quick_battle;
+    if (!want && !applied) return;                   /* untouched: the game's own values */
+    applied = want;
     uint16_t sel = g_settings.instant_text ? 0xFFFF : (uint16_t)(speed - 1);
     g_wram[WR_TEXT_SPEED_SEL] = (uint8_t)sel; g_wram[WR_TEXT_SPEED_SEL + 1] = (uint8_t)(sel >> 8);
     uint16_t wait = speed == 3 ? 0 : (uint16_t)(30 * speed);
@@ -1083,6 +1083,18 @@ static int save_here(void)
     sram_flush();
     eb_log("save: saved here (slot %d, %d,%d)", slot, (int16_t)wram16(WR_GAME_STATE + 130), (int16_t)wram16(WR_GAME_STATE + 134));
     return 1;
+}
+
+/* "Save when closing" (off at first): Exit, Restart and closing the app
+ * (HOME, the window) save the game where you stand, once, when it is
+ * possible (walking around freely); otherwise the last save stays. */
+static void save_on_leave(const char *why)
+{
+    static unsigned done_at = ~0u;
+    if (!g_settings.save_on_exit || done_at == g_hw.frame) return;
+    done_at = g_hw.frame;
+    if (save_here()) eb_log("save: saved on %s", why);
+    else if (current_slot() >= 1 && current_slot() <= 3) eb_log("save: not saved on %s (not walking around freely)", why);
 }
 
 /* When the slot on the current page was last saved, as "09/Dec/2026, 21:40".
@@ -1946,6 +1958,7 @@ static int engine_body(int argc, char **argv)
                     continue;
                 }
                 rumble_stop_check(1);
+                if (why == JMP_QUIT) save_on_leave("closing");
                 eb_log("leaving game (%s) after %u frames", why == JMP_QUIT ? "quit" : "error", g_hw.frame);
                 break;
             }

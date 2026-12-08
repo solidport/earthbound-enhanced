@@ -49,7 +49,6 @@ void eb_settings_defaults(eb_settings *s)
     s->save_logs = 1;
     s->v3_smooth = 1;
     s->v3_shadows = 1;
-    s->rumble = 1;
 }
 
 static const struct { const char *key; size_t off; int count; } keys[] = {
@@ -81,6 +80,7 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "instant_text", offsetof(eb_settings, instant_text), 2 },
     { "quick_battle", offsetof(eb_settings, quick_battle), 2 },
     { "rumble",       offsetof(eb_settings, rumble),       2 },
+    { "save_on_exit", offsetof(eb_settings, save_on_exit), 2 },
 };
 #define NKEYS (int)(sizeof keys / sizeof keys[0])
 
@@ -269,7 +269,7 @@ void eb_dim(uint16_t *px, size_t n)
 enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
 enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGGEAR, P_NGPLUS, P_UPDREADY, P_COUNT };
 enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE, A_RESTART, A_EXIT,
-       A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_GEAR_YES, A_GEAR_NO, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER, A_UPD_NOW, A_SAVE_HERE, A_SAVE_EXIT };
+       A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_GEAR_YES, A_GEAR_NO, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER, A_UPD_NOW };
 
 typedef struct {
     int kind;
@@ -297,7 +297,6 @@ static char exit_label[32] = "Exit game";
 static char confirm_title[32] = "", confirm_line1[48] = "", confirm_line2[48] = "";
 static char ready_line1[48] = "", ready_line2[48] = "", ready_now[32] = "Restart now";
 static int can_save, save_slot;
-static char save_help[48] = "", save_exit_help[48] = "";
 static int confirm_action, request, can_relaunch;
 /* "Game Session" page and the questions asked in the game's own new-game setup */
 static char game_line1[48] = "", game_line2[48] = "", game_line3[48] = "", game_line4[48] = "", game_line5[48] = "";
@@ -337,13 +336,6 @@ void eb_menu_set_can_save(int yes, int slot)
 {
     can_save = yes;
     save_slot = slot;
-    if (yes) {
-        snprintf(save_help, sizeof save_help, "Saves to slot %d, right where you are.", slot);
-        snprintf(save_exit_help, sizeof save_exit_help, "Saves to slot %d, then closes the game.", slot);
-    } else {
-        snprintf(save_help, sizeof save_help, "Only while walking (no menus or events).");
-        snprintf(save_exit_help, sizeof save_exit_help, "Only while walking (no menus or events).");
-    }
 }
 
 void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3, const char *l4, const char *l5)
@@ -541,10 +533,10 @@ static void build_pages(void)
         { K_TEXT, game_line3, 0, 0, 0, 0, "" },
         { K_TEXT, game_line4, 0, 0, 0, 0, "" },
         { K_TEXT, game_line5, 0, 0, 0, 0, "" },
-        { K_ACTION, "Save here", 0, 0, 0, A_SAVE_HERE, save_help },
-        { K_ACTION, "Save and exit", 0, 0, 0, A_SAVE_EXIT, save_exit_help },
+        { K_CHOICE, "Save when closing", &s->save_on_exit, 2, onoff_names, 0,
+          "Exit or Restart saves where you stand." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Play time is as of your last save." },
-    }, 8 };
+    }, 7 };
 
     p = &pages[P_NEWGAME];
     *p = (page_t){ "Item Randomizer", {
@@ -689,7 +681,6 @@ static void back(void)
     if (page == P_MAIN) active = 0;
     else if (page == P_VIEW3D) go_page(P_DISPLAY);       /* a page inside Display */
     else if (page == P_UPDREADY) go_page(P_UPDATES);
-    else if (page == P_CONFIRM && (confirm_action == A_SAVE_HERE || confirm_action == A_SAVE_EXIT)) go_page(P_GAMEINFO);
     else go_page(P_MAIN);
 }
 
@@ -811,7 +802,12 @@ int eb_menu_update(uint16_t pad, int close_pressed)
                 int restart = it->target == A_RESTART;
                 snprintf(confirm_title, sizeof confirm_title, "%s", restart ? "Restart the game?" : "Exit the game?");
                 int inst = upd_status()->state == UPD_INSTALLED;
-                snprintf(confirm_line1, sizeof confirm_line1, "Progress since your last save is lost.");
+                if (g_settings.save_on_exit && can_save)
+                    snprintf(confirm_line1, sizeof confirm_line1, "Your game is saved here first (slot %d).", save_slot);
+                else if (g_settings.save_on_exit && save_slot >= 1 && save_slot <= 3)
+                    snprintf(confirm_line1, sizeof confirm_line1, "Not saved: only while walking around.");
+                else
+                    snprintf(confirm_line1, sizeof confirm_line1, "Progress since your last save is lost.");
                 if (restart && inst && !can_relaunch)
                     snprintf(confirm_line2, sizeof confirm_line2, "Not the update: use Exit and update.");
                 else if (restart && inst)
@@ -834,19 +830,8 @@ int eb_menu_update(uint16_t pad, int close_pressed)
             } else if (it->target == A_UPD_NOW) {
                 request = can_relaunch ? EB_REQ_RESTART : EB_REQ_EXIT;
                 active = 0;
-            } else if (it->target == A_SAVE_HERE || it->target == A_SAVE_EXIT) {
-                if (can_save) {
-                    confirm_action = it->target;
-                    int ex = it->target == A_SAVE_EXIT;
-                    snprintf(confirm_title, sizeof confirm_title, "%s", ex ? "Save and exit?" : "Save here?");
-                    snprintf(confirm_line1, sizeof confirm_line1, "This replaces the save in slot %d.", save_slot);
-                    snprintf(confirm_line2, sizeof confirm_line2, "%s", ex ? "Continue it from the file screen." : "Continue later from this spot.");
-                    cursor[P_CONFIRM] = 3;                /* "Yes" */
-                    page = P_CONFIRM;
-                }
             } else if (it->target == A_CONFIRM_YES) {
-                request = confirm_action == A_RESTART ? EB_REQ_RESTART : confirm_action == A_SAVE_HERE ? EB_REQ_SAVE_HERE
-                        : confirm_action == A_SAVE_EXIT ? EB_REQ_SAVE_EXIT : EB_REQ_EXIT;
+                request = confirm_action == A_RESTART ? EB_REQ_RESTART : EB_REQ_EXIT;
                 active = 0;
             }
             else if (it->target == A_RESET_CONTROLS) {
