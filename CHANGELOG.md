@@ -4,6 +4,13 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build only
 bumps the last number. Each release's notes on GitHub are taken from its
 section here.
 
+## [0.4.30] - 2026-12-08
+### Changed
+- **File screen back to the original pace.** The 0.4.28 speed-up ran the
+  game's flavour reload in a burst, which made the frame rate jump and threw
+  off the music. The cursor moves at the game's own speed again.
+- Boot images: just "a native Wii U port" under the title (launcher 10).
+
 ## [0.4.29] - 2026-12-08
 ### Fixed
 - **Widescreen indoors: one side stayed black** (e.g. downstairs in Ness's

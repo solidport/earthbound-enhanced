@@ -2,7 +2,7 @@
  * system functions in its symbol table, new loader features). Published in
  * the release manifest as "min_launcher" so the updater can tell whether a
  * new engine needs a new launcher first. */
-#define EB_LAUNCHER_VERSION 9   /* 2: HTTPS (curl), engine.old fallback
+#define EB_LAUNCHER_VERSION 10  /* 2: HTTPS (curl), engine.old fallback
                                    3: network thread in the launcher (eb_net_*), crash screen
                                    4: eb_net_post (HTTP POST), SYSRelaunchTitle and
                                       SYSLaunchMenu (Restart and update, Exit)
@@ -16,7 +16,8 @@
                                       hanging at power-off
                                    8: HOME works on every controller on the error screen;
                                       first launcher installed by the game itself (M2C) 
-                                   9: Home Menu icon and boot images (no code change) */
+                                   9: Home Menu icon and boot images (no code change)
+                                   10: boot images without the ROM line (no code change) */
 /* The oldest launcher the current engine still runs on. New launcher
  * functions are used through weak symbols, so older launchers keep working
  * with those features reduced. Published as "min_launcher". */

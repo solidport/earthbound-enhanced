@@ -117,7 +117,7 @@ def scene(w, h, seed):
     title(im, w * 0.36, h * 0.30, int(118 * s))
     f = font('Poppins-Medium.ttf', int(24 * s))
     d = ImageDraw.Draw(im)
-    msg = 'a native Wii U port  •  bring your own ROM backup'
+    msg = 'a native Wii U port'
     d.text((w * 0.36 - d.textlength(msg, font=f) / 2, h * 0.30 + 118 * s * 2.15), msg, font=f, fill=(200, 230, 240))
     return im
 
