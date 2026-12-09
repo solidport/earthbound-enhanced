@@ -4,6 +4,23 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.6.0] - 2026-12-09
+Milestone M5 begins: the **Wii U hardware engine**, where the console's
+own graphics chip draws the picture and its sound chip plays the music
+(see docs/HARDWARE.md). The 3D camera returns, rebuilt on it, in 0.7.0.
+### Added
+- **Enhanced Options > Advanced > Test the graphics chip**: draws a small
+  3D scene on the Wii U's Latte GPU with the game's own shader (depth,
+  textures, see-through pixels, fog), reads the result back and says
+  whether every part came out right. The details go in the log.
+- **Advanced > Test the sound chip**: plays a short chime on a voice of
+  its own on the Wii U's audio DSP, next to the game's sound.
+- Both reach the chips the way rumble does (found at run time, no plugin),
+  and the game itself does not change: these are the first steps, to
+  check on a real console before the 3D view and the music move over.
+- `wiiu/shaders/`: the GPU shaders in Latte assembly, and how to assemble
+  them (decaf-emu's latte-assembler).
+
 ## [0.5.11] - 2026-12-09
 ### Fixed
 - **Cars and vans swinging from side to side** while driving straight in

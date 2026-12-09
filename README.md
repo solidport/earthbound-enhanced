@@ -128,7 +128,9 @@ way for those PCs, and Android is on the list too.
     and install, then choose **Restart now** in the window that asks
     (and see your launcher version)
   - Advanced: Interface (**instant text**, **quick battle text**, FPS
-    counter), save logs to the SD card (kept under 4 MB), and About
+    counter), save logs to the SD card (kept under 4 MB), **tests of the
+    Wii U's graphics chip and sound chip** (the hardware engine coming in
+    0.6.x), and About
   - Restart game and Exit game (each asks "Are you sure?")
 - **Item Randomizer** 🎲: when you start a new game, right after picking your
   window flavour, choose Original, Shuffle, Balanced or Chaos. Gift boxes,
