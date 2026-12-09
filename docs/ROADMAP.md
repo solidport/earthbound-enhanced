@@ -16,9 +16,10 @@ it are patch releases (0.5.1, 0.5.2, ...). The next milestone (M5) starts 0.6.0.
 | **M2C** | Automatic launcher updates, built in (no plugin): the updater downloads the new launcher and a tiny helper into `update/`; on Exit/Restart and update the game opens the helper, which swaps the launcher (possible once the game is closed) and opens the game again. Hand-over test: tools/handover-test. Done in 0.4.22 without the helper: unmounting the running bundle (Aroma's loader) lets the game replace its own .wuhb | done |
 | **M3** | Item Randomizer (Enhanced Mode, locked per profile; see RANDOMIZER.md) | done: chosen per save slot in the game's own new-game setup (0.4.24; 0.4.23 had profiles), layout applied to a copy of the ROM in memory. Save pages: L/R on the file screen, 8 pages of 3 slots |
 | **M4** | 3D mode: 2.5D renderer over the same game state; third-person and first-person cameras | 0.5.x: the map as a ground plane read from the world map in ROM, buildings and trees standing up from the collision map, characters as billboards turned to the camera, free-look third and first person, GamePad 2D and town map. Battles and story scenes stay 2D. See VIEW3D.md |
-| **M5** | Online Mode: host/join, LAN, direct connect, Diablo II style (see ONLINE.md) | planned |
-| **M6** | WUP for WUP Installer GX2 | planned |
-| **M7** | PC (Windows, Linux) and Android versions: the self-building engine on PC and Android | Windows x64 + Linux x64 built; x86, ARM64 (Windows/Linux/Android) planned |
+| **M5** | Wii U graphics chip draws the picture: the 3D view (and, where it pays, the 2D layers) drawn by the Latte GPU through GX2 with precompiled shaders, found at runtime like rumble. Aim: sharper 3D at full TV resolution, smoother distance and shadows, and the CPU freed up. The 2D picture must stay pixel-exact | planned, after 0.5.x testing on hardware |
+| **M6** | Online Mode: host/join, LAN, direct connect, Diablo II style (see ONLINE.md) | planned |
+| **M7** | WUP for WUP Installer GX2 | planned |
+| **M8** | PC (Windows, Linux) and Android versions: the self-building engine on PC and Android | Windows x64 + Linux x64 built; x86, ARM64 (Windows/Linux/Android) planned |
 
 ## Patcher (Windows)
 Patching happens only on the PC; the Wii U just installs and plays.
