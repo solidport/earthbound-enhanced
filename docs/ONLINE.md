@@ -118,7 +118,7 @@ split into two parts:
 - **Online changes gameplay** (shared EXP, scaling, respawns): it only applies
   while online, but EXP and items earned online stay with the character.
 - **Save splitting** relies on ebsrc's map of the save data; every field will
-  be classified and tested before M6 ships.
+  be classified and tested before M7 ships.
 
 ## Milestones
 - M5a: LAN host/join, see each other move, chat
