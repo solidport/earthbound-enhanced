@@ -582,6 +582,9 @@ static int turned_picture(int e, int d, int k, int w, int h, int obsel, int chec
     (void)tw;
     uint32_t arr = (uint32_t)(g_wram[ENT_GFX_HIGH + e * 2]) << 16 | wram16(ENT_GFX_LOW + e * 2);
     int anim = wram16(ENT_ANIM_FRAME + e * 2);
+    /* walkers step 0 and 2 (byte offsets of the two pointers); vehicles
+     * count 0 and 1 over a single picture: their 1 is their 0 */
+    if (anim == 1) anim = 0;
     if (anim != 0 && anim != 2) return 0;
     /* only a character showing its ordinary walking frame for its own
      * direction can be turned (not one a script poses) */
@@ -876,7 +879,8 @@ static void world_texture(const scene_in *in)
 #define CH 16
 #define NCH (TW / CH)                          /* the window spans NCH + 1 chunks each way */
 #define RING 16                                /* chunk slots each way (> NCH + 1, a power of two) */
-typedef struct { int cx, cy, ox, oy; uint32_t stamp; v3vert *v; int nface, nroof, cap, partial; } chunk_t;
+typedef struct { int cx, cy, ox, oy; uint32_t stamp; v3vert *v; int nface, nroof, nfloor, cap, partial; } chunk_t;
+static const uint16_t *chunk_pal;              /* colours for the ground patches */
 static chunk_t chunks[RING * RING];
 
 static inline void vtx(v3vert *o, float x, float y, float z, float u, float v, int shade)
@@ -895,8 +899,8 @@ static inline v3vert *quad4(v3vert *o, const v3vert *a, const v3vert *b, const v
 static int build_chunk(chunk_t *c, int cx, int cy)
 {
     /* count first, then fill */
-    static v3vert face[CH * CH * 4 * 6], roof[CH * CH * 6];
-    int nf = 0, nr = 0;
+    static v3vert face[CH * CH * 4 * 6], roof[CH * CH * 6], floor_[CH * CH * 2 * 6];
+    int nf = 0, nr = 0, nl = 0;
     for (int j = 0; j < CH; j++)
         for (int i = 0; i < CH; i++) {
             int tx = cx * CH + i, ty = cy * CH + j, bot;
@@ -909,6 +913,21 @@ static int build_chunk(chunk_t *c, int cx, int cy)
                 for (int k = 0; k < h / 8; k++) {
                     int n = slot(tx, bot - k);
                     wt_akey[n] = (int16_t)key; wt_akey_key[n] = tile_key(tx, bot - k); wt_akey_epoch[n] = chunk_stamp;
+                    /* the art above the solid part (a tree's crown, a sign's
+                     * face) now stands up: the ground under it shows the
+                     * plain ground colour, not the art lying flat again */
+                    int bt2, ay = bot - k;
+                    if (key >= 0 && chunk_pal && wall_at(tx, ay, &bt2) == 0 && nl + 6 <= (int)(sizeof floor_ / sizeof floor_[0])) {
+                        uint16_t c = chunk_pal[key];
+                        uint8_t r = (uint8_t)((c >> 11) << 3 | (c >> 13)), g = (uint8_t)(((c >> 5) & 63) << 2 | ((c >> 9) & 3)), bl = (uint8_t)((c & 31) << 3 | ((c >> 2) & 7));
+                        v3vert q[4];
+                        float px0 = (float)(tx * 8), py0 = (float)(ay * 8);
+                        for (int i2 = 0; i2 < 4; i2++) {
+                            q[i2].x = px0 + ((i2 == 1 || i2 == 2) ? 8 : 0); q[i2].y = py0 + (i2 >= 2 ? 8 : 0); q[i2].z = 0.05f;
+                            q[i2].u = 0.5f; q[i2].v = 0.5f; q[i2].r = r; q[i2].g = g; q[i2].b = bl; q[i2].a = 255;
+                        }
+                        quad4(&floor_[nl], &q[0], &q[1], &q[2], &q[3]); nl += 6;
+                    }
                 }
             }
             float x0 = (float)(tx * 8), x1 = x0 + 8, y0 = (float)(ty * 8), y1 = y0 + 8, top = (float)h;
@@ -946,24 +965,25 @@ static int build_chunk(chunk_t *c, int cx, int cy)
             vtx(&cc, x1, y1, top, x1, y1 - top, 256); vtx(&d, x0, y1, top, x0, y1 - top, 256);
             quad4(&roof[nr], &a, &b, &cc, &d); nr += 6;
         }
-    int need = nf + nr;
+    int need = nf + nr + nl;
     if (need > c->cap) {
         if (c->v) g_v3_backend->free_later(c->v);
         c->cap = need + 64;
         c->v = g_v3_backend->alloc(sizeof(v3vert) * (size_t)c->cap, 0x40);
-        if (!c->v) { c->cap = 0; c->nface = c->nroof = 0; return 0; }
+        if (!c->v) { c->cap = 0; c->nface = c->nroof = c->nfloor = 0; return 0; }
     } else if (c->v && need) {
         /* the GPU may still be drawing the old one: a fresh buffer */
         g_v3_backend->free_later(c->v);
         c->v = g_v3_backend->alloc(sizeof(v3vert) * (size_t)c->cap, 0x40);
-        if (!c->v) { c->cap = 0; c->nface = c->nroof = 0; return 0; }
+        if (!c->v) { c->cap = 0; c->nface = c->nroof = c->nfloor = 0; return 0; }
     }
     if (need) {
         memcpy(c->v, face, sizeof(v3vert) * (size_t)nf);
         memcpy(c->v + nf, roof, sizeof(v3vert) * (size_t)nr);
+        memcpy(c->v + nf + nr, floor_, sizeof(v3vert) * (size_t)nl);
         g_v3_backend->flush(c->v, sizeof(v3vert) * (size_t)need);
     }
-    c->nface = nf; c->nroof = nr;
+    c->nface = nf; c->nroof = nr; c->nfloor = nl;
     return 1;
 }
 
@@ -1041,6 +1061,7 @@ static void scene_build(const scene_in *in)
     /* ---- walls first (they also say which art is see-through) */
     int ccx = tw_x0 / CH - (tw_x0 < 0), ccy = tw_y0 / CH - (tw_y0 < 0);
     uint32_t stamp = chunk_stamp = in->indoors ? tframe : w_map;
+    chunk_pal = in->pal;
     for (int j = 0; j <= NCH; j++)
         for (int i = 0; i <= NCH; i++) {
             int cx = ccx + i, cy = ccy + j;
@@ -1071,6 +1092,7 @@ static void scene_build(const scene_in *in)
         if (c->cx < ccx || c->cx > ccx + NCH || c->cy < ccy || c->cy > ccy + NCH) continue;
         add_draw(c->v, c->nface, V3T_WORLD, 1, 0, V3D_TEST_WRITE, 0, 0);
         add_draw(c->v + c->nface, c->nroof, V3T_WORLD, 0, 0, V3D_TEST_WRITE, 0, 0);
+        add_draw(c->v + c->nface + c->nroof, c->nfloor, V3T_BLOB, 0, 0, V3D_TEST_WRITE, 0, 1);
     }
 
     /* ---- people: shadows, then billboards from the sprite atlas */
@@ -1282,6 +1304,12 @@ static void overworld(int M, int lines)
             int sprite = wram16(0x2CD6 + e * 2);                     /* ENTITY_SPRITE_IDS */
             int ok = posed && seen && !wrong;
             if (g_v3_turn_test == 4 && G->leader) V3_DEBUG("F%u lead e%d %s dir %d anim %d seen %d wrong %d surf %d\n", (unsigned)g_hw.frame, e, ok ? "OK" : "BAD", g_wram[ENT_DIRECTION + e * 2], wram16(ENT_ANIM_FRAME + e * 2), seen, wrong, wram16(ENT_SURFACE + e * 2));
+            if (g_v3_turn_test == 6) {
+                uint32_t arr = (uint32_t)(g_wram[ENT_GFX_HIGH + e * 2]) << 16 | wram16(ENT_GFX_LOW + e * 2);
+                static const uint8_t m8[8] = { 0, 4, 1, 5, 2, 6, 3, 7 };
+                uint32_t pn = arr + m8[g_wram[ENT_DIRECTION + e * 2] & 7] * 4;
+                V3_DEBUG("F%u e%d sprite %d ok %d anim %d dir %d shown %04x ptrs %02x%02x %02x%02x\n", (unsigned)g_hw.frame, e, sprite, ok, wram16(ENT_ANIM_FRAME + e * 2), g_wram[ENT_DIRECTION + e * 2], wram16(ENT_SHOWN + e * 2), rom8(pn+1), rom8(pn), rom8(pn+3), rom8(pn+2));
+            }
             if (ok) { ok_frame[e] = g_hw.frame; ok_sprite[e] = (uint16_t)sprite; }
             else if (!(ok_frame[e] && g_hw.frame - ok_frame[e] <= 8 && ok_sprite[e] == sprite)) continue;
             int frames = group_frames(sprite);
@@ -1310,7 +1338,7 @@ static void overworld(int M, int lines)
             }
             last_side[e] = (uint8_t)d; last_side_sprite[e] = (uint16_t)sprite; last_side_frame[e] = g_hw.frame;
             if (turned_picture(e, d, k, bw, bh, g_ppu.reg[0x01], 0)) {
-                if (g_v3_turn_test == 3) V3_DEBUG("turn e%d sprite %d dir %d->%d box %dx%d\n", e, wram16(0x2CD6 + e * 2), g_wram[ENT_DIRECTION + e * 2], d, bw, bh);
+                if (g_v3_turn_test == 3) V3_DEBUG("turn F%u e%d sprite %d dir %d->%d box %dx%d\n", (unsigned)g_hw.frame, e, wram16(0x2CD6 + e * 2), g_wram[ENT_DIRECTION + e * 2], d, bw, bh);
                 G->img = k++;
             }
         }

@@ -17,7 +17,7 @@
 int gpu_init(void *sdl_renderer) { (void)sdl_renderer; return 0; }
 const char *gpu_status(void) { return "Wii U only"; }
 int gpu_self_test(char *out, size_t cap) { if (cap) snprintf(out, cap, "Graphics chip test: Wii U only"); return 0; }
-const v3backend *gpu_v3_backend(void) { return NULL; }
+const v3backend *gpu_v3_backend(void *sdl_renderer) { (void)sdl_renderer; return NULL; }
 SDL_Texture *gpu_v3_draw(const v3scene *s, int scale, int smooth) { (void)s; (void)scale; (void)smooth; return NULL; }
 #else
 
@@ -178,9 +178,9 @@ const char *gpu_status(void) { return status; }
 
 int gpu_init(void *sdl_renderer)
 {
+    if (sdl_renderer) ren = sdl_renderer;
     if (ready >= 0) return ready;
     ready = 0;
-    ren = sdl_renderer;
     void *gx2 = NULL, *ci = NULL;
     if (!OSDynLoad_Acquire || !OSDynLoad_FindExport || OSDynLoad_Acquire("gx2.rpl", &gx2) != 0 || !gx2) {
         snprintf(status, sizeof status, "gx2.rpl not reachable");
@@ -449,8 +449,9 @@ static int make_tex(GX2Texture *t, int w, int h, int fmt, int mips)
 }
 
 /* the 3D view's backend, or NULL (the CPU draws it) */
-const v3backend *gpu_v3_backend(void)
+const v3backend *gpu_v3_backend(void *sdl_renderer)
 {
+    if (sdl_renderer) ren = sdl_renderer;          /* (the chip test may have run first, without it) */
     if (hw3d >= 0) return hw3d ? &be : NULL;
     hw3d = 0;
     if (!gpu_init(ren)) return NULL;

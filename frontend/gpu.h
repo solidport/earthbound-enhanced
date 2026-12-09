@@ -23,7 +23,7 @@ int gpu_self_test(char *out, size_t cap);
  * picture size and returns the SDL texture holding it (NULL: not drawn). */
 #include "v3scene.h"
 struct SDL_Texture;
-const v3backend *gpu_v3_backend(void);
+const v3backend *gpu_v3_backend(void *sdl_renderer);
 struct SDL_Texture *gpu_v3_draw(const v3scene *s, int scale, int smooth);
 
 #endif

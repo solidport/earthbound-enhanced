@@ -1779,7 +1779,7 @@ static uint16_t view3d_input(uint16_t pad)
     g_v3_shadows = g_settings.v3_shadows;
     /* the graphics chip draws the 3D world, unless the player chose the CPU
      * or it cannot be used (then the CPU, as before) */
-    g_v3_backend = (view != EB_VIEW_ORIGINAL && g_settings.renderer == 1 && !gpu_failed) ? gpu_v3_backend() : NULL;
+    g_v3_backend = (view != EB_VIEW_ORIGINAL && g_settings.renderer == 1 && !gpu_failed) ? gpu_v3_backend(ren) : NULL;
     g_v3_hw = g_v3_backend != NULL;
     if (!free_look) { g_v3_pitch = 0; g_v3_yaw = 0; return pad; }
 

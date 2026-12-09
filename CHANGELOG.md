@@ -4,6 +4,24 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.6.4] - 2026-12-09
+### Fixed
+- **Renderer: GPU fell back to the CPU**: the GPU's picture texture was
+  asked of SDL without the renderer (the log said "Parameter 'renderer'
+  is invalid"), so after three tries the CPU took over and the frame rate
+  stayed at about 42. The renderer is now passed in, so the GPU really
+  draws the 3D world.
+- **Vans and cars swinging from side to side**: a vehicle's two steps use
+  one picture and count 0 and 1 (walkers count 0 and 2), so every other
+  step was not recognised and the van fell back to its picture as seen
+  from the north. Found by replaying your session's log. They keep their
+  side now.
+- **Street signs lying flat on the ground** under the standing sign (GPU):
+  the ground under art that now stands up (a sign's face, a tree's crown)
+  is the plain ground colour.
+- **Updates**: Check now is greyed out while an update downloads and once
+  it is installed.
+
 ## [0.6.3] - 2026-12-09
 ### Fixed
 - **GPU 3D view showed only a dark blue screen**: the graphics chip's

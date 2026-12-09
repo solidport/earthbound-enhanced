@@ -690,7 +690,14 @@ static int install_possible(void)
 
 static int unselectable(const item_t *it)
 {
-    return it->kind == K_TEXT || (it->kind == K_ACTION && it->target == A_INSTALL_UPDATE && !install_possible());
+    if (it->kind == K_TEXT) return 1;
+    if (it->kind == K_ACTION && it->target == A_INSTALL_UPDATE && !install_possible()) return 1;
+    /* no checking again while one downloads, or once it is installed */
+    if (it->kind == K_ACTION && it->target == A_CHECK_UPDATE) {
+        int st = upd_status()->state;
+        if (st == UPD_DOWNLOADING || st == UPD_INSTALLED || st == UPD_CHECKING) return 1;
+    }
+    return 0;
 }
 
 static int first_selectable(int pg)
