@@ -4,6 +4,31 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.6.8] - 2026-12-09
+Milestone 5 (the Wii U hardware engine) is complete with this release.
+### Fixed
+- **Camera stayed in Original after a battle won without fighting** (the
+  swirl, then "YOU WON!" on the map): the game leaves its colour effect
+  set up but switched off everywhere, and the 3D view took that as an
+  effect still showing. It now only steps back to 2D for effects that
+  change what is seen, so the 3D view comes back as soon as the swirl
+  ends. Found by replaying your session's log.
+- **Ground under stop signs, post boxes and hedges (GPU)**: the tile in
+  front of an object is often a kerb or a dark edge, which was copied
+  under it (the black stripes and black squares). The ground under it now
+  continues the first plain, open ground in front of or beside it.
+- **Frame rate in thick woods (GPU)**: the graphics chip was falling
+  behind (the log showed the flip waiting 9 to 10 ms), so the frame rate
+  halved to 30. Three changes:
+  - the 3D picture is drawn into a buffer in the graphics chip's own
+    (tiled) layout and then copied out, instead of straight into a plain
+    one, which the chip writes slowly (checked once against the plain one
+    at start; if they differ, the old way is kept, and the log says so);
+  - walls are drawn nearest first, so the chip skips more hidden ones;
+  - where it still falls behind, the 3D picture is drawn a little smaller
+    for a while (3x or 2x the game's size instead of 4x) and goes back to
+    full size when it catches up. The log notes each change.
+
 ## [0.6.7] - 2026-12-09
 ### Added
 - **Sound: Played by: CPU / Sound chip** (Wii U, experimental, CPU by

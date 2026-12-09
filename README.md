@@ -182,8 +182,8 @@ SD:/wiiu/apps/earthbound-enhanced/
 | M2C Automatic launcher updates (built in, no plugin) | done (0.4.22) |
 | M3 Item Randomizer, chosen per save slot in the new-game setup ([docs/RANDOMIZER.md](docs/RANDOMIZER.md)) | done (0.4.24) |
 | M4 3D view, first pass (CPU) | 0.5.0 to 0.5.11: 3D views (Camera, experimental), GamePad 2D, free-look third and first person, turned characters |
-| M5 Wii U hardware engine: a real 3D engine on the graphics chip, sound on the sound chip, with a Hardware / CPU choice | in progress (0.6.0) |
-| M6 3D camera rebuilt on the hardware engine | planned (0.7.0) |
+| M5 Wii U hardware engine: a real 3D engine on the graphics chip, sound on the sound chip, with a Hardware / CPU choice | done (0.6.0 to 0.6.8) |
+| M6 3D camera rebuilt on the hardware engine | next (0.7.0) |
 | M7 Online co-op | designed ([docs/ONLINE.md](docs/ONLINE.md)) |
 | M8 WUP installer | planned |
 | M9 PC and Android | Windows x64 + Linux x64 playable; x86, ARM64 and Android on the way |

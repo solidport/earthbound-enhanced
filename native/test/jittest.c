@@ -228,6 +228,12 @@ static void sound_hook(void)
 void hw_frame_hook(void)
 {
     if (getenv("EB_WAV") || getenv("EB_SNDHW")) sound_hook();
+    if (getenv("EB_MATHLOG")) {
+        extern int g_v3_math; extern int g_v3_ready;
+        static int last = -1;
+        int st = g_v3_math_why;
+        if (st != last) { fprintf(stderr, "F%u math why %d regs %08x ready %d\n", g_hw.frame, st, g_v3_math_regs, g_v3_ready); last = st; }
+    }
 #ifdef V3_PROFILE
     if (getenv("EB_PROF") && g_hw.frame == (unsigned)atoi(getenv("EB_PROF"))) { extern double g_v3_prof[8]; for (int i = 0; i < 6; i++) fprintf(stderr, "prof %d %.4f ms/frame\n", i, g_v3_prof[i] * 1000.0 / g_v3_prof[7]); fprintf(stderr, "frames %.0f\n", g_v3_prof[7]); }
 #endif

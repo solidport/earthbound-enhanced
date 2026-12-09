@@ -60,6 +60,7 @@ extern int OSDynLoad_FindExport(void *module, int is_data, const char *name, voi
 #define GX2_PTR(name) static __typeof__(name) *p_##name;
 GX2_FUNCS(GX2_PTR)
 static void (*p_DCInvalidateRange)(void *addr, uint32_t size);
+static __typeof__(GX2CopySurface) *p_GX2CopySurface;     /* optional: the tiled colour buffer's copy out */
 static void (*p_DCFlushRange)(const void *addr, uint32_t size);
 
 static int ready = -1;                      /* -1 not tried, 0 unavailable, 1 ready */
@@ -191,6 +192,7 @@ int gpu_init(void *sdl_renderer)
 #define GX2_FIND(name) \
     if (OSDynLoad_FindExport(gx2, 0, #name, (void **)&p_##name) != 0 || !p_##name) { eb_log("gpu: %s missing", #name); missing++; }
     GX2_FUNCS(GX2_FIND)
+    if (OSDynLoad_FindExport(gx2, 0, "GX2CopySurface", (void **)&p_GX2CopySurface) != 0) p_GX2CopySurface = NULL;
     if (OSDynLoad_Acquire("coreinit.rpl", &ci) == 0 && ci)
         OSDynLoad_FindExport(ci, 0, "DCInvalidateRange", (void **)&p_DCInvalidateRange);
     if (ci) OSDynLoad_FindExport(ci, 0, "DCFlushRange", (void **)&p_DCFlushRange);
@@ -406,7 +408,10 @@ static void *pending[FRAMES][2048];
 static int npending[FRAMES];
 static v3backend be;
 static SDL_Texture *target;
-static GX2ColorBuffer t_cb;
+static GX2ColorBuffer t_cb;                         /* over the SDL texture's memory (linear) */
+static GX2ColorBuffer t_cbt;                        /* tiled, the GPU's own layout: drawn into, then copied to t_cb */
+static GX2ColorBuffer t_cbs;                        /* linear scratch: the one-off check of the tiled path */
+static int tiled = -1;                              /* -1 not checked, 0 draw straight into t_cb, 1 tiled + copy */
 static GX2DepthBuffer t_db;
 static int tw_, th_;
 
@@ -497,7 +502,12 @@ const v3backend *gpu_v3_backend(void *sdl_renderer)
 static int target_for(int w, int h)
 {
     if (target && tw_ == w && th_ == h) return 1;
-    if (target) { SDL_DestroyTexture(target); target = NULL; gmem_free(t_db.surface.image); }
+    if (target) {
+        SDL_DestroyTexture(target); target = NULL; gmem_free(t_db.surface.image);
+        if (t_cbt.surface.image) gmem_free(t_cbt.surface.image);
+        if (t_cbs.surface.image) gmem_free(t_cbs.surface.image);
+        t_cbt.surface.image = t_cbs.surface.image = NULL;
+    }
     target = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STREAMING, w, h);
     void *pix = NULL; int pitch = 0;
     if (!target) { eb_log("gpu: no %dx%d picture texture (%s)", w, h, SDL_GetError()); return 0; }
@@ -536,35 +546,35 @@ static int target_for(int w, int h)
     t_db.surface.image = gmem_alloc(t_db.surface.imageSize, t_db.surface.alignment);
     if (!t_db.surface.image) { eb_log("gpu: no memory for the depth buffer (%u bytes)", (unsigned)t_db.surface.imageSize); SDL_DestroyTexture(target); target = NULL; return 0; }
     p_GX2InitDepthBufferRegs(&t_db);
+    /* the tiled colour buffer (writing a linear one is slow for the GPU),
+     * and a linear scratch one for checking it once */
+    if (p_GX2CopySurface && tiled != 0) {
+        t_cbt = t_cb;
+        t_cbt.surface.use = GX2_SURFACE_USE_TEXTURE | GX2_SURFACE_USE_COLOR_BUFFER;
+        t_cbt.surface.tileMode = GX2_TILE_MODE_DEFAULT;
+        t_cbt.surface.image = NULL;
+        p_GX2CalcSurfaceSizeAndAlignment(&t_cbt.surface);
+        t_cbt.surface.image = gmem_alloc(t_cbt.surface.imageSize, t_cbt.surface.alignment);
+        if (t_cbt.surface.image) p_GX2InitColorBufferRegs(&t_cbt);
+        if (tiled < 0) {
+            t_cbs = t_cb;
+            t_cbs.surface.image = gmem_alloc(t_cb.surface.imageSize, t_cb.surface.alignment);
+            if (t_cbs.surface.image) p_GX2InitColorBufferRegs(&t_cbs);
+        }
+        if (!t_cbt.surface.image) tiled = 0;
+    }
     tw_ = w; th_ = h;
     eb_log("gpu: 3D picture %dx%d", w, h);
     return 1;
 }
 
-/* draws the scene; returns the texture holding it (NULL: not drawn) */
-SDL_Texture *gpu_v3_draw(const v3scene *s, int scale, int smooth)
+static void draw_scene(const v3scene *s, GX2ColorBuffer *cb, int w, int h, float *fog, float *nofog, const float *ident)
 {
-    static int said;
-    if (hw3d != 1 || !s->ready) { if (!said) { said = 1; eb_log("gpu: not drawn (state %d, scene %d)", hw3d, s->ready); } return NULL; }
-    int w = s->width * scale, h = s->height * scale;
-    /* the texture's width a multiple of 64 texels, so a texture and a colour
-     * buffer lay it out the same; the picture uses the left w of it */
-    if (!target_for((w + 63) & ~63, h)) return NULL;
-    static const float ident[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
-    float fog[12] = { s->fog_start, s->fog_scale, 0, 0, s->fog_rgb[0], s->fog_rgb[1], s->fog_rgb[2], 1, 0, 0, 0, 0 };
-    float nofog[12] = { 1e9f, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0 };
-    p_GX2InitSamplerZMFilter(&s_world, GX2_TEX_Z_FILTER_MODE_POINT, smooth ? GX2_TEX_MIP_FILTER_MODE_LINEAR : GX2_TEX_MIP_FILTER_MODE_NONE);
-    p_GX2InitSamplerXYFilter(&s_world, GX2_TEX_XY_FILTER_MODE_POINT, smooth ? GX2_TEX_XY_FILTER_MODE_LINEAR : GX2_TEX_XY_FILTER_MODE_POINT, GX2_TEX_ANISO_RATIO_NONE);
-
     p_GX2SetContextState(ctx);
-    /* what the CPU wrote this frame: the GPU reads it fresh */
-    p_GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, t_world.surface.image, t_world.surface.imageSize);
-    p_GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, t_world.surface.mipmaps, t_world.surface.mipmapSize);
-    p_GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, t_atlas[fidx].surface.image, t_atlas[fidx].surface.imageSize);
-    p_GX2ClearColor(&t_cb, s->fog_rgb[0], s->fog_rgb[1], s->fog_rgb[2], 1.0f);
+    p_GX2ClearColor(cb, s->fog_rgb[0], s->fog_rgb[1], s->fog_rgb[2], 1.0f);
     p_GX2ClearDepthStencilEx(&t_db, 1.0f, 0, GX2_CLEAR_FLAGS_BOTH);
     p_GX2SetContextState(ctx);
-    p_GX2SetColorBuffer(&t_cb, GX2_RENDER_TARGET_0);
+    p_GX2SetColorBuffer(cb, GX2_RENDER_TARGET_0);
     p_GX2SetDepthBuffer(&t_db);
     p_GX2SetViewport(0, 0, (float)w, (float)h, 0.0f, 1.0f);
     p_GX2SetScissor(0, 0, (uint32_t)w, (uint32_t)h);
@@ -604,6 +614,55 @@ SDL_Texture *gpu_v3_draw(const v3scene *s, int scale, int smooth)
         p_GX2Invalidate(GX2_INVALIDATE_MODE_ATTRIBUTE_BUFFER, (void *)d->v, sizeof(v3vert) * (uint32_t)d->count);
         p_GX2SetAttribBuffer(0, sizeof(v3vert) * (uint32_t)d->count, sizeof(v3vert), d->v);
         p_GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, (uint32_t)d->count, 0, 1);
+    }
+}
+
+/* draws the scene; returns the texture holding it (NULL: not drawn) */
+SDL_Texture *gpu_v3_draw(const v3scene *s, int scale, int smooth)
+{
+    static int said;
+    if (hw3d != 1 || !s->ready) { if (!said) { said = 1; eb_log("gpu: not drawn (state %d, scene %d)", hw3d, s->ready); } return NULL; }
+    int w = s->width * scale, h = s->height * scale;
+    /* the texture's width a multiple of 64 texels, so a texture and a colour
+     * buffer lay it out the same; the picture uses the left w of it */
+    if (!target_for((w + 63) & ~63, h)) return NULL;
+    static const float ident[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+    float fog[12] = { s->fog_start, s->fog_scale, 0, 0, s->fog_rgb[0], s->fog_rgb[1], s->fog_rgb[2], 1, 0, 0, 0, 0 };
+    float nofog[12] = { 1e9f, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0 };
+    p_GX2InitSamplerZMFilter(&s_world, GX2_TEX_Z_FILTER_MODE_POINT, smooth ? GX2_TEX_MIP_FILTER_MODE_LINEAR : GX2_TEX_MIP_FILTER_MODE_NONE);
+    p_GX2InitSamplerXYFilter(&s_world, GX2_TEX_XY_FILTER_MODE_POINT, smooth ? GX2_TEX_XY_FILTER_MODE_LINEAR : GX2_TEX_XY_FILTER_MODE_POINT, GX2_TEX_ANISO_RATIO_NONE);
+
+    p_GX2SetContextState(ctx);
+    /* what the CPU wrote this frame: the GPU reads it fresh */
+    p_GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, t_world.surface.image, t_world.surface.imageSize);
+    p_GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, t_world.surface.mipmaps, t_world.surface.mipmapSize);
+    p_GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, t_atlas[fidx].surface.image, t_atlas[fidx].surface.imageSize);
+    if (tiled != 0 && t_cbt.surface.image) {
+        draw_scene(s, &t_cbt, w, h, fog, nofog, ident);
+        p_GX2Invalidate(GX2_INVALIDATE_MODE_COLOR_BUFFER, t_cbt.surface.image, t_cbt.surface.imageSize);
+        p_GX2CopySurface(&t_cbt.surface, 0, 0, &t_cb.surface, 0, 0);
+        p_GX2SetContextState(ctx);                   /* (the copy may change the state) */
+        if (tiled < 0) {
+            /* once: the same frame drawn straight into a linear buffer must
+             * match the copy, or the tiled path is not used */
+            if (t_cbs.surface.image) {
+                draw_scene(s, &t_cbs, w, h, fog, nofog, ident);
+                p_GX2Invalidate(GX2_INVALIDATE_MODE_COLOR_BUFFER, t_cbs.surface.image, t_cbs.surface.imageSize);
+                p_GX2Flush();
+                p_GX2DrawDone();
+                p_DCInvalidateRange(t_cb.surface.image, t_cb.surface.imageSize);
+                p_DCInvalidateRange(t_cbs.surface.image, t_cbs.surface.imageSize);
+                const uint8_t *a = t_cb.surface.image, *b = t_cbs.surface.image;
+                unsigned diff = 0, n = (unsigned)t_cb.surface.pitch * (unsigned)h * 4;
+                for (unsigned k = 0; k < n; k++) diff += (unsigned)abs(a[k] - b[k]) > 2;
+                tiled = diff < n / 1000 ? 1 : 0;
+                eb_log("gpu: tiled colour buffer %s (%u of %u bytes differ)", tiled ? "used" : "NOT used: drawn straight", diff, n);
+                gmem_free(t_cbs.surface.image); t_cbs.surface.image = NULL;
+                if (!tiled) draw_scene(s, &t_cb, w, h, fog, nofog, ident);
+            } else tiled = 0;
+        }
+    } else {
+        draw_scene(s, &t_cb, w, h, fog, nofog, ident);
     }
     p_GX2Invalidate(GX2_INVALIDATE_MODE_COLOR_BUFFER, t_cb.surface.image, t_cb.surface.imageSize);
     p_GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, t_cb.surface.image, t_cb.surface.imageSize);

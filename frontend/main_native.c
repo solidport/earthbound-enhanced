@@ -563,8 +563,14 @@ static int tex_over_w;
 static int present_hw3d(const uint16_t *px, int width)
 {
     static int fails, drawn;
+    /* the 3D picture's size: 4x the game's (1408 wide) when the GPU keeps
+     * up, smaller for a while where it does not (thick woods): the time
+     * the flip waits for the GPU says which */
+    static int scale = 4, slow, fast;
+    static double flip_ms;
     Uint64 q0 = SDL_GetPerformanceCounter();
-    SDL_Texture *world = gpu_v3_draw(&g_v3_scene, 4, g_settings.v3_smooth);
+    SDL_Texture *world = gpu_v3_draw(&g_v3_scene, scale, g_settings.v3_smooth);
+    int drawn_scale = scale;
     Uint64 q1 = SDL_GetPerformanceCounter();
     hw_ticks[0] += q1 - q0;
     if (!world) {
@@ -622,7 +628,7 @@ static int present_hw3d(const uint16_t *px, int width)
     SDL_Rect dst = picture_rect(width);
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
-    SDL_Rect src = { 0, 0, g_v3_scene.width * 4, g_v3_scene.height * 4 };   /* the texture may be a little wider */
+    SDL_Rect src = { 0, 0, g_v3_scene.width * drawn_scale, g_v3_scene.height * drawn_scale };   /* the texture may be a little wider */
     SDL_RenderCopy(ren, world, &src, &dst);
     SDL_RenderCopy(ren, tex_over, NULL, &dst);
     if (g_settings.scanlines != EB_SCAN_OFF && tex_scan) {
@@ -631,7 +637,12 @@ static int present_hw3d(const uint16_t *px, int width)
     }
     Uint64 q3 = SDL_GetPerformanceCounter();
     SDL_RenderPresent(ren);
-    hw_ticks[3] += SDL_GetPerformanceCounter() - q3;
+    Uint64 fl = SDL_GetPerformanceCounter() - q3;
+    hw_ticks[3] += fl;
+    flip_ms += ((double)fl * 1000.0 / (double)SDL_GetPerformanceFrequency() - flip_ms) * 0.05;
+    if (flip_ms > 6.0) { fast = 0; if (++slow > 45 && scale > 2) { scale--; slow = 0; eb_log("gpu: 3D picture %dx the game's: the GPU was behind", scale); } }
+    else if (flip_ms < 1.5) { slow = 0; if (++fast > 600 && scale < 4) { scale++; fast = 0; eb_log("gpu: 3D picture %dx the game's again", scale); } }
+    else { slow = 0; fast = 0; }
     return 1;
 }
 

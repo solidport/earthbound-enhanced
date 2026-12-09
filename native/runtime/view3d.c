@@ -46,6 +46,8 @@ uint64_t g_ppu_ticks;
 float g_v3_pitch;              /* first person: looking up (-) or down (+), radians, added to the camera's */
 int g_v3_capture;              /* this frame records layers and sprite owners */
 int g_v3_math;                 /* this frame used windows or colour maths */
+int g_v3_math_why;             /* tests: why (1 maths, 2 colour window, 4 layer windows) */
+uint32_t g_v3_math_regs;
 int g_v3_ready;                /* g_v3_frame holds this frame's 3D picture */
 int g_v3_leader_x, g_v3_leader_y, g_v3_have_leader;   /* last camera target (world), for the frontend */
 uint8_t g_v3_layer[PPU_WIDE_MAX * 224];
@@ -105,7 +107,7 @@ void view3d_frame_start(void)
      * else or scroll by themselves) */
     int slot = g_wram[0xB4A1];                       /* CURRENT_SAVE_SLOT: 0 in the title demo */
     g_v3_capture = g_v3_mode && g_wide_overworld && wram16(GS_CAMERA_MODE) == 0 && slot >= 1 && slot <= 3;
-    g_v3_math = 0;
+    g_v3_math = 0; g_v3_math_why = 0;
 }
 
 /* -------------------------------------------------------------- ground */
@@ -428,6 +430,21 @@ static int ground_key(int tx, int ty)
         }
     }
     return gk[n] ? gk[n] : -1;
+}
+
+/* a tile's most common colour index (-1: no tile) and how many of its 64
+ * pixels have it */
+static int dominant(int tx, int ty, int *count)
+{
+    const uint8_t *p = tile_pixels(tx, ty);
+    *count = 0;
+    if (!p) return -1;
+    uint8_t cnt[256];
+    memset(cnt, 0, sizeof cnt);
+    int best = 0;
+    for (int k = 0; k < 64; k++) if (++cnt[p[k]] > cnt[best]) best = p[k];
+    *count = cnt[best];
+    return best;
 }
 
 int view3d_collision_at(int tx, int ty) { return world_collision(tx, ty); }
@@ -922,18 +939,40 @@ static int build_chunk(chunk_t *c, int cx, int cy)
                     int n = slot(tx, bot - k);
                     wt_akey[n] = (int16_t)key; wt_akey_key[n] = tile_key(tx, bot - k); wt_akey_epoch[n] = chunk_stamp;
                     /* the art above the solid part (a tree's crown, a sign's
-                     * face) now stands up: the ground under it is the ground
-                     * in front of it (the tile below, its texture repeated),
-                     * not the art lying flat again */
-                    int bt2, bt3, ay = bot - k;
-                    if (wall_at(tx, ay, &bt2) == 0 && wall_at(tx, bot + 1, &bt3) == 0 && nl + 6 <= (int)(sizeof floor_ / sizeof floor_[0])) {
-                        v3vert q[4];
-                        float px0 = (float)(tx * 8), py0 = (float)(ay * 8), dv = (float)((bot + 1 - ay) * 8);
-                        vtx(&q[0], px0, py0, 0.05f, px0, py0 + dv, 256);
-                        vtx(&q[1], px0 + 8, py0, 0.05f, px0 + 8, py0 + dv, 256);
-                        vtx(&q[2], px0 + 8, py0 + 8, 0.05f, px0 + 8, py0 + 8 + dv, 256);
-                        vtx(&q[3], px0, py0 + 8, 0.05f, px0, py0 + 8 + dv, 256);
-                        quad4(&floor_[nl], &q[0], &q[1], &q[2], &q[3]); nl += 6;
+                     * face) now stands up. The ground under it continues
+                     * the ground in front of it: the first plain open tile
+                     * (mostly one colour, not a dark shadow or kerb line) in
+                     * front, beside or further in front; else the tile in
+                     * front as it is */
+                    int bt2, ay = bot - k;
+                    if (wall_at(tx, ay, &bt2) == 0 && nl + 6 <= (int)(sizeof floor_ / sizeof floor_[0])) {
+                        static const int8_t cand[5][2] = { { 0, 1 }, { -1, 0 }, { 1, 0 }, { 0, 2 }, { 0, 3 } };
+                        int bx = tx, by = bot + 1, bt4;
+                        for (int q = 0; q < 5; q++) {
+                            int cx2 = tx + cand[q][0], cy2 = cand[q][0] ? ay : bot + cand[q][1], n2;
+                            if (wall_at(cx2, cy2, &bt4) != 0) continue;
+                            if (cand[q][0] && wall_at(cx2, bot, &bt4) != 0) continue;   /* the art of a wall beside */
+                            int d = dominant(cx2, cy2, &n2);
+                            if (d < 0 || n2 < 40) continue;                              /* a pattern, a line */
+                            if (chunk_pal) {
+                                uint16_t c = chunk_pal[d];
+                                int luma = (c >> 11) * 2 + ((c >> 5) & 63) * 2 + (c & 31) * 1;   /* 0..279 */
+                                if (luma < 70) continue;                                 /* a shadow */
+                            }
+                            bx = cx2; by = cy2;
+                            if (g_v3_turn_test == 7) V3_DEBUG("patch %d,%d from %d,%d (choice %d, dominant %d of 64)\n", tx, ay, cx2, cy2, q, n2);
+                            break;
+                        }
+                        if (wall_at(bx, by, &bt4) == 0) {
+                            v3vert q[4];
+                            float px0 = (float)(tx * 8), py0 = (float)(ay * 8);
+                            float du = (float)((bx - tx) * 8), dv = (float)((by - ay) * 8);
+                            vtx(&q[0], px0, py0, 0.05f, px0 + du, py0 + dv, 256);
+                            vtx(&q[1], px0 + 8, py0, 0.05f, px0 + 8 + du, py0 + dv, 256);
+                            vtx(&q[2], px0 + 8, py0 + 8, 0.05f, px0 + 8 + du, py0 + 8 + dv, 256);
+                            vtx(&q[3], px0, py0 + 8, 0.05f, px0 + du, py0 + 8 + dv, 256);
+                            quad4(&floor_[nl], &q[0], &q[1], &q[2], &q[3]); nl += 6;
+                        }
                     }
                 }
             }
@@ -1124,10 +1163,23 @@ static void scene_build(const scene_in *in)
         add_draw(dv, (int)(o - dv), V3T_WORLD, 0, 0, V3D_NONE, 0, 1);   /* not cut by the near plane (it is there to cut walls between the camera and Ness) */
         dv = o;
     }
+    /* nearest first: what is hidden behind a nearer wall is then not
+     * drawn at all (fewer pixels for the GPU in thick woods) */
+    static int order[RING * RING];
+    static float odist[RING * RING];
+    int nord = 0;
     for (int k = 0; k < RING * RING; k++) {
         chunk_t *c = &chunks[k];
         if (!c->v) continue;
         if (c->cx < ccx || c->cx > ccx + NCH || c->cy < ccy || c->cy > ccy + NCH) continue;
+        float dx = (c->cx * CH + CH / 2) * 8.0f - in->camx, dy = (c->cy * CH + CH / 2) * 8.0f - in->camy;
+        float d = dx * dx + dy * dy;
+        int j = nord++;
+        while (j > 0 && odist[j - 1] > d) { order[j] = order[j - 1]; odist[j] = odist[j - 1]; j--; }
+        order[j] = k; odist[j] = d;
+    }
+    for (int o = 0; o < nord; o++) {
+        chunk_t *c = &chunks[order[o]];
         add_draw(c->v, c->nface, V3T_WORLD, 1, 0, V3D_TEST_WRITE, 0, 0);
         add_draw(c->v + c->nface, c->nroof, V3T_WORLD, 0, 0, V3D_TEST_WRITE, 0, 0);
         add_draw(c->v + c->nface + c->nroof, c->nfloor, V3T_WORLD, 0, 0, V3D_TEST_WRITE, 0, 1);

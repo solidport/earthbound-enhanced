@@ -257,6 +257,7 @@ static void build_ranks(int mode, int bg3hi)
 static uint8_t zero_line[LB];
 static uint8_t main_rk[5][LB], sub_rk[5][LB];
 
+static int win_hid;                /* a window hid part of a layer on this line */
 static void build_screen(uint8_t (*rk)[LB], const uint8_t **ptr, uint8_t enable, uint8_t wmask_enable, int nbg)
 {
     /* bg_pri / obj_pri already hold each pixel's rank (0 = transparent);
@@ -269,7 +270,9 @@ static void build_screen(uint8_t (*rk)[LB], const uint8_t **ptr, uint8_t enable,
         if ((wmask_enable & bit) && win_used[l]) {
             uint8_t *r = rk[l];
             const uint8_t *m = win_mask[l];
-            for (int x = 0; x < W; x++) r[x] = m[x] ? 0 : src[x];
+            int hid = 0;
+            for (int x = 0; x < W; x++) { hid |= m[x] && src[x]; r[x] = m[x] ? 0 : src[x]; }
+            win_hid |= hid;
             ptr[l] = r;
         } else {
             ptr[l] = src;
@@ -403,9 +406,14 @@ void ppu_render_line(int y)
         g_v3_rowtop[y - 1] = 0;
         uint8_t *own = g_v3_owner + (size_t)(y - 1) * (size_t)W;
         for (int x = 0; x < W; x++) own[x] = obj_col[x] ? obj_idx[x] : 0xFF;
-        g_v3_math |= (cgadsub & 0x3F) || win_used[5] || (tmw & 0x1F);
+        /* 3D: only for effects that change what is seen (the game can
+         * leave maths set up but prevented everywhere, as after a battle
+         * won without fighting: that must not keep the map in 2D) */
+        g_v3_math_regs = (uint32_t)cgadsub << 24 | (uint32_t)cgwsel << 16 | (uint32_t)tmw << 8 | R(0x2C);
+        win_hid = 0;
     }
     build_screen(main_rk, mp, tm, tmw, nbg);
+    if (cap_layer && win_hid) { g_v3_math = 1; g_v3_math_why |= 4; }
     int clip_mode = (cgwsel >> 6) & 3, prevent_mode = (cgwsel >> 4) & 3;
 
     if (!(cgadsub & 0x3F) && clip_mode == 0) {       /* no colour maths: the common case */
@@ -427,10 +435,11 @@ void ppu_render_line(int y)
         }
         static const uint8_t layer_bits[6] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20 };
         const uint8_t *cwin = win_used[5] ? win_mask[5] : NULL;
+        int changed = 0;
         for (int x = 0; x < W; x++) {
             int layer = pick(mp, x);
             if (cap_layer) { cap_layer[x] = (uint8_t)layer; if (layer == 2 || layer == 4) g_v3_rowtop[y - 1] = 1; }
-            uint16_t c = layer_color(layer, x);
+            uint16_t c = layer_color(layer, x), c0 = c;
             int math_ok = layer == 4 ? obj_math[x] : 1;
             int in_cwin = cwin ? cwin[x] : 0;
             int clip = clip_in[in_cwin];
@@ -457,8 +466,10 @@ void ppu_render_line(int y)
                 if (b > 31) b = 31;
                 c = (uint16_t)(r | g << 5 | b << 10);
             }
+            changed |= (c ^ c0) & 0x7FFF;
             out[x] = conv[c & 0x7FFF];
         }
+        if (cap_layer && changed) { g_v3_math = 1; g_v3_math_why |= 1; }
     }
     if (M && !(g_wide_bg_mask & 0x0F)) {
         /* a screen kept at 4:3 (title, intro, story scenes): plain black
