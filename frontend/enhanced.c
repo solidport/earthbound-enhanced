@@ -484,7 +484,7 @@ static void build_pages(void)
     p = &pages[P_MAIN];
     *p = (page_t){ "Enhanced Options", {
         { K_ACTION, "Back to the game", 0, 0, 0, A_RESUME, "Close this menu and carry on. Your settings are saved." },
-        { K_PAGE, "Display", 0, 0, 0, P_DISPLAY, "How the game looks: picture size, filters, colours, and day and night." },
+        { K_PAGE, "Graphics", 0, 0, 0, P_DISPLAY, "How the game looks: picture size, filters, colours, and day and night." },
         { K_PAGE, "Camera (experimental)", 0, 0, 0, P_VIEW3D, "Original, or walk around in 3D (still being worked on), and what the GamePad shows." },
         { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "How loud the music and sound effects are." },
         { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what, the left stick, and rumble." },
@@ -517,7 +517,7 @@ static void build_pages(void)
 #endif
 
     p = &pages[P_DISPLAY];
-    *p = (page_t){ "Display", {
+    *p = (page_t){ "Graphics", {
         { K_CHOICE, "Picture size", &s->picture_size, EB_SIZE_COUNT, eb_size_names, 0,
           "The shape and size of the picture.", size_help },
         { K_CHOICE, "Smoothing", &s->smoothing, EB_SMOOTH_COUNT, eb_smooth_names, 0,

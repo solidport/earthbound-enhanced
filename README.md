@@ -98,7 +98,7 @@ way for those PCs, and Android is on the list too.
 - The original adventure, 1:1, at 60 fps with native sound and saves.
 - **Enhanced Options** (right stick button, or **-** and **+** together; a frame at the bottom explains whatever the cursor is on):
   - Back to the game
-  - Display: native TV resolution (1080p), 4:3, pixel perfect, square pixels,
+  - Graphics: native TV resolution (1080p), 4:3, pixel perfect, square pixels,
     16:9 stretch and **true 16:9 widescreen** (more of the world on the
     overworld and in battles), smoothing (off / sharp / soft), **pixel
     filters** (Smooth edges, Extra smooth), scanlines, ambient side

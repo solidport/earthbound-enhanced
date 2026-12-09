@@ -14,7 +14,8 @@ section here.
   picture too. The ambient side glow is always smooth now, whatever the
   picture's smoothing.
 ### Changed
-- **Side borders** is left out of Display while the picture fills the
+- **Display is now Graphics** in Enhanced Options.
+- **Side borders** is left out of Graphics while the picture fills the
   width (16:9 stretch and widescreen): there are no sides then.
 
 ## [0.6.0] - 2026-12-09
