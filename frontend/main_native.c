@@ -1592,62 +1592,118 @@ static void log_writer_stop(void)
  * the view, so Up always walks the way you look. The game only knows eight
  * directions, which is why the view turns in eighths. */
 #define WR_LEADER_DIR (0x97F5 + 138)             /* GAME_STATE::leader_direction, 0 = up, clockwise */
-static int view3d_turn_input(void)
+/* atan2 without the maths library (launcher 3 has none): ~0.005 rad */
+static float v_atan2(float y, float x)
 {
-    int rot = 0;
-    for (int i = 0; i < MAX_PADS; i++) {
-        if (!pads[i]) continue;
-        int x = SDL_GameControllerGetAxis(pads[i], SDL_CONTROLLER_AXIS_RIGHTX);
-        if (x < -20000) rot = -1;
-        if (x > 20000) rot = 1;
-    }
-    const Uint8 *k = SDL_GetKeyboardState(NULL);
-    if (k[SDL_SCANCODE_COMMA]) rot = -1;
-    if (k[SDL_SCANCODE_PERIOD]) rot = 1;
-    return rot;
+    const float PI = 3.14159265f;
+    float ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
+    if (ax < 1e-9f && ay < 1e-9f) return 0;
+    float a = ax > ay ? ay / ax : ax / ay, s = a * a;
+    float r = ((-0.0464964749f * s + 0.15931422f) * s - 0.327622764f) * s * a + a;
+    if (ay > ax) r = PI / 2 - r;
+    if (x < 0) r = PI - r;
+    return y < 0 ? -r : r;
 }
 
+/* the right stick (or , . and PgUp PgDn on a keyboard), -1..1 each way,
+ * with a dead zone and a gentle curve for fine aiming */
+static void view3d_look_input(float *turn, float *tilt)
+{
+    float tx = 0, ty = 0;
+    for (int i = 0; i < MAX_PADS; i++) {
+        if (!pads[i]) continue;
+        float x = SDL_GameControllerGetAxis(pads[i], SDL_CONTROLLER_AXIS_RIGHTX) / 32767.0f;
+        float y = SDL_GameControllerGetAxis(pads[i], SDL_CONTROLLER_AXIS_RIGHTY) / 32767.0f;
+        if (x * x + y * y < 0.2f * 0.2f) continue;             /* dead zone */
+        tx = x; ty = y;
+    }
+    const Uint8 *k = SDL_GetKeyboardState(NULL);
+    if (k[SDL_SCANCODE_COMMA]) tx = -1;
+    if (k[SDL_SCANCODE_PERIOD]) tx = 1;
+    if (k[SDL_SCANCODE_PAGEUP]) ty = -1;
+    if (k[SDL_SCANCODE_PAGEDOWN]) ty = 1;
+    *turn = tx * (tx < 0 ? -tx : tx);                            /* squared, keeping the sign */
+    *tilt = ty * (ty < 0 ? -ty : ty);
+}
+
+/* First person looks around freely: the right stick turns the view and tilts
+ * it up and down, at any angle. Walking follows the view: the left stick
+ * (at any angle) or the D-pad picks a direction relative to where you look.
+ * The game itself only walks in eight directions, so a direction between two
+ * of them is walked by mixing the two, frame by frame, in the right
+ * proportion (like a line drawn on a grid of pixels): Ness goes exactly the
+ * way you aim. */
 static uint16_t view3d_input(uint16_t pad)
 {
     static const uint16_t dir_bits[8] = { J_UP, J_UP | J_RIGHT, J_RIGHT, J_DOWN | J_RIGHT, J_DOWN, J_DOWN | J_LEFT, J_LEFT, J_UP | J_LEFT };
-    static int step, was_first, repeat, away = 1000;
-    static float yaw;
-    const float PI4 = 0.785398163f, TWO_PI = 6.28318531f;
+    static int was_first, away = 1000;
+    static float yaw, pitch, mix;
+    const float PI = 3.14159265f, PI4 = 0.785398163f, TWO_PI = 6.28318531f;
     g_v3_mode = g_settings.view3d;
     int first = g_v3_mode == EB_VIEW_FIRST;
-    /* start facing Ness's way: when the view is turned on, and when the map
-     * comes back after a while away (a save loaded, a door, a battle) */
+    /* start facing Ness's way, level: when the view is turned on, and when the
+     * map comes back after a while away (a save loaded, a door, a battle) */
     away = g_v3_ready ? 0 : away + 1;
     if (first && (!was_first || away > 20)) {
-        step = g_wram[WR_LEADER_DIR] & 7;
-        yaw = step * PI4;
-        repeat = 0;
+        yaw = (g_wram[WR_LEADER_DIR] & 7) * PI4;
+        pitch = 0;
+        mix = 0;
     }
     was_first = first;
-    if (!first) return pad;
+    if (!first) { g_v3_pitch = 0; return pad; }
 
     int walking = g_wide_overworld && !eb_menu_active() && wram16(WR_FOCUS_WINDOW) == 0xFFFF;
-    int rot = view3d_turn_input();
-    if (!rot) repeat = 0;
-    else if (repeat-- <= 0 && walking) {
-        step = (step + rot + 8) & 7;
-        repeat = 14;                               /* held: another eighth every 14 frames */
+    if (walking) {
+        float turn, tilt;
+        view3d_look_input(&turn, &tilt);
+        yaw += turn * 0.055f;                                   /* full stick: about half a turn a second */
+        pitch += tilt * 0.025f;
+        if (pitch < -0.45f) pitch = -0.45f;                     /* up to about 15 degrees above level */
+        if (pitch > 0.60f) pitch = 0.60f;                       /* down to about 45 degrees below */
     }
-    float d = step * PI4 - yaw;
-    while (d > 3.14159265f) d -= TWO_PI;
-    while (d < -3.14159265f) d += TWO_PI;
-    yaw += d * 0.25f;
-    if (yaw >= TWO_PI) yaw -= TWO_PI;
-    if (yaw < 0) yaw += TWO_PI;
+    while (yaw >= TWO_PI) yaw -= TWO_PI;
+    while (yaw < 0) yaw += TWO_PI;
     g_v3_yaw = yaw;
+    g_v3_pitch = pitch;
 
-    /* walking (no window open): the D-pad and left stick follow the view */
+    /* walking (no window open): the direction, relative to the view */
     if (!walking) return pad;
-    uint16_t dirs = pad & (J_UP | J_DOWN | J_LEFT | J_RIGHT);
-    int dir = -1;
-    for (int i = 0; i < 8; i++) if (dirs == dir_bits[i]) dir = i;
-    if (dir < 0) return pad;
-    return (uint16_t)((pad & ~(J_UP | J_DOWN | J_LEFT | J_RIGHT)) | dir_bits[(dir + step) & 7]);
+    float rel = -1;                                             /* radians clockwise from straight ahead */
+    if (g_settings.stick_moves) {
+        for (int i = 0; i < MAX_PADS && rel < 0; i++) {
+            if (!pads[i]) continue;
+            float x = SDL_GameControllerGetAxis(pads[i], SDL_CONTROLLER_AXIS_LEFTX) / 32767.0f;
+            float y = SDL_GameControllerGetAxis(pads[i], SDL_CONTROLLER_AXIS_LEFTY) / 32767.0f;
+            if (x * x + y * y < 0.37f * 0.37f) continue;
+            rel = v_atan2(x, -y);                               /* 0 = up, clockwise */
+            if (rel < 0) rel += TWO_PI;
+        }
+    }
+    if (rel < 0) {                                              /* the D-pad (or keys): eight ways */
+        uint16_t dirs = pad & (J_UP | J_DOWN | J_LEFT | J_RIGHT);
+        for (int i = 0; i < 8; i++) if (dirs == dir_bits[i]) rel = i * PI4;
+    }
+    if (rel < 0) return pad;
+    float want = yaw + rel;                                     /* the world direction to walk */
+    while (want >= TWO_PI) want -= TWO_PI;
+    float e = want / PI4;                                       /* in eighths */
+    int lo = (int)e;
+    float frac = e - lo;
+    if (frac < 0.03f) frac = 0;                                 /* (practically straight: no mixing) */
+    if (frac > 0.97f) { frac = 0; lo++; }
+    /* Each change of direction costs the game a step, so the two directions
+     * are walked in runs of several frames, not alternately: the error (how
+     * far the path is from the aimed line, in frames of sideways walking)
+     * may grow to MIX_RUN before switching. */
+    static int last_lo = -1, on_hi;
+    const float MIX_RUN = 3.0f;
+    if ((lo & 7) != last_lo) { last_lo = lo & 7; mix = 0; on_hi = frac > 0.5f; }
+    mix += frac - (on_hi ? 1.0f : 0.0f);
+    if (!on_hi && mix > MIX_RUN * 0.5f && frac > 0) on_hi = 1;
+    else if (on_hi && mix < -MIX_RUN * 0.5f) on_hi = 0;
+    int dir = lo + on_hi;
+    (void)PI;
+    return (uint16_t)((pad & ~(J_UP | J_DOWN | J_LEFT | J_RIGHT)) | dir_bits[dir & 7]);
 }
 
 /* ----------------------------------------------------------------- audio */

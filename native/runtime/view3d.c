@@ -32,6 +32,7 @@ int g_v3_mode;                 /* 0 off, 1 tilted overhead, 2 third person, 3 fi
 int g_v3_smooth = 1;           /* smooth the distant ground */
 int g_v3_shadows = 1;          /* shadows under characters */
 float g_v3_yaw;                /* camera heading, radians, 0 = north (third and first person) */
+float g_v3_pitch;              /* first person: looking up (-) or down (+), radians, added to the camera's */
 int g_v3_capture;              /* this frame records layers and sprite owners */
 int g_v3_math;                 /* this frame used windows or colour maths */
 int g_v3_ready;                /* g_v3_frame holds this frame's 3D picture */
@@ -573,7 +574,8 @@ static void overworld(int M, int lines)
     float yaw = g_v3_mode == 3 ? g_v3_yaw : 0.0f;
     float fx = v3_sin(yaw), fy = -v3_cos(yaw);        /* forward on the ground */
     float rx = v3_cos(yaw), ry = v3_sin(yaw);         /* right */
-    float cp = v3_cos(cm->pitch), spch = v3_sin(cm->pitch);
+    float pitch = cm->pitch + (g_v3_mode == 3 ? g_v3_pitch : 0.0f);
+    float cp = v3_cos(pitch), spch = v3_sin(pitch);
     float camx = tx - fx * cm->back, camy = ty - fy * cm->back, H = cm->height;
     float F = cm->focal, cx = W / 2.0f, cy = cm->cy;
 
@@ -821,7 +823,7 @@ static void overworld(int M, int lines)
         if (dy1 > lines) dy1 = lines;
         /* source steps in 16.16 */
         int32_t inv = (int32_t)(65536.0f / s);
-        int32_t sx0 = (int32_t)(((float)dx0 + 0.5f - G->sx) / s * 65536.0f) + (ax << 16);
+        int32_t sx0 = (int32_t)(((float)dx0 + 0.5f - G->sx) / s * 65536.0f) + ax * 65536;
         for (int y = dy0; y < dy1; y++) {
             int syy = ay + ifloor((y + 0.5f - G->sy) / s);
             if (syy < G->y0 || syy > G->y1) continue;

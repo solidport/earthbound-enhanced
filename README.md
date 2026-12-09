@@ -81,7 +81,7 @@ way for those PCs, and Android is on the list too.
     Greyscale, Game Boy), **day and night** (outdoors follows your real
     clock), and **3D view**: walk around **tilted**, in **third person**
     or in **first person** (buildings and trees stand up; in first person
-    the right stick turns), seeing far across the world, with smooth
+    the right stick looks around freely, up and down too), seeing far across the world, with smooth
     distant ground and soft shadows. Battles and story scenes stay as
     they are. On Wii U the **GamePad screen** can show the same as the
     TV, the original 2D view, or a live **town map** (the game's own map,

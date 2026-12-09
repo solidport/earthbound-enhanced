@@ -361,6 +361,7 @@ int main(int argc, char **argv)
     if (getenv("EB_V3")) g_v3_mode = atoi(getenv("EB_V3"));
     if (getenv("EB_V3SMOOTH")) g_v3_smooth = atoi(getenv("EB_V3SMOOTH"));
     if (getenv("EB_V3SHADOWS")) g_v3_shadows = atoi(getenv("EB_V3SHADOWS"));
+    if (getenv("EB_PITCH")) { extern float g_v3_pitch; g_v3_pitch = (float)atof(getenv("EB_PITCH")); }
     if (getenv("EB_YAW")) { extern float g_v3_yaw; g_v3_yaw = (float)atof(getenv("EB_YAW")) * 0.0174532925f; }
     orig_rom_p = rom + info.offset;
     orig_len_v = info.size;

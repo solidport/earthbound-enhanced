@@ -4,6 +4,27 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.5.7] - 2026-12-09
+### Changed
+- **First person looks around freely.** The right stick now turns the
+  view smoothly at any angle (no more eighths), faster the further you
+  push it, and tilts it up and down (about 15 degrees up, 45 down). On a
+  keyboard: `,` `.` to turn, PgUp PgDn to look up and down. The view
+  starts facing Ness's way, level.
+- **Walking follows the view at any angle.** The left stick walks in the
+  exact direction you push it, relative to where you look; the D-pad
+  walks its eight ways relative to the view. The game itself only walks
+  in eight directions, so a direction between two of them is walked by
+  mixing those two in short runs, in the right proportion: tested at
+  10, 22, 44, 72 and 94 degrees, Ness goes within a couple of degrees of
+  the aim.
+### Fixed
+- The 3D view's sprite drawing shifted a negative number for characters
+  just off the left edge (harmless on Wii U, but undefined in C).
+### Tested
+- Long first-person walks, turning and looking up and down in Onett,
+  Twoson and indoors, with memory and undefined-behaviour checks on.
+
 ## [0.5.6] - 2026-12-09
 ### Added
 - **An explanation frame under the Enhanced Options menu.** Whatever the

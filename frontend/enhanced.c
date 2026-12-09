@@ -41,7 +41,7 @@ static const char *const view_help[EB_VIEW_COUNT] = {
     "Original: the game as it was, flat.",
     "Tilted: the world laid out ahead of you.",
     "Third person: from just behind Ness.",
-    "First person: right stick turns." };
+    "First person: right stick looks around." };
 static const char *const gamepad_help[3] = {
     "Same as TV: both show the same picture.",
     "Original 2D: the flat game while the TV is 3D.",

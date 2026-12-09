@@ -58,6 +58,8 @@ static void set_keys(unsigned n)
                 case 'E': keys[SDL_SCANCODE_RETURN] = 1; break;
                 case 'S': keys[SDL_SCANCODE_S] = 1; break;
                 case '<': keys[SDL_SCANCODE_COMMA] = 1; break;
+                case '[': keys[SDL_SCANCODE_PAGEUP] = 1; break;
+                case ']': keys[SDL_SCANCODE_PAGEDOWN] = 1; break;
                 case '>': keys[SDL_SCANCODE_PERIOD] = 1; break;
                 case 'M': f1_step = i; break;
                 default: break;

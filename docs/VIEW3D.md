@@ -69,10 +69,14 @@ scenes stay exactly as they are.
 The game's sprites show characters facing the world's directions (up is
 north). So the tilted and third-person cameras always look north, and the
 D-pad works exactly as in the original. First person starts facing Ness's
-way and turns an eighth at a time with the right stick (`,` and `.` on a
-keyboard); the D-pad and left stick are turned with the view, so Up walks
-the way you look. The game only knows eight directions, hence the eighths.
-Ness is not drawn, so no sprite looks the wrong way.
+way, level, and looks around freely: the right stick turns the view at any
+angle and tilts it up (to about 15 degrees above level) and down (to about
+45 below); `,` `.` and PgUp PgDn on a keyboard. Walking follows the view:
+the left stick at any angle, or the D-pad's eight ways, relative to where
+you look. The game itself only walks in eight directions, so a direction
+between two of them is walked by mixing the two in runs of a few frames,
+in the right proportion (a line drawn on a grid of pixels): Ness goes the
+way you aim. Ness is not drawn, so no sprite looks the wrong way.
 
 On Wii U the GamePad always has its own picture: the same as the TV, or
 with **GamePad screen: Original 2D**, the flat original while the TV shows
