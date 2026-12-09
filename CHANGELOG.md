@@ -4,6 +4,31 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.6.6] - 2026-12-09
+### Fixed
+- **Ground disappearing (GPU)**: indoors the floor near the camera went
+  black. The ground's corners behind the camera were clamped in a way the
+  graphics chip's far-plane cut then took away the near ground; the
+  ground is now cut to what lies in front of the camera first.
+- **Washed-out, pale blue ground (GPU)**: the haze was worked out at the
+  corners of the (very big) ground square and blended across it, so all
+  of it looked far away. It is now worked out for every pixel.
+- **GPU frames waiting on the graphics chip**: SDL's Wii U renderer waits
+  for the GPU to finish with a texture before it can be written again, so
+  the text layer and the GamePad picture stalled every frame. Each now
+  uses three textures in turn, and rows with nothing on them are not
+  rewritten. This also helps the Original view.
+### Changed
+- **Vans and cars (GPU)**: the box's ends and roof are now made from the
+  vehicle's own picture (its front and back edges and the roof line),
+  instead of a flat colour.
+- **Camera menu**: Renderer, Smooth distance and Shadows are hidden while
+  View is Original (they only apply to the 3D views).
+- The log's perf line now also reports the time for the 2D picture.
+### Testing
+- The software model of the GPU path now cuts at the far plane like the
+  chip does: it shows the old indoor bug and that it is fixed.
+
 ## [0.6.5] - 2026-12-09
 ### Fixed
 - **Colours all wrong with Renderer: GPU**: the world's picture was handed

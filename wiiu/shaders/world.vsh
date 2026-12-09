@@ -5,11 +5,12 @@
 
 ; $SPI_VS_OUT_CONFIG.VS_EXPORT_COUNT = 2
 ; $NUM_SPI_VS_OUT_ID = 1
-; v_color (colour, already darkened by the fog)
+; v_color (colour)
 ; $SPI_VS_OUT_ID[0].SEMANTIC_0 = 0
 ; v_texcoord
 ; $SPI_VS_OUT_ID[0].SEMANTIC_1 = 1
-; v_fogadd (the fog colour's share)
+; v_fog (xyz: the fog colour, w: how far into the fog, not yet clamped:
+; linear in position, so it is exact anywhere on a big triangle)
 ; $SPI_VS_OUT_ID[0].SEMANTIC_2 = 2
 
 ; C0-C3
@@ -53,7 +54,7 @@
 ; $ATTRIB_VARS[2].location = 2
 
 00 CALL_FS NO_BARRIER
-01 ALU: ADDR(32) CNT(29)
+01 ALU: ADDR(32) CNT(24)
     0  x: MUL    ____,   1.0f, C3.x
        y: MUL    ____,   1.0f, C3.y
        z: MUL    ____,   1.0f, C3.z
@@ -72,16 +73,12 @@
        w: MULADD R1.w,   R1.x, C0.w, PV2.w
     4  z: MAX    R1.z,   PV3.z, C6.x
     5  x: ADD    R127.x, R1.w, -C4.x
-    6  x: MUL    R127.x, PV5.x, C4.y CLAMP
-    7  y: ADD    R127.y, 1.0f, -PV6.x
-    8  x: MUL    R2.x,   R2.x, PV7.y
-       y: MUL    R2.y,   R2.y, PV7.y
-       z: MUL    R2.z,   R2.z, PV7.y
-    9  x: MUL    R4.x,   C5.x, R127.x
-       y: MUL    R4.y,   C5.y, R127.x
-       z: MUL    R4.z,   C5.z, R127.x
+    6  w: MUL    R4.w,   PV5.x, C4.y
+    7  x: MOV    R4.x,   C5.x
+       y: MOV    R4.y,   C5.y
+       z: MOV    R4.z,   C5.z
 02 EXP_DONE: POS0, R1
 03 EXP: PARAM0, R2 NO_BARRIER
 04 EXP: PARAM1, R3.xy00 NO_BARRIER
-05 EXP_DONE: PARAM2, R4.xyz0 NO_BARRIER
+05 EXP_DONE: PARAM2, R4 NO_BARRIER
 END_OF_PROGRAM

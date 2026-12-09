@@ -87,7 +87,11 @@ void rt_hw_event(void)
         }
         if (g_hw.line < VBLANK_LINE) {
             hw_hdma_line(g_hw.line);
-            if (!g_hw.skip_render) ppu_render_line((int)g_hw.line);
+            if (!g_hw.skip_render) {
+                uint64_t c0 = g_v3_clock ? g_v3_clock() : 0;
+                ppu_render_line((int)g_hw.line);
+                if (g_v3_clock) g_ppu_ticks += g_v3_clock() - c0;
+            }
         }
         /* vertical IRQ */
         if ((g_hw.nmitimen & 0x20) && g_hw.line == g_hw.vtime) {

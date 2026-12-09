@@ -42,6 +42,7 @@ float g_v3_yaw;                /* camera heading, radians, 0 = north (third and 
 int g_v3_face = -1;
 uint64_t (*g_v3_clock)(void);
 uint64_t g_v3_ticks;
+uint64_t g_ppu_ticks;
 float g_v3_pitch;              /* first person: looking up (-) or down (+), radians, added to the camera's */
 int g_v3_capture;              /* this frame records layers and sprite owners */
 int g_v3_math;                 /* this frame used windows or colour maths */
@@ -1003,6 +1004,35 @@ static void add_draw(const v3vert *v, int count, int tex, int alpha, int blend, 
     d->depth = (uint8_t)depth; d->screen = (uint8_t)screen; d->keep_near = (uint8_t)keep_near;
 }
 
+/* the camera's depth of a point: w in clip space */
+static float cam_w[4];
+static inline float depth_of(const v3vert *v) { return cam_w[0] * v->x + cam_w[1] * v->y + cam_w[2] * v->z + cam_w[3]; }
+
+/* A polygon cut to the part at least 1 unit in front of the camera, as
+ * triangles at o. For geometry drawn with keep_near (its depth clamped so
+ * the near plane does not cut it): a corner behind the camera would be
+ * clamped wrongly and the GPU's far plane would then cut away the part near
+ * the camera (the ground vanishing at the bottom of the picture). */
+static v3vert *poly_in_front(v3vert *o, const v3vert *in, int n)
+{
+    v3vert a[12];
+    int m = 0;
+    for (int i = 0; i < n; i++) {
+        const v3vert *p = &in[i], *q = &in[(i + 1) % n];
+        float dp = depth_of(p) - 1.0f, dq = depth_of(q) - 1.0f;
+        if (dp >= 0) a[m++] = *p;
+        if ((dp >= 0) != (dq >= 0) && m < 12) {
+            float t = dp / (dp - dq);
+            v3vert c = *p;
+            c.x = p->x + (q->x - p->x) * t; c.y = p->y + (q->y - p->y) * t; c.z = p->z + (q->z - p->z) * t;
+            c.u = p->u + (q->u - p->u) * t; c.v = p->v + (q->v - p->v) * t;
+            a[m++] = c;
+        }
+    }
+    for (int k = 1; k + 1 < m; k++) { *o++ = a[0]; *o++ = a[k]; *o++ = a[k + 1]; }
+    return o;
+}
+
 static void scene_build(const scene_in *in)
 {
     const v3backend *b = g_v3_backend;
@@ -1036,6 +1066,7 @@ static void scene_build(const scene_in *in)
             { Dx, Dy, Dz, dw },
         };
         for (int c = 0; c < 4; c++) for (int r = 0; r < 4; r++) s->matrix[c * 4 + r] = row[r][c];
+        for (int r = 0; r < 4; r++) cam_w[r] = row[3][r];
     }
     s->fog_start = in->D0;
     s->fog_scale = 1.0f / (in->D1 - in->D0);
@@ -1089,8 +1120,9 @@ static void scene_build(const scene_in *in)
         v3vert a, bb, c, d;
         vtx(&a, x0, y0, 0, x0, y0, 256); vtx(&bb, x1, y0, 0, x1, y0, 256);
         vtx(&c, x1, y1, 0, x1, y1, 256); vtx(&d, x0, y1, 0, x0, y1, 256);
-        v3vert *o = quad4(dv, &a, &bb, &c, &d);
-        add_draw(dv, 6, V3T_WORLD, 0, 0, V3D_NONE, 0, 1);
+        v3vert corners[4] = { a, bb, c, d };
+        v3vert *o = poly_in_front(dv, corners, 4);
+        add_draw(dv, (int)(o - dv), V3T_WORLD, 0, 0, V3D_NONE, 0, 1);   /* not cut by the near plane (it is there to cut walls between the camera and Ness) */
         dv = o;
     }
     for (int k = 0; k < RING * RING; k++) {
@@ -1105,8 +1137,6 @@ static void scene_build(const scene_in *in)
     /* ---- people: shadows, then billboards from the sprite atlas */
     int ax = 0, ay = 0, shelf = 0;
     v3vert *spr0 = NULL;
-    static v3vert solid[64 * 18];                  /* vehicles' ends and roofs */
-    int nsolid = 0;
     v3vert *shadows = dv;
     for (int g = 0; g < in->ng; g++) {
         group_t *G = &in->gr[g];
@@ -1161,10 +1191,9 @@ static void scene_build(const scene_in *in)
             }
             b->flush(row, (size_t)bw * 4);
         }
-        if (G->vehicle && dv + 30 - dv0 <= vcap && nsolid + 18 <= (int)(sizeof solid / sizeof solid[0])) {
+        if (G->vehicle && dv + 30 - dv0 <= vcap) {
             /* a box heading the way it drives: its side picture on both long
-             * sides (back to front: the picture's left to right), the ends
-             * and the roof in its body colour */
+             * sides (back to front: the picture's left to right) */
             static const float hx[8] = { 0, 0.7071f, 1, 0.7071f, 0, -0.7071f, -1, -0.7071f };
             static const float hy[8] = { -1, -0.7071f, 0, 0.7071f, 1, 0.7071f, 0, -0.7071f };
             int dir = G->vehicle - 1;
@@ -1183,27 +1212,44 @@ static void scene_build(const scene_in *in)
             dv = quad4(dv, &q[0], &q[1], &q[2], &q[3]);
             VV(0, bxl, byl, 0, U0, V1); VV(1, fxl, fyl, 0, U1, V1); VV(2, fxl, fyl, Ht, U1, V0); VV(3, bxl, byl, Ht, U0, V0);
             dv = quad4(dv, &q[0], &q[1], &q[2], &q[3]);
-#undef VV
-            /* the body colour: the picture's most common colour */
-            uint32_t body = 0xC0C0C0FFu;
+            /* the ends and the roof from the picture itself: the front end
+             * is the column a little in from its front edge, stretched
+             * across the width (windscreen, lights and bumper in their own
+             * colours and outline), the back end likewise, the roof the
+             * first row from the top that spans most of its length */
             {
-                static uint16_t cnt[256];
-                memset(cnt, 0, sizeof cnt);
-                int best = 0;
-                const uint8_t *im = turn_img[G->img];
-                for (int i = 0; i < turn_w[G->img] * turn_h[G->img]; i++) if (im[i] && ++cnt[im[i]] > cnt[best]) best = im[i];
-                if (best) body = to8888(in->pal[128 + best]);
+                const uint32_t *pic = atlas + (size_t)ay * apitch + ax;
+                int colc[128], best = 0, rowtop = 0;
+                for (int x = 0; x < bw; x++) {
+                    colc[x] = 0;
+                    for (int y = 0; y < bh; y++) colc[x] += (pic[(size_t)y * apitch + x] & 0xFF) != 0;
+                    if (colc[x] > best) best = colc[x];
+                }
+                int cb = 0, cf = bw - 1;
+                while (cb < bw - 1 && colc[cb] * 10 < best * 7) cb++;
+                while (cf > 0 && colc[cf] * 10 < best * 7) cf--;
+                if (cf <= cb) { cb = 0; cf = bw - 1; }
+                for (rowtop = 0; rowtop < bh - 1; rowtop++) {
+                    int n = 0;
+                    for (int x = 0; x < bw; x++) n += (pic[(size_t)rowtop * apitch + x] & 0xFF) != 0;
+                    if (n * 10 >= bw * 7) break;
+                }
+                float Ub = (ax + cb + 0.5f) / V3_ATLAS, Uf = (ax + cf + 0.5f) / V3_ATLAS;
+                float Vr = (ay + rowtop + 0.5f) / V3_ATLAS;
+                float sh = Ht * (float)(bh - rowtop) / (float)bh;               /* the roof's height */
+                /* the ends: the whole column's height, see-through where it is */
+                VV(0, fxr, fyr, 0, Uf, V1); VV(1, fxl, fyl, 0, Uf, V1); VV(2, fxl, fyl, Ht, Uf, V0); VV(3, fxr, fyr, Ht, Uf, V0);
+                dv = quad4(dv, &q[0], &q[1], &q[2], &q[3]);
+                VV(0, bxl, byl, 0, Ub, V1); VV(1, bxr, byr, 0, Ub, V1); VV(2, bxr, byr, Ht, Ub, V0); VV(3, bxl, byl, Ht, Ub, V0);
+                dv = quad4(dv, &q[0], &q[1], &q[2], &q[3]);
+                /* the roof: that row along the length, the same across */
+                float Ur0 = U0, Ur1 = U1;
+                VV(0, bxr, byr, sh, Ur0, Vr); VV(1, fxr, fyr, sh, Ur1, Vr); VV(2, fxl, fyl, sh, Ur1, Vr); VV(3, bxl, byl, sh, Ur0, Vr);
+                dv = quad4(dv, &q[0], &q[1], &q[2], &q[3]);
+                /* a little shading so the ends and roof read as solid */
+                for (v3vert *w = dv - 18; w < dv - 6; w++) { w->r = w->g = w->b = 200; }
             }
-            uint8_t r8 = (uint8_t)(body >> 24), g8 = (uint8_t)(body >> 16), b8 = (uint8_t)(body >> 8);
-            float sh = Ht * 0.92f;                                               /* the roof a little lower than the picture's top */
-#define SV(i, X, Y, Z, K) do { q[i].x = X; q[i].y = Y; q[i].z = Z; q[i].u = 0.5f; q[i].v = 0.5f; q[i].r = (uint8_t)(r8 * K / 256); q[i].g = (uint8_t)(g8 * K / 256); q[i].b = (uint8_t)(b8 * K / 256); q[i].a = 255; } while (0)
-            SV(0, fxr, fyr, 0, 215); SV(1, fxl, fyl, 0, 215); SV(2, fxl, fyl, sh, 215); SV(3, fxr, fyr, sh, 215);
-            quad4(&solid[nsolid], &q[0], &q[1], &q[2], &q[3]); nsolid += 6;
-            SV(0, bxl, byl, 0, 190); SV(1, bxr, byr, 0, 190); SV(2, bxr, byr, sh, 190); SV(3, bxl, byl, sh, 190);
-            quad4(&solid[nsolid], &q[0], &q[1], &q[2], &q[3]); nsolid += 6;
-            SV(0, bxr, byr, sh, 255); SV(1, fxr, fyr, sh, 255); SV(2, fxl, fyl, sh, 255); SV(3, bxl, byl, sh, 255);
-            quad4(&solid[nsolid], &q[0], &q[1], &q[2], &q[3]); nsolid += 6;
-#undef SV
+#undef VV
             ax += bw + 1;
             if (bh + 1 > shelf) shelf = bh + 1;
             continue;
@@ -1224,11 +1270,6 @@ static void scene_build(const scene_in *in)
         if (bh + 1 > shelf) shelf = bh + 1;
     }
     add_draw(spr0, (int)(dv - spr0), V3T_SPRITES, 1, 0, V3D_TEST_WRITE, 0, 1);
-    if (nsolid && dv + nsolid - dv0 <= vcap) {
-        memcpy(dv, solid, sizeof(v3vert) * (size_t)nsolid);
-        add_draw(dv, nsolid, V3T_BLOB, 0, 0, V3D_TEST_WRITE, 0, 1);
-        dv += nsolid;
-    }
     b->flush(dv0, sizeof(v3vert) * (size_t)(dv - dv0));
     s->ready = 1;
 }

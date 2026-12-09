@@ -453,23 +453,38 @@ static int game_info_shown;
 void eb_menu_show_game_info(int show) { game_info_shown = show; }
 /* Display without "Side borders" when the picture fills the screen's width
  * (16:9 stretch and widescreen): there are no sides then */
-static page_t display_all;
-static void filter_display(void)
+static page_t display_all, view3d_all;
+/* a page showing only the items that apply now: hide(item) says which not */
+static void filter_page(int pg, const page_t *all, int (*hide)(const item_t *))
 {
-    page_t *p = &pages[P_DISPLAY];
-    int full = g_settings.picture_size == EB_SIZE_STRETCH || g_settings.picture_size == EB_SIZE_WIDE, n = 0;
-    item_t *was = cursor[P_DISPLAY] < p->n ? &p->items[cursor[P_DISPLAY]] : NULL;
+    page_t *p = &pages[pg];
+    int n = 0;
+    item_t *was = cursor[pg] < p->n ? &p->items[cursor[pg]] : NULL;
     const int *was_value = was ? was->value : NULL;
     const char *was_label = was ? was->label : NULL;
-    for (int i = 0; i < display_all.n; i++) {
-        if (full && display_all.items[i].value == &g_settings.border) continue;
-        p->items[n++] = display_all.items[i];
+    for (int i = 0; i < all->n; i++) {
+        if (hide(&all->items[i])) continue;
+        p->items[n++] = all->items[i];
     }
     p->n = n;
     for (int i = 0; i < n; i++)                  /* the cursor stays on the same item */
-        if (p->items[i].value == was_value && p->items[i].label == was_label) { cursor[P_DISPLAY] = i; break; }
-    if (cursor[P_DISPLAY] >= n) cursor[P_DISPLAY] = n - 1;
+        if (p->items[i].value == was_value && p->items[i].label == was_label) { cursor[pg] = i; break; }
+    if (cursor[pg] >= n) cursor[pg] = n - 1;
 }
+/* side borders: not with a picture that fills the screen */
+static int hide_display(const item_t *it)
+{
+    int full = g_settings.picture_size == EB_SIZE_STRETCH || g_settings.picture_size == EB_SIZE_WIDE;
+    return full && it->value == &g_settings.border;
+}
+/* the 3D settings only with a 3D view: Original is the game's own picture */
+static int hide_view3d(const item_t *it)
+{
+    if (g_settings.view3d != EB_VIEW_ORIGINAL) return 0;
+    return it->value == &g_settings.renderer || it->value == &g_settings.v3_smooth || it->value == &g_settings.v3_shadows;
+}
+static void filter_display(void) { filter_page(P_DISPLAY, &display_all, hide_display); }
+static void filter_view3d(void) { filter_page(P_VIEW3D, &view3d_all, hide_view3d); }
 
 static void filter_main(void)
 {
@@ -543,6 +558,7 @@ static void build_pages(void)
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 8 };
     display_all = pages[P_DISPLAY];
+    view3d_all = pages[P_VIEW3D];
 
     p = &pages[P_SOUND];
     *p = (page_t){ "Sound", {
@@ -691,8 +707,6 @@ static int install_possible(void)
 static int unselectable(const item_t *it)
 {
     if (it->kind == K_TEXT) return 1;
-    /* the renderer only draws the 3D views: Original is the game's own picture */
-    if (it->kind == K_CHOICE && it->value == &g_settings.renderer && g_settings.view3d == EB_VIEW_ORIGINAL) return 1;
     if (it->kind == K_ACTION && it->target == A_INSTALL_UPDATE && !install_possible()) return 1;
     /* no checking again while one downloads, or once it is installed */
     if (it->kind == K_ACTION && it->target == A_CHECK_UPDATE) {
@@ -837,6 +851,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
     prev_pad = pad;
 
     if (page == P_DISPLAY) filter_display();
+    if (page == P_VIEW3D) filter_view3d();
     page_t *p = &pages[page];
     int *cur = &cursor[page];
     if (unselectable(&p->items[*cur])) *cur = first_selectable(page);   /* e.g. the update was just installed */
@@ -995,6 +1010,7 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
 {
     refresh_update_lines();
     if (page == P_DISPLAY) filter_display();
+    if (page == P_VIEW3D) filter_view3d();
     int keep = 256 - anim * 18;                 /* fade the game to ~44% */
     for (int i = 0; i < EB_SCR_W * EB_SCR_H; i++) out[i] = dim565(game[i], keep);
 

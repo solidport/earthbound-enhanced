@@ -1,3 +1,5 @@
+#include <stdio.h>
+#include <stdlib.h>
 /* Tests: a software stand-in for the Wii U's GPU, drawing view3d's scene
  * (v3scene.h) the way the world shader does (perspective-correct texture,
  * depth, alpha test, fog, blending), so the hardware path can be checked
@@ -112,12 +114,12 @@ static void tri(const v3scene *s, const v3draw *d, cv a, cv b, cv c, float *rgb,
 }
 
 /* clip against a plane: keep where k(v) >= 0 */
-static int clip(cv *in, int n, cv *out, int which)
+static int clip(cv *in, int n, cv *out, int which)   /* which: 0 in front of the camera, 1 near plane, 2 far plane */
 {
     int m = 0;
     for (int i = 0; i < n; i++) {
         cv a = in[i], b = in[(i + 1) % n];
-        float ka = which ? a.z : a.w - 0.01f, kb = which ? b.z : b.w - 0.01f;
+        float ka = which == 1 ? a.z : which == 2 ? a.w - a.z : a.w - 0.01f, kb = which == 1 ? b.z : which == 2 ? b.w - b.z : b.w - 0.01f;
         if (ka >= 0) out[m++] = a;
         if ((ka >= 0) != (kb >= 0)) {
             float t = ka / (ka - kb);
@@ -135,8 +137,18 @@ void v3soft_draw(const v3scene *s, float *rgb, int W, int H)
 {
     float *depth = malloc(sizeof(float) * W * H);
     for (int i = 0; i < W * H; i++) depth[i] = 1.0f;
+    static int dbg = -1;
+    if (dbg < 0) dbg = getenv("EB_V3DBG") != NULL;
     for (int i = 0; i < s->ndraw; i++) {
         const v3draw *d = &s->draw[i];
+        if (dbg) {
+            fprintf(stderr, "draw %d: %d verts tex %d alpha %d depth %d screen %d near %d", i, d->count, d->tex, d->alpha_test, d->depth, d->screen, d->keep_near);
+            if (d->count && !d->screen) {
+                const float *m = s->matrix; const v3vert *v = &d->v[0];
+                fprintf(stderr, " v0 (%.0f %.0f %.0f) w %.1f z %.1f", v->x, v->y, v->z, v->x * m[3] + v->y * m[7] + v->z * m[11] + m[15], v->x * m[2] + v->y * m[6] + v->z * m[10] + m[14]);
+            }
+            fprintf(stderr, "\n");
+        }
         for (int t = 0; t + 2 < d->count; t += 3) {
             cv c[3];
             for (int k = 0; k < 3; k++) {
@@ -153,9 +165,11 @@ void v3soft_draw(const v3scene *s, float *rgb, int W, int H)
                 c[k].u = v->u; c[k].v = v->v;
                 c[k].r = v->r / 255.0f; c[k].g = v->g / 255.0f; c[k].b = v->b / 255.0f; c[k].a = v->a / 255.0f;
             }
-            cv p1[8], p2[12];
+            cv p1[8], p2[12], p3[16];
             int n = clip(c, 3, p1, 0);
             n = clip(p1, n, p2, 1);
+            n = clip(p2, n, p3, 2);                 /* the far plane, as the GPU does */
+            memcpy(p2, p3, sizeof(cv) * (size_t)n);
             for (int k = 1; k + 1 < n; k++) tri(s, d, p2[0], p2[k], p2[k + 1], rgb, depth, W, H);
         }
     }

@@ -75,6 +75,8 @@ static int gpu_test_from_menu(char *out, size_t cap)
     return gpu_self_test(out, cap);
 }
 static SDL_Texture *tex_drc, *tex_drc_wide;
+static SDL_Texture *drc_set[4][3];   /* [wide*2 + smooth][in turn]: see NOVER below */
+static int drc_i;
 static SDL_Texture *tex_filt;      /* the picture after the pixel filter (made when first needed) */
 /* Each picture texture comes twice, one drawn pixel-sharp (nearest) and one
  * smooth (linear), each set once: on the Wii U, SDL keeps a texture bound
@@ -88,6 +90,8 @@ static SDL_Texture *stream_tex(SDL_Renderer *r, int w, int h, int linear)
     return t;
 }
 static int tex_filt_w, tex_filt_h;
+static SDL_Texture *pic_set[4][3];       /* [wide*2 + smooth][in turn] */
+static int pic_i;
 static uint16_t filt_buf[EB_WIDE_W * 3 * 224 * 3] __attribute__((aligned(16)));
 static const uint16_t *drc_px;            /* this frame's GamePad picture (NULL: the TV's) */
 static int drc_w;
@@ -478,6 +482,13 @@ static void make_textures(void)
     tex_sharp = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, 256 * sharp_factor, 224 * sharp_factor);
     tex_wide = stream_tex(ren, EB_WIDE_W, 224, 0);
     tex_wide_l = stream_tex(ren, EB_WIDE_W, 224, 1);
+    pic_set[0][0] = tex; pic_set[1][0] = tex_l; pic_set[2][0] = tex_wide; pic_set[3][0] = tex_wide_l;
+    for (int i = 1; i < 3; i++) {                  /* used in turn: see NOVER */
+        pic_set[0][i] = stream_tex(ren, 256, 224, 0);
+        pic_set[1][i] = stream_tex(ren, 256, 224, 1);
+        pic_set[2][i] = stream_tex(ren, EB_WIDE_W, 224, 0);
+        pic_set[3][i] = stream_tex(ren, EB_WIDE_W, 224, 1);
+    }
     tex_sharp_wide = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET,
                                        EB_WIDE_W * sharp_factor, 224 * sharp_factor);
     if (tex_sharp) SDL_SetTextureScaleMode(tex_sharp, SDL_ScaleModeLinear);
@@ -523,7 +534,9 @@ static void present_drc(const uint16_t *px, int width)
 {
     int wide = width == EB_WIDE_W;
     int lin = g_settings.smoothing != EB_SMOOTH_OFF;
-    SDL_Texture *t = wide ? (lin ? tex_drc_wide_l : tex_drc_wide) : (lin ? tex_drc_l : tex_drc);
+    drc_i = (drc_i + 1) % 3;
+    SDL_Texture *t = drc_set[wide * 2 + lin][drc_i];
+    if (!t) t = wide ? (lin ? tex_drc_wide_l : tex_drc_wide) : (lin ? tex_drc_l : tex_drc);
     if (!t) return;
     SDL_UpdateTexture(t, NULL, px, width * 2);
     int ow = 854, oh = 480, h = oh, w = wide ? ow : oh * 4 / 3;
@@ -536,7 +549,13 @@ static void present_drc(const uint16_t *px, int width)
 
 /* The 3D world from the graphics chip, then what stays on top of it (text,
  * windows, other sprites: px, where it is not V3_SEE_THROUGH) */
-static SDL_Texture *tex_over;
+/* three of each streaming texture, used in turn: SDL's Wii U renderer
+ * waits for the GPU to finish with a texture before it can be written
+ * again, so writing the one just drawn stalled every frame by several ms */
+#define NOVER 3
+static SDL_Texture *tex_over_set[NOVER];
+static uint8_t over_clear[NOVER][224];     /* rows of each that are all see-through */
+static int over_i;
 static int tex_over_w;
 static int present_hw3d(const uint16_t *px, int width)
 {
@@ -551,14 +570,19 @@ static int present_hw3d(const uint16_t *px, int width)
         return 0;
     }
     if (!drawn++) eb_log("gpu: first 3D frame drawn by the graphics chip (%dx%d)", g_v3_scene.width, g_v3_scene.height);
-    if (!tex_over || tex_over_w != width) {
-        if (tex_over) SDL_DestroyTexture(tex_over);
-        tex_over = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STREAMING, width, 224);
-        if (!tex_over) return 0;
-        SDL_SetTextureBlendMode(tex_over, SDL_BLENDMODE_BLEND);
-        SDL_SetTextureScaleMode(tex_over, g_settings.smoothing == EB_SMOOTH_OFF ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+    if (!tex_over_set[0] || tex_over_w != width) {
+        for (int i = 0; i < NOVER; i++) {
+            if (tex_over_set[i]) SDL_DestroyTexture(tex_over_set[i]);
+            tex_over_set[i] = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STREAMING, width, 224);
+            if (!tex_over_set[i]) return 0;
+            SDL_SetTextureBlendMode(tex_over_set[i], SDL_BLENDMODE_BLEND);
+            memset(over_clear[i], 0, sizeof over_clear[i]);
+        }
         tex_over_w = width;
     }
+    over_i = (over_i + 1) % NOVER;
+    SDL_Texture *tex_over = tex_over_set[over_i];
+    SDL_SetTextureScaleMode(tex_over, g_settings.smoothing == EB_SMOOTH_OFF ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
     /* every 16-bit colour as RGBA, see-through clear: one table look-up a pixel */
     static uint32_t *lut;
     if (!lut && (lut = malloc(65536 * sizeof *lut)) != NULL)
@@ -568,10 +592,20 @@ static int present_hw3d(const uint16_t *px, int width)
         }
     void *pix; int pitch;
     if (lut && SDL_LockTexture(tex_over, NULL, &pix, &pitch) == 0) {
+        uint8_t *clr = over_clear[over_i];
         for (int y = 0; y < 224; y++) {
             uint32_t *o = (uint32_t *)((uint8_t *)pix + (size_t)y * pitch);
             const uint16_t *s = px + (size_t)y * width;
-            for (int x = 0; x < width; x += 4) {
+            /* a row with nothing on top of the 3D view (most of them):
+             * cleared once, then left alone */
+            int x = 0;
+            while (x < width && s[x] == V3_SEE_THROUGH) x++;
+            if (x == width) {
+                if (!clr[y]) { memset(o, 0, (size_t)width * 4); clr[y] = 1; }
+                continue;
+            }
+            clr[y] = 0;
+            for (x = 0; x < width; x += 4) {
                 o[x] = lut[s[x]]; o[x + 1] = lut[s[x + 1]]; o[x + 2] = lut[s[x + 2]]; o[x + 3] = lut[s[x + 3]];
             }
         }
@@ -618,6 +652,9 @@ static void present(const uint16_t *px, int width)
     /* the picture, as a pixel-sharp texture (tn) and a smooth one (tl); each
      * is filled only if it is drawn this frame */
     SDL_Texture *tn = wide ? tex_wide : tex, *tl = wide ? tex_wide_l : tex_l;
+    pic_i = (pic_i + 1) % 3;
+    if (pic_set[wide * 2][pic_i]) tn = pic_set[wide * 2][pic_i];
+    if (pic_set[wide * 2 + 1][pic_i]) tl = pic_set[wide * 2 + 1][pic_i];
     const uint16_t *src = px;
     int ff = looks_filter_factor();
     if (ff > 1) {                                  /* pixel filter: a bigger picture, edges rounded */
@@ -1616,7 +1653,7 @@ void hw_frame_hook(void)
     present_ticks += SDL_GetPerformanceCounter() - p0;
 
     static Uint32 t30, t0;
-    if (perf_reset) { t30 = t0 = 0; perf_reset = 0; g_v3_ticks = 0; present_ticks = 0; memset(hw_ticks, 0, sizeof hw_ticks); }   /* time in the menu is not game time */
+    if (perf_reset) { t30 = t0 = 0; perf_reset = 0; g_v3_ticks = 0; present_ticks = 0; memset(hw_ticks, 0, sizeof hw_ticks); g_ppu_ticks = 0; }   /* time in the menu is not game time */
     if ((g_hw.frame % 30) == 0) {
         Uint32 now = SDL_GetTicks();
         if (t30 && now > t30) fps_now = 30000.0 / (now - t30);
@@ -1632,10 +1669,11 @@ void hw_frame_hook(void)
             double f = (double)SDL_GetPerformanceFrequency() * 600.0 / 1000.0;
             if (g_v3_ticks) eb_log("perf: %.1f fps (a frame: 3D view %.1f ms, to the screens %.1f ms, of %.1f ms)", 600000.0 / (now - t0), g_v3_ticks / f, present_ticks / f, (now - t0) / 600.0);
             else eb_log("perf: %.1f fps (a frame: to the screens %.1f ms, of %.1f ms)", 600000.0 / (now - t0), present_ticks / f, (now - t0) / 600.0);
+            eb_log("perf: the 2D picture %.1f ms a frame", g_ppu_ticks / f);
             if (hw_ticks[0]) eb_log("perf: to the screens with the GPU: drawing %.1f ms, overlay %.1f ms, GamePad %.1f ms, flip %.1f ms",
                                     hw_ticks[0] / f, hw_ticks[1] / f, hw_ticks[2] / f, hw_ticks[3] / f);
         }
-        if ((g_hw.frame % 600) == 0) { t0 = now; g_v3_ticks = 0; present_ticks = 0; memset(hw_ticks, 0, sizeof hw_ticks); }
+        if ((g_hw.frame % 600) == 0) { t0 = now; g_v3_ticks = 0; present_ticks = 0; memset(hw_ticks, 0, sizeof hw_ticks); g_ppu_ticks = 0; }
     }
 }
 
@@ -2067,6 +2105,13 @@ static int engine_body(int argc, char **argv)
                 tex_drc_wide = stream_tex(ren_drc, EB_WIDE_W, 224, 0);
                 tex_drc_l = stream_tex(ren_drc, 256, 224, 1);
                 tex_drc_wide_l = stream_tex(ren_drc, EB_WIDE_W, 224, 1);
+                drc_set[0][0] = tex_drc; drc_set[2][0] = tex_drc_wide; drc_set[1][0] = tex_drc_l; drc_set[3][0] = tex_drc_wide_l;
+                for (int i = 1; i < 3; i++) {
+                    drc_set[0][i] = stream_tex(ren_drc, 256, 224, 0);
+                    drc_set[2][i] = stream_tex(ren_drc, EB_WIDE_W, 224, 0);
+                    drc_set[1][i] = stream_tex(ren_drc, 256, 224, 1);
+                    drc_set[3][i] = stream_tex(ren_drc, EB_WIDE_W, 224, 1);
+                }
                 win_flags |= SDL_WINDOW_WIIU_TV_ONLY;
                 eb_log("video: separate GamePad picture");
             } else {
@@ -2210,12 +2255,15 @@ no_game:;
     if (tex_scan) SDL_DestroyTexture(tex_scan);
     if (tex_glow) SDL_DestroyTexture(tex_glow);
     if (tex_wide) SDL_DestroyTexture(tex_wide);
+    for (int v = 0; v < 4; v++) for (int i = 1; i < 3; i++) if (pic_set[v][i]) SDL_DestroyTexture(pic_set[v][i]);
     if (tex_sharp_wide) SDL_DestroyTexture(tex_sharp_wide);
     if (tex_sharp) SDL_DestroyTexture(tex_sharp);
     if (tex_drc) SDL_DestroyTexture(tex_drc);
     if (tex_drc_wide) SDL_DestroyTexture(tex_drc_wide);
     if (tex_drc_l) SDL_DestroyTexture(tex_drc_l);
     if (tex_drc_wide_l) SDL_DestroyTexture(tex_drc_wide_l);
+    for (int v = 0; v < 4; v++) for (int i = 1; i < 3; i++) if (drc_set[v][i]) SDL_DestroyTexture(drc_set[v][i]);
+    for (int i = 0; i < NOVER; i++) if (tex_over_set[i]) SDL_DestroyTexture(tex_over_set[i]);
     if (tex_l) SDL_DestroyTexture(tex_l);
     if (tex_wide_l) SDL_DestroyTexture(tex_wide_l);
     if (tex_filt_l) SDL_DestroyTexture(tex_filt_l);
