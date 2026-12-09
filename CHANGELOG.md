@@ -4,11 +4,24 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.6.3] - 2026-12-09
+### Fixed
+- **GPU 3D view showed only a dark blue screen**: the graphics chip's
+  picture was never drawn, so the layer of text and windows (see-through
+  everywhere else) was shown on its own. The picture texture is now made
+  64 texels wide at a time (so the texture and the GPU's colour buffer lay
+  it out the same) and every step that could fail says why in the log. If
+  the GPU cannot draw a frame, the game shows the 2D picture instead of a
+  blank one, and after three tries the CPU draws the 3D view for the rest
+  of the session.
+### Changed
+- Camera: **Drawn by** is now **Renderer**, with **CPU** and **GPU**.
+
 ## [0.6.2] - 2026-12-09
 ### Added
 - **The Wii U's graphics chip draws the 3D world** (third and first
-  person). Enhanced Options > Camera > **Drawn by: Graphics chip** (the
-  new default) or **CPU** (as in 0.5). With the graphics chip:
+  person). Enhanced Options > Camera > **Renderer: GPU** (the new
+  default) or **CPU** (as in 0.5). With the graphics chip:
   - the map around you lives on the GPU as a texture (one texel per map
     pixel, only changed tiles are sent again), with mipmaps, so distant
     ground and buildings are smooth instead of shimmering "blinds";

@@ -499,7 +499,11 @@ static int target_for(int w, int h)
     if (target) { SDL_DestroyTexture(target); target = NULL; gmem_free(t_db.surface.image); }
     target = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STREAMING, w, h);
     void *pix = NULL; int pitch = 0;
-    if (!target || SDL_LockTexture(target, NULL, &pix, &pitch) != 0 || !pix) { target = NULL; return 0; }
+    if (!target) { eb_log("gpu: no %dx%d picture texture (%s)", w, h, SDL_GetError()); return 0; }
+    if (SDL_LockTexture(target, NULL, &pix, &pitch) != 0 || !pix) {
+        eb_log("gpu: the picture texture cannot be locked (%s)", SDL_GetError());
+        SDL_DestroyTexture(target); target = NULL; return 0;
+    }
     SDL_UnlockTexture(target);
     SDL_SetTextureScaleMode(target, SDL_ScaleModeLinear);
     memset(&t_cb, 0, sizeof t_cb);
@@ -511,6 +515,7 @@ static int target_for(int w, int h)
     t_cb.surface.tileMode = GX2_TILE_MODE_LINEAR_ALIGNED;
     t_cb.viewNumSlices = 1;
     p_GX2CalcSurfaceSizeAndAlignment(&t_cb.surface);
+    eb_log("gpu: picture texture %dx%d, pitch %d bytes (colour buffer %u texels)", w, h, pitch, (unsigned)t_cb.surface.pitch);
     if ((int)t_cb.surface.pitch * 4 != pitch) {
         eb_log("gpu: target layout differs (%u vs %d)", (unsigned)t_cb.surface.pitch * 4, pitch);
         SDL_DestroyTexture(target); target = NULL; return 0;
@@ -528,7 +533,7 @@ static int target_for(int w, int h)
     t_db.depthClear = 1.0f;
     p_GX2CalcSurfaceSizeAndAlignment(&t_db.surface);
     t_db.surface.image = gmem_alloc(t_db.surface.imageSize, t_db.surface.alignment);
-    if (!t_db.surface.image) { SDL_DestroyTexture(target); target = NULL; return 0; }
+    if (!t_db.surface.image) { eb_log("gpu: no memory for the depth buffer (%u bytes)", (unsigned)t_db.surface.imageSize); SDL_DestroyTexture(target); target = NULL; return 0; }
     p_GX2InitDepthBufferRegs(&t_db);
     tw_ = w; th_ = h;
     eb_log("gpu: 3D picture %dx%d", w, h);
@@ -538,9 +543,12 @@ static int target_for(int w, int h)
 /* draws the scene; returns the texture holding it (NULL: not drawn) */
 SDL_Texture *gpu_v3_draw(const v3scene *s, int scale, int smooth)
 {
-    if (hw3d != 1 || !s->ready) return NULL;
+    static int said;
+    if (hw3d != 1 || !s->ready) { if (!said) { said = 1; eb_log("gpu: not drawn (state %d, scene %d)", hw3d, s->ready); } return NULL; }
     int w = s->width * scale, h = s->height * scale;
-    if (!target_for(w, h)) return NULL;
+    /* the texture's width a multiple of 64 texels, so a texture and a colour
+     * buffer lay it out the same; the picture uses the left w of it */
+    if (!target_for((w + 63) & ~63, h)) return NULL;
     static const float ident[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
     float fog[12] = { s->fog_start, s->fog_scale, 0, 0, s->fog_rgb[0], s->fog_rgb[1], s->fog_rgb[2], 1, 0, 0, 0, 0 };
     float nofog[12] = { 1e9f, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0 };

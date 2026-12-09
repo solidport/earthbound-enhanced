@@ -313,7 +313,8 @@ static int menu_combo(uint16_t snes)
 
 static void audio_frame(void);
 static void present(const uint16_t *px, int width);
-static int hw3d_frame;               /* this frame's 3D world is drawn by the graphics chip; px holds only what is on top */
+static int hw3d_frame;
+static int gpu_failed;               /* the graphics chip could not draw the 3D view: the CPU does, this session */               /* this frame's 3D world is drawn by the graphics chip; px holds only what is on top */
 static void present_game(const uint16_t *center);
 static void stack_check(void);
 static int on_fiber;
@@ -538,8 +539,14 @@ static SDL_Texture *tex_over;
 static int tex_over_w;
 static int present_hw3d(const uint16_t *px, int width)
 {
+    static int fails, drawn;
     SDL_Texture *world = gpu_v3_draw(&g_v3_scene, 4, g_settings.v3_smooth);
-    if (!world) return 0;
+    if (!world) {
+        /* not drawn: the CPU draws the 3D view from now on (logged) */
+        if (++fails == 3) { eb_log("gpu: the 3D view could not be drawn by the graphics chip; the CPU draws it this session"); gpu_failed = 1; }
+        return 0;
+    }
+    if (!drawn++) eb_log("gpu: first 3D frame drawn by the graphics chip (%dx%d)", g_v3_scene.width, g_v3_scene.height);
     if (!tex_over || tex_over_w != width) {
         if (tex_over) SDL_DestroyTexture(tex_over);
         tex_over = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STREAMING, width, 224);
@@ -568,7 +575,8 @@ static int present_hw3d(const uint16_t *px, int width)
     SDL_Rect dst = picture_rect(width);
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
-    SDL_RenderCopy(ren, world, NULL, &dst);
+    SDL_Rect src = { 0, 0, g_v3_scene.width * 4, g_v3_scene.height * 4 };   /* the texture may be a little wider */
+    SDL_RenderCopy(ren, world, &src, &dst);
     SDL_RenderCopy(ren, tex_over, NULL, &dst);
     if (g_settings.scanlines != EB_SCAN_OFF && tex_scan) {
         SDL_SetTextureAlphaMod(tex_scan, g_settings.scanlines == EB_SCAN_LIGHT ? 70 : 140);
@@ -586,7 +594,10 @@ static void present(const uint16_t *px, int width)
         int flat = (g_settings.gamepad_view || hw3d_frame) && drc_px;   /* "Original 2D" while the TV shows 3D (always when the GPU draws it), or the town map */
         present_drc(flat ? drc_px : px, flat ? drc_w : width);
     }
-    if (hw3d_frame && present_hw3d(px, width)) return;
+    if (hw3d_frame) {
+        if (present_hw3d(px, width)) return;
+        px = width == EB_WIDE_W ? g_frame_wide : g_frame;            /* not drawn: the 2D picture this once */
+    }
     int wide = width == EB_WIDE_W && tex_wide;
     SDL_Texture *ts = wide ? tex_sharp_wide : tex_sharp;
     int pw = wide ? EB_WIDE_W : 256, ph = 224;
@@ -705,6 +716,13 @@ static void present_game(const uint16_t *center)
     if (hold_frames > 0 && center == g_frame) { center = held_frame; wide_src = held_wide; if (!hold_panel) panel = 0; }
     drc_px = NULL;
     hw3d_frame = g_v3_ready && g_v3_hw && g_v3_scene.ready && center == g_frame;
+    {
+        static int said;
+        if (g_v3_hw && g_v3_ready && !hw3d_frame && !said && !eb_menu_active()) {
+            said = 1;
+            eb_log("gpu: a 3D frame not given to the GPU (scene %d, picture %s)", g_v3_scene.ready, center == g_frame ? "game" : "other");
+        }
+    }
     if (g_v3_ready && center == g_frame && g_wide_margin == EB_WIDE_MARGIN) {   /* 3D view */
         wide_src = g_v3_frame;
         drc_px = g_frame_wide; drc_w = EB_WIDE_W;                 /* GamePad (if split): the 2D picture */
@@ -1761,7 +1779,7 @@ static uint16_t view3d_input(uint16_t pad)
     g_v3_shadows = g_settings.v3_shadows;
     /* the graphics chip draws the 3D world, unless the player chose the CPU
      * or it cannot be used (then the CPU, as before) */
-    g_v3_backend = (view != EB_VIEW_ORIGINAL && !g_settings.v3_cpu) ? gpu_v3_backend() : NULL;
+    g_v3_backend = (view != EB_VIEW_ORIGINAL && g_settings.renderer == 1 && !gpu_failed) ? gpu_v3_backend() : NULL;
     g_v3_hw = g_v3_backend != NULL;
     if (!free_look) { g_v3_pitch = 0; g_v3_yaw = 0; return pad; }
 
