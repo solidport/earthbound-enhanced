@@ -56,3 +56,12 @@ Only copy the `.wuhb`; an extra `.rpx` makes the app appear twice on the menu.
 - [ ] Note anything that looks or sounds different from the original
 
 The old controller test is still available as `earthbound-diagnostics-wuhb`.
+
+## Whole-game tour (PC, development)
+`tools/native/tour.py ROM SAVE EVENTS OUT --exe JITTEST --modes orig,gpu3d,...`
+puts the party at each of the game's door and warp destinations (read from
+your ROM), loads the save there, walks a square and talks, and reports any
+stop where the game stopped or hung (with pictures of each stop). Modes:
+`orig`, `cpu3d`, `gpu3d` (the GPU path's software model), `fp3d` (first
+person), `dsp` (the sound chip path's model). Build JITTEST with
+`tools/native/replay.py`'s build (or with `-fsanitize=address` to check memory).

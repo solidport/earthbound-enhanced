@@ -4,6 +4,32 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.7.1] - 2026-12-10
+### Fixed
+- **Ness zigzagging and the camera swaying while walking** (third and
+  first person): to walk at an angle between the game's eight directions,
+  he switched between the two nearest every few frames, and the camera
+  followed each switch. He now walks the nearest of the eight, and while
+  the right stick is left alone the view turns gently (up to 22 degrees)
+  until that direction is straight ahead, so he walks straight and the
+  camera stays steady.
+- **The back of vans and cars a black square** (GPU): the end was made
+  from the picture's outermost column, often its dark outline. It now uses
+  the lightest well-filled column near each end.
+- **Menu explanations cut off**: "Played by: DSP" now reads "the Wii U's
+  digital signal processor"; the Renderer, GamePad screen and CPU sound
+  explanations were also too long for their frame and are shorter.
+### Testing
+- New menu test: every explanation in the Enhanced Options fits its frame,
+  the Wii U-only options included (it found the four above).
+- New whole-game tour (tools/native/tour.py): the party is put at each of
+  the game's 233 door and warp destinations in turn (every chapter's
+  towns, interiors and dungeons), the save is loaded there and the party
+  walks around and talks. Run in Original, 3D (CPU), 3D (as the GPU draws
+  it), first person and with the DSP sound model: all 233 stops in every
+  mode ran without an error or a hang, and the memory checker found
+  nothing on every other stop.
+
 ## [0.7.0] - 2026-12-09
 Milestone 6 (the 3D camera on the hardware engine) starts here; the last
 hardware-engine fixes are in this release too.

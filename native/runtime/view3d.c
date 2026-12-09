@@ -1284,9 +1284,22 @@ static void scene_build(const scene_in *in)
                     for (int y = 0; y < bh; y++) colc[x] += (pic[(size_t)y * apitch + x] & 0xFF) != 0;
                     if (colc[x] > best) best = colc[x];
                 }
-                int cb = 0, cf = bw - 1;
-                while (cb < bw - 1 && colc[cb] * 10 < best * 7) cb++;
-                while (cf > 0 && colc[cf] * 10 < best * 7) cf--;
+                /* each end: of the well-filled columns in its outer third, the
+                 * one with the most light pixels (not the dark outline, which
+                 * stretched across the end made it a black square) */
+                int cb = 0, cf = bw - 1, sb = -1, sf = -1;
+                for (int x = 0; x < bw; x++) {
+                    if (colc[x] * 10 < best * 7) continue;
+                    int light = 0;
+                    for (int y = 0; y < bh; y++) {
+                        uint32_t c = pic[(size_t)y * apitch + x];
+                        if (!(c & 0xFF)) continue;
+                        int luma = (int)(c >> 24) * 2 + (int)((c >> 16) & 255) * 5 + (int)((c >> 8) & 255);
+                        light += luma > 8 * 70;
+                    }
+                    if (x * 3 < bw && light > sb) { sb = light; cb = x; }
+                    if (x * 3 >= bw * 2 && light > sf) { sf = light; cf = x; }
+                }
                 if (cf <= cb) { cb = 0; cf = bw - 1; }
                 for (rowtop = 0; rowtop < bh - 1; rowtop++) {
                     int n = 0;

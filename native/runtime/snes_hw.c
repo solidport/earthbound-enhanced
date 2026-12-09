@@ -333,6 +333,7 @@ static const uint8_t dma_pattern[8][4] = {
 static uint8_t bbus_read(uint8_t b);
 static void bbus_write(uint8_t b, uint8_t v);
 
+int g_dma_log;                      /* tests: print each DMA to VRAM (jittest EB_DMALOG) */
 static void run_dma(uint8_t mask)
 {
     for (int c = 0; c < 8; c++) {
@@ -342,6 +343,21 @@ static void run_dma(uint8_t mask)
         uint32_t aaddr = (uint32_t)d[4] << 16 | d[3] << 8 | d[2];
         uint32_t count = (uint32_t)(d[6] << 8 | d[5]);
         if (count == 0) count = 0x10000;
+        if (g_dma_log && (bbad == 0x18 || bbad == 0x19))
+        {
+            hw_log("dma F%u: %06X -> VRAM %04X, %u bytes (ctrl %02X)", g_hw.frame, aaddr, g_ppu.vaddr, count, ctrl);
+            if (count > 0x4000) {
+                for (int k = g_shadow_sp - 1; k >= 0 && k >= g_shadow_sp - 12; k--) hw_log("   called from %06X", g_shadow[k]);
+                char line[200]; int n = 0;
+                for (int k = 0; k < 0x20; k++) n += snprintf(line + n, sizeof line - (size_t)n, "%02X ", g_wram[k]);
+                hw_log("   dp: %s", line);
+                for (int r = 0; r < 4; r++) {
+                    n = 0;
+                    for (int k = 0; k < 0x20; k++) n += snprintf(line + n, sizeof line - (size_t)n, "%02X ", g_wram[0x400 + r * 0x20 + k]);
+                    hw_log("   q%d: %s", r, line);
+                }
+            }
+        }
         int step = (ctrl & 0x08) ? 0 : (ctrl & 0x10) ? -1 : 1;
         unsigned i = 0;
         while (count--) {

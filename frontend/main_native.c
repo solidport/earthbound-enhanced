@@ -1825,10 +1825,9 @@ static void view3d_look_input(float *turn, float *tilt)
 /* Third and first person look around freely: the right stick turns the view
  * and tilts it up and down, at any angle. Walking follows the view: the left stick
  * (at any angle) or the D-pad picks a direction relative to where you look.
- * The game itself only walks in eight directions, so a direction between two
- * of them is walked by mixing the two, frame by frame, in the right
- * proportion (like a line drawn on a grid of pixels): Ness goes exactly the
- * way you aim. */
+ * The game itself only walks in eight directions: Ness takes the nearest
+ * one, and the view turns gently until that one is straight ahead (see
+ * below), so he walks straight and the camera does not sway. */
 static uint16_t view3d_input(uint16_t pad)
 {
     static const uint16_t dir_bits[8] = { J_UP, J_UP | J_RIGHT, J_RIGHT, J_DOWN | J_RIGHT, J_DOWN, J_DOWN | J_LEFT, J_LEFT, J_UP | J_LEFT };
@@ -1859,8 +1858,9 @@ static uint16_t view3d_input(uint16_t pad)
     if (!free_look) { g_v3_pitch = 0; g_v3_yaw = 0; return pad; }
 
     int walking = g_wide_overworld && !eb_menu_active() && wram16(WR_FOCUS_WINDOW) == 0xFFFF;
+    float turn = 0;
     if (walking) {
-        float turn, tilt;
+        float tilt;
         view3d_look_input(&turn, &tilt);
         yaw += turn * 0.055f;                                   /* full stick: about half a turn a second */
         pitch += tilt * 0.025f;
@@ -1891,28 +1891,27 @@ static uint16_t view3d_input(uint16_t pad)
         for (int i = 0; i < 8; i++) if (dirs == dir_bits[i]) rel = i * PI4;
     }
     if (rel < 0) return pad;
-    /* Ness faces where you push, as seen from the camera, even while the
-     * game's own direction switches between two eighths to walk at an
-     * angle (below) */
+    /* Ness faces where you push, as seen from the camera */
     g_v3_face = (int)(rel / PI4 + 0.5f) & 7;
     float want = yaw + rel;                                     /* the world direction to walk */
     while (want >= TWO_PI) want -= TWO_PI;
+    /* The game walks only eight ways. Ness takes the nearest one (no
+     * switching between two to walk at an angle: that made him zigzag and
+     * the camera sway), and while the right stick is left alone the view
+     * turns gently, at most an eighth of a half turn, until that way is
+     * straight ahead of where you push: he walks straight, and so does
+     * the camera. */
     float e = want / PI4;                                       /* in eighths */
-    int lo = (int)e;
-    float frac = e - lo;
-    if (frac < 0.03f) frac = 0;                                 /* (practically straight: no mixing) */
-    if (frac > 0.97f) { frac = 0; lo++; }
-    /* Each change of direction costs the game a step, so the two directions
-     * are walked in runs of several frames, not alternately: the error (how
-     * far the path is from the aimed line, in frames of sideways walking)
-     * may grow to MIX_RUN before switching. */
-    static int last_lo = -1, on_hi;
-    const float MIX_RUN = 3.0f;
-    if ((lo & 7) != last_lo) { last_lo = lo & 7; mix = 0; on_hi = frac > 0.5f; }
-    mix += frac - (on_hi ? 1.0f : 0.0f);
-    if (!on_hi && mix > MIX_RUN * 0.5f && frac > 0) on_hi = 1;
-    else if (on_hi && mix < -MIX_RUN * 0.5f) on_hi = 0;
-    int dir = lo + on_hi;
+    int dir = (int)(e + 0.5f);
+    float off = ((float)dir - e) * PI4;                         /* -PI/8 .. PI/8: how far the view is off */
+    if (turn == 0) {
+        const float RATE = 0.03f;                               /* about 100 degrees a second */
+        yaw += off > RATE ? RATE : off < -RATE ? -RATE : off;
+        while (yaw >= TWO_PI) yaw -= TWO_PI;
+        while (yaw < 0) yaw += TWO_PI;
+        g_v3_yaw = yaw;
+    }
+    (void)mix;
     (void)PI;
     return (uint16_t)((pad & ~(J_UP | J_DOWN | J_LEFT | J_RIGHT)) | dir_bits[dir & 7]);
 }

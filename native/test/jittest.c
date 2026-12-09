@@ -156,6 +156,15 @@ static void dump_frame(void)
         if (!every) every = 1;
     }
     if (!dir || g_hw.frame < from || (g_hw.frame - from) % every) return;
+    if (getenv("EB_DUMP_ONLY")) {                       /* only these frames (comma list) */
+        int hit = 0;
+        for (const char *q = getenv("EB_DUMP_ONLY"); *q; ) {
+            if ((unsigned)atoi(q) == g_hw.frame) hit = 1;
+            while (*q && *q != ',') q++;
+            if (*q) q++;
+        }
+        if (!hit) return;
+    }
     char fn[512];
     snprintf(fn, sizeof fn, "%s/f%06u.ppm", dir, g_hw.frame);
     FILE *o = fopen(fn, "wb");
@@ -232,6 +241,26 @@ static void sound_hook(void)
 void hw_frame_hook(void)
 {
     if (getenv("EB_WAV") || getenv("EB_SNDHW")) sound_hook();
+    /* tests: EB_CALL=frame:address[:A] calls one of the game's routines from
+     * here (the credits, the cast scene, a scripted battle), the game's own
+     * frames running on inside it; the registers are put back after */
+    if (getenv("EB_CALL")) {
+        static int busy;
+        unsigned fr = 0, addr = 0, av = 0;
+        sscanf(getenv("EB_CALL"), "%u:%x:%x", &fr, &addr, &av);
+        if (!busy && g_hw.frame == fr) {
+            busy = 1;
+            cpu_t save = cpu;
+            cpu.A = (uint16_t)av; cpu.P &= (uint8_t)~0x30;          /* 16-bit A and X/Y, as the C-style routines expect */
+            fprintf(stderr, "call %06X (A=%04X) at frame %u\n", addr, av, g_hw.frame);
+            rt_dispatch(addr);
+            fprintf(stderr, "call %06X returned at frame %u\n", addr, g_hw.frame);
+            cpu = save;
+            busy = 0;
+        }
+    }
+    { extern int g_dma_log; g_dma_log = getenv("EB_DMALOG") && g_hw.frame >= (unsigned)atoi(getenv("EB_DMALOG")); }
+    if (getenv("EB_DEBUGFLAG")) { g_wram[0x436C] = 1; g_wram[0x436D] = 0; }   /* tests: the game's own debug menus (B/Select + R) */
     if (getenv("EB_MATHLOG")) {
         extern int g_v3_math; extern int g_v3_ready;
         static int last = -1;

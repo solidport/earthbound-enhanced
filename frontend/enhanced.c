@@ -10,6 +10,13 @@
 #include <string.h>
 #include <time.h>
 
+/* the Wii U's own options: on the console, and in the menu test on a PC */
+#if defined(__WIIU__) || defined(EB_MENU_ALL)
+#define EB_MENU_WIIU 1
+#else
+#define EB_MENU_WIIU 0
+#endif
+
 eb_settings g_settings;
 
 const char *const eb_size_names[EB_SIZE_COUNT] = { "4:3 (TV)", "Pixel perfect", "Square pixels", "16:9 Stretch",
@@ -21,12 +28,12 @@ static const char *const onoff_names[2] = { "Off", "On" };
 static const char *const view_names[EB_VIEW_COUNT] = { "Original", "Third person", "First person" };
 static const char *const drawn_names[2] = { "CPU", "GPU" };
 static const char *const drawn_help[2] = {
-    "CPU: the processor draws the 3D world, as in 0.5.",
-    "GPU: the Wii U's graphics chip draws the 3D world." };
+    "CPU: the processor draws the 3D world.",
+    "GPU: the Wii U's graphics chip draws it." };
 static const char *const sound_engine_names[2] = { "CPU", "DSP" };
 static const char *const sound_engine_help[2] = {
-    "CPU: the processor plays the SNES sound chip, exactly.",
-    "DSP: the Wii U's sound chip plays each voice. Experimental." };
+    "CPU: the processor, exactly as the SNES.",
+    "DSP: the Wii U's digital signal processor." };
 static const char *const gamepad_view_names[3] = { "Same as TV", "Original 2D", "Town map" };
 static const char *const colours_names[EB_COLOURS_COUNT] = { "Original", "Warm TV", "Vivid", "Pastel", "Sepia",
                                                              "Greyscale", "Game Boy" };
@@ -51,8 +58,8 @@ static const char *const view_help[EB_VIEW_COUNT] = {
     "First person: right stick looks around." };
 static const char *const gamepad_help[3] = {
     "Same as TV: both show the same picture.",
-    "Original 2D: the flat game while the TV is 3D.",
-    "Town map: the map of the town you are in, live." };
+    "Original 2D: the flat game.",
+    "Town map: the live map of this town." };
 static const char *const filter_help[EB_FILTER_COUNT] = {
     "Off: the pixels as they are.",
     "Smooth edges: rounded diagonals.",
@@ -530,7 +537,7 @@ static void build_pages(void)
           "Draws far-away ground more carefully, so it does not shimmer. Off is faster." },
         { K_CHOICE, "Shadows", &s->v3_shadows, 2, onoff_names, 0,
           "Soft shadows on the ground under people, animals and cars." },
-#ifdef __WIIU__
+#if EB_MENU_WIIU
         { K_CHOICE, "Renderer", &s->renderer, 2, drawn_names, 0,
           "What draws the 3D views. Original is the game's own picture, scaled by the GPU.", drawn_help },
         { K_CHOICE, "GamePad screen", &s->gamepad_view, 3, gamepad_view_names, 0,
@@ -538,7 +545,7 @@ static void build_pages(void)
 #endif
         { K_TEXT, "The game itself is unchanged.", 0, 0, 0, 0, "" },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-#ifdef __WIIU__
+#if EB_MENU_WIIU
     }, 7 };
 #else
     }, 5 };
@@ -568,12 +575,12 @@ static void build_pages(void)
     p = &pages[P_SOUND];
     *p = (page_t){ "Sound", {
         { K_CHOICE, "Volume", &s->volume, 11, volume_names, 0, "Music and sound effects together." },
-#ifdef __WIIU__
+#if EB_MENU_WIIU
         { K_CHOICE, "Played by", &s->sound_engine, 2, sound_engine_names, 0,
           "What plays the music and sound effects.", sound_engine_help },
 #endif
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-#ifdef __WIIU__
+#if EB_MENU_WIIU
     }, 3 };
 #else
     }, 2 };
@@ -610,18 +617,18 @@ static void build_pages(void)
     p = &pages[P_ADVANCED];
     *p = (page_t){ "Advanced", {
         { K_PAGE, "Interface", 0, 0, 0, P_INTERFACE, "How fast text and battle messages go, and the FPS counter." },
-#ifdef __WIIU__
+#if EB_MENU_WIIU
         { K_CHOICE, "Save logs to SD card", &s->save_logs, 2, onoff_names, 0, "Keeps a record of what happened in the logs folder (under 4 MB), for bug reports." },
 #else
         { K_CHOICE, "Save logs to disk", &s->save_logs, 2, onoff_names, 0, "Keeps a record of what happened in the logs folder (under 4 MB), for bug reports." },
 #endif
-#ifdef __WIIU__
+#if EB_MENU_WIIU
         { K_ACTION, "Test the graphics chip", 0, 0, 0, A_GPU_TEST, gpu_line },
         { K_ACTION, "Test the sound chip", 0, 0, 0, A_SND_TEST, snd_line },
 #endif
         { K_PAGE, "About", 0, 0, 0, P_ABOUT, "The version, and how to open this menu." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-#ifdef __WIIU__
+#if EB_MENU_WIIU
     }, 6 };
 #else
     }, 4 };
