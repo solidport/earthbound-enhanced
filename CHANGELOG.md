@@ -4,6 +4,21 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.5.6] - 2026-12-09
+### Added
+- **An explanation frame under the Enhanced Options menu.** Whatever the
+  cursor is on, a frame at the bottom of the screen says what it does in
+  a sentence or two, with the buttons to use underneath. For options
+  with several values (picture size, smoothing, pixel filter, scanlines,
+  side borders, colours, 3D view, GamePad screen) a second line explains
+  the value it has, and follows along as you change it. Every option has
+  a fuller description than before, and Back says where it goes.
+### Tested
+- Every explanation in every page, and every value's line, is checked to
+  fit its frame.
+- The menus driven through every page with memory and undefined-behaviour
+  checks on, in game.
+
 ## [0.5.5] - 2026-12-09
 ### Changed
 - **Saving is the game's own again.** Save here and Save and exit are

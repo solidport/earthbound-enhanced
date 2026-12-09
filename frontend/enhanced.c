@@ -23,6 +23,37 @@ static const char *const gamepad_view_names[3] = { "Same as TV", "Original 2D", 
 static const char *const colours_names[EB_COLOURS_COUNT] = { "Original", "Warm TV", "Vivid", "Pastel", "Sepia",
                                                              "Greyscale", "Game Boy" };
 static const char *const filter_names[EB_FILTER_COUNT] = { "Off", "Smooth edges", "Extra smooth" };
+
+/* What each value does, for the frame at the bottom of the menu */
+static const char *const size_help[EB_SIZE_COUNT] = {
+    "4:3 (TV): the shape the game had on a TV.",
+    "Pixel perfect: every pixel the same size.",
+    "Square pixels: no TV stretching.",
+    "16:9 Stretch: fills the screen, a little wide.",
+    "16:9 Widescreen: more of the world." };
+static const char *const smooth_help[EB_SMOOTH_COUNT] = {
+    "Off: hard pixels.", "Sharp: clean pixels, soft edges.", "Soft: a gentle blur." };
+static const char *const scan_help[EB_SCAN_COUNT] = {
+    "Off: no lines.", "Light: faint lines.", "Strong: dark lines." };
+static const char *const border_help[EB_BORDER_COUNT] = {
+    "Black: plain bars.", "Ambient: a glow of the picture's colours." };
+static const char *const view_help[EB_VIEW_COUNT] = {
+    "Original: the game as it was, flat.",
+    "Tilted: the world laid out ahead of you.",
+    "Third person: from just behind Ness.",
+    "First person: right stick turns." };
+static const char *const gamepad_help[3] = {
+    "Same as TV: both show the same picture.",
+    "Original 2D: the flat game while the TV is 3D.",
+    "Town map: the map of the town you are in, live." };
+static const char *const filter_help[EB_FILTER_COUNT] = {
+    "Off: the pixels as they are.",
+    "Smooth edges: rounded diagonals.",
+    "Extra smooth: rounder still, a little heavier." };
+static const char *const colours_help[EB_COLOURS_COUNT] = {
+    "Original: the game's own colours.", "Warm TV: like an old CRT.", "Vivid: richer colours.",
+    "Pastel: soft and light.", "Sepia: an old photo.", "Greyscale: black and white.",
+    "Game Boy: four shades of green." };
 static const char *const volume_names[11] = { "Mute", "10%", "20%", "30%", "40%", "50%",
                                               "60%", "70%", "80%", "90%", "100%" };
 
@@ -278,7 +309,8 @@ typedef struct {
     int count;
     const char *const *names;
     int target;                     /* K_PAGE page / K_ACTION action */
-    const char *help;
+    const char *help;               /* shown in the frame at the bottom */
+    const char *const *value_help;  /* K_CHOICE: a sentence about each value, after help */
 } item_t;
 
 typedef struct {
@@ -428,34 +460,34 @@ static void build_pages(void)
 
     p = &pages[P_MAIN];
     *p = (page_t){ "Enhanced Options", {
-        { K_ACTION, "Back to the game", 0, 0, 0, A_RESUME, "Close this menu. Settings are saved." },
-        { K_PAGE, "Display", 0, 0, 0, P_DISPLAY, "Picture size, screen effects and 3D view." },
-        { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "Volume." },
-        { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what." },
-        { K_PAGE, "Interface", 0, 0, 0, P_INTERFACE, "On-screen information and text speed." },
-        { K_PAGE, "Game Session", 0, 0, 0, P_GAMEINFO, "Save slot, play time, game mode, randomizer." },
+        { K_ACTION, "Back to the game", 0, 0, 0, A_RESUME, "Close this menu and carry on. Your settings are saved." },
+        { K_PAGE, "Display", 0, 0, 0, P_DISPLAY, "How the game looks: picture size, filters, colours, day and night, and the 3D view." },
+        { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "How loud the music and sound effects are." },
+        { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what, the left stick, and rumble." },
+        { K_PAGE, "Interface", 0, 0, 0, P_INTERFACE, "The FPS counter, and how fast text and battle messages go." },
+        { K_PAGE, "Game Session", 0, 0, 0, P_GAMEINFO, "The save you are playing: slot, play time, game mode and randomizer." },
         { K_PAGE, updates_label, 0, 0, 0, P_UPDATES, "Check for and install new versions." },
-        { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Log files." },
-        { K_PAGE, "About", 0, 0, 0, P_ABOUT, "Version and help." },
-        { K_ACTION, restart_label, 0, 0, 0, A_RESTART, "Start again from the title screen." },
-        { K_ACTION, exit_label, 0, 0, 0, A_EXIT, "Close EarthBound Enhanced." },
+        { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Log files, for reporting problems." },
+        { K_PAGE, "About", 0, 0, 0, P_ABOUT, "The version, and how to open this menu." },
+        { K_ACTION, restart_label, 0, 0, 0, A_RESTART, "Back to the title screen. With an update installed, the app restarts to use it." },
+        { K_ACTION, exit_label, 0, 0, 0, A_EXIT, "Close EarthBound Enhanced and go back to the Wii U Menu." },
     }, 11 };
     main_all = pages[P_MAIN];
 
     p = &pages[P_VIEW3D];
     *p = (page_t){ "3D view", {
         { K_CHOICE, "View", &s->view3d, EB_VIEW_COUNT, view_names, 0,
-          "Battles and story scenes stay as they are." },
+          "Walk around in 3D. Battles and story scenes stay as they are.", view_help },
         { K_CHOICE, "Smooth distance", &s->v3_smooth, 2, onoff_names, 0,
-          "Far ground without shimmer. Off: faster." },
+          "Draws far-away ground more carefully, so it does not shimmer. Off is faster." },
         { K_CHOICE, "Shadows", &s->v3_shadows, 2, onoff_names, 0,
-          "Soft shadows under people and cars." },
+          "Soft shadows on the ground under people, animals and cars." },
 #ifdef __WIIU__
         { K_CHOICE, "GamePad screen", &s->gamepad_view, 3, gamepad_view_names, 0,
-          "2D while the TV is 3D, or your town's map." },
+          "What the GamePad shows.", gamepad_help },
 #endif
         { K_TEXT, "The game itself is unchanged.", 0, 0, 0, 0, "" },
-        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
 #ifdef __WIIU__
     }, 6 };
 #else
@@ -465,43 +497,43 @@ static void build_pages(void)
     p = &pages[P_DISPLAY];
     *p = (page_t){ "Display", {
         { K_CHOICE, "Picture size", &s->picture_size, EB_SIZE_COUNT, eb_size_names, 0,
-          "Widescreen shows more of the world at 16:9." },
+          "The shape and size of the picture.", size_help },
         { K_CHOICE, "Smoothing", &s->smoothing, EB_SMOOTH_COUNT, eb_smooth_names, 0,
-          "Sharp keeps pixels clean with smooth edges." },
+          "How pixels look when the picture is made bigger.", smooth_help },
         { K_CHOICE, "Pixel filter", &s->pixel_filter, EB_FILTER_COUNT, filter_names, 0,
-          "Rounds off jagged pixel edges." },
+          "Rounds off the jagged edges of the pixel art; flat areas stay sharp.", filter_help },
         { K_CHOICE, "Scanlines", &s->scanlines, EB_SCAN_COUNT, scan_names, 0,
-          "Dark lines between rows, like an old TV." },
+          "Dark lines between the rows, like an old TV.", scan_help },
         { K_CHOICE, "Side borders", &s->border, EB_BORDER_COUNT, border_names, 0,
-          "Ambient fills the sides with a soft glow." },
+          "What fills the sides of the screen beside the picture.", border_help },
         { K_CHOICE, "Colours", &s->colours, EB_COLOURS_COUNT, colours_names, 0,
-          "A different look for the whole game." },
+          "A different look for the whole game. The menus keep theirs.", colours_help },
         { K_CHOICE, "Day and night", &s->day_night, 2, onoff_names, 0,
-          "Outdoors follows the real time of day." },
-        { K_PAGE, "3D view", 0, 0, 0, P_VIEW3D, "Tilted, third person or first person." },
-        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
+          "Outdoors follows your real clock: dawn, sunset, dusk and night." },
+        { K_PAGE, "3D view", 0, 0, 0, P_VIEW3D, "Tilted, third person or first person, with shadows and smooth distance." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 9 };
 
     p = &pages[P_SOUND];
     *p = (page_t){ "Sound", {
-        { K_CHOICE, "Volume", &s->volume, 11, volume_names, 0, "Music and sound effects." },
-        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
+        { K_CHOICE, "Volume", &s->volume, 11, volume_names, 0, "Music and sound effects together." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 2 };
 
     p = &pages[P_CONTROLS];
     *p = (page_t){ "Controls", {
-        { K_BIND, "A   Menu, OK",       &s->bind[EB_BIND_A], 0, 0, 0, "A, then press the button to use." },
-        { K_BIND, "B   Cancel", &s->bind[EB_BIND_B], 0, 0, 0, "A, then press the button to use." },
-        { K_BIND, "X   Map",            &s->bind[EB_BIND_X], 0, 0, 0, "A, then press the button to use." },
-        { K_BIND, "Y",                  &s->bind[EB_BIND_Y], 0, 0, 0, "A, then press the button to use." },
-        { K_BIND, "L   Talk, Check",    &s->bind[EB_BIND_L], 0, 0, 0, "A, then press the button to use." },
-        { K_BIND, "R   Bicycle bell",   &s->bind[EB_BIND_R], 0, 0, 0, "A, then press the button to use." },
-        { K_BIND, "Start",              &s->bind[EB_BIND_START], 0, 0, 0, "A, then press the button to use." },
-        { K_BIND, "Select",             &s->bind[EB_BIND_SELECT], 0, 0, 0, "A, then press the button to use." },
-        { K_CHOICE, "Left stick walks", &s->stick_moves, 2, onoff_names, 0, "Use the stick as well as the D-pad." },
-        { K_CHOICE, "Rumble", &s->rumble, 2, onoff_names, 0, "SMAAAASH hits shake the controller." },
-        { K_ACTION, "Reset to default", 0, 0, 0, A_RESET_CONTROLS, "Put every button back as it was." },
-        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
+        { K_BIND, "A   Menu, OK",       &s->bind[EB_BIND_A], 0, 0, 0, "Press A, then the button you want for this." },
+        { K_BIND, "B   Cancel", &s->bind[EB_BIND_B], 0, 0, 0, "Press A, then the button you want for this." },
+        { K_BIND, "X   Map",            &s->bind[EB_BIND_X], 0, 0, 0, "Press A, then the button you want for this." },
+        { K_BIND, "Y",                  &s->bind[EB_BIND_Y], 0, 0, 0, "Press A, then the button you want for this." },
+        { K_BIND, "L   Talk, Check",    &s->bind[EB_BIND_L], 0, 0, 0, "Press A, then the button you want for this." },
+        { K_BIND, "R   Bicycle bell",   &s->bind[EB_BIND_R], 0, 0, 0, "Press A, then the button you want for this." },
+        { K_BIND, "Start",              &s->bind[EB_BIND_START], 0, 0, 0, "Press A, then the button you want for this." },
+        { K_BIND, "Select",             &s->bind[EB_BIND_SELECT], 0, 0, 0, "Press A, then the button you want for this." },
+        { K_CHOICE, "Left stick walks", &s->stick_moves, 2, onoff_names, 0, "Walk with the left stick as well as the D-pad." },
+        { K_CHOICE, "Rumble", &s->rumble, 2, onoff_names, 0, "SMAAAASH!! hits shake every connected controller that can rumble." },
+        { K_ACTION, "Reset to default", 0, 0, 0, A_RESET_CONTROLS, "Put every button back where the game had it." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 12 };
 
     p = &pages[P_UPDATES];
@@ -509,21 +541,21 @@ static void build_pages(void)
         { K_TEXT, installed_line, 0, 0, 0, 0, "" },
         { K_TEXT, launcher_line, 0, 0, 0, 0, "" },
         { K_TEXT, update_line, 0, 0, 0, 0, "" },
-        { K_ACTION, "Check now", 0, 0, 0, A_CHECK_UPDATE, "Ask GitHub for the newest version." },
+        { K_ACTION, "Check now", 0, 0, 0, A_CHECK_UPDATE, "Ask GitHub for the newest version now." },
         { K_ACTION, "Download and install", 0, 0, 0, A_INSTALL_UPDATE,
-          "Your game code, saves and settings are kept." },
-        { K_CHOICE, "Check at start-up", &s->check_updates, 2, onoff_names, 0, "Look for updates each time you play." },
-        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
+          "Gets the new version. Your game code, saves and settings are kept." },
+        { K_CHOICE, "Check at start-up", &s->check_updates, 2, onoff_names, 0, "Look for a new version each time the game starts." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 7 };
 
     p = &pages[P_ADVANCED];
     *p = (page_t){ "Advanced", {
 #ifdef __WIIU__
-        { K_CHOICE, "Save logs to SD card", &s->save_logs, 2, onoff_names, 0, "logs folder, kept under 4 MB." },
+        { K_CHOICE, "Save logs to SD card", &s->save_logs, 2, onoff_names, 0, "Keeps a record of what happened in the logs folder (under 4 MB), for bug reports." },
 #else
-        { K_CHOICE, "Save logs to disk", &s->save_logs, 2, onoff_names, 0, "logs folder, kept under 4 MB." },
+        { K_CHOICE, "Save logs to disk", &s->save_logs, 2, onoff_names, 0, "Keeps a record of what happened in the logs folder (under 4 MB), for bug reports." },
 #endif
-        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 2 };
 
     p = &pages[P_GAMEINFO];
@@ -534,7 +566,7 @@ static void build_pages(void)
         { K_TEXT, game_line4, 0, 0, 0, 0, "" },
         { K_TEXT, game_line5, 0, 0, 0, 0, "" },
         { K_CHOICE, "Save when closing", &s->save_on_exit, 2, onoff_names, 0,
-          "Exit or Restart saves where you stand." },
+          "Exit, Restart or closing the app saves where you stand, while walking around." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Play time is as of your last save." },
     }, 7 };
 
@@ -583,10 +615,10 @@ static void build_pages(void)
 
     p = &pages[P_INTERFACE];
     *p = (page_t){ "Interface", {
-        { K_CHOICE, "FPS counter", &s->show_fps, 2, onoff_names, 0, "Frames per second, top left." },
-        { K_CHOICE, "Instant text", &s->instant_text, 2, onoff_names, 0, "Each window's text at once." },
-        { K_CHOICE, "Quick battle text", &s->quick_battle, 2, onoff_names, 0, "Battle messages move on sooner." },
-        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
+        { K_CHOICE, "FPS counter", &s->show_fps, 2, onoff_names, 0, "Shows frames per second in the top left corner." },
+        { K_CHOICE, "Instant text", &s->instant_text, 2, onoff_names, 0, "Each window of text appears at once instead of letter by letter." },
+        { K_CHOICE, "Quick battle text", &s->quick_battle, 2, onoff_names, 0, "Battle messages move on after a moment instead of waiting." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 4 };
 
     p = &pages[P_ABOUT];
@@ -597,7 +629,7 @@ static void build_pages(void)
         { K_TEXT, info_line, 0, 0, 0, 0, "" },
         { K_TEXT, "Open this menu any time with the right", 0, 0, 0, 0, "" },
         { K_TEXT, "stick button, or - and + together.", 0, 0, 0, 0, "" },
-        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 7 };
 }
 
@@ -853,6 +885,56 @@ int eb_menu_update(uint16_t pad, int close_pressed)
     return result;
 }
 
+/* Greedy word wrap by pixel width into up to max lines; a line that still
+ * does not fit is cut. Returns the number of lines. */
+static int wrap_text(const char *t, int width, char lines[][64], int max)
+{
+    int n = 0;
+    while (*t && n < max) {
+        while (*t == ' ') t++;
+        if (!*t) break;
+        int len = 0, fit = 0;
+        char buf[64];
+        for (;;) {
+            int end = len;
+            while (t[end] && t[end] != ' ') end++;     /* the next word */
+            if (end >= 63) break;
+            memcpy(buf, t, (size_t)end); buf[end] = 0;
+            if (eb_text_width(buf) > width) break;
+            fit = end;
+            if (!t[end]) break;
+            len = end + 1;
+        }
+        if (!fit) {                                    /* one word longer than the line */
+            while (t[fit] && t[fit] != ' ' && fit < 62) fit++;
+        }
+        memcpy(lines[n], t, (size_t)fit); lines[n][fit] = 0;
+        n++;
+        t += fit;
+    }
+    return n;
+}
+
+/* For tests: the options whose explanation does not fit the frame */
+int eb_menu_check_help(void (*report)(const char *page, const char *label, const char *text))
+{
+    int bad = 0;
+    for (int pg = 0; pg < P_COUNT; pg++)
+        for (int i = 0; i < pages[pg].n; i++) {
+            const item_t *it = &pages[pg].items[i];
+            int nv = it->kind == K_CHOICE && it->value_help ? it->count : 1;
+            for (int v = 0; v < nv; v++) {
+                char lines[3][64];
+                const char *h = it->help ? it->help : "";
+                if (v == 0 && wrap_text(h, 216 - 24, lines, 3) > 2) { bad++; if (report) report(pages[pg].title, it->label, h); }
+                if (it->kind == K_CHOICE && it->value_help && wrap_text(it->value_help[v], 216 - 24, lines, 3) > 1) {
+                    bad++; if (report) report(pages[pg].title, it->label, it->value_help[v]);
+                }
+            }
+        }
+    return bad;
+}
+
 void eb_menu_draw(uint16_t *out, const uint16_t *game)
 {
     refresh_update_lines();
@@ -860,9 +942,18 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
     for (int i = 0; i < EB_SCR_W * EB_SCR_H; i++) out[i] = dim565(game[i], keep);
 
     const page_t *p = &pages[page];
-    const int x = 20, w = 216, row = p->n > 9 ? 13 : 14;
-    int h = 24 + p->n * row + 6 + 34;
-    int y = (EB_SCR_H - h) / 2 - (8 - anim) * 2;
+    /* the menu window, and under it a frame that explains the option the
+     * cursor is on, with the buttons to use */
+    const int x = 20, w = 216, row = p->n > 9 ? 12 : 14;
+    const item_t *cur = &p->items[cursor[page]];
+    int vline = cur->kind == K_CHOICE && cur->value_help && !(saved_timer && !editing);
+    int page_values = 0;                                 /* a page with value lines keeps the taller frame */
+    for (int i = 0; i < p->n; i++) if (p->items[i].kind == K_CHOICE && p->items[i].value_help) page_values = 1;
+    const int fh = page_values ? 60 : 48;                /* the explanation frame */
+    int fy = EB_SCR_H - fh - 2 + (8 - anim) * 2;
+    int h = 24 + p->n * row + (p->n > 11 ? 4 : 8);
+    int y = (EB_SCR_H - fh - 2 - h) / 2 - (8 - anim) * 2;
+    if (y < 1) y = 1;
     window(out, x, y, w, h);
 
     /* title */
@@ -907,17 +998,24 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
         }
     }
 
-    /* help line and button hints */
-    int hy = y + h - 36;
-    fill(out, x + 8, hy, w - 16, 1, C_DIM);
-    const char *help = p->items[cursor[page]].help;
-    if (saved_timer && !editing) eb_draw_text(out, x + 12, hy + 5, "Saved.", C_GOLD);
-    else eb_draw_text(out, x + 12, hy + 5, help ? help : "", C_GREY);
+    /* the explanation frame: what the option does (and its value), then
+     * the buttons */
+    window(out, x, fy, w, fh);
+    char lines[2][64];
+    int saved = saved_timer && !editing;
+    int nl = wrap_text(saved ? "Saved." : cur->help ? cur->help : "", w - 24, lines, 2);
+    for (int i = 0; i < nl; i++) eb_draw_text(out, x + 12, fy + 7 + i * 12, lines[i], saved ? C_GOLD : C_GREY);
+    if (vline) {                                         /* the value the option has (or is being set to) */
+        char vl[1][64];
+        if (wrap_text(cur->value_help[*cur->value], w - 24, vl, 1)) eb_draw_text(out, x + 12, fy + 30, vl[0], editing ? C_GOLD : C_WHITE);
+    }
+    int sy = fy + fh - 17;
+    fill(out, x + 8, sy, w - 16, 1, C_DIM);
     const char *hint;
     if (capturing) hint = "Press the new button (waits 5 seconds)";
     else if (editing) hint = "D-pad: Change    A: Save    B: Cancel";
-    else if (p->items[cursor[page]].kind == K_BIND) hint = "A: Change button     B: Back";
-    else if (p->items[cursor[page]].kind == K_CHOICE) hint = "A: Edit     B: Back";
+    else if (cur->kind == K_BIND) hint = "A: Change button     B: Back";
+    else if (cur->kind == K_CHOICE) hint = "A: Edit     B: Back";
     else hint = page == P_MAIN ? "A: Choose     B: Close" : "A: Choose     B: Back";
-    eb_draw_text(out, x + 12, hy + 18, hint, editing ? C_GREY : C_DIM);
+    eb_draw_text(out, x + 12, sy + 3, hint, editing ? C_GREY : C_DIM);
 }
