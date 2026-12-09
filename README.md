@@ -106,7 +106,7 @@ way for those PCs, and Android is on the list too.
     Greyscale, Game Boy) and **day and night** (outdoors follows your real
     clock)
   - Camera: Original (the game as it was), or walk around in **third person** or in
-    **first person**, looking around freely with the right stick (up and
+    **first person** (drawn by the Wii U's **graphics chip**, or the CPU), looking around freely with the right stick (up and
     down too); buildings and trees stand up, characters turn to show the
     side they face you, and you see far across the world, with smooth
     distant ground and soft shadows. Battles and story scenes stay as
