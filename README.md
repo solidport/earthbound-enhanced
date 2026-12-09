@@ -37,7 +37,7 @@ real job:
   scanlines and the ambient side glow.
 - 🔊 **The audio hardware** plays the result through the Wii U's own sound
   system, on your TV and your GamePad speaker, kept in step with the
-  picture at 60 frames a second. With **Sound: Played by: Sound chip**
+  picture at 60 frames a second. With **Sound: Played by: DSP**
   (experimental) the Wii U's sound chip plays each of the SNES's voices
   itself, with the echo, instead of the CPU mixing them.
 
@@ -115,7 +115,7 @@ way for those PCs, and Android is on the list too.
     they are. On Wii U the **GamePad screen** can show the same as the
     TV, the original 2D view, or a live **town map** (the game's own map,
     labels and Ness's marker, once you have a Town map)
-  - Sound: volume, and on Wii U what plays it (CPU, or the Sound chip: experimental)
+  - Sound: volume, and on Wii U what plays it (CPU, or the Wii U's DSP sound chip: experimental)
   - Controls: remap every game button, left stick on/off, and **rumble**
     on SMAAAASH!! hits (off at first; GamePad, Pro Controller, Wii Remote
     with or without a Nunchuk or Classic Controller, any rumbling
@@ -183,7 +183,7 @@ SD:/wiiu/apps/earthbound-enhanced/
 | M3 Item Randomizer, chosen per save slot in the new-game setup ([docs/RANDOMIZER.md](docs/RANDOMIZER.md)) | done (0.4.24) |
 | M4 3D view, first pass (CPU) | 0.5.0 to 0.5.11: 3D views (Camera, experimental), GamePad 2D, free-look third and first person, turned characters |
 | M5 Wii U hardware engine: a real 3D engine on the graphics chip, sound on the sound chip, with a Hardware / CPU choice | done (0.6.0 to 0.6.8) |
-| M6 3D camera rebuilt on the hardware engine | next (0.7.0) |
+| M6 3D camera rebuilt on the hardware engine | in progress (0.7.0) |
 | M7 Online co-op | designed ([docs/ONLINE.md](docs/ONLINE.md)) |
 | M8 WUP installer | planned |
 | M9 PC and Android | Windows x64 + Linux x64 playable; x86, ARM64 and Android on the way |

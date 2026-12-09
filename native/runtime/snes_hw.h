@@ -81,6 +81,8 @@ extern uint64_t (*g_v3_clock)(void);   /* set by the frontend: a fine clock, to 
 extern uint64_t g_v3_ticks;            /* clock ticks spent drawing the 3D view */
 extern uint64_t g_ppu_ticks;
 extern int g_v3_math_why;
+extern uint32_t g_v3_fx[];             /* see view3d.c */
+extern uint8_t g_v3_fxrow[224];
 extern uint32_t g_v3_math_regs;           /* clock ticks spent drawing the 2D picture */
 extern int g_v3_leader_x, g_v3_leader_y, g_v3_have_leader;
 extern uint8_t g_v3_layer[PPU_WIDE_MAX * 224], g_v3_owner[PPU_WIDE_MAX * 224];

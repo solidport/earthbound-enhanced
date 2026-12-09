@@ -175,7 +175,11 @@ static void dump_frame(void)
                 uint16_t c = src[(y / 2) * w + x / 2];
                 uint8_t px[3];
                 if (c != V3_SEE_THROUGH) { px[0] = (uint8_t)((c >> 11) << 3); px[1] = (uint8_t)(((c >> 5) & 63) << 2); px[2] = (uint8_t)((c & 31) << 3); }
-                else for (int k = 0; k < 3; k++) { float f = rgb[(y * W2 + x) * 3 + k]; px[k] = (uint8_t)(f < 0 ? 0 : f > 1 ? 255 : f * 255); }
+                else {
+                    for (int k = 0; k < 3; k++) { float f = rgb[(y * W2 + x) * 3 + k]; px[k] = (uint8_t)(f < 0 ? 0 : f > 1 ? 255 : f * 255); }
+                    uint32_t e = g_v3_fxrow[y / 2] ? g_v3_fx[(y / 2) * w + x / 2] : 0;   /* as the frontend blends it */
+                    if (e) { int a = (int)(e & 255); for (int k = 0; k < 3; k++) { int fc = (int)(e >> (24 - 8 * k)) & 255; px[k] = (uint8_t)((px[k] * (255 - a) + fc * a) / 255); } }
+                }
                 fwrite(px, 1, 3, o);
             }
         fclose(o);

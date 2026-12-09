@@ -23,10 +23,10 @@ static const char *const drawn_names[2] = { "CPU", "GPU" };
 static const char *const drawn_help[2] = {
     "CPU: the processor draws the 3D world, as in 0.5.",
     "GPU: the Wii U's graphics chip draws the 3D world." };
-static const char *const sound_engine_names[2] = { "CPU", "Sound chip" };
+static const char *const sound_engine_names[2] = { "CPU", "DSP" };
 static const char *const sound_engine_help[2] = {
     "CPU: the processor plays the SNES sound chip, exactly.",
-    "Sound chip: the Wii U's sound chip plays each voice. Experimental." };
+    "DSP: the Wii U's sound chip plays each voice. Experimental." };
 static const char *const gamepad_view_names[3] = { "Same as TV", "Original 2D", "Town map" };
 static const char *const colours_names[EB_COLOURS_COUNT] = { "Original", "Warm TV", "Vivid", "Pastel", "Sepia",
                                                              "Greyscale", "Game Boy" };

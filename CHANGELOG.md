@@ -4,6 +4,35 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.7.0] - 2026-12-09
+Milestone 6 (the 3D camera on the hardware engine) starts here; the last
+hardware-engine fixes are in this release too.
+### Added
+- **The battle swirl plays in the 3D view**: the swirl (and other colour
+  effects, such as flashes) is carried over the 3D picture instead of
+  switching to the flat 2D map for it. The effect is worked out from the
+  game's own picture for every pixel (how much darker or which colour) and
+  laid over the 3D view.
+### Changed
+- **Sound: Played by: CPU / DSP** (was "Sound chip").
+- **Ground under standing scenery** (stop signs, post boxes, hedges, GPU):
+  now in shadow, a darkened copy of the ground in front, so it reads as
+  the object's own shade.
+### Fixed
+- **Vans and cars flickering or missing faces** (first and third person,
+  GPU): the box now always uses the vehicle's whole sprite (not what of it
+  shows in 2D, which changes when it is at the screen's edge or passes
+  someone), keeps its last picture for a moment when a new one cannot be
+  made, and its sides are cut at the camera properly when one passes
+  close by.
+### Faster
+- The 2D picture's map layers are drawn 8 pixels at a time (the same
+  pixels as before: checked against the previous version).
+- While the TV shows the 3D view, the GamePad's 2D picture is updated 30
+  times a second instead of 60 (about 1.5 ms a frame back for the game).
+- (0.6.8's tiled colour buffer is confirmed working on the console: the
+  log's check found no difference, and the GPU no longer holds frames up.)
+
 ## [0.6.8] - 2026-12-09
 Milestone 5 (the Wii U hardware engine) is complete with this release.
 ### Fixed

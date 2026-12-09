@@ -159,6 +159,16 @@ static void render_bg_line(int bg, int bpp, int mode, int y)
             int k0 = fx_start > lo ? fx_start - lo : 0;
             int k1 = fx_start + run < lo + 8 ? fx_start + run - lo : 8;
             uint8_t *cp = col + x + (lo - fx_start), *pp = pri + x + (lo - fx_start);
+            if (k0 == 0 && k1 == 8) {
+                /* a whole tile row at once: 8 pixels in one 64-bit word
+                 * (colour + base where not 0, the rank where not 0) */
+                const uint64_t lo7 = 0x7F7F7F7F7F7F7F7FULL, ones = 0x0101010101010101ULL;
+                uint64_t nz = (((v & lo7) + lo7) | v) & ~lo7;        /* 0x80 in each byte that is not 0 */
+                uint64_t m = (nz >> 7) * 0xFF;                     /* 0xFF in each such byte */
+                uint64_t cw = (v + ones * (uint64_t)(base & 0xFF)) & m, pw = ones * rank & m;
+                memcpy(cp, &cw, 8);
+                memcpy(pp, &pw, 8);
+            } else
             for (int k = k0; k < k1; k++) {
                 int c = pix[k];
                 cp[k] = (uint8_t)(c ? base + c : 0);
@@ -411,6 +421,7 @@ void ppu_render_line(int y)
          * won without fighting: that must not keep the map in 2D) */
         g_v3_math_regs = (uint32_t)cgadsub << 24 | (uint32_t)cgwsel << 16 | (uint32_t)tmw << 8 | R(0x2C);
         win_hid = 0;
+        if (g_v3_fxrow[y - 1]) { memset(g_v3_fx + (size_t)(y - 1) * (size_t)W, 0, (size_t)W * 4); g_v3_fxrow[y - 1] = 0; }
     }
     build_screen(main_rk, mp, tm, tmw, nbg);
     if (cap_layer && win_hid) { g_v3_math = 1; g_v3_math_why |= 4; }
@@ -466,10 +477,26 @@ void ppu_render_line(int y)
                 if (b > 31) b = 31;
                 c = (uint16_t)(r | g << 5 | b << 10);
             }
-            changed |= (c ^ c0) & 0x7FFF;
+            if (cap_layer && ((c ^ c0) & 0x7FFF)) {
+                /* for the 3D view: the same change as a colour over it. Darker:
+                 * black by how much darker; lighter or tinted: the result, half */
+                changed = 1;
+                int r0 = c0 & 31, g0 = (c0 >> 5) & 31, b0 = (c0 >> 10) & 31;
+                int r1 = c & 31, g1 = (c >> 5) & 31, b1 = (c >> 10) & 31;
+                int l0 = r0 * 2 + g0 * 4 + b0, l1 = r1 * 2 + g1 * 4 + b1;
+                uint32_t fx;
+                if (l1 <= l0) {
+                    int a = l0 ? 255 - l1 * 255 / l0 : 0;
+                    if (!l1) a = 255;
+                    fx = (uint32_t)(a < 1 ? 1 : a);
+                } else {
+                    fx = (uint32_t)(r1 << 3 | r1 >> 2) << 24 | (uint32_t)(g1 << 3 | g1 >> 2) << 16 | (uint32_t)(b1 << 3 | b1 >> 2) << 8 | 128;
+                }
+                g_v3_fx[(size_t)(y - 1) * (size_t)W + (size_t)x] = fx;
+            }
             out[x] = conv[c & 0x7FFF];
         }
-        if (cap_layer && changed) { g_v3_math = 1; g_v3_math_why |= 1; }
+        if (cap_layer && changed) { g_v3_fxrow[y - 1] = 1; g_v3_math_why |= 1; }
     }
     if (M && !(g_wide_bg_mask & 0x0F)) {
         /* a screen kept at 4:3 (title, intro, story scenes): plain black

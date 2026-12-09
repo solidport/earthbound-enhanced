@@ -54,6 +54,10 @@ uint8_t g_v3_layer[PPU_WIDE_MAX * 224];
 uint8_t g_v3_owner[PPU_WIDE_MAX * 224];
 uint16_t g_v3_frame[PPU_WIDE_MAX * 224];
 uint8_t g_v3_rowtop[224];      /* a row has text, windows (BG3) or a sprite in front */
+/* colour effects on the 2D picture (the battle swirl, flashes) carried over
+ * to the 3D view: per pixel a colour to blend over it (RGBA, 0: none) */
+uint32_t g_v3_fx[PPU_WIDE_MAX * 224];
+uint8_t g_v3_fxrow[224];
 
 
 /* small maths of our own: the engine may only use library functions every
@@ -906,6 +910,10 @@ static void world_texture(const scene_in *in)
 #define RING 16                                /* chunk slots each way (> NCH + 1, a power of two) */
 typedef struct { int cx, cy, ox, oy; uint32_t stamp; v3vert *v; int nface, nroof, nfloor, cap, partial; } chunk_t;
 static const uint16_t *chunk_pal;              /* colours for the ground patches */
+/* the ground under scenery that now stands up (a sign, a post box, a
+ * hedge's crown) is darkened like a shadow: it reads as the object's own
+ * shade rather than a patch of different ground */
+#define PATCH_SHADE 92
 static chunk_t chunks[RING * RING];
 
 static inline void vtx(v3vert *o, float x, float y, float z, float u, float v, int shade)
@@ -940,7 +948,7 @@ static int build_chunk(chunk_t *c, int cx, int cy)
                     wt_akey[n] = (int16_t)key; wt_akey_key[n] = tile_key(tx, bot - k); wt_akey_epoch[n] = chunk_stamp;
                     /* the art above the solid part (a tree's crown, a sign's
                      * face) now stands up. The ground under it continues
-                     * the ground in front of it: the first plain open tile
+                     * the ground in front of it, in shadow (PATCH_SHADE): the first plain open tile
                      * (mostly one colour, not a dark shadow or kerb line) in
                      * front, beside or further in front; else the tile in
                      * front as it is */
@@ -967,10 +975,10 @@ static int build_chunk(chunk_t *c, int cx, int cy)
                             v3vert q[4];
                             float px0 = (float)(tx * 8), py0 = (float)(ay * 8);
                             float du = (float)((bx - tx) * 8), dv = (float)((by - ay) * 8);
-                            vtx(&q[0], px0, py0, 0.05f, px0 + du, py0 + dv, 256);
-                            vtx(&q[1], px0 + 8, py0, 0.05f, px0 + 8 + du, py0 + dv, 256);
-                            vtx(&q[2], px0 + 8, py0 + 8, 0.05f, px0 + 8 + du, py0 + 8 + dv, 256);
-                            vtx(&q[3], px0, py0 + 8, 0.05f, px0 + du, py0 + 8 + dv, 256);
+                            vtx(&q[0], px0, py0, 0.05f, px0 + du, py0 + dv, PATCH_SHADE);
+                            vtx(&q[1], px0 + 8, py0, 0.05f, px0 + 8 + du, py0 + dv, PATCH_SHADE);
+                            vtx(&q[2], px0 + 8, py0 + 8, 0.05f, px0 + 8 + du, py0 + 8 + dv, PATCH_SHADE);
+                            vtx(&q[3], px0, py0 + 8, 0.05f, px0 + du, py0 + 8 + dv, PATCH_SHADE);
                             quad4(&floor_[nl], &q[0], &q[1], &q[2], &q[3]); nl += 6;
                         }
                     }
@@ -1242,7 +1250,7 @@ static void scene_build(const scene_in *in)
             }
             b->flush(row, (size_t)bw * 4);
         }
-        if (G->vehicle && dv + 30 - dv0 <= vcap) {
+        if (G->vehicle && dv + 45 - dv0 <= vcap) {
             /* a box heading the way it drives: its side picture on both long
              * sides (back to front: the picture's left to right) */
             static const float hx[8] = { 0, 0.7071f, 1, 0.7071f, 0, -0.7071f, -1, -0.7071f };
@@ -1260,9 +1268,9 @@ static void scene_build(const scene_in *in)
             v3vert q[4];
 #define VV(i, X, Y, Z, U, V) do { q[i].x = X; q[i].y = Y; q[i].z = Z; q[i].u = U; q[i].v = V; q[i].r = q[i].g = q[i].b = q[i].a = 255; } while (0)
             VV(0, bxr, byr, 0, U0, V1); VV(1, fxr, fyr, 0, U1, V1); VV(2, fxr, fyr, Ht, U1, V0); VV(3, bxr, byr, Ht, U0, V0);
-            dv = quad4(dv, &q[0], &q[1], &q[2], &q[3]);
+            dv = poly_in_front(dv, q, 4);
             VV(0, bxl, byl, 0, U0, V1); VV(1, fxl, fyl, 0, U1, V1); VV(2, fxl, fyl, Ht, U1, V0); VV(3, bxl, byl, Ht, U0, V0);
-            dv = quad4(dv, &q[0], &q[1], &q[2], &q[3]);
+            dv = poly_in_front(dv, q, 4);
             /* the ends and the roof from the picture itself: the front end
              * is the column a little in from its front edge, stretched
              * across the width (windscreen, lights and bumper in their own
@@ -1290,15 +1298,15 @@ static void scene_build(const scene_in *in)
                 float sh = Ht * (float)(bh - rowtop) / (float)bh;               /* the roof's height */
                 /* the ends: the whole column's height, see-through where it is */
                 VV(0, fxr, fyr, 0, Uf, V1); VV(1, fxl, fyl, 0, Uf, V1); VV(2, fxl, fyl, Ht, Uf, V0); VV(3, fxr, fyr, Ht, Uf, V0);
-                dv = quad4(dv, &q[0], &q[1], &q[2], &q[3]);
+                for (int i2 = 0; i2 < 4; i2++) q[i2].r = q[i2].g = q[i2].b = 200;   /* a little shading: it reads as solid */
+                dv = poly_in_front(dv, q, 4);
                 VV(0, bxl, byl, 0, Ub, V1); VV(1, bxr, byr, 0, Ub, V1); VV(2, bxr, byr, Ht, Ub, V0); VV(3, bxl, byl, Ht, Ub, V0);
-                dv = quad4(dv, &q[0], &q[1], &q[2], &q[3]);
+                for (int i2 = 0; i2 < 4; i2++) q[i2].r = q[i2].g = q[i2].b = 200;
+                dv = poly_in_front(dv, q, 4);
                 /* the roof: that row along the length, the same across */
                 float Ur0 = U0, Ur1 = U1;
                 VV(0, bxr, byr, sh, Ur0, Vr); VV(1, fxr, fyr, sh, Ur1, Vr); VV(2, fxl, fyl, sh, Ur1, Vr); VV(3, bxl, byl, sh, Ur0, Vr);
-                dv = quad4(dv, &q[0], &q[1], &q[2], &q[3]);
-                /* a little shading so the ends and roof read as solid */
-                for (v3vert *w = dv - 18; w < dv - 6; w++) { w->r = w->g = w->b = 200; }
+                dv = poly_in_front(dv, q, 4);
             }
 #undef VV
             ax += bw + 1;
@@ -1433,6 +1441,32 @@ static void overworld(int M, int lines)
             int e = entity_at(hofs + G->bx, vofs + G->by);
             if (e < 0) { if (g_v3_turn_test) V3_DEBUG("nomatch %d,%d box %dx%d\n", hofs + G->bx, vofs + G->by, G->x1 - G->x0 + 1, G->y1 - G->y0 + 1); continue; }
             int bw = G->rx1 - G->rx0 + 1, bh = G->ry1 - G->ry0 + 1;
+            if (hw && side_only(e) && e < 32) {
+                /* a vehicle with only a side picture (the van, cars): the
+                 * GPU draws it as a box, its picture (facing right) on both
+                 * long sides, heading the way it drives. Its size is the
+                 * sprite's own (not what shows of it in 2D: it may be cut
+                 * by the screen's edge or overlap someone), and when its
+                 * picture cannot be made this frame the last one is kept,
+                 * so it does not flicker back to a flat picture */
+                static uint8_t vpic[32][TURN_IMG_MAX];
+                static int vpw[32], vph[32];
+                static uint32_t vframe[32];
+                int vw = wram16(ENT_BYTE_WIDTH + e * 2) / 4, vh = wram16(ENT_TILE_HEIGHT + e * 2) * 8;
+                if (vw >= 8 && vh >= 8 && vw * vh <= TURN_IMG_MAX && vw <= 128 && vh <= 128
+                    && turned_picture(e, 2, k, vw, vh, g_ppu.reg[0x01], 0)) {
+                    memcpy(vpic[e], turn_img[k], (size_t)(vw * vh));
+                    vpw[e] = vw; vph[e] = vh; vframe[e] = g_hw.frame;
+                } else if (vpw[e] && g_hw.frame - vframe[e] < 120) {
+                    memcpy(turn_img[k], vpic[e], (size_t)(vpw[e] * vph[e]));
+                    turn_w[k] = vpw[e]; turn_h[k] = vph[e];
+                } else continue;
+                G->rx0 = G->x0; G->ry0 = G->y0;
+                G->rx1 = G->rx0 + turn_w[k] - 1; G->ry1 = G->ry0 + turn_h[k] - 1;
+                G->img = k++;
+                G->vehicle = 1 + (g_wram[ENT_DIRECTION + e * 2] & 7);
+                continue;
+            }
             /* first draw it as it faces now: it must come out exactly as the
              * game drew it, or it is left as the game drew it */
             int seen = 0, wrong = 0;
@@ -1470,16 +1504,6 @@ static void overworld(int M, int lines)
             else if (!(ok_frame[e] && g_hw.frame - ok_frame[e] <= 8 && ok_sprite[e] == sprite)) continue;
             int frames = group_frames(sprite);
             if (frames < 8) continue;                                /* no pictures for the other sides */
-            if (hw && side_only(e)) {
-                /* a vehicle with only a side picture (the van, cars): the
-                 * GPU draws it as a box, its picture (facing right) on both
-                 * long sides, heading the way it drives */
-                if (turned_picture(e, 2, k, bw, bh, g_ppu.reg[0x01], 0)) {
-                    G->img = k++;
-                    G->vehicle = 1 + (g_wram[ENT_DIRECTION + e * 2] & 7);
-                }
-                continue;
-            }
             if (!yaw8 && !G->leader && !g_v3_turn_test) continue;
             /* the side it shows: its direction on the map less the camera's
              * heading, to the nearest of its eight (or four: cars, vans)
@@ -1883,6 +1907,19 @@ static void overworld(int M, int lines)
         for (int x = 0; x < W; x++) {
             uint8_t l = lay[x];
             if (l == 2 || (l == 4 && gid[own[x]] < 0)) out[x] = srow[x];
+        }
+    }
+    /* colour effects (the battle swirl): over the 3D picture */
+    for (int y = 0; y < lines; y++) {
+        if (!g_v3_fxrow[y]) continue;
+        const uint32_t *f = g_v3_fx + (size_t)y * W;
+        uint16_t *out = g_v3_frame + (size_t)y * W;
+        for (int x = 0; x < W; x++) {
+            uint32_t e = f[x];
+            if (!e) continue;
+            int a = (int)(e & 255) >> 3;                               /* 0..31 */
+            uint16_t col = (uint16_t)(((e >> 27) & 31) << 11 | ((e >> 18) & 63) << 5 | ((e >> 11) & 31));
+            out[x] = mix565(out[x], col, (32 - a) * 8);
         }
     }
     PROF(5);

@@ -608,8 +608,9 @@ static int present_hw3d(const uint16_t *px, int width)
             /* a row with nothing on top of the 3D view (most of them):
              * cleared once, then left alone */
             int x = 0;
+            const uint32_t *fx = g_v3_fxrow[y] ? g_v3_fx + (size_t)y * width : NULL;
             while (x < width && s[x] == V3_SEE_THROUGH) x++;
-            if (x == width) {
+            if (x == width && !fx) {
                 if (!clr[y]) { memset(o, 0, (size_t)width * 4); clr[y] = 1; }
                 continue;
             }
@@ -617,6 +618,8 @@ static int present_hw3d(const uint16_t *px, int width)
             for (x = 0; x < width; x += 4) {
                 o[x] = lut[s[x]]; o[x + 1] = lut[s[x + 1]]; o[x + 2] = lut[s[x + 2]]; o[x + 3] = lut[s[x + 3]];
             }
+            if (fx)                                    /* colour effects (the battle swirl) over the 3D picture */
+                for (x = 0; x < width; x++) if (fx[x] && s[x] == V3_SEE_THROUGH) o[x] = fx[x];
         }
         SDL_UnlockTexture(tex_over);
     }
@@ -653,6 +656,10 @@ static void present(const uint16_t *px, int width)
     if (ren_drc) {
         int flat = (g_settings.gamepad_view || hw3d_frame) && drc_px;   /* "Original 2D" while the TV shows 3D (always when the GPU draws it), or the town map */
         Uint64 d0 = SDL_GetPerformanceCounter();
+        /* while the TV shows the 3D view, the GamePad's 2D picture is sent
+         * every other frame (30 a second): about 1.5 ms a frame for the game */
+        static unsigned drc_n;
+        if (!hw3d_frame || (++drc_n & 1))
         present_drc(flat ? drc_px : px, flat ? drc_w : width);
         if (hw3d_frame) hw_ticks[2] += SDL_GetPerformanceCounter() - d0;
     }
