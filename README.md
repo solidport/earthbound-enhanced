@@ -168,6 +168,8 @@ Changes per version: [CHANGELOG.md](CHANGELOG.md).
   - Replay a player's session from their `logs/` (exact, frame by frame):
     `tools/native/replay.py <rom> logs/latest.log logs/replay-start.srm out/ --from N --to M`.
 - **Host tools and tests**: `cmake -S . -B build && cmake --build build && ctest --test-dir build`
+- **Versions**: each milestone starts the next minor version (M4: 0.5.0, M5:
+  0.6.0); fixes and refinements after it are patch releases (0.5.1, 0.5.2, ...).
 - **Releases**: bump `common/version.h`, add a `CHANGELOG.md` section, then run
   the `release` workflow (Actions tab) or push a tag `vX.Y.Z`. It publishes one
   ZIP and one version file (`EarthBound-Enhanced-<Platform>.json`) per platform.
