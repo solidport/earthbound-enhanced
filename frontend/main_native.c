@@ -74,6 +74,17 @@ static int gpu_test_from_menu(char *out, size_t cap)
 }
 static SDL_Texture *tex_drc, *tex_drc_wide;
 static SDL_Texture *tex_filt;      /* the picture after the pixel filter (made when first needed) */
+/* Each picture texture comes twice, one drawn pixel-sharp (nearest) and one
+ * smooth (linear), each set once: on the Wii U, SDL keeps a texture bound
+ * between draws and does not apply a changed scale mode to it, so switching
+ * one texture's mode (Smoothing Soft to Off) could be ignored. */
+static SDL_Texture *tex_l, *tex_wide_l, *tex_drc_l, *tex_drc_wide_l, *tex_filt_l;
+static SDL_Texture *stream_tex(SDL_Renderer *r, int w, int h, int linear)
+{
+    SDL_Texture *t = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, w, h);
+    if (t) SDL_SetTextureScaleMode(t, linear ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
+    return t;
+}
 static int tex_filt_w, tex_filt_h;
 static uint16_t filt_buf[EB_WIDE_W * 3 * 224 * 3] __attribute__((aligned(16)));
 static const uint16_t *drc_px;            /* this frame's GamePad picture (NULL: the TV's) */
@@ -451,7 +462,8 @@ static void open_menu_kind(int kind)
 /* ---------------------------------------------------------------- video */
 static void make_textures(void)
 {
-    tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, 256, 224);
+    tex = stream_tex(ren, 256, 224, 0);
+    tex_l = stream_tex(ren, 256, 224, 1);
     /* Sharp smoothing: blow the picture up by a whole number first (crisp),
      * then let the GPU smooth only the last, fractional step. */
     SDL_DisplayMode dm;
@@ -460,9 +472,12 @@ static void make_textures(void)
     if (sharp_factor < 2) sharp_factor = 2;
     if (sharp_factor > 6) sharp_factor = 6;
     tex_sharp = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, 256 * sharp_factor, 224 * sharp_factor);
-    tex_wide = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, EB_WIDE_W, 224);
+    tex_wide = stream_tex(ren, EB_WIDE_W, 224, 0);
+    tex_wide_l = stream_tex(ren, EB_WIDE_W, 224, 1);
     tex_sharp_wide = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET,
                                        EB_WIDE_W * sharp_factor, 224 * sharp_factor);
+    if (tex_sharp) SDL_SetTextureScaleMode(tex_sharp, SDL_ScaleModeLinear);
+    if (tex_sharp_wide) SDL_SetTextureScaleMode(tex_sharp_wide, SDL_ScaleModeLinear);
     tex_glow = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, 16, 14);
     if (tex_sharp) eb_log("video: sharp smoothing at %dx", sharp_factor);
     else eb_log("video: no render targets (%s); Sharp falls back to Soft", SDL_GetError());
@@ -503,14 +518,14 @@ static SDL_Rect picture_rect(int width)
 static void present_drc(const uint16_t *px, int width)
 {
     int wide = width == EB_WIDE_W;
-    SDL_Texture *t = wide ? tex_drc_wide : tex_drc;
+    int lin = g_settings.smoothing != EB_SMOOTH_OFF;
+    SDL_Texture *t = wide ? (lin ? tex_drc_wide_l : tex_drc_wide) : (lin ? tex_drc_l : tex_drc);
     if (!t) return;
     SDL_UpdateTexture(t, NULL, px, width * 2);
     int ow = 854, oh = 480, h = oh, w = wide ? ow : oh * 4 / 3;
     SDL_Rect dst = { (ow - w) / 2, (oh - h) / 2, w, h };
     SDL_SetRenderDrawColor(ren_drc, 0, 0, 0, 255);
     SDL_RenderClear(ren_drc);
-    SDL_SetTextureScaleMode(t, g_settings.smoothing == EB_SMOOTH_OFF ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
     SDL_RenderCopy(ren_drc, t, NULL, &dst);
     SDL_RenderPresent(ren_drc);
 }
@@ -524,25 +539,33 @@ static void present(const uint16_t *px, int width)
         present_drc(flat ? drc_px : px, flat ? drc_w : width);
     }
     int wide = width == EB_WIDE_W && tex_wide;
-    SDL_Texture *t = wide ? tex_wide : tex;
     SDL_Texture *ts = wide ? tex_sharp_wide : tex_sharp;
-    int pw = wide ? EB_WIDE_W : 256;
+    int pw = wide ? EB_WIDE_W : 256, ph = 224;
+    /* the picture, as a pixel-sharp texture (tn) and a smooth one (tl); each
+     * is filled only if it is drawn this frame */
+    SDL_Texture *tn = wide ? tex_wide : tex, *tl = wide ? tex_wide_l : tex_l;
+    const uint16_t *src = px;
     int ff = looks_filter_factor();
     if (ff > 1) {                                  /* pixel filter: a bigger picture, edges rounded */
         int fw = pw * ff, fh = 224 * ff;
         if (!tex_filt || tex_filt_w != fw || tex_filt_h != fh) {
             if (tex_filt) SDL_DestroyTexture(tex_filt);
-            tex_filt = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, fw, fh);
+            if (tex_filt_l) SDL_DestroyTexture(tex_filt_l);
+            tex_filt = stream_tex(ren, fw, fh, 0);
+            tex_filt_l = stream_tex(ren, fw, fh, 1);
             tex_filt_w = fw; tex_filt_h = fh;
         }
-        if (tex_filt) {
+        if (tex_filt && tex_filt_l) {
             looks_filter(px, pw, 224, filt_buf);
-            SDL_UpdateTexture(tex_filt, NULL, filt_buf, fw * 2);
-            t = tex_filt;
+            src = filt_buf; pw = fw; ph = fh;
+            tn = tex_filt; tl = tex_filt_l;
             ts = NULL;                             /* already enlarged: no Sharp step */
         }
     }
-    if (t != tex_filt || !tex_filt || ff == 1) SDL_UpdateTexture(t, NULL, px, pw * 2);
+    int filled_n = 0, filled_l = 0;
+#define PIC_NEAR() (filled_n ? tn : (filled_n = 1, SDL_UpdateTexture(tn, NULL, src, pw * 2), tn))
+#define PIC_LIN()  (filled_l ? tl : (filled_l = 1, SDL_UpdateTexture(tl, NULL, src, pw * 2), tl))
+    (void)ph;
 #ifndef __WIIU__
     SDL_GetRendererOutputSize(ren, &out_w, &out_h);
 #endif
@@ -551,10 +574,11 @@ static void present(const uint16_t *px, int width)
     SDL_RenderClear(ren);
 
     /* ambient side borders: the picture shrunk to 16x14, then blown up softly */
-    if (g_settings.border == EB_BORDER_AMBIENT && dst.w < out_w && tex_glow) {
-        SDL_SetTextureScaleMode(t, SDL_ScaleModeLinear);
+    int bordered = dst.w < out_w && g_settings.picture_size != EB_SIZE_STRETCH && g_settings.picture_size != EB_SIZE_WIDE;
+    if (g_settings.border == EB_BORDER_AMBIENT && bordered && tex_glow && tl) {
+        SDL_Texture *g = PIC_LIN();
         if (SDL_SetRenderTarget(ren, tex_glow) == 0) {
-            SDL_RenderCopy(ren, t, NULL, NULL);
+            SDL_RenderCopy(ren, g, NULL, NULL);
             SDL_SetRenderTarget(ren, NULL);
             SDL_SetTextureScaleMode(tex_glow, SDL_ScaleModeLinear);
             SDL_SetTextureColorMod(tex_glow, 90, 90, 90);
@@ -563,17 +587,17 @@ static void present(const uint16_t *px, int width)
     }
 
     int smooth = g_settings.smoothing;
-    if (t == tex_filt && smooth == EB_SMOOTH_SHARP) smooth = EB_SMOOTH_SOFT;   /* the filter did the sharp part */
+    if (src == filt_buf && smooth == EB_SMOOTH_SHARP) smooth = EB_SMOOTH_SOFT;   /* the filter did the sharp part */
+    if (!tl) smooth = EB_SMOOTH_OFF;
     if (smooth == EB_SMOOTH_SHARP && ts && SDL_SetRenderTarget(ren, ts) == 0) {
-        SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
-        SDL_RenderCopy(ren, t, NULL, NULL);
+        SDL_RenderCopy(ren, PIC_NEAR(), NULL, NULL);
         SDL_SetRenderTarget(ren, NULL);
-        SDL_SetTextureScaleMode(ts, SDL_ScaleModeLinear);
         SDL_RenderCopy(ren, ts, NULL, &dst);
     } else {
-        SDL_SetTextureScaleMode(t, smooth == EB_SMOOTH_OFF ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
-        SDL_RenderCopy(ren, t, NULL, &dst);
+        SDL_RenderCopy(ren, smooth == EB_SMOOTH_OFF ? PIC_NEAR() : PIC_LIN(), NULL, &dst);
     }
+#undef PIC_NEAR
+#undef PIC_LIN
 
     if (g_settings.scanlines != EB_SCAN_OFF && tex_scan) {
         SDL_SetTextureAlphaMod(tex_scan, g_settings.scanlines == EB_SCAN_LIGHT ? 70 : 140);
@@ -1949,8 +1973,10 @@ static int engine_body(int argc, char **argv)
                                        SDL_WINDOW_WIIU_GAMEPAD_ONLY | SDL_WINDOW_WIIU_PREVENT_SWAP);
             ren_drc = win_drc ? SDL_CreateRenderer(win_drc, -1, SDL_RENDERER_ACCELERATED) : NULL;
             if (ren_drc) {
-                tex_drc = SDL_CreateTexture(ren_drc, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, 256, 224);
-                tex_drc_wide = SDL_CreateTexture(ren_drc, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, EB_WIDE_W, 224);
+                tex_drc = stream_tex(ren_drc, 256, 224, 0);
+                tex_drc_wide = stream_tex(ren_drc, EB_WIDE_W, 224, 0);
+                tex_drc_l = stream_tex(ren_drc, 256, 224, 1);
+                tex_drc_wide_l = stream_tex(ren_drc, EB_WIDE_W, 224, 1);
                 win_flags |= SDL_WINDOW_WIIU_TV_ONLY;
                 eb_log("video: separate GamePad picture");
             } else {
@@ -2098,6 +2124,11 @@ no_game:;
     if (tex_sharp) SDL_DestroyTexture(tex_sharp);
     if (tex_drc) SDL_DestroyTexture(tex_drc);
     if (tex_drc_wide) SDL_DestroyTexture(tex_drc_wide);
+    if (tex_drc_l) SDL_DestroyTexture(tex_drc_l);
+    if (tex_drc_wide_l) SDL_DestroyTexture(tex_drc_wide_l);
+    if (tex_l) SDL_DestroyTexture(tex_l);
+    if (tex_wide_l) SDL_DestroyTexture(tex_wide_l);
+    if (tex_filt_l) SDL_DestroyTexture(tex_filt_l);
     if (ren_drc) SDL_DestroyRenderer(ren_drc);
     if (win_drc) SDL_DestroyWindow(win_drc);
     SDL_DestroyTexture(tex);

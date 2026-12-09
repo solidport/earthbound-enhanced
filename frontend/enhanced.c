@@ -445,6 +445,26 @@ void eb_menu_capture(int pb)
 static page_t main_all;
 static int game_info_shown;
 void eb_menu_show_game_info(int show) { game_info_shown = show; }
+/* Display without "Side borders" when the picture fills the screen's width
+ * (16:9 stretch and widescreen): there are no sides then */
+static page_t display_all;
+static void filter_display(void)
+{
+    page_t *p = &pages[P_DISPLAY];
+    int full = g_settings.picture_size == EB_SIZE_STRETCH || g_settings.picture_size == EB_SIZE_WIDE, n = 0;
+    item_t *was = cursor[P_DISPLAY] < p->n ? &p->items[cursor[P_DISPLAY]] : NULL;
+    const int *was_value = was ? was->value : NULL;
+    const char *was_label = was ? was->label : NULL;
+    for (int i = 0; i < display_all.n; i++) {
+        if (full && display_all.items[i].value == &g_settings.border) continue;
+        p->items[n++] = display_all.items[i];
+    }
+    p->n = n;
+    for (int i = 0; i < n; i++)                  /* the cursor stays on the same item */
+        if (p->items[i].value == was_value && p->items[i].label == was_label) { cursor[P_DISPLAY] = i; break; }
+    if (cursor[P_DISPLAY] >= n) cursor[P_DISPLAY] = n - 1;
+}
+
 static void filter_main(void)
 {
     page_t *p = &pages[P_MAIN];
@@ -514,6 +534,7 @@ static void build_pages(void)
           "Outdoors follows your real clock: dawn, sunset, dusk and night." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 8 };
+    display_all = pages[P_DISPLAY];
 
     p = &pages[P_SOUND];
     *p = (page_t){ "Sound", {
@@ -798,6 +819,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
     }
     prev_pad = pad;
 
+    if (page == P_DISPLAY) filter_display();
     page_t *p = &pages[page];
     int *cur = &cursor[page];
     if (unselectable(&p->items[*cur])) *cur = first_selectable(page);   /* e.g. the update was just installed */
@@ -955,6 +977,7 @@ int eb_menu_check_help(void (*report)(const char *page, const char *label, const
 void eb_menu_draw(uint16_t *out, const uint16_t *game)
 {
     refresh_update_lines();
+    if (page == P_DISPLAY) filter_display();
     int keep = 256 - anim * 18;                 /* fade the game to ~44% */
     for (int i = 0; i < EB_SCR_W * EB_SCR_H; i++) out[i] = dim565(game[i], keep);
 

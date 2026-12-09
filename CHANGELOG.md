@@ -4,6 +4,19 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.6.1] - 2026-12-09
+### Fixed
+- **Smoothing sometimes did not change** (for example Soft to Off, or Off
+  to Sharp after going round once): on the Wii U, SDL keeps the picture's
+  texture bound from one frame to the next and does not apply a new
+  smoothing mode to it. The picture now has a sharp and a smooth texture,
+  each set once, and the one for the chosen mode is drawn; the GamePad's
+  picture too. The ambient side glow is always smooth now, whatever the
+  picture's smoothing.
+### Changed
+- **Side borders** is left out of Display while the picture fills the
+  width (16:9 stretch and widescreen): there are no sides then.
+
 ## [0.6.0] - 2026-12-09
 Milestone M5 begins: the **Wii U hardware engine**, where the console's
 own graphics chip draws the picture and its sound chip plays the music
