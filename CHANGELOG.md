@@ -4,6 +4,28 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.6.2] - 2026-12-09
+### Added
+- **The Wii U's graphics chip draws the 3D world** (third and first
+  person). Enhanced Options > Camera > **Drawn by: Graphics chip** (the
+  new default) or **CPU** (as in 0.5). With the graphics chip:
+  - the map around you lives on the GPU as a texture (one texel per map
+    pixel, only changed tiles are sent again), with mipmaps, so distant
+    ground and buildings are smooth instead of shimmering "blinds";
+  - buildings, trees and walls are real 3D boxes built once per piece of
+    the map, with a depth buffer: people hide behind walls exactly, and
+    the view reaches further (haze from about 380 pixels, gone by 490);
+  - people stand as billboards from a sprite atlas filled each frame,
+    with soft shadows blended on the ground;
+  - the picture is drawn at four times the game's resolution, then text,
+    windows and menus go on top as before;
+  - fades dim the whole picture instead of redrawing it.
+  On a PC the CPU draws it as before. The GamePad shows the 2D game while
+  the graphics chip draws the TV's 3D view.
+### Fixed
+- **Smooth distance** and **Shadows** in Camera now take effect (they
+  were always on).
+
 ## [0.6.1] - 2026-12-09
 ### Fixed
 - **Smoothing sometimes did not change** (for example Soft to Off, or Off

@@ -19,6 +19,10 @@ static const char *const scan_names[EB_SCAN_COUNT] = { "Off", "Light", "Strong" 
 static const char *const border_names[EB_BORDER_COUNT] = { "Black", "Ambient" };
 static const char *const onoff_names[2] = { "Off", "On" };
 static const char *const view_names[EB_VIEW_COUNT] = { "Original", "Third person", "First person" };
+static const char *const drawn_names[2] = { "Graphics chip", "CPU" };
+static const char *const drawn_help[2] = {
+    "Graphics chip: the Wii U's GPU draws the 3D world.",
+    "CPU: drawn by the processor, as in 0.5." };
 static const char *const gamepad_view_names[3] = { "Same as TV", "Original 2D", "Town map" };
 static const char *const colours_names[EB_COLOURS_COUNT] = { "Original", "Warm TV", "Vivid", "Pastel", "Sepia",
                                                              "Greyscale", "Game Boy" };
@@ -79,6 +83,7 @@ void eb_settings_defaults(eb_settings *s)
     s->save_logs = 1;
     s->v3_smooth = 1;
     s->v3_shadows = 1;
+    s->v3_cpu = 0;
 }
 
 static const struct { const char *key; size_t off; int count; } keys[] = {
@@ -107,6 +112,7 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "pixel_filter", offsetof(eb_settings, pixel_filter), EB_FILTER_COUNT },
     { "v3_smooth",    offsetof(eb_settings, v3_smooth),    2 },
     { "v3_shadows",   offsetof(eb_settings, v3_shadows),   2 },
+    { "v3_cpu",       offsetof(eb_settings, v3_cpu),       2 },
     { "instant_text", offsetof(eb_settings, instant_text), 2 },
     { "quick_battle", offsetof(eb_settings, quick_battle), 2 },
     { "rumble",       offsetof(eb_settings, rumble),       2 },
@@ -505,13 +511,15 @@ static void build_pages(void)
         { K_CHOICE, "Shadows", &s->v3_shadows, 2, onoff_names, 0,
           "Soft shadows on the ground under people, animals and cars." },
 #ifdef __WIIU__
+        { K_CHOICE, "Drawn by", &s->v3_cpu, 2, drawn_names, 0,
+          "Who draws the 3D world. The GamePad shows the 2D game with the graphics chip.", drawn_help },
         { K_CHOICE, "GamePad screen", &s->gamepad_view, 3, gamepad_view_names, 0,
           "What the GamePad shows.", gamepad_help },
 #endif
         { K_TEXT, "The game itself is unchanged.", 0, 0, 0, 0, "" },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
 #ifdef __WIIU__
-    }, 6 };
+    }, 7 };
 #else
     }, 5 };
 #endif

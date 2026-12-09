@@ -263,6 +263,7 @@ static uint32_t tkey[TW * TW], tepoch[TW * TW];
 static uint16_t te1[TW * TW], te2[TW * TW];
 static uint8_t tok[TW * TW];
 static uint32_t w_epoch;
+static uint32_t w_map = 0x40000000u;        /* changes only with the map (tile set, BG2): the GPU path's walls */
 
 static inline int slot(int tx, int ty) { return (ty & (TW - 1)) * TW + (tx & (TW - 1)); }
 static inline uint32_t tile_key(int tx, int ty) { return (uint32_t)(tx & 0xFFFF) << 16 | (uint32_t)(ty & 0xFFFF); }
@@ -728,6 +729,427 @@ static void ground_row(uint16_t *out, float yf, float xoff)
     }
 }
 
+/* ===================================================== 3D view on a GPU
+ * The same frame as a scene for a graphics chip (v3scene.h). The ground and
+ * the walls come from one texture holding the map around the camera (one
+ * texel per map pixel, kept from frame to frame and rewritten only where a
+ * tile changes); the walls are built once per chunk of the map; the people
+ * are drawn into a sprite atlas each frame and stand as billboards. */
+#include "v3scene.h"
+const v3backend *g_v3_backend;
+int g_v3_hw;
+v3scene g_v3_scene;
+
+typedef struct {
+    int M, W, lines, hofs, vofs, indoors, dark;
+    float camx, camy, H, F, cx, cy, fx, fy, rx, ry, cp, spch, cut, D0, D1;
+    uint16_t fog, sky_top, land;
+    const uint16_t *pal, *src;
+    group_t *gr; int ng; const int8_t *gid;
+    const camera_t *cm;
+} scene_in;
+
+static inline uint16_t to5551(uint16_t c, int opaque)
+{
+    return (uint16_t)((c & 0xF800) | ((c & 0x07C0)) | ((c & 0x1F) << 1) | (opaque ? 1 : 0));
+}
+static inline uint32_t to8888(uint16_t c)
+{
+    uint32_t r = c >> 11, g = (c >> 5) & 63, b = c & 31;
+    return ((r << 3 | r >> 2) << 24) | ((g << 2 | g >> 4) << 16) | ((b << 3 | b >> 2) << 8) | 0xFF;
+}
+
+/* ---- the world texture: per tile slot what was written there */
+static uint32_t wt_key[TW * TW], wt_sig[TW * TW];
+static uint8_t wt_rows[TW * TW];               /* palette rows the tile uses */
+static int16_t wt_akey[TW * TW];               /* colour index made see-through (wall art), -1 none */
+static uint32_t wt_akey_key[TW * TW], wt_akey_epoch[TW * TW];
+static uint32_t row_sig[8];
+
+static uint32_t chunk_stamp;                   /* outdoors the map, indoors the frame (the room) */
+static uint32_t mix32(uint32_t h, uint32_t v) { h ^= v + 0x9E3779B9u + (h << 6) + (h >> 2); return h; }
+
+static void wt_write(int tx, int ty, int n, const uint8_t *p, int ak, int inroom, const uint16_t *pal, uint16_t land)
+{
+    const v3backend *b = g_v3_backend;
+    int x0 = (tx & (TW - 1)) * 8, y0 = (ty & (TW - 1)) * 8;
+    uint16_t t[64];
+    uint8_t rows = 0;
+    for (int k = 0; k < 64; k++) {
+        if (!p) { t[k] = inroom ? to5551(land, 1) : to5551(0, 1); continue; }   /* (land: the haze, steady) */
+        int ci = p[k];
+        rows |= (uint8_t)(1u << ((ci >> 4) & 7));
+        t[k] = to5551(pal[ci], ci != ak);
+    }
+    wt_rows[n] = rows;
+    /* level 0, then each smaller level averaged from the one above */
+    uint16_t *w0 = b->world[0];
+    int pitch = b->world_pitch[0];
+    for (int y = 0; y < 8; y++) {
+        memcpy(&w0[(size_t)(y0 + y) * pitch + x0], &t[y * 8], 16);
+        b->flush(&w0[(size_t)(y0 + y) * pitch + x0], 16);
+    }
+    uint16_t cur[64]; memcpy(cur, t, sizeof cur);
+    int size = 8;
+    for (int l = 1; l < V3_WORLD_MIPS && size > 1; l++) {
+        int ns = size / 2;
+        uint16_t nx[16];
+        for (int y = 0; y < ns; y++)
+            for (int x = 0; x < ns; x++) {
+                int r = 0, g = 0, bl = 0, a = 0;
+                for (int k = 0; k < 4; k++) {
+                    uint16_t c = cur[(y * 2 + (k >> 1)) * size + x * 2 + (k & 1)];
+                    r += c >> 11; g += (c >> 6) & 31; bl += (c >> 1) & 31; a += c & 1;
+                }
+                nx[y * ns + x] = (uint16_t)((r / 4) << 11 | (g / 4) << 6 | (bl / 4) << 1 | (a >= 2));
+            }
+        uint16_t *wl = b->world[l];
+        int lp = b->world_pitch[l], lx = x0 >> l, ly = y0 >> l;
+        for (int y = 0; y < ns; y++) {
+            memcpy(&wl[(size_t)(ly + y) * lp + lx], &nx[y * ns], (size_t)ns * 2);
+            b->flush(&wl[(size_t)(ly + y) * lp + lx], (size_t)ns * 2);
+        }
+        memcpy(cur, nx, (size_t)ns * ns * 2);
+        size = ns;
+    }
+}
+
+static void world_texture(const scene_in *in)
+{
+    /* each palette row's colours as the screen shows them */
+    for (int r = 0; r < 8; r++) {
+        uint32_t h = 0x811C9DC5u;
+        for (int i = 0; i < 16; i++) h = mix32(h, in->pal[r * 16 + i]);
+        row_sig[r] = h;
+    }
+    uint32_t landsig = in->land;
+    /* which tiles to look at: all of them when the map changed or the
+     * window jumped; else the rows and columns that came into the window,
+     * and an eighth of the rows each frame (palette changes, animated tiles) */
+    static int last_x0 = 1 << 30, last_y0, last_stamp;
+    int all = last_x0 == (1 << 30) || last_stamp != (int)chunk_stamp
+           || tw_x0 - last_x0 > 8 || last_x0 - tw_x0 > 8 || tw_y0 - last_y0 > 8 || last_y0 - tw_y0 > 8;
+    int nx0 = tw_x0 < last_x0 ? tw_x0 : last_x0 + TW, nx1 = tw_x0 < last_x0 ? last_x0 : tw_x0 + TW;   /* new columns [nx0, nx1) */
+    int ny0 = tw_y0 < last_y0 ? tw_y0 : last_y0 + TW, ny1 = tw_y0 < last_y0 ? last_y0 : tw_y0 + TW;
+    if (tw_x0 == last_x0) nx0 = nx1 = 0;
+    if (tw_y0 == last_y0) ny0 = ny1 = 0;
+    last_x0 = tw_x0; last_y0 = tw_y0; last_stamp = (int)chunk_stamp;
+    int phase = (int)(g_hw.frame & 7);
+    for (int j = 0; j < TW; j++) {
+        int ty = tw_y0 + j;
+        int row_all = all || (ty & 7) == phase || (ty >= ny0 && ty < ny1);
+        for (int i = 0; i < TW; i++) {
+            int tx = tw_x0 + i;
+            if (!row_all) {
+                if (nx1 <= nx0) break;                  /* nothing new in this row */
+                if (tx < nx0) { i = nx0 - tw_x0 - 1; continue; }
+                if (tx >= nx1) break;
+            }
+            int n = slot(tx, ty);
+            uint32_t key = tile_key(tx, ty);
+            const uint8_t *p = tile_pixels(tx, ty);
+            int inroom = in->indoors ? inroom_tile(tx, ty) : 1;
+            int ak = (wt_akey_key[n] == key && wt_akey_epoch[n] == chunk_stamp) ? wt_akey[n] : -1;
+            uint32_t sig = mix32(mix32(key, (uint32_t)(uintptr_t)p), (uint32_t)(ak + 1) | (uint32_t)inroom << 16);
+            if (p) {
+                const dtile_t *d = (const dtile_t *)(p - offsetof(dtile_t, pix));
+                sig = mix32(mix32(sig, d->key), (uint32_t)d->gen1 << 16 | d->gen2);
+                sig = mix32(sig, (uint32_t)d->chr1 << 16 | d->chr2);
+                if (wt_key[n] == key)
+                    for (int r = 0; r < 8; r++) if (wt_rows[n] & (1u << r)) sig = mix32(sig, row_sig[r]);
+            } else {
+                sig = mix32(sig, landsig);
+            }
+            if (wt_key[n] == key && wt_sig[n] == sig) continue;
+            if (g_v3_turn_test == 5) V3_DEBUG("F%u wt %d,%d %s p=%d ak=%d sig %08x was %08x land %04x inroom %d\n", (unsigned)g_hw.frame, tx, ty, wt_key[n] == key ? "CHANGED" : "new", p != NULL, ak, sig, wt_sig[n], in->land, inroom);
+            wt_write(tx, ty, n, p, ak, inroom, in->pal, in->land);
+            if (p && wt_key[n] != key) {                  /* the rows are known now: sign with them */
+                for (int r = 0; r < 8; r++) if (wt_rows[n] & (1u << r)) sig = mix32(sig, row_sig[r]);
+            }
+            wt_key[n] = key; wt_sig[n] = sig;
+        }
+    }
+}
+
+/* ---- walls, built per chunk of CH x CH tiles and kept while the map is
+ * the same (outdoors; indoors the room decides, so every frame) */
+#define CH 16
+#define NCH (TW / CH)                          /* the window spans NCH + 1 chunks each way */
+#define RING 16                                /* chunk slots each way (> NCH + 1, a power of two) */
+typedef struct { int cx, cy, ox, oy; uint32_t stamp; v3vert *v; int nface, nroof, cap, partial; } chunk_t;
+static chunk_t chunks[RING * RING];
+
+static inline void vtx(v3vert *o, float x, float y, float z, float u, float v, int shade)
+{
+    o->x = x; o->y = y; o->z = z;
+    o->u = u * (1.0f / V3_WORLD); o->v = v * (1.0f / V3_WORLD);
+    o->r = o->g = o->b = (uint8_t)(shade > 255 ? 255 : shade); o->a = 255;
+}
+/* a quad a-b-c-d as two triangles */
+static inline v3vert *quad4(v3vert *o, const v3vert *a, const v3vert *b, const v3vert *c, const v3vert *d)
+{
+    o[0] = *a; o[1] = *b; o[2] = *c; o[3] = *a; o[4] = *c; o[5] = *d;
+    return o + 6;
+}
+
+static int build_chunk(chunk_t *c, int cx, int cy)
+{
+    /* count first, then fill */
+    static v3vert face[CH * CH * 4 * 6], roof[CH * CH * 6];
+    int nf = 0, nr = 0;
+    for (int j = 0; j < CH; j++)
+        for (int i = 0; i < CH; i++) {
+            int tx = cx * CH + i, ty = cy * CH + j, bot;
+            int h = wall_at(tx, ty, &bot);
+            if (h <= 0) continue;
+            int base = bot * 8 + 7, bt;
+            /* the art above this run is wall art: its ground colour shows through */
+            if (ty == bot) {
+                int key = ground_key(tx, bot + 1);
+                for (int k = 0; k < h / 8; k++) {
+                    int n = slot(tx, bot - k);
+                    wt_akey[n] = (int16_t)key; wt_akey_key[n] = tile_key(tx, bot - k); wt_akey_epoch[n] = chunk_stamp;
+                }
+            }
+            float x0 = (float)(tx * 8), x1 = x0 + 8, y0 = (float)(ty * 8), y1 = y0 + 8, top = (float)h;
+            int hs = wall_at(tx, ty + 1, &bt), hn = wall_at(tx, ty - 1, &bt), hw = wall_at(tx - 1, ty, &bt), he = wall_at(tx + 1, ty, &bt);
+            v3vert a, b, cc, d;
+            float vb = (float)(base + 1);
+            if (hs < h) {                                       /* front (south) */
+                float z0 = (float)hs;
+                vtx(&a, x0, y1, z0, x0, vb - z0, 256); vtx(&b, x1, y1, z0, x1, vb - z0, 256);
+                vtx(&cc, x1, y1, top, x1, vb - top, 256); vtx(&d, x0, y1, top, x0, vb - top, 256);
+                quad4(&face[nf], &a, &b, &cc, &d); nf += 6;
+            }
+            if (hn < h) {                                       /* back (north), a little darker */
+                float z0 = (float)hn;
+                vtx(&a, x1, y0, z0, x1, vb - z0, 224); vtx(&b, x0, y0, z0, x0, vb - z0, 224);
+                vtx(&cc, x0, y0, top, x0, vb - top, 224); vtx(&d, x1, y0, top, x1, vb - top, 224);
+                quad4(&face[nf], &a, &b, &cc, &d); nf += 6;
+            }
+            /* sides: a slice of the front art next to the corner, darker */
+            int dd = (base - (ty * 8 + 7)) & 15;
+            if (hw < h) {
+                float z0 = (float)hw, u0 = x0 + (float)dd, u1 = u0 + 8;
+                vtx(&a, x0, y0, z0, u1, vb - z0, 200); vtx(&b, x0, y1, z0, u0, vb - z0, 200);
+                vtx(&cc, x0, y1, top, u0, vb - top, 200); vtx(&d, x0, y0, top, u1, vb - top, 200);
+                quad4(&face[nf], &a, &b, &cc, &d); nf += 6;
+            }
+            if (he < h) {
+                float z0 = (float)he, u0 = x1 - (float)dd, u1 = u0 - 8;
+                vtx(&a, x1, y1, z0, u0, vb - z0, 200); vtx(&b, x1, y0, z0, u1, vb - z0, 200);
+                vtx(&cc, x1, y0, top, u1, vb - top, 200); vtx(&d, x1, y1, top, u0, vb - top, 200);
+                quad4(&face[nf], &a, &b, &cc, &d); nf += 6;
+            }
+            /* the top: the art drawn h pixels further up */
+            vtx(&a, x0, y0, top, x0, y0 - top, 256); vtx(&b, x1, y0, top, x1, y0 - top, 256);
+            vtx(&cc, x1, y1, top, x1, y1 - top, 256); vtx(&d, x0, y1, top, x0, y1 - top, 256);
+            quad4(&roof[nr], &a, &b, &cc, &d); nr += 6;
+        }
+    int need = nf + nr;
+    if (need > c->cap) {
+        if (c->v) g_v3_backend->free_later(c->v);
+        c->cap = need + 64;
+        c->v = g_v3_backend->alloc(sizeof(v3vert) * (size_t)c->cap, 0x40);
+        if (!c->v) { c->cap = 0; c->nface = c->nroof = 0; return 0; }
+    } else if (c->v && need) {
+        /* the GPU may still be drawing the old one: a fresh buffer */
+        g_v3_backend->free_later(c->v);
+        c->v = g_v3_backend->alloc(sizeof(v3vert) * (size_t)c->cap, 0x40);
+        if (!c->v) { c->cap = 0; c->nface = c->nroof = 0; return 0; }
+    }
+    if (need) {
+        memcpy(c->v, face, sizeof(v3vert) * (size_t)nf);
+        memcpy(c->v + nf, roof, sizeof(v3vert) * (size_t)nr);
+        g_v3_backend->flush(c->v, sizeof(v3vert) * (size_t)need);
+    }
+    c->nface = nf; c->nroof = nr;
+    return 1;
+}
+
+static void add_draw(const v3vert *v, int count, int tex, int alpha, int blend, int depth, int screen, int keep_near)
+{
+    v3scene *s = &g_v3_scene;
+    if (count <= 0 || s->ndraw >= V3_MAX_DRAWS) return;
+    v3draw *d = &s->draw[s->ndraw++];
+    d->v = v; d->count = count; d->tex = (uint8_t)tex; d->alpha_test = (uint8_t)alpha; d->blend = (uint8_t)blend;
+    d->depth = (uint8_t)depth; d->screen = (uint8_t)screen; d->keep_near = (uint8_t)keep_near;
+}
+
+static void scene_build(const scene_in *in)
+{
+    const v3backend *b = g_v3_backend;
+    v3scene *s = &g_v3_scene;
+    s->ready = 0;
+    s->ndraw = 0;
+    s->width = in->W; s->height = in->lines;
+    s->brightness = g_ppu.reg[0x00] & 0x0F;
+    int vcap = 0;
+    v3vert *dv = b->verts(&vcap), *dv0 = dv;
+    int apitch = 0;
+    uint32_t *atlas = b->atlas(&apitch);
+    if (!dv || !atlas) return;
+
+    /* ---- the camera: world (x, y, z, 1) to clip space, with the same
+     * picture as the CPU view (focal length F, centre cx, cy in game
+     * pixels), depth 0..1 from the near plane (in->cut) to far */
+    {
+        float W2 = in->W * 0.5f, L2 = in->lines * 0.5f;
+        float Dx = in->fx * in->cp, Dy = in->fy * in->cp, Dz = -in->spch;          /* looking */
+        float Ux = -in->fx * in->spch, Uy = -in->fy * in->spch, Uz = -in->cp;      /* screen down */
+        float Rx = in->rx, Ry = in->ry, Rz = 0;
+        float cx = in->camx, cy = in->camy, cz = in->H;
+        float dw = -(Dx * cx + Dy * cy + Dz * cz), uw = -(Ux * cx + Uy * cy + Uz * cz), rw = -(Rx * cx + Ry * cy);
+        float n = in->cut > 1.0f ? in->cut : 1.0f, f = 2048.0f, k = f / (f - n);
+        float row[4][4] = {
+            { in->F / W2 * Rx, in->F / W2 * Ry, in->F / W2 * Rz, in->F / W2 * rw },
+            { (-(in->cy - L2) * Dx - in->F * Ux) / L2, (-(in->cy - L2) * Dy - in->F * Uy) / L2,
+              (-(in->cy - L2) * Dz - in->F * Uz) / L2, (-(in->cy - L2) * dw - in->F * uw) / L2 },
+            { k * Dx, k * Dy, k * Dz, k * (dw - n) },
+            { Dx, Dy, Dz, dw },
+        };
+        for (int c = 0; c < 4; c++) for (int r = 0; r < 4; r++) s->matrix[c * 4 + r] = row[r][c];
+    }
+    s->fog_start = in->D0;
+    s->fog_scale = 1.0f / (in->D1 - in->D0);
+    {
+        uint16_t f = in->fog;
+        s->fog_rgb[0] = (float)(f >> 11) / 31.0f; s->fog_rgb[1] = (float)((f >> 5) & 63) / 63.0f; s->fog_rgb[2] = (float)(f & 31) / 31.0f;
+    }
+
+    /* ---- sky: above the horizon a gradient into the sky colour, below it
+     * the haze (where the ground has not reached yet) */
+    {
+        float horizon = in->cy - in->F * in->spch / in->cp;
+        float hy = 1.0f - 2.0f * horizon / in->lines, ty = 1.0f - 2.0f * (horizon - 90.0f) / in->lines;
+        uint16_t fogc = in->fog, top = in->sky_top;
+        v3vert q[4];
+#define SKYV(i, X, Y, C) do { q[i].x = X; q[i].y = Y; q[i].z = 1.0f; q[i].u = 0.5f; q[i].v = 0.5f; \
+        uint32_t c8 = to8888(C); q[i].r = (uint8_t)(c8 >> 24); q[i].g = (uint8_t)(c8 >> 16); q[i].b = (uint8_t)(c8 >> 8); q[i].a = 255; } while (0)
+        v3vert *o = dv;
+        SKYV(0, -1, -1, fogc); SKYV(1, 1, -1, fogc); SKYV(2, 1, hy, fogc); SKYV(3, -1, hy, fogc);
+        o = quad4(o, &q[0], &q[1], &q[2], &q[3]);
+        SKYV(0, -1, hy, fogc); SKYV(1, 1, hy, fogc); SKYV(2, 1, ty, top); SKYV(3, -1, ty, top);
+        o = quad4(o, &q[0], &q[1], &q[2], &q[3]);
+        SKYV(0, -1, ty, top); SKYV(1, 1, ty, top); SKYV(2, 1, 1.0f, top); SKYV(3, -1, 1.0f, top);
+        o = quad4(o, &q[0], &q[1], &q[2], &q[3]);
+#undef SKYV
+        add_draw(dv, (int)(o - dv), V3T_BLOB, 0, 0, V3D_NONE, 1, 1);
+        dv = o;
+    }
+
+    /* ---- walls first (they also say which art is see-through) */
+    int ccx = tw_x0 / CH - (tw_x0 < 0), ccy = tw_y0 / CH - (tw_y0 < 0);
+    uint32_t stamp = chunk_stamp = in->indoors ? tframe : w_map;
+    for (int j = 0; j <= NCH; j++)
+        for (int i = 0; i <= NCH; i++) {
+            int cx = ccx + i, cy = ccy + j;
+            chunk_t *c = &chunks[((cy & (RING - 1)) * RING) + (cx & (RING - 1))];
+            /* a chunk at the window's edge was built with part of it
+             * missing: again when the window moves */
+            int partial = cx * CH < tw_x0 || cy * CH < tw_y0 || cx * CH + CH > tw_x0 + TW || cy * CH + CH > tw_y0 + TW;
+            if (c->cx != cx || c->cy != cy || c->stamp != stamp || !c->v
+                || ((partial || c->partial) && (c->ox != tw_x0 || c->oy != tw_y0))) {
+                c->cx = cx; c->cy = cy; c->stamp = stamp; c->ox = tw_x0; c->oy = tw_y0; c->partial = partial;
+                if (!build_chunk(c, cx, cy)) { c->stamp = 0; continue; }
+            }
+        }
+    world_texture(in);
+    /* ---- the ground: one square over the whole window of the map */
+    {
+        float x0 = (float)(tw_x0 * 8), y0 = (float)(tw_y0 * 8), x1 = x0 + TW * 8, y1 = y0 + TW * 8;
+        v3vert a, bb, c, d;
+        vtx(&a, x0, y0, 0, x0, y0, 256); vtx(&bb, x1, y0, 0, x1, y0, 256);
+        vtx(&c, x1, y1, 0, x1, y1, 256); vtx(&d, x0, y1, 0, x0, y1, 256);
+        v3vert *o = quad4(dv, &a, &bb, &c, &d);
+        add_draw(dv, 6, V3T_WORLD, 0, 0, V3D_NONE, 0, 1);
+        dv = o;
+    }
+    for (int k = 0; k < RING * RING; k++) {
+        chunk_t *c = &chunks[k];
+        if (!c->v) continue;
+        if (c->cx < ccx || c->cx > ccx + NCH || c->cy < ccy || c->cy > ccy + NCH) continue;
+        add_draw(c->v, c->nface, V3T_WORLD, 1, 0, V3D_TEST_WRITE, 0, 0);
+        add_draw(c->v + c->nface, c->nroof, V3T_WORLD, 0, 0, V3D_TEST_WRITE, 0, 0);
+    }
+
+    /* ---- people: shadows, then billboards from the sprite atlas */
+    int ax = 0, ay = 0, shelf = 0;
+    v3vert *spr0 = NULL;
+    v3vert *shadows = dv;
+    for (int g = 0; g < in->ng; g++) {
+        group_t *G = &in->gr[g];
+        if (G->x1 < 0) continue;
+        if (g_v3_mode == 3 && G->leader) continue;
+        float wx = (float)(in->hofs + G->bx), wy = (float)(in->vofs + G->by);
+        float px = wx - in->camx, py = wy - in->camy;
+        float a = px * in->fx + py * in->fy;
+        if (a < 4.0f || a >= in->D1) continue;
+        if (g_v3_mode == 2 && a < in->cm->back * 0.5f) continue;
+        if (g_v3_mode == 3 && a < 14.0f) continue;
+        if (g_v3_mode == 3 && party_follower(in->hofs + G->bx, in->vofs + G->by)) continue;
+        G->depth = a;
+        if (!g_v3_shadows) continue;
+        float rw = (G->x1 - G->x0 + 1) * 0.46f;
+        if (rw < 3.0f || dv + 6 - dv0 > vcap) continue;
+        v3vert q[4];
+        float u0 = 0, u1 = 1;
+        for (int i = 0; i < 4; i++) {
+            q[i].x = wx + ((i == 1 || i == 2) ? rw : -rw); q[i].y = wy + (i >= 2 ? rw * 0.7f : -rw * 0.7f); q[i].z = 0.3f;
+            q[i].u = (i == 1 || i == 2) ? u1 : u0; q[i].v = i >= 2 ? 1.0f : 0.0f;
+            q[i].r = q[i].g = q[i].b = 0; q[i].a = 150;
+        }
+        dv = quad4(dv, &q[0], &q[1], &q[2], &q[3]);
+    }
+    add_draw(shadows, (int)(dv - shadows), V3T_BLOB, 0, 1, V3D_TEST, 0, 1);
+    spr0 = dv;
+    for (int g = 0; g < in->ng; g++) {
+        group_t *G = &in->gr[g];
+        if (G->x1 < 0 || G->depth <= 0) continue;
+        int turned = G->img >= 0;
+        int bx0 = turned ? G->rx0 : G->x0, by0 = turned ? G->ry0 : G->y0;
+        int bw = (turned ? G->rx1 : G->x1) - bx0 + 1, bh = (turned ? G->ry1 : G->y1) - by0 + 1;
+        if (bw <= 0 || bh <= 0 || bw > 128 || bh > 128) continue;
+        if (ax + bw > V3_ATLAS) { ax = 0; ay += shelf; shelf = 0; }
+        if (ay + bh > V3_ATLAS || dv + 6 - dv0 > vcap) break;
+        /* its pixels into the atlas */
+        for (int y = 0; y < bh; y++) {
+            uint32_t *row = atlas + (size_t)(ay + y) * apitch + ax;
+            int sy = by0 + y;
+            for (int x = 0; x < bw; x++) {
+                uint32_t c = 0;
+                if (turned) {
+                    uint8_t ci = turn_img[G->img][(size_t)(sy - G->ry0) * turn_w[G->img] + (x + bx0 - G->rx0)];
+                    if (ci) c = to8888(in->pal[128 + ci]);
+                } else if (sy >= 0 && sy < in->lines) {
+                    int sx = bx0 + x;
+                    uint8_t o = g_v3_owner[(size_t)sy * in->W + sx];
+                    if (o != 0xFF && in->gid[o] == g) c = to8888(in->src[(size_t)sy * in->W + sx]);
+                }
+                row[x] = c;
+            }
+            b->flush(row, (size_t)bw * 4);
+        }
+        /* standing at its spot, facing the camera */
+        float wx = (float)(in->hofs + G->bx), wy = (float)(in->vofs + G->by);
+        int ax_ = G->bx + in->M, ay_ = G->by;
+        float l = (float)(bx0 - ax_), r = (float)(bx0 + bw - ax_), t = (float)(ay_ - by0), bo = (float)(ay_ - by0 - bh);
+        float U0 = (float)ax / V3_ATLAS, U1 = (float)(ax + bw) / V3_ATLAS, V0 = (float)ay / V3_ATLAS, V1 = (float)(ay + bh) / V3_ATLAS;
+        v3vert q[4];
+        float xs[4] = { l, r, r, l }, zs[4] = { bo, bo, t, t }, us[4] = { U0, U1, U1, U0 }, vs[4] = { V1, V1, V0, V0 };
+        for (int i = 0; i < 4; i++) {
+            q[i].x = wx + in->rx * xs[i]; q[i].y = wy + in->ry * xs[i]; q[i].z = zs[i];
+            q[i].u = us[i]; q[i].v = vs[i]; q[i].r = q[i].g = q[i].b = q[i].a = 255;
+        }
+        dv = quad4(dv, &q[0], &q[1], &q[2], &q[3]);
+        ax += bw + 1;
+        if (bh + 1 > shelf) shelf = bh + 1;
+    }
+    add_draw(spr0, (int)(dv - spr0), V3T_SPRITES, 1, 0, V3D_TEST_WRITE, 0, 1);
+    b->flush(dv0, sizeof(v3vert) * (size_t)(dv - dv0));
+    s->ready = 1;
+}
+
 #ifdef V3_PROFILE
 #include <time.h>
 double g_v3_prof[8];
@@ -912,6 +1334,7 @@ static void overworld(int M, int lines)
         uint32_t sig = ((uint32_t)wram16(WR_TILE_COMBO) | (uint32_t)g_wram[0xB4EF] << 16 | (uint32_t)bg2_on << 24)
                      ^ ((uint32_t)chr1 * 2654435761u) ^ ((uint32_t)chr2 * 40503u);
         if (!w_epoch) w_epoch = 0x80000000u;
+        if (sig != last_sig) w_map++;               /* another map: the GPU's walls are built again */
         if (sig != last_sig || tframe - last_bump >= 64) { w_epoch++; last_sig = sig; last_bump = tframe; }
     }
     tw_x0 = ((int)tx >> 3) - TW / 2;
@@ -946,6 +1369,39 @@ static void overworld(int M, int lines)
     /* this frame's palette, as screen colours */
     uint16_t pal[256];
     for (int i = 0; i < 256; i++) pal[i] = conv[g_ppu.cgram[i] & 0x7FFF];
+    if (g_v3_hw && g_v3_backend) {
+        /* the graphics chip draws the world; here only what stays on top */
+        w_indoors = indoors;
+        wcur = indoors ? tframe : w_epoch;
+        /* colours at full brightness: fades dim the GPU's whole picture
+         * instead (so a fade does not rewrite the map's texture) */
+        const uint16_t *c15 = ppu_conv(15);
+        static uint16_t pal15[256];
+        for (int i = 0; i < 256; i++) pal15[i] = c15[g_ppu.cgram[i] & 0x7FFF];
+        uint16_t fog15 = dark ? 0 : c15[(31 << 10) | (26 << 5) | 21], sky15 = dark ? 0 : c15[(28 << 10) | (17 << 5) | 10];
+        scene_in in = { M, W, lines, hofs, vofs, indoors, dark,
+                        camx, camy, H, F, cx, cy, fx, fy, rx, ry, cp, spch,
+                        g_v3_mode == 2 ? cm->back - 6.0f : 1.0f, indoors ? 300.0f : 380.0f, indoors ? 320.0f : 490.0f,
+                        fog15, sky15, fog15, pal15, src, gr, ng, gid, cm };
+        scene_build(&in);
+        for (int i = 0; i < W * lines; i++) g_v3_frame[i] = V3_SEE_THROUGH;
+        for (int y = 0; y < lines; y++) {
+            if (!g_v3_rowtop[y]) continue;
+            const uint8_t *lay = g_v3_layer + (size_t)y * W, *own = g_v3_owner + (size_t)y * W;
+            const uint16_t *srow = src + (size_t)y * W;
+            uint16_t *out = g_v3_frame + (size_t)y * W;
+            for (int x = 0; x < W; x++) {
+                uint8_t l = lay[x];
+                if (l == 2 || (l == 4 && gid[own[x]] < 0)) out[x] = srow[x] == V3_SEE_THROUGH ? 0 : srow[x];
+            }
+        }
+        g_v3_ready = g_v3_scene.ready;
+        PROF(1);
+#ifdef V3_PROFILE
+        g_v3_prof[7] += 1;
+#endif
+        return;
+    }
     /* ground, row by row */
     float horizon = cy - F * spch / cp;
     gc = (ground_ctx){ camx, camy, fx, fy, rx, ry, cp, spch, H, F, cx, W, indoors, dark ? 0 : land, pal };

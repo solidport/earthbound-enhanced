@@ -18,4 +18,12 @@ const char *gpu_status(void);
  * into an SDL texture and reads it back. Writes a one-line result. */
 int gpu_self_test(char *out, size_t cap);
 
+/* The 3D view's backend (v3scene.h): NULL if the graphics chip cannot be
+ * used. gpu_v3_draw draws a frame's scene at scale times the game's
+ * picture size and returns the SDL texture holding it (NULL: not drawn). */
+#include "v3scene.h"
+struct SDL_Texture;
+const v3backend *gpu_v3_backend(void);
+struct SDL_Texture *gpu_v3_draw(const v3scene *s, int scale, int smooth);
+
 #endif

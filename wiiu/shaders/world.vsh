@@ -30,6 +30,14 @@
 ; $UNIFORM_VARS[2].count = 1
 ; $UNIFORM_VARS[2].block = -1
 ; $UNIFORM_VARS[2].offset = 20
+; C6: x = the least depth (0: never cut by the near plane, as for people
+; close to the camera; very negative: cut, as for walls between the camera
+; and Ness)
+; $UNIFORM_VARS[3].name = "u_zmin"
+; $UNIFORM_VARS[3].type = "vec4"
+; $UNIFORM_VARS[3].count = 1
+; $UNIFORM_VARS[3].block = -1
+; $UNIFORM_VARS[3].offset = 24
 
 ; R1
 ; $ATTRIB_VARS[0].name = "a_position"
@@ -45,7 +53,7 @@
 ; $ATTRIB_VARS[2].location = 2
 
 00 CALL_FS NO_BARRIER
-01 ALU: ADDR(32) CNT(28)
+01 ALU: ADDR(32) CNT(29)
     0  x: MUL    ____,   1.0f, C3.x
        y: MUL    ____,   1.0f, C3.y
        z: MUL    ____,   1.0f, C3.z
@@ -62,13 +70,14 @@
        y: MULADD R1.y,   R1.x, C0.y, PV2.y
        z: MULADD R1.z,   R1.x, C0.z, PV2.z
        w: MULADD R1.w,   R1.x, C0.w, PV2.w
-    4  x: ADD    R127.x, R1.w, -C4.x
-    5  x: MUL    R127.x, PV4.x, C4.y CLAMP
-    6  y: ADD    R127.y, 1.0f, -PV5.x
-    7  x: MUL    R2.x,   R2.x, PV6.y
-       y: MUL    R2.y,   R2.y, PV6.y
-       z: MUL    R2.z,   R2.z, PV6.y
-    8  x: MUL    R4.x,   C5.x, R127.x
+    4  z: MAX    R1.z,   PV3.z, C6.x
+    5  x: ADD    R127.x, R1.w, -C4.x
+    6  x: MUL    R127.x, PV5.x, C4.y CLAMP
+    7  y: ADD    R127.y, 1.0f, -PV6.x
+    8  x: MUL    R2.x,   R2.x, PV7.y
+       y: MUL    R2.y,   R2.y, PV7.y
+       z: MUL    R2.z,   R2.z, PV7.y
+    9  x: MUL    R4.x,   C5.x, R127.x
        y: MUL    R4.y,   C5.y, R127.x
        z: MUL    R4.z,   C5.z, R127.x
 02 EXP_DONE: POS0, R1

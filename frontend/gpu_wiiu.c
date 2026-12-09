@@ -10,11 +10,15 @@
 #include "gpu.h"
 #include "platform.h"
 #include <stdio.h>
+#include "v3scene.h"
+#include <SDL.h>
 
 #ifndef __WIIU__
 int gpu_init(void *sdl_renderer) { (void)sdl_renderer; return 0; }
 const char *gpu_status(void) { return "Wii U only"; }
 int gpu_self_test(char *out, size_t cap) { if (cap) snprintf(out, cap, "Graphics chip test: Wii U only"); return 0; }
+const v3backend *gpu_v3_backend(void) { return NULL; }
+SDL_Texture *gpu_v3_draw(const v3scene *s, int scale, int smooth) { (void)s; (void)scale; (void)smooth; return NULL; }
 #else
 
 #include <SDL.h>
@@ -35,6 +39,7 @@ int gpu_self_test(char *out, size_t cap) { if (cap) snprintf(out, cap, "Graphics
 #include <gx2/texture.h>
 #include <gx2/utils.h>
 
+#include "v3scene.h"
 #include "shaders/world_gsh.inc"         /* wiiu/shaders: world.vsh + world.psh (build.sh) */
 
 extern int OSDynLoad_Acquire(const char *name, void **module) __attribute__((weak));
@@ -50,10 +55,12 @@ extern int OSDynLoad_FindExport(void *module, int is_data, const char *name, voi
     X(GX2SetAttribBuffer) X(GX2InitTextureRegs) X(GX2SetPixelTexture) X(GX2InitSampler) \
     X(GX2InitSamplerLOD) X(GX2SetPixelSampler) X(GX2DrawEx) X(GX2SetDepthOnlyControl) \
     X(GX2SetColorControl) X(GX2SetBlendControl) X(GX2SetAlphaTest) X(GX2SetCullOnlyControl) \
-    X(GX2SetTargetChannelMasks) X(GX2Invalidate) X(GX2Flush) X(GX2DrawDone)
+    X(GX2SetTargetChannelMasks) X(GX2Invalidate) X(GX2Flush) X(GX2DrawDone) \
+    X(GX2InitSamplerXYFilter) X(GX2InitSamplerZMFilter)
 #define GX2_PTR(name) static __typeof__(name) *p_##name;
 GX2_FUNCS(GX2_PTR)
 static void (*p_DCInvalidateRange)(void *addr, uint32_t size);
+static void (*p_DCFlushRange)(const void *addr, uint32_t size);
 
 static int ready = -1;                      /* -1 not tried, 0 unavailable, 1 ready */
 static char status[96] = "Not started";
@@ -186,7 +193,8 @@ int gpu_init(void *sdl_renderer)
     GX2_FUNCS(GX2_FIND)
     if (OSDynLoad_Acquire("coreinit.rpl", &ci) == 0 && ci)
         OSDynLoad_FindExport(ci, 0, "DCInvalidateRange", (void **)&p_DCInvalidateRange);
-    if (missing || !p_DCInvalidateRange) {
+    if (ci) OSDynLoad_FindExport(ci, 0, "DCFlushRange", (void **)&p_DCFlushRange);
+    if (missing || !p_DCInvalidateRange || !p_DCFlushRange) {
         snprintf(status, sizeof status, "%d GX2 functions missing", missing + !p_DCInvalidateRange);
         eb_log("gpu: %s", status);
         return 0;
@@ -312,8 +320,8 @@ int gpu_self_test(char *out, size_t cap)
     p_GX2Invalidate(GX2_INVALIDATE_MODE_CPU_ATTRIBUTE_BUFFER, vb, sizeof(gvert_t) * 30);
 
     static const float ident[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
-    static const float nofog[8] = { 1e6f, 0, 0, 0, 1, 0, 1, 1 };
-    static const float allfog[8] = { -10.0f, 1.0f, 0, 0, 1, 0, 1, 1 };
+    static const float nofog[12] = { 1e6f, 0, 0, 0, 1, 0, 1, 1, -1e9f, 0, 0, 0 };
+    static const float allfog[12] = { -10.0f, 1.0f, 0, 0, 1, 0, 1, 1, -1e9f, 0, 0, 0 };
 
     p_GX2SetContextState(ctx);                    /* ours, never SDL's, from here on */
     p_GX2ClearColor(&cb, 0.0f, 0.0f, 1.0f, 1.0f);
@@ -336,15 +344,15 @@ int gpu_self_test(char *out, size_t cap)
     p_GX2SetPixelSampler(&smp, 0);
     p_GX2SetAttribBuffer(0, sizeof(gvert_t) * 30, sizeof(gvert_t), vb);
 
-    p_GX2SetVertexUniformReg(16, 8, nofog);
+    p_GX2SetVertexUniformReg(16, 12, nofog);
     p_GX2SetPixelTexture(&tw, 0);
     p_GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, 12, 0, 1);        /* green, red */
     p_GX2SetPixelTexture(&tc, 0);
     p_GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, 6, 12, 1);        /* checker */
-    p_GX2SetVertexUniformReg(16, 8, allfog);
+    p_GX2SetVertexUniformReg(16, 12, allfog);
     p_GX2SetPixelTexture(&tw, 0);
     p_GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, 6, 18, 1);        /* fog */
-    p_GX2SetVertexUniformReg(16, 8, nofog);
+    p_GX2SetVertexUniformReg(16, 12, nofog);
     p_GX2SetPixelTexture(&tz, 0);
     p_GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, 6, 24, 1);        /* see-through */
     p_GX2Invalidate(GX2_INVALIDATE_MODE_COLOR_BUFFER, pix, cb.surface.imageSize);
@@ -381,5 +389,221 @@ int gpu_self_test(char *out, size_t cap)
     gmem_free(tw.surface.image); gmem_free(tc.surface.image); gmem_free(tz.surface.image);
     SDL_DestroyTexture(tex);
     return passed;
+}
+
+/* ===================================================== the 3D view's backend
+ * view3d.c builds each frame as a scene (v3scene.h); this draws it with the
+ * world shader into the memory of an SDL texture, which the frontend shows
+ * like the game's own picture. */
+#define FRAMES 3                                    /* buffers in flight: the GPU runs up to a frame or two behind */
+#define VCAP   49152
+static int hw3d = -1;                               /* -1 not set up, 0 failed, 1 ready */
+static GX2Texture t_world, t_atlas[FRAMES], t_blob;
+static GX2Sampler s_world, s_point;
+static v3vert *vbuf[FRAMES];
+static int fidx;
+static void *pending[FRAMES][2048];
+static int npending[FRAMES];
+static v3backend be;
+static SDL_Texture *target;
+static GX2ColorBuffer t_cb;
+static GX2DepthBuffer t_db;
+static int tw_, th_;
+
+static void *be_alloc(size_t size, size_t align) { return gmem_alloc(size, align < 0x40 ? 0x40 : align); }
+static void be_free_later(void *p)
+{
+    if (!p) return;
+    if (npending[fidx] < 2048) pending[fidx][npending[fidx]++] = p;
+}
+/* the CPU's writes out of its cache; the GPU's caches are emptied once a
+ * frame when drawing */
+static void be_flush(const void *p, size_t n) { p_DCFlushRange(p, (uint32_t)n); }
+static uint32_t *be_atlas(int *pitch) { *pitch = (int)t_atlas[fidx].surface.pitch; return t_atlas[fidx].surface.image; }
+static v3vert *be_verts(int *cap) { *cap = VCAP; return vbuf[fidx]; }
+
+static int make_tex(GX2Texture *t, int w, int h, int fmt, int mips)
+{
+    memset(t, 0, sizeof *t);
+    t->surface.dim = GX2_SURFACE_DIM_TEXTURE_2D;
+    t->surface.width = (uint32_t)w; t->surface.height = (uint32_t)h; t->surface.depth = 1;
+    t->surface.mipLevels = (uint32_t)mips;
+    t->surface.format = (GX2SurfaceFormat)fmt;
+    t->surface.use = GX2_SURFACE_USE_TEXTURE;
+    t->surface.tileMode = GX2_TILE_MODE_LINEAR_ALIGNED;
+    t->viewNumMips = (uint32_t)mips; t->viewNumSlices = 1;
+    t->compMap = GX2_COMP_MAP(GX2_SQ_SEL_R, GX2_SQ_SEL_G, GX2_SQ_SEL_B, GX2_SQ_SEL_A);
+    p_GX2CalcSurfaceSizeAndAlignment(&t->surface);
+    p_GX2InitTextureRegs(t);
+    t->surface.image = gmem_alloc(t->surface.imageSize, t->surface.alignment);
+    if (!t->surface.image) return 0;
+    memset(t->surface.image, 0, t->surface.imageSize);
+    if (mips > 1) {
+        t->surface.mipmaps = gmem_alloc(t->surface.mipmapSize, t->surface.alignment);
+        if (!t->surface.mipmaps) return 0;
+        memset(t->surface.mipmaps, 0, t->surface.mipmapSize);
+        p_GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, t->surface.mipmaps, t->surface.mipmapSize);
+    }
+    p_GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, t->surface.image, t->surface.imageSize);
+    return 1;
+}
+
+/* the 3D view's backend, or NULL (the CPU draws it) */
+const v3backend *gpu_v3_backend(void)
+{
+    if (hw3d >= 0) return hw3d ? &be : NULL;
+    hw3d = 0;
+    if (!gpu_init(ren)) return NULL;
+    if (!make_tex(&t_world, V3_WORLD, V3_WORLD, GX2_SURFACE_FORMAT_UNORM_R5_G5_B5_A1, V3_WORLD_MIPS)) { eb_log("gpu: no memory for the world texture"); return NULL; }
+    for (int l = 0; l < V3_WORLD_MIPS; l++) {
+        uint8_t *base = l == 0 ? t_world.surface.image : l == 1 ? t_world.surface.mipmaps
+                      : (uint8_t *)t_world.surface.mipmaps + t_world.surface.mipLevelOffset[l - 1];
+        be.world[l] = (uint16_t *)base;
+        be.world_pitch[l] = l == 0 ? (int)t_world.surface.pitch : ((V3_WORLD >> l) + 63) & ~63;
+    }
+    eb_log("gpu: world texture %ux%u, pitch %u, levels at +0, mipmaps %u bytes, offsets %u %u %u",
+           (unsigned)t_world.surface.width, (unsigned)t_world.surface.height, (unsigned)t_world.surface.pitch,
+           (unsigned)t_world.surface.mipmapSize, (unsigned)t_world.surface.mipLevelOffset[0],
+           (unsigned)t_world.surface.mipLevelOffset[1], (unsigned)t_world.surface.mipLevelOffset[2]);
+    for (int i = 0; i < FRAMES; i++) {
+        if (!make_tex(&t_atlas[i], V3_ATLAS, V3_ATLAS, GX2_SURFACE_FORMAT_UNORM_R8_G8_B8_A8, 1)) return NULL;
+        vbuf[i] = gmem_alloc(sizeof(v3vert) * VCAP, GX2_VERTEX_BUFFER_ALIGNMENT);
+        if (!vbuf[i]) return NULL;
+    }
+    if (!make_tex(&t_blob, V3_BLOB, V3_BLOB, GX2_SURFACE_FORMAT_UNORM_R8_G8_B8_A8, 1)) return NULL;
+    {   /* the shadow blob: white, see-through towards its edge */
+        uint32_t *px = t_blob.surface.image;
+        for (int y = 0; y < V3_BLOB; y++)
+            for (int x = 0; x < V3_BLOB; x++) {
+                int dx = x * 2 + 1 - V3_BLOB, dy = y * 2 + 1 - V3_BLOB, d = dx * dx + dy * dy, r = V3_BLOB * V3_BLOB;
+                int a = d >= r ? 0 : 255 - 255 * d / r;
+                px[y * t_blob.surface.pitch + x] = 0xFFFFFF00u | (uint32_t)a;
+            }
+        p_GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, t_blob.surface.image, t_blob.surface.imageSize);
+    }
+    p_GX2InitSampler(&s_point, GX2_TEX_CLAMP_MODE_CLAMP, GX2_TEX_XY_FILTER_MODE_POINT);
+    p_GX2InitSampler(&s_world, GX2_TEX_CLAMP_MODE_WRAP, GX2_TEX_XY_FILTER_MODE_POINT);
+    p_GX2InitSamplerXYFilter(&s_world, GX2_TEX_XY_FILTER_MODE_POINT, GX2_TEX_XY_FILTER_MODE_LINEAR, GX2_TEX_ANISO_RATIO_NONE);
+    p_GX2InitSamplerZMFilter(&s_world, GX2_TEX_Z_FILTER_MODE_POINT, GX2_TEX_MIP_FILTER_MODE_LINEAR);
+    p_GX2InitSamplerLOD(&s_world, 0.0f, (float)(V3_WORLD_MIPS - 1), 0.0f);
+    be.alloc = be_alloc; be.free_later = be_free_later; be.flush = be_flush;
+    be.atlas = be_atlas; be.verts = be_verts;
+    hw3d = 1;
+    eb_log("gpu: the 3D view is drawn by the graphics chip");
+    return &be;
+}
+
+static int target_for(int w, int h)
+{
+    if (target && tw_ == w && th_ == h) return 1;
+    if (target) { SDL_DestroyTexture(target); target = NULL; gmem_free(t_db.surface.image); }
+    target = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+    void *pix = NULL; int pitch = 0;
+    if (!target || SDL_LockTexture(target, NULL, &pix, &pitch) != 0 || !pix) { target = NULL; return 0; }
+    SDL_UnlockTexture(target);
+    SDL_SetTextureScaleMode(target, SDL_ScaleModeLinear);
+    memset(&t_cb, 0, sizeof t_cb);
+    t_cb.surface.dim = GX2_SURFACE_DIM_TEXTURE_2D;
+    t_cb.surface.width = (uint32_t)w; t_cb.surface.height = (uint32_t)h; t_cb.surface.depth = 1; t_cb.surface.mipLevels = 1;
+    t_cb.surface.format = GX2_SURFACE_FORMAT_UNORM_R8_G8_B8_A8;
+    t_cb.surface.aa = GX2_AA_MODE1X;
+    t_cb.surface.use = GX2_SURFACE_USE_TEXTURE | GX2_SURFACE_USE_COLOR_BUFFER;
+    t_cb.surface.tileMode = GX2_TILE_MODE_LINEAR_ALIGNED;
+    t_cb.viewNumSlices = 1;
+    p_GX2CalcSurfaceSizeAndAlignment(&t_cb.surface);
+    if ((int)t_cb.surface.pitch * 4 != pitch) {
+        eb_log("gpu: target layout differs (%u vs %d)", (unsigned)t_cb.surface.pitch * 4, pitch);
+        SDL_DestroyTexture(target); target = NULL; return 0;
+    }
+    t_cb.surface.image = pix;
+    p_GX2InitColorBufferRegs(&t_cb);
+    memset(&t_db, 0, sizeof t_db);
+    t_db.surface.dim = GX2_SURFACE_DIM_TEXTURE_2D;
+    t_db.surface.width = (uint32_t)w; t_db.surface.height = (uint32_t)h; t_db.surface.depth = 1; t_db.surface.mipLevels = 1;
+    t_db.surface.format = GX2_SURFACE_FORMAT_FLOAT_D24_S8;
+    t_db.surface.aa = GX2_AA_MODE1X;
+    t_db.surface.use = GX2_SURFACE_USE_DEPTH_BUFFER;
+    t_db.surface.tileMode = GX2_TILE_MODE_DEFAULT;
+    t_db.viewNumSlices = 1;
+    t_db.depthClear = 1.0f;
+    p_GX2CalcSurfaceSizeAndAlignment(&t_db.surface);
+    t_db.surface.image = gmem_alloc(t_db.surface.imageSize, t_db.surface.alignment);
+    if (!t_db.surface.image) { SDL_DestroyTexture(target); target = NULL; return 0; }
+    p_GX2InitDepthBufferRegs(&t_db);
+    tw_ = w; th_ = h;
+    eb_log("gpu: 3D picture %dx%d", w, h);
+    return 1;
+}
+
+/* draws the scene; returns the texture holding it (NULL: not drawn) */
+SDL_Texture *gpu_v3_draw(const v3scene *s, int scale, int smooth)
+{
+    if (hw3d != 1 || !s->ready) return NULL;
+    int w = s->width * scale, h = s->height * scale;
+    if (!target_for(w, h)) return NULL;
+    static const float ident[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+    float fog[12] = { s->fog_start, s->fog_scale, 0, 0, s->fog_rgb[0], s->fog_rgb[1], s->fog_rgb[2], 1, 0, 0, 0, 0 };
+    float nofog[12] = { 1e9f, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0 };
+    p_GX2InitSamplerZMFilter(&s_world, GX2_TEX_Z_FILTER_MODE_POINT, smooth ? GX2_TEX_MIP_FILTER_MODE_LINEAR : GX2_TEX_MIP_FILTER_MODE_NONE);
+    p_GX2InitSamplerXYFilter(&s_world, GX2_TEX_XY_FILTER_MODE_POINT, smooth ? GX2_TEX_XY_FILTER_MODE_LINEAR : GX2_TEX_XY_FILTER_MODE_POINT, GX2_TEX_ANISO_RATIO_NONE);
+
+    p_GX2SetContextState(ctx);
+    /* what the CPU wrote this frame: the GPU reads it fresh */
+    p_GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, t_world.surface.image, t_world.surface.imageSize);
+    p_GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, t_world.surface.mipmaps, t_world.surface.mipmapSize);
+    p_GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, t_atlas[fidx].surface.image, t_atlas[fidx].surface.imageSize);
+    p_GX2ClearColor(&t_cb, s->fog_rgb[0], s->fog_rgb[1], s->fog_rgb[2], 1.0f);
+    p_GX2ClearDepthStencilEx(&t_db, 1.0f, 0, GX2_CLEAR_FLAGS_BOTH);
+    p_GX2SetContextState(ctx);
+    p_GX2SetColorBuffer(&t_cb, GX2_RENDER_TARGET_0);
+    p_GX2SetDepthBuffer(&t_db);
+    p_GX2SetViewport(0, 0, (float)w, (float)h, 0.0f, 1.0f);
+    p_GX2SetScissor(0, 0, (uint32_t)w, (uint32_t)h);
+    p_GX2SetShaderModeEx(GX2_SHADER_MODE_UNIFORM_REGISTER, 0x30, 0x40, 0x0, 0x0, 0xc8, 0xc0);
+    p_GX2SetFetchShader(&fsh);
+    p_GX2SetVertexShader(vsh);
+    p_GX2SetPixelShader(psh);
+    p_GX2SetColorControl(GX2_LOGIC_OP_COPY, 0, FALSE, TRUE);
+    p_GX2SetTargetChannelMasks(GX2_CHANNEL_MASK_RGBA, 0, 0, 0, 0, 0, 0, 0);
+    p_GX2SetCullOnlyControl(GX2_FRONT_FACE_CCW, FALSE, FALSE);
+    int last_tex = -1, last_matrix = -1, last_blend = -1;
+    for (int i = 0; i < s->ndraw; i++) {
+        const v3draw *d = &s->draw[i];
+        if (d->count < 3) continue;
+        if (d->screen != last_matrix) {
+            p_GX2SetVertexUniformReg(0, 16, d->screen ? ident : s->matrix);
+            last_matrix = d->screen;
+        }
+        float *u = d->screen ? nofog : fog;
+        u[8] = d->keep_near ? 0.0f : -1e9f;
+        p_GX2SetVertexUniformReg(16, 12, u);
+        if (d->tex != last_tex) {
+            const GX2Texture *t = d->tex == V3T_WORLD ? &t_world : d->tex == V3T_SPRITES ? &t_atlas[fidx] : &t_blob;
+            p_GX2SetPixelTexture(t, 0);
+            p_GX2SetPixelSampler(d->tex == V3T_WORLD ? &s_world : &s_point, 0);
+            last_tex = d->tex;
+        }
+        p_GX2SetAlphaTest(d->alpha_test ? TRUE : FALSE, GX2_COMPARE_FUNC_GREATER, 0.5f);
+        p_GX2SetDepthOnlyControl(d->depth != V3D_NONE, d->depth == V3D_TEST_WRITE, GX2_COMPARE_FUNC_LESS);
+        if (d->blend != last_blend) {
+            p_GX2SetColorControl(GX2_LOGIC_OP_COPY, d->blend ? 1 : 0, FALSE, TRUE);
+            if (d->blend)
+                p_GX2SetBlendControl(GX2_RENDER_TARGET_0, GX2_BLEND_MODE_SRC_ALPHA, GX2_BLEND_MODE_INV_SRC_ALPHA, GX2_BLEND_COMBINE_MODE_ADD,
+                                     FALSE, GX2_BLEND_MODE_SRC_ALPHA, GX2_BLEND_MODE_INV_SRC_ALPHA, GX2_BLEND_COMBINE_MODE_ADD);
+            last_blend = d->blend;
+        }
+        p_GX2Invalidate(GX2_INVALIDATE_MODE_ATTRIBUTE_BUFFER, (void *)d->v, sizeof(v3vert) * (uint32_t)d->count);
+        p_GX2SetAttribBuffer(0, sizeof(v3vert) * (uint32_t)d->count, sizeof(v3vert), d->v);
+        p_GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, (uint32_t)d->count, 0, 1);
+    }
+    p_GX2Invalidate(GX2_INVALIDATE_MODE_COLOR_BUFFER, t_cb.surface.image, t_cb.surface.imageSize);
+    p_GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, t_cb.surface.image, t_cb.surface.imageSize);
+    /* the next frame's buffers; what was let go three frames ago is free now */
+    fidx = (fidx + 1) % FRAMES;
+    for (int i = 0; i < npending[fidx]; i++) gmem_free(pending[fidx][i]);
+    npending[fidx] = 0;
+    int b = s->brightness * 17;
+    SDL_SetTextureColorMod(target, (Uint8)b, (Uint8)b, (Uint8)b);
+    return target;
 }
 #endif

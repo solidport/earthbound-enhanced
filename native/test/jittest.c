@@ -22,6 +22,7 @@
  * Built with -DJT_RANDO (and common/randomizer.c): EB_RANDO=mode,seed,g,s,d
  */
 #include "snes_hw.h"
+#include "v3scene.h"
 #include "cpu65.h"
 #include "eb_game.h"
 #include "rominfo.h"
@@ -161,6 +162,25 @@ static void dump_frame(void)
     if (!o) return;
     int w = g_wide_margin ? 256 + 2 * g_wide_margin : 256;
     const uint16_t *src = g_v3_ready ? g_v3_frame : g_wide_margin ? g_frame_wide : g_frame;   /* the 3D view when it is on */
+    if (g_v3_ready && g_v3_hw && g_v3_scene.ready) {
+        /* the scene as the GPU would draw it (at 2x), the overlay on top */
+        extern void v3soft_draw(const v3scene *s, float *rgb, int W, int H);
+        int W2 = w * 2, H2 = 448;
+        static float rgb[PPU_WIDE_MAX * 2 * 448 * 3];
+        memset(rgb, 0, sizeof(float) * (size_t)W2 * H2 * 3);
+        v3soft_draw(&g_v3_scene, rgb, W2, H2);
+        fprintf(o, "P6 %d %d 255\n", W2, H2);
+        for (int y = 0; y < H2; y++)
+            for (int x = 0; x < W2; x++) {
+                uint16_t c = src[(y / 2) * w + x / 2];
+                uint8_t px[3];
+                if (c != V3_SEE_THROUGH) { px[0] = (uint8_t)((c >> 11) << 3); px[1] = (uint8_t)(((c >> 5) & 63) << 2); px[2] = (uint8_t)((c & 31) << 3); }
+                else for (int k = 0; k < 3; k++) { float f = rgb[(y * W2 + x) * 3 + k]; px[k] = (uint8_t)(f < 0 ? 0 : f > 1 ? 255 : f * 255); }
+                fwrite(px, 1, 3, o);
+            }
+        fclose(o);
+        return;
+    }
     fprintf(o, "P6 %d 224 255\n", w);
     for (int i = 0; i < w * 224; i++) {
         uint16_t c = src[i];
@@ -191,6 +211,7 @@ void hw_frame_hook(void)
         last = now;
     }
     dump_frame();
+    if (g_v3_hw) { extern void v3soft_next(void); v3soft_next(); }
     if (getenv("EB_COLLDUMP") && g_hw.frame == (unsigned)atoi(getenv("EB_COLLDUMP"))) {
         /* collision bytes of the 64x64 tiles around the screen, and the picture */
         extern int view3d_collision_at(int tx, int ty);
@@ -363,6 +384,7 @@ int main(int argc, char **argv)
     if (argc < 6 || build_jit(rom + info.offset, info.size, argv[5]) != 0) return 1;
 #endif
     if (getenv("EB_V3")) g_v3_mode = atoi(getenv("EB_V3"));
+    if (getenv("EB_V3HW")) { extern const v3backend *v3soft_init(void); g_v3_backend = v3soft_init(); g_v3_hw = 1; }
     if (getenv("EB_V3SMOOTH")) g_v3_smooth = atoi(getenv("EB_V3SMOOTH"));
     if (getenv("EB_V3SHADOWS")) g_v3_shadows = atoi(getenv("EB_V3SHADOWS"));
     if (getenv("EB_PITCH")) { extern float g_v3_pitch; g_v3_pitch = (float)atof(getenv("EB_PITCH")); }

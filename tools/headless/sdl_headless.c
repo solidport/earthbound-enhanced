@@ -165,6 +165,8 @@ void *SDL_memset(void *d, int c, size_t n) { return memset(d, c, n); }
 Uint64 SDL_GetTicks64(void) { return SDL_GetTicks(); }
 Uint64 SDL_GetPerformanceCounter(void) { return (Uint64)SDL_GetTicks() * 1000; }
 Uint64 SDL_GetPerformanceFrequency(void) { return 1000000; }
+int SDL_LockTexture(SDL_Texture *t, const SDL_Rect *r, void **p, int *pitch) { (void)t; (void)r; static uint32_t buf[1024 * 512]; *p = buf; *pitch = 1024 * 4; return 0; }
+void SDL_UnlockTexture(SDL_Texture *t) { (void)t; }
 
 /* threads and locks (the log writer) */
 #include <pthread.h>

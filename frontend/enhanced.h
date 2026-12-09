@@ -43,6 +43,7 @@ typedef struct {
     int pixel_filter;   /* EB_FILTER_* */
     int v3_smooth;      /* 3D view: smooth the distant ground, 0/1 */
     int v3_shadows;     /* 3D view: shadows under characters, 0/1 */
+    int v3_cpu;         /* 3D view: 0 drawn by the graphics chip (Wii U), 1 by the CPU */
     int instant_text;   /* text appears a whole window at a time, 0/1 */
     int quick_battle;   /* battle messages move on sooner, 0/1 */
     int rumble;         /* SMAAAASH hits shake the controllers, 0/1 (off at first) */

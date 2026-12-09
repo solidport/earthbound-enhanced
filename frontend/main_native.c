@@ -14,6 +14,7 @@
 extern uint8_t g_wram[0x20000];          /* the game's RAM (cpu65.h, included further down) */
 #include "updater.h"
 #include "gpu.h"
+#include "v3scene.h"
 #include "hwsnd.h"
 #include "selfbuild.h"
 #include "selfupdate.h"
@@ -312,6 +313,7 @@ static int menu_combo(uint16_t snes)
 
 static void audio_frame(void);
 static void present(const uint16_t *px, int width);
+static int hw3d_frame;               /* this frame's 3D world is drawn by the graphics chip; px holds only what is on top */
 static void present_game(const uint16_t *center);
 static void stack_check(void);
 static int on_fiber;
@@ -530,14 +532,61 @@ static void present_drc(const uint16_t *px, int width)
     SDL_RenderPresent(ren_drc);
 }
 
+/* The 3D world from the graphics chip, then what stays on top of it (text,
+ * windows, other sprites: px, where it is not V3_SEE_THROUGH) */
+static SDL_Texture *tex_over;
+static int tex_over_w;
+static int present_hw3d(const uint16_t *px, int width)
+{
+    SDL_Texture *world = gpu_v3_draw(&g_v3_scene, 4, g_settings.v3_smooth);
+    if (!world) return 0;
+    if (!tex_over || tex_over_w != width) {
+        if (tex_over) SDL_DestroyTexture(tex_over);
+        tex_over = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STREAMING, width, 224);
+        if (!tex_over) return 0;
+        SDL_SetTextureBlendMode(tex_over, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(tex_over, g_settings.smoothing == EB_SMOOTH_OFF ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+        tex_over_w = width;
+    }
+    void *pix; int pitch;
+    if (SDL_LockTexture(tex_over, NULL, &pix, &pitch) == 0) {
+        for (int y = 0; y < 224; y++) {
+            uint32_t *o = (uint32_t *)((uint8_t *)pix + (size_t)y * pitch);
+            const uint16_t *s = px + (size_t)y * width;
+            for (int x = 0; x < width; x++) {
+                uint16_t c = s[x];
+                if (c == V3_SEE_THROUGH) { o[x] = 0; continue; }
+                uint32_t r = c >> 11, g = (c >> 5) & 63, b = c & 31;
+                o[x] = ((r << 3 | r >> 2) << 24) | ((g << 2 | g >> 4) << 16) | ((b << 3 | b >> 2) << 8) | 0xFF;
+            }
+        }
+        SDL_UnlockTexture(tex_over);
+    }
+#ifndef __WIIU__
+    SDL_GetRendererOutputSize(ren, &out_w, &out_h);
+#endif
+    SDL_Rect dst = picture_rect(width);
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+    SDL_RenderClear(ren);
+    SDL_RenderCopy(ren, world, NULL, &dst);
+    SDL_RenderCopy(ren, tex_over, NULL, &dst);
+    if (g_settings.scanlines != EB_SCAN_OFF && tex_scan) {
+        SDL_SetTextureAlphaMod(tex_scan, g_settings.scanlines == EB_SCAN_LIGHT ? 70 : 140);
+        SDL_RenderCopy(ren, tex_scan, NULL, &dst);
+    }
+    SDL_RenderPresent(ren);
+    return 1;
+}
+
 /* px is width x 224: 256 (normal) or EB_WIDE_W (widescreen). */
 static void present(const uint16_t *px, int width)
 {
     rumble_stop_check(0);
     if (ren_drc) {
-        int flat = g_settings.gamepad_view && drc_px;      /* "Original 2D" while the TV shows 3D, or the town map */
+        int flat = (g_settings.gamepad_view || hw3d_frame) && drc_px;   /* "Original 2D" while the TV shows 3D (always when the GPU draws it), or the town map */
         present_drc(flat ? drc_px : px, flat ? drc_w : width);
     }
+    if (hw3d_frame && present_hw3d(px, width)) return;
     int wide = width == EB_WIDE_W && tex_wide;
     SDL_Texture *ts = wide ? tex_sharp_wide : tex_sharp;
     int pw = wide ? EB_WIDE_W : 256, ph = 224;
@@ -655,6 +704,7 @@ static void present_game(const uint16_t *center)
     const uint16_t *wide_src = g_frame_wide;
     if (hold_frames > 0 && center == g_frame) { center = held_frame; wide_src = held_wide; if (!hold_panel) panel = 0; }
     drc_px = NULL;
+    hw3d_frame = g_v3_ready && g_v3_hw && g_v3_scene.ready && center == g_frame;
     if (g_v3_ready && center == g_frame && g_wide_margin == EB_WIDE_MARGIN) {   /* 3D view */
         wide_src = g_v3_frame;
         drc_px = g_frame_wide; drc_w = EB_WIDE_W;                 /* GamePad (if split): the 2D picture */
@@ -1707,6 +1757,12 @@ static uint16_t view3d_input(uint16_t pad)
     }
     was_first = view;
     g_v3_face = -1;
+    g_v3_smooth = g_settings.v3_smooth;
+    g_v3_shadows = g_settings.v3_shadows;
+    /* the graphics chip draws the 3D world, unless the player chose the CPU
+     * or it cannot be used (then the CPU, as before) */
+    g_v3_backend = (view != EB_VIEW_ORIGINAL && !g_settings.v3_cpu) ? gpu_v3_backend() : NULL;
+    g_v3_hw = g_v3_backend != NULL;
     if (!free_look) { g_v3_pitch = 0; g_v3_yaw = 0; return pad; }
 
     int walking = g_wide_overworld && !eb_menu_active() && wram16(WR_FOCUS_WINDOW) == 0xFFFF;
