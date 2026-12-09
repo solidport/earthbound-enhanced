@@ -1352,8 +1352,11 @@ static uint16_t saves_frame(uint16_t pad)
     }
     if (focus == WIN_FILE_MAIN) {
         if (file_list_ready || hold_frames) snprintf(page_banner, sizeof page_banner, "L  Page %d of %d  R", cur_page, EB_SAVE_PAGES);
-        if (pressed & (J_L | J_R)) {
-            int np = cur_page + ((pressed & J_R) ? 1 : -1);
+        /* L and R, or left and right on the D-pad or left stick (the list
+         * goes up and down only; a diagonal push is moving the cursor) */
+        uint16_t side = (pad & (J_UP | J_DOWN)) ? 0 : (uint16_t)(pressed & (J_LEFT | J_RIGHT));
+        if ((pressed & (J_L | J_R)) || side) {
+            int np = cur_page + ((pressed & (J_R | J_RIGHT)) ? 1 : -1);
             if (np < 1) np = EB_SAVE_PAGES;
             if (np > EB_SAVE_PAGES) np = 1;
             sram_flush();
@@ -1372,7 +1375,7 @@ static uint16_t saves_frame(uint16_t pad)
             snprintf(page_banner, sizeof page_banner, "L  Page %d of %d  R", cur_page, EB_SAVE_PAGES);
             return 0;
         }
-        pad &= (uint16_t)~(J_L | J_R);           /* L would confirm in the game's menus */
+        pad &= (uint16_t)~(J_L | J_R | J_LEFT | J_RIGHT);   /* L would confirm in the game's menus */
     } else if (!hold_frames && !keep_until_menu) {
         page_banner[0] = 0;
     }
@@ -1482,10 +1485,17 @@ void hw_frame_hook(void)
         last_state = sstate;
         if (toast_frames > 0) toast_frames--;
     }
+    {
+        static int clock_set;
+        if (!clock_set) { clock_set = 1; g_v3_clock = (uint64_t (*)(void))SDL_GetPerformanceCounter; }
+    }
+    Uint64 p0 = SDL_GetPerformanceCounter();
     present_game(g_frame);
+    static Uint64 present_ticks;
+    present_ticks += SDL_GetPerformanceCounter() - p0;
 
     static Uint32 t30, t0;
-    if (perf_reset) { t30 = t0 = 0; perf_reset = 0; }   /* time in the menu is not game time */
+    if (perf_reset) { t30 = t0 = 0; perf_reset = 0; g_v3_ticks = 0; present_ticks = 0; }   /* time in the menu is not game time */
     if ((g_hw.frame % 30) == 0) {
         Uint32 now = SDL_GetTicks();
         if (t30 && now > t30) fps_now = 30000.0 / (now - t30);
@@ -1494,8 +1504,15 @@ void hw_frame_hook(void)
     if ((g_hw.frame % 60) == 0) {
         sram_flush();
         Uint32 now = SDL_GetTicks();
-        if (t0 && (g_hw.frame % 600) == 0) eb_log("perf: %.1f fps", 600000.0 / (now - t0));
-        if ((g_hw.frame % 600) == 0) t0 = now;
+        if (t0 && (g_hw.frame % 600) == 0) {
+            /* where a frame's time goes, as an average: the 3D view and the
+             * picture going to the screens; the rest is the game itself and
+             * its 2D picture */
+            double f = (double)SDL_GetPerformanceFrequency() * 600.0 / 1000.0;
+            if (g_v3_ticks) eb_log("perf: %.1f fps (a frame: 3D view %.1f ms, to the screens %.1f ms, of %.1f ms)", 600000.0 / (now - t0), g_v3_ticks / f, present_ticks / f, (now - t0) / 600.0);
+            else eb_log("perf: %.1f fps (a frame: to the screens %.1f ms, of %.1f ms)", 600000.0 / (now - t0), present_ticks / f, (now - t0) / 600.0);
+        }
+        if ((g_hw.frame % 600) == 0) { t0 = now; g_v3_ticks = 0; present_ticks = 0; }
     }
 }
 
@@ -1650,6 +1667,7 @@ static uint16_t view3d_input(uint16_t pad)
         mix = 0;
     }
     was_first = view;
+    g_v3_face = -1;
     if (!free_look) { g_v3_pitch = 0; g_v3_yaw = 0; return pad; }
 
     int walking = g_wide_overworld && !eb_menu_active() && wram16(WR_FOCUS_WINDOW) == 0xFFFF;
@@ -1685,6 +1703,10 @@ static uint16_t view3d_input(uint16_t pad)
         for (int i = 0; i < 8; i++) if (dirs == dir_bits[i]) rel = i * PI4;
     }
     if (rel < 0) return pad;
+    /* Ness faces where you push, as seen from the camera, even while the
+     * game's own direction switches between two eighths to walk at an
+     * angle (below) */
+    g_v3_face = (int)(rel / PI4 + 0.5f) & 7;
     float want = yaw + rel;                                     /* the world direction to walk */
     while (want >= TWO_PI) want -= TWO_PI;
     float e = want / PI4;                                       /* in eighths */

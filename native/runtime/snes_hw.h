@@ -76,6 +76,9 @@ const uint16_t *ppu_conv(int bright);
 extern int g_v3_mode, g_v3_capture, g_v3_math, g_v3_ready, g_v3_smooth, g_v3_shadows;
 extern float g_v3_yaw;
 extern float g_v3_pitch;      /* first person: look up (-) / down (+), radians */
+extern int g_v3_face;                  /* the leader's facing as seen from the camera (0 away, clockwise), -1: the game's own */
+extern uint64_t (*g_v3_clock)(void);   /* set by the frontend: a fine clock, to time the 3D view */
+extern uint64_t g_v3_ticks;            /* clock ticks spent drawing the 3D view */
 extern int g_v3_leader_x, g_v3_leader_y, g_v3_have_leader;
 extern uint8_t g_v3_layer[PPU_WIDE_MAX * 224], g_v3_owner[PPU_WIDE_MAX * 224];
 extern uint16_t g_v3_frame[PPU_WIDE_MAX * 224];

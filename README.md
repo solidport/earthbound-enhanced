@@ -103,8 +103,9 @@ way for those PCs, and Android is on the list too.
     overworld and in battles), smoothing (off / sharp / soft), **pixel
     filters** (Smooth edges, Extra smooth), scanlines, ambient side
     borders, **colours** (Original, Warm TV, Vivid, Pastel, Sepia,
-    Greyscale, Game Boy), **day and night** (outdoors follows your real
-    clock), and **3D view**: walk around in **third person** or in
+    Greyscale, Game Boy) and **day and night** (outdoors follows your real
+    clock)
+  - Camera: Original (the game as it was), or walk around in **third person** or in
     **first person**, looking around freely with the right stick (up and
     down too); buildings and trees stand up, characters turn to show the
     side they face you, and you see far across the world, with smooth
@@ -117,7 +118,6 @@ way for those PCs, and Android is on the list too.
     on SMAAAASH!! hits (off at first; GamePad, Pro Controller, Wii Remote
     with or without a Nunchuk or Classic Controller, any rumbling
     controller on PC)
-  - Interface: FPS counter, **instant text**, **quick battle text**
   - Game Session: the save page and slot you're playing, play time (as
     of your last save), game mode (Original or New Game+), randomizer
     mode and seed, and **Save when closing** (off at first): Exit,
@@ -127,14 +127,15 @@ way for those PCs, and Android is on the list too.
   - Updates: checks for a new version as soon as you open it; Download
     and install, then choose **Restart now** in the window that asks
     (and see your launcher version)
-  - Advanced: save logs to the SD card (kept under 4 MB)
+  - Advanced: Interface (**instant text**, **quick battle text**, FPS
+    counter), save logs to the SD card (kept under 4 MB), and About
   - Restart game and Exit game (each asks "Are you sure?")
 - **Item Randomizer** 🎲: when you start a new game, right after picking your
   window flavour, choose Original, Shuffle, Balanced or Chaos. Gift boxes,
   shops and enemy drops get shaken up; key items never move, so the story
   always works. The choice sticks to that save.
-- **24 save slots** 💾: press **L** or **R** on the file screen to flip
-  through 8 pages of 3. A little window under the list shows the slot
+- **24 save slots** 💾: press **L** or **R** (or left and right on the
+  D-pad or left stick) on the file screen to flip through 8 pages of 3. A little window under the list shows the slot
   you're on: Original game or New Game+, when it was last saved, and its
   randomizer mode.
 - **New Game+** 🌟: finish the game and keep your party's levels and stats

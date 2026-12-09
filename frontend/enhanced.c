@@ -460,21 +460,20 @@ static void build_pages(void)
     p = &pages[P_MAIN];
     *p = (page_t){ "Enhanced Options", {
         { K_ACTION, "Back to the game", 0, 0, 0, A_RESUME, "Close this menu and carry on. Your settings are saved." },
-        { K_PAGE, "Display", 0, 0, 0, P_DISPLAY, "How the game looks: picture size, filters, colours, day and night, and the 3D view." },
+        { K_PAGE, "Display", 0, 0, 0, P_DISPLAY, "How the game looks: picture size, filters, colours, and day and night." },
+        { K_PAGE, "Camera", 0, 0, 0, P_VIEW3D, "Original, third person or first person, with shadows, and what the GamePad shows." },
         { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "How loud the music and sound effects are." },
         { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what, the left stick, and rumble." },
-        { K_PAGE, "Interface", 0, 0, 0, P_INTERFACE, "The FPS counter, and how fast text and battle messages go." },
         { K_PAGE, "Game Session", 0, 0, 0, P_GAMEINFO, "The save you are playing: slot, play time, game mode and randomizer." },
         { K_PAGE, updates_label, 0, 0, 0, P_UPDATES, "Check for and install new versions." },
-        { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Log files, for reporting problems." },
-        { K_PAGE, "About", 0, 0, 0, P_ABOUT, "The version, and how to open this menu." },
+        { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Text speed, the FPS counter, log files, and About." },
         { K_ACTION, restart_label, 0, 0, 0, A_RESTART, "Back to the title screen. With an update installed, the app restarts to use it." },
         { K_ACTION, exit_label, 0, 0, 0, A_EXIT, "Close EarthBound Enhanced and go back to the Wii U Menu." },
-    }, 11 };
+    }, 10 };
     main_all = pages[P_MAIN];
 
     p = &pages[P_VIEW3D];
-    *p = (page_t){ "3D view", {
+    *p = (page_t){ "Camera", {
         { K_CHOICE, "View", &s->view3d, EB_VIEW_COUNT, view_names, 0,
           "Walk around in 3D. Battles and story scenes stay as they are.", view_help },
         { K_CHOICE, "Smooth distance", &s->v3_smooth, 2, onoff_names, 0,
@@ -509,9 +508,8 @@ static void build_pages(void)
           "A different look for the whole game. The menus keep theirs.", colours_help },
         { K_CHOICE, "Day and night", &s->day_night, 2, onoff_names, 0,
           "Outdoors follows your real clock: dawn, sunset, dusk and night." },
-        { K_PAGE, "3D view", 0, 0, 0, P_VIEW3D, "Third person or first person, with shadows and smooth distance." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 9 };
+    }, 8 };
 
     p = &pages[P_SOUND];
     *p = (page_t){ "Sound", {
@@ -549,13 +547,15 @@ static void build_pages(void)
 
     p = &pages[P_ADVANCED];
     *p = (page_t){ "Advanced", {
+        { K_PAGE, "Interface", 0, 0, 0, P_INTERFACE, "How fast text and battle messages go, and the FPS counter." },
 #ifdef __WIIU__
         { K_CHOICE, "Save logs to SD card", &s->save_logs, 2, onoff_names, 0, "Keeps a record of what happened in the logs folder (under 4 MB), for bug reports." },
 #else
         { K_CHOICE, "Save logs to disk", &s->save_logs, 2, onoff_names, 0, "Keeps a record of what happened in the logs folder (under 4 MB), for bug reports." },
 #endif
+        { K_PAGE, "About", 0, 0, 0, P_ABOUT, "The version, and how to open this menu." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 2 };
+    }, 4 };
 
     p = &pages[P_GAMEINFO];
     *p = (page_t){ "Game Session", {
@@ -710,7 +710,7 @@ static void back(void)
         return;
     }
     if (page == P_MAIN) active = 0;
-    else if (page == P_VIEW3D) go_page(P_DISPLAY);       /* a page inside Display */
+    else if (page == P_INTERFACE || page == P_ABOUT) go_page(P_ADVANCED);   /* pages inside Advanced */
     else if (page == P_UPDREADY) go_page(P_UPDATES);
     else go_page(P_MAIN);
 }

@@ -4,6 +4,42 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.5.10] - 2026-12-09
+### Fixed
+- **Ness looked in different directions while walking** in third person.
+  Two causes, both fixed:
+  - Walking at an angle to the map, the game switches between two of its
+    eight directions every few steps, and Ness's picture switched with
+    it. He now faces where you push the stick, as seen from the camera:
+    push up and you see his back, all the way.
+  - Near fences, hedges and roof edges the game draws characters
+    partly behind the scenery. Those frames were not recognised, so the
+    character fell back to the way it faces on the map. They are now
+    checked only where the character shows, and a character recognised
+    a moment ago keeps turning while the game catches up a frame after
+    each step or turn (the moment it would flick back).
+- **Giant people in first person**: party members and others who walk
+  up close (a pixel or two from where their sprite was a frame before)
+  were not recognised as followers. They are now, and anyone right in
+  your face (closer than a couple of steps) is left out of first person.
+### Changed
+- **Faster 3D view** (third and first person), aimed at the 40 fps seen
+  on a Wii U: the map's tiles and walls are remembered from frame to
+  frame instead of looked up again every frame, the wall and roof
+  drawing uses whole numbers instead of floating point for each pixel
+  (slow on the Wii U's CPU), darkened and hazy colours are mixed two to
+  three times faster, and Smooth distance takes two samples a pixel
+  instead of four. About a third less work per frame on a PC; the
+  picture looks the same.
+- **Enhanced Options**: **Camera** (was Display > 3D view) is now on the
+  main page. **Advanced** holds Interface (text speed, FPS counter),
+  logs and About, so the main page stays short.
+- **Save pages**: left and right on the D-pad or left stick flip the
+  file screen's pages too, as well as L and R.
+### Added
+- The log's perf line says where a frame's time goes: the 3D view and
+  the picture going to the screens. Handy for tuning on a real Wii U.
+
 ## [0.5.9] - 2026-12-09
 ### Fixed
 - **First person with a full party**: the party members following Ness

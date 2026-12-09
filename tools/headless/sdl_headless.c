@@ -163,6 +163,8 @@ Uint32 SDL_GetQueuedAudioSize(SDL_AudioDeviceID d) { (void)d; return 0; }
 void SDL_ClearQueuedAudio(SDL_AudioDeviceID d) { (void)d; }
 void *SDL_memset(void *d, int c, size_t n) { return memset(d, c, n); }
 Uint64 SDL_GetTicks64(void) { return SDL_GetTicks(); }
+Uint64 SDL_GetPerformanceCounter(void) { return (Uint64)SDL_GetTicks() * 1000; }
+Uint64 SDL_GetPerformanceFrequency(void) { return 1000000; }
 
 /* threads and locks (the log writer) */
 #include <pthread.h>

@@ -172,6 +172,9 @@ static void dump_frame(void)
 
 void hw_frame_hook(void)
 {
+#ifdef V3_PROFILE
+    if (getenv("EB_PROF") && g_hw.frame == (unsigned)atoi(getenv("EB_PROF"))) { extern double g_v3_prof[8]; for (int i = 0; i < 6; i++) fprintf(stderr, "prof %d %.4f ms/frame\n", i, g_v3_prof[i] * 1000.0 / g_v3_prof[7]); fprintf(stderr, "frames %.0f\n", g_v3_prof[7]); }
+#endif
     if (getenv("EB_TURNTEST") && g_hw.frame % 50 == 0) { extern int g_v3_turned; fprintf(stderr, "turned %d\n", g_v3_turned); }
     if (getenv("EB_INSTANT")) {                /* the frontend's Instant text + Quick battle text */
         int sp = g_wram[0x97F5 + 193];
