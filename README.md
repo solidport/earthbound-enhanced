@@ -177,7 +177,7 @@ SD:/wiiu/apps/earthbound-enhanced/
 | M2C Automatic launcher updates (built in, no plugin) | done (0.4.22) |
 | M3 Item Randomizer, chosen per save slot in the new-game setup ([docs/RANDOMIZER.md](docs/RANDOMIZER.md)) | done (0.4.24) |
 | M4 3D view modes | 0.5.0: 3D views, GamePad 2D; 0.5.1: standing buildings; 0.5.8: free-look third and first person, turned characters |
-| M5 Picture drawn by the Wii U's graphics chip (3D view first) | planned |
+| M5 Wii U hardware acceleration: picture on the graphics chip, sound on the sound chip, with a Hardware / CPU choice in the Enhanced Menu | planned |
 | M6 Online co-op | designed ([docs/ONLINE.md](docs/ONLINE.md)) |
 | M7 WUP installer | planned |
 | M8 PC and Android | Windows x64 + Linux x64 playable; x86, ARM64 and Android on the way |
