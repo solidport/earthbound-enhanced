@@ -39,7 +39,7 @@ static const char *const border_help[EB_BORDER_COUNT] = {
     "Black: plain bars.", "Ambient: a glow of the picture's colours." };
 static const char *const view_help[EB_VIEW_COUNT] = {
     "Original: the game as it was, flat.",
-    "Third person: behind Ness; stick looks around.",
+    "Third person: from behind Ness.",
     "First person: right stick looks around." };
 static const char *const gamepad_help[3] = {
     "Same as TV: both show the same picture.",

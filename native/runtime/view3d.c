@@ -27,7 +27,12 @@
 #include "cpu65.h"
 
 #include <string.h>
+#ifndef __WIIU__
 #include <stdio.h>
+#define V3_DEBUG(...) fprintf(stderr, __VA_ARGS__)       /* tests only (EB_TURNTEST) */
+#else
+#define V3_DEBUG(...) ((void)0)
+#endif
 
 int g_v3_mode;                 /* 0 off, 1 tilted overhead, 2 third person, 3 first person */
 int g_v3_smooth = 1;           /* smooth the distant ground */
@@ -750,7 +755,7 @@ static void overworld(int M, int lines)
             group_t *G = &gr[g];
             if (G->x1 < 0 || G->pal < 0) continue;
             int e = entity_at(hofs + G->bx, vofs + G->by);
-            if (e < 0) { if (g_v3_turn_test) fprintf(stderr, "nomatch %d,%d box %dx%d\n", hofs + G->bx, vofs + G->by, G->x1 - G->x0 + 1, G->y1 - G->y0 + 1); continue; }
+            if (e < 0) { if (g_v3_turn_test) V3_DEBUG("nomatch %d,%d box %dx%d\n", hofs + G->bx, vofs + G->by, G->x1 - G->x0 + 1, G->y1 - G->y0 + 1); continue; }
             int bw = G->rx1 - G->rx0 + 1, bh = G->ry1 - G->ry0 + 1;
             /* first draw it as it faces now: it must come out exactly as the
              * game drew it, or it is left as the game drew it */
@@ -770,7 +775,7 @@ static void overworld(int M, int lines)
             if (frames < 8) continue;                                /* no pictures for the other sides */
             if (frames < 16 && (d & 1)) d = d < 4 ? 2 : 6;           /* four directions only: the side view */
             if (turned_picture(e, d, k, bw, bh, g_ppu.reg[0x01])) {
-                if (g_v3_turn_test == 3) fprintf(stderr, "turn e%d sprite %d dir %d->%d box %dx%d\n", e, wram16(0x2CD6 + e * 2), g_wram[ENT_DIRECTION + e * 2], d, bw, bh);
+                if (g_v3_turn_test == 3) V3_DEBUG("turn e%d sprite %d dir %d->%d box %dx%d\n", e, wram16(0x2CD6 + e * 2), g_wram[ENT_DIRECTION + e * 2], d, bw, bh);
                 G->img = k++;
             }
         }
