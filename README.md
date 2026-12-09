@@ -79,9 +79,10 @@ way for those PCs, and Android is on the list too.
     filters** (Smooth edges, Extra smooth), scanlines, ambient side
     borders, **colours** (Original, Warm TV, Vivid, Pastel, Sepia,
     Greyscale, Game Boy), **day and night** (outdoors follows your real
-    clock), and **3D view**: walk around **tilted**, in **third person**
-    or in **first person** (buildings and trees stand up; in first person
-    the right stick looks around freely, up and down too), seeing far across the world, with smooth
+    clock), and **3D view**: walk around in **third person** or in
+    **first person**, looking around freely with the right stick (up and
+    down too); buildings and trees stand up, characters turn to show the
+    side they face you, and you see far across the world, with smooth
     distant ground and soft shadows. Battles and story scenes stay as
     they are. On Wii U the **GamePad screen** can show the same as the
     TV, the original 2D view, or a live **town map** (the game's own map,
@@ -150,7 +151,7 @@ SD:/wiiu/apps/earthbound-enhanced/
 | M2B Self-building engine: supply your .sfc, the game does the rest | done on Wii U (0.4.20) ([docs/SELF_BUILD.md](docs/SELF_BUILD.md)) |
 | M2C Automatic launcher updates (built in, no plugin) | done (0.4.22) |
 | M3 Item Randomizer, chosen per save slot in the new-game setup ([docs/RANDOMIZER.md](docs/RANDOMIZER.md)) | done (0.4.24) |
-| M4 3D view modes | 0.5.0: tilted, third person, first person, GamePad 2D; 0.5.1: standing buildings, low third-person camera |
+| M4 3D view modes | 0.5.0: 3D views, GamePad 2D; 0.5.1: standing buildings; 0.5.8: free-look third and first person, turned characters |
 | M5 Online co-op | designed ([docs/ONLINE.md](docs/ONLINE.md)) |
 | M6 WUP installer | planned |
 | M7 PC and Android | Windows x64 + Linux x64 playable; x86, ARM64 and Android on the way |

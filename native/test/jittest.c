@@ -172,6 +172,7 @@ static void dump_frame(void)
 
 void hw_frame_hook(void)
 {
+    if (getenv("EB_TURNTEST") && g_hw.frame % 50 == 0) { extern int g_v3_turned; fprintf(stderr, "turned %d\n", g_v3_turned); }
     if (getenv("EB_INSTANT")) {                /* the frontend's Instant text + Quick battle text */
         int sp = g_wram[0x97F5 + 193];
         if (sp >= 1 && sp <= 3) {
@@ -362,6 +363,7 @@ int main(int argc, char **argv)
     if (getenv("EB_V3SMOOTH")) g_v3_smooth = atoi(getenv("EB_V3SMOOTH"));
     if (getenv("EB_V3SHADOWS")) g_v3_shadows = atoi(getenv("EB_V3SHADOWS"));
     if (getenv("EB_PITCH")) { extern float g_v3_pitch; g_v3_pitch = (float)atof(getenv("EB_PITCH")); }
+    if (getenv("EB_TURNTEST")) { extern int g_v3_turn_test; g_v3_turn_test = atoi(getenv("EB_TURNTEST")); }
     if (getenv("EB_YAW")) { extern float g_v3_yaw; g_v3_yaw = (float)atof(getenv("EB_YAW")) * 0.0174532925f; }
     orig_rom_p = rom + info.offset;
     orig_len_v = info.size;

@@ -4,6 +4,34 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.5.8] - 2026-12-09
+### Changed
+- **Tilted is gone**: 3D view is now Original, Third person or First
+  person. (The setting is stored under a new name, so it starts at
+  Original once.)
+- **Third person looks around freely**, like first person: the right
+  stick turns the camera around Ness at any angle and tilts it up and
+  down, and walking follows the view (the left stick at any angle, the
+  D-pad's eight ways). Tested: Ness walks within a couple of degrees of
+  the aim.
+### Added
+- **Characters turn to the camera.** When the camera looks another way
+  than north, people, animals and the party show the side they turn to
+  it: walking away from the camera, Ness shows his back; someone walking
+  towards you faces you. The pictures are the game's own, from the ROM,
+  laid out exactly as the game lays them out; each frame a character is
+  first drawn facing its real direction and compared with what the game
+  drew, and only turned if they match, so posed characters, water, tall
+  grass and effects stay exactly as the game shows them. This also turns
+  the people you meet in first person.
+- Third person leaves out people between the camera and Ness, as it does
+  walls, so he is never hidden.
+### Tested
+- With the camera facing north, the turned pictures are identical to the
+  game's own (the check compares every visible pixel).
+- Long third-person walks while turning and tilting in Onett, Twoson,
+  indoors and a cave, with memory and undefined-behaviour checks on.
+
 ## [0.5.7] - 2026-12-09
 ### Changed
 - **First person looks around freely.** The right stick now turns the

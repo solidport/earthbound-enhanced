@@ -27,9 +27,11 @@
 #include "cpu65.h"
 
 #include <string.h>
+#include <stdio.h>
 
 int g_v3_mode;                 /* 0 off, 1 tilted overhead, 2 third person, 3 first person */
 int g_v3_smooth = 1;           /* smooth the distant ground */
+int g_v3_turn_test, g_v3_turned;            /* tests: turned pictures even facing north (they must match the game's) */
 int g_v3_shadows = 1;          /* shadows under characters */
 float g_v3_yaw;                /* camera heading, radians, 0 = north (third and first person) */
 float g_v3_pitch;              /* first person: looking up (-) or down (+), radians, added to the camera's */
@@ -427,9 +429,172 @@ static inline int haze_k(float d, float d0, float d1)
 #define MAX_GROUPS 64
 #define GS_LEADER_X (0x97F5 + 130)                 /* GAME_STATE::leader_x_coord */
 #define GS_LEADER_Y (0x97F5 + 134)
-typedef struct { int bx, by, x0, y0, x1, y1; float depth, sx, sy, scale, ahead; int leader; } group_t;
+typedef struct { int bx, by, x0, y0, x1, y1; float depth, sx, sy, scale, ahead; int leader, pal, img, rx0, ry0, rx1, ry1; } group_t;
 
 /* What a ground row needs from the camera */
+/* ------------------------------------------------- turned characters
+ * The game draws each character facing its direction on the map (up is
+ * north). When the camera looks another way, a character facing away from
+ * the camera should show its back: the picture for the direction it faces
+ * as seen from the camera is taken from the ROM, the way the game's
+ * UPDATE_ENTITY_SPRITE_FRAME_CURRENT picks one: the entity's pointer array
+ * (8 directions x 2 steps), each pointer to rows of 4bpp tiles in the
+ * entity's sprite bank; the pointer's bit 0 asks for the mirrored layout. */
+#define ENT_ABS_X        0x0B8E
+#define ENT_ABS_Y        0x0BCA
+#define ENT_SCRIPT       0x0A62
+#define ENT_ANIM_FRAME   0x10F2
+#define ENT_DIRECTION    0x2AF6
+#define ENT_GFX_LOW      0x29CA
+#define ENT_GFX_HIGH     0x2A06
+#define ENT_GFX_BANK     0x2A42
+#define ENT_BYTE_WIDTH   0x2A7E
+#define ENT_TILE_HEIGHT  0x2ABA
+#define ENT_SURFACE      0x2BAA
+#define ENT_MAX          30
+#define TURN_IMG_MAX     (64 * 64)
+static uint8_t turn_img[32][TURN_IMG_MAX];             /* sprite colours (palette * 16 + colour), 0 = see-through */
+static int turn_w[32], turn_h[32];
+
+/* How many frame pointers a sprite group has (8: four directions, 16: all
+ * eight), from where the next group starts in the ROM; 0 if unsure */
+#define SPRITE_GROUPS      464
+#define SPRITE_GROUP_PTRS  0xEF133F
+static int group_frames(int id)
+{
+    static int16_t count[SPRITE_GROUPS];
+    static int done;
+    if (!done) {
+        done = 1;
+        static uint32_t addr[SPRITE_GROUPS];
+        for (int i = 0; i < SPRITE_GROUPS; i++) {
+            uint32_t p = SPRITE_GROUP_PTRS + (uint32_t)i * 4;
+            addr[i] = (uint32_t)(rom8(p) | rom8(p + 1) << 8 | rom8(p + 2) << 16);
+        }
+        for (int i = 0; i < SPRITE_GROUPS; i++) {
+            uint32_t next = 0xFFFFFFFF;
+            for (int j = 0; j < SPRITE_GROUPS; j++) if (addr[j] > addr[i] && addr[j] < next) next = addr[j];
+            int n = next == 0xFFFFFFFF || (next >> 16) != (addr[i] >> 16) ? 0 : (int)(next - addr[i] - 9) / 2;
+            count[i] = (int16_t)(n < 0 ? 0 : n);
+        }
+    }
+    return id >= 0 && id < SPRITE_GROUPS ? count[id] : 0;
+}
+
+static int entity_at(int wx, int wy)
+{
+    for (int e = 0; e < ENT_MAX; e++) {
+        if (wram16(ENT_SCRIPT + e * 2) == 0xFFFF) continue;
+        if ((int16_t)wram16(ENT_ABS_X + e * 2) == wx && (int16_t)wram16(ENT_ABS_Y + e * 2) == wy) return e;
+    }
+    return -1;
+}
+
+/* entity e drawn facing direction d (0 up, clockwise) into slot k: a w x h
+ * picture of colour indices over the box the game drew it in (its sprites,
+ * unclipped). Laid out the game's way: the frame's rows of tiles go to the
+ * entity's VRAM (16 tiles a row), and the entity's spritemap (the mirrored
+ * one when the frame asks for it) places its sprites. */
+#define ENT_SMAP_LOW     0x112E
+#define ENT_SMAP_SIZE    0x2916
+#define ENT_VRAM         0x298E
+#define ENT_SHOWN        0x341A                   /* ENTITY_CURRENT_DISPLAYED_SPRITES */
+static int turned_picture(int e, int d, int k, int w, int h, int obsel)
+{
+    static const uint8_t map8[8] = { 0, 4, 1, 5, 2, 6, 3, 7 };   /* SPRITE_DIRECTION_MAPPING_8_DIRECTION */
+    static const uint8_t sizes[8][2] = { {8,16}, {8,32}, {8,64}, {16,32}, {16,64}, {32,64}, {16,32}, {16,32} };
+    if (wram16(ENT_SURFACE + e * 2)) return 0;                 /* in water or grass: the game's own picture */
+    if (w * h > TURN_IMG_MAX || w < 8 || h < 8) return 0;
+    int bw = wram16(ENT_BYTE_WIDTH + e * 2), th = wram16(ENT_TILE_HEIGHT + e * 2);
+    int tw = bw / 32;                                           /* tiles a row */
+    if (tw < 1 || tw > 16 || th < 1 || th > 16 || (bw & 31)) return 0;
+    (void)tw;
+    uint32_t arr = (uint32_t)(g_wram[ENT_GFX_HIGH + e * 2]) << 16 | wram16(ENT_GFX_LOW + e * 2);
+    int anim = wram16(ENT_ANIM_FRAME + e * 2);
+    if (anim != 0 && anim != 2) return 0;
+    /* only a character showing its ordinary walking frame for its own
+     * direction can be turned (not one a script poses) */
+    uint32_t pn = arr + map8[g_wram[ENT_DIRECTION + e * 2] & 7] * 4 + anim;
+    if ((uint16_t)(rom8(pn) | rom8(pn + 1) << 8) != wram16(ENT_SHOWN + e * 2)) return 0;
+    uint32_t pa = arr + map8[d & 7] * 4 + anim;
+    uint16_t ptr = (uint16_t)(rom8(pa) | rom8(pa + 1) << 8);
+    uint32_t src = (uint32_t)g_wram[ENT_GFX_BANK + e * 2] << 16 | (ptr & 0xFFFE);
+    if (src < 0xC00000) return 0;
+    uint16_t sm = wram16(ENT_SMAP_LOW + e * 2);
+    if (ptr & 1) sm = (uint16_t)(sm + wram16(ENT_SMAP_SIZE + e * 2));
+    /* the frame's rows of tiles into a private copy of VRAM, the way the
+     * game's UPDATE_SPRITE_TILE_ROW lays them out (a row may be split at a
+     * $100-word line; rows go in pairs for 16-pixel sprites) */
+    static uint8_t vsh[0x10000];
+    static uint32_t vstamp[0x8000], vgen;
+    vgen++;
+    {
+        uint16_t dest = wram16(ENT_VRAM + e * 2);
+        uint32_t s0 = src;
+        int size = bw;
+        for (int r = 0; r < th; r++) {
+            uint16_t parts_dest[2]; int parts_len[2], np = 1;
+            if ((((size >> 1) + dest - 1) ^ dest) & 0x100) {
+                uint16_t nd = (uint16_t)((dest + 0x100) & 0xFF00);
+                int l1 = (nd - dest) * 2;
+                parts_dest[0] = dest; parts_len[0] = l1;
+                parts_dest[1] = (uint16_t)(nd + 0x100); parts_len[1] = size - l1;
+                np = 2;
+            } else { parts_dest[0] = dest; parts_len[0] = size; }
+            uint32_t sp = s0;
+            for (int q = 0; q < np; q++) {
+                for (int i = 0; i < parts_len[q]; i++) {
+                    uint32_t wa = (uint32_t)(parts_dest[q] & 0x7FFF) * 2 + (uint32_t)i;
+                    vsh[wa & 0xFFFF] = rom8(sp + (uint32_t)i);
+                    vstamp[(wa >> 1) & 0x7FFF] = vgen;
+                }
+                sp += (uint32_t)parts_len[q];
+            }
+            if (!(dest & 0x100)) dest = (uint16_t)(dest + 0x100);
+            else {
+                uint16_t t = (uint16_t)(dest + (((size + 0x20) & 0xFFC0) >> 1));
+                dest = ((t ^ dest) & 0x100) ? t : (uint16_t)(t - 0x100);
+            }
+            s0 += (uint32_t)size;
+        }
+    }
+    uint32_t namebase = (uint32_t)(obsel & 7) << 13;              /* OBJ tiles start (words) */
+    uint32_t gap = (uint32_t)(((obsel >> 3) & 3) + 1) << 12;      /* the second table's offset */
+    /* the spritemap's extent, to put it on the box */
+    int minx = 1 << 30, miny = 1 << 30, n;
+    for (n = 0; n < 16; n++) {
+        const uint8_t *m = &g_wram[sm + n * 5];
+        if (m[0] == 0x80) return 0;                             /* a chained map: leave it to the game */
+        if ((int8_t)m[3] < minx) minx = (int8_t)m[3];
+        if ((int8_t)m[0] < miny) miny = (int8_t)m[0];
+        if (m[4] & 0x80) { n++; break; }
+    }
+    uint8_t *img = turn_img[k];
+    memset(img, 0, (size_t)(w * h));
+    for (int i = 0; i < n; i++) {
+        const uint8_t *m = &g_wram[sm + i * 5];
+        int attr = m[2], sz = sizes[(obsel >> 5) & 7][m[4] & 1];
+        int ox = (int8_t)m[3] - minx, oy = (int8_t)m[0] - miny;
+        for (int y = 0; y < sz; y++)
+            for (int x = 0; x < sz; x++) {
+                int px = ox + x, py = oy + y;
+                if (px < 0 || px >= w || py < 0 || py >= h) continue;
+                int sx = attr & 0x40 ? sz - 1 - x : x, sy = attr & 0x80 ? sz - 1 - y : y;
+                int t = (m[1] + (sx >> 3) + (sy >> 3) * 16) & 0xFF;       /* wraps in its table, as the PPU does */
+                uint32_t wa = (namebase + ((attr & 1) ? gap : 0) + (uint32_t)t * 16) & 0x7FFF;
+                if (vstamp[wa] != vgen) continue;                          /* not part of this frame */
+                const uint8_t *tl = &vsh[wa * 2];
+                int r = sy & 7, bit = 7 - (sx & 7);
+                int c = ((tl[r * 2] >> bit) & 1) | ((tl[r * 2 + 1] >> bit) & 1) << 1
+                      | ((tl[16 + r * 2] >> bit) & 1) << 2 | ((tl[16 + r * 2 + 1] >> bit) & 1) << 3;
+                if (c) img[py * w + px] = (uint8_t)(((attr >> 1) & 7) * 16 + c);   /* the sprite's own palette */
+            }
+    }
+    turn_w[k] = w;
+    turn_h[k] = h;
+    return 1;
+}
+
 static float g_cy;
 typedef struct {
     float camx, camy, fx, fy, rx, ry, cp, spch, H, F, cx;
@@ -520,7 +685,7 @@ static void overworld(int M, int lines)
         for (g = 0; g < ng; g++) if (gr[g].bx == a->bx && gr[g].by == a->by) break;
         if (g == ng) {
             if (ng == MAX_GROUPS) continue;
-            gr[ng] = (group_t){ a->bx, a->by, 1 << 30, 1 << 30, -(1 << 30), -(1 << 30), 0, 0, 0, 0, 0, 0 };
+            gr[ng] = (group_t){ a->bx, a->by, 1 << 30, 1 << 30, -(1 << 30), -(1 << 30), 0, 0, 0, 0, 0, 0, -1, -1, 1 << 30, 1 << 30, -(1 << 30), -(1 << 30) };
             ng++;
         }
         gid[i] = (int8_t)g;
@@ -541,12 +706,20 @@ static void overworld(int M, int lines)
             const uint8_t *sz = sizes[(obsel >> 5) & 7][(hi >> 1) & 1];
             int x0 = sx + M, y0 = o[1] - 1, x1 = x0 + sz[0] - 1, y1 = y0 + sz[1] - 1;
             if (y0 >= 224) { y0 -= 256; y1 -= 256; }     /* starts above the top */
+            {
+                group_t *R = &gr[gid[i]];                    /* the whole box, before clipping */
+                if (x0 < R->rx0) R->rx0 = x0;
+                if (y0 < R->ry0) R->ry0 = y0;
+                if (x1 > R->rx1) R->rx1 = x1;
+                if (y1 > R->ry1) R->ry1 = y1;
+            }
             if (x0 < 0) x0 = 0;
             if (y0 < 0) y0 = 0;
             if (x1 > W - 1) x1 = W - 1;
             if (y1 > lines - 1) y1 = lines - 1;
             if (x0 > x1 || y0 > y1) continue;
             group_t *G = &gr[gid[i]];
+            if (G->pal < 0) G->pal = (o[3] >> 1) & 7;      /* the sprite palette, for a turned picture */
             if (x0 < G->x0) G->x0 = x0;
             if (x1 > G->x1) G->x1 = x1;
             if (y0 < G->y0) G->y0 = y0;
@@ -568,13 +741,48 @@ static void overworld(int M, int lines)
         if (dx * dx + dy * dy < best) { best = dx * dx + dy * dy; lead = g; }
     }
     if (lead >= 0) gr[lead].leader = 1;
+    /* characters seen from a turned camera show the side they turn to it */
+    float yaw0 = g_v3_mode >= 2 ? g_v3_yaw : 0.0f;
+    int yaw8 = (int)(yaw0 / 0.785398163f + 0.5f) & 7;
+    if (yaw8 || g_v3_turn_test == 1 || g_v3_turn_test == 2) {
+        int k = 0;
+        for (int g = 0; g < ng && k < 31; g++) {
+            group_t *G = &gr[g];
+            if (G->x1 < 0 || G->pal < 0) continue;
+            int e = entity_at(hofs + G->bx, vofs + G->by);
+            if (e < 0) { if (g_v3_turn_test) fprintf(stderr, "nomatch %d,%d box %dx%d\n", hofs + G->bx, vofs + G->by, G->x1 - G->x0 + 1, G->y1 - G->y0 + 1); continue; }
+            int bw = G->rx1 - G->rx0 + 1, bh = G->ry1 - G->ry0 + 1;
+            /* first draw it as it faces now: it must come out exactly as the
+             * game drew it, or it is left as the game drew it */
+            if (!turned_picture(e, g_wram[ENT_DIRECTION + e * 2], 31, bw, bh, g_ppu.reg[0x01])) continue;
+            int seen = 0, wrong = 0;
+            for (int y = G->y0; y <= G->y1; y++)
+                for (int x = G->x0; x <= G->x1; x++) {
+                    uint8_t o = g_v3_owner[(size_t)y * W + x];
+                    if (o == 0xFF || gid[o] != g) continue;
+                    seen++;
+                    uint8_t c = turn_img[31][(y - G->ry0) * bw + (x - G->rx0)];
+                    if (!c || conv[g_ppu.cgram[128 + c] & 0x7FFF] != src[(size_t)y * W + x]) wrong++;
+                }
+            if (!seen || wrong) continue;
+            int d = (g_wram[ENT_DIRECTION + e * 2] - yaw8) & 7;
+            int frames = group_frames(wram16(0x2CD6 + e * 2));      /* ENTITY_SPRITE_IDS */
+            if (frames < 8) continue;                                /* no pictures for the other sides */
+            if (frames < 16 && (d & 1)) d = d < 4 ? 2 : 6;           /* four directions only: the side view */
+            if (turned_picture(e, d, k, bw, bh, g_ppu.reg[0x01])) {
+                if (g_v3_turn_test == 3) fprintf(stderr, "turn e%d sprite %d dir %d->%d box %dx%d\n", e, wram16(0x2CD6 + e * 2), g_wram[ENT_DIRECTION + e * 2], d, bw, bh);
+                G->img = k++;
+            }
+        }
+        g_v3_turned = k;
+    }
     g_v3_leader_x = (int)tx; g_v3_leader_y = (int)ty; g_v3_have_leader = lead >= 0;
 
     const camera_t *cm = &cams[g_v3_mode];
-    float yaw = g_v3_mode == 3 ? g_v3_yaw : 0.0f;
+    float yaw = g_v3_mode >= 2 ? g_v3_yaw : 0.0f;
     float fx = v3_sin(yaw), fy = -v3_cos(yaw);        /* forward on the ground */
     float rx = v3_cos(yaw), ry = v3_sin(yaw);         /* right */
-    float pitch = cm->pitch + (g_v3_mode == 3 ? g_v3_pitch : 0.0f);
+    float pitch = cm->pitch + (g_v3_mode >= 2 ? g_v3_pitch : 0.0f);
     float cp = v3_cos(pitch), spch = v3_sin(pitch);
     float camx = tx - fx * cm->back, camy = ty - fy * cm->back, H = cm->height;
     float F = cm->focal, cx = W / 2.0f, cy = cm->cy;
@@ -774,6 +982,7 @@ static void overworld(int M, int lines)
         float a = px * fx + py * fy, b = px * rx + py * ry;
         float zc = a * cp + H * spch, yc = a * spch - H * cp;
         if (zc < 8.0f || a >= D1) continue;
+        if (g_v3_mode == 2 && a < cm->back * 0.5f) continue;   /* third person: nobody between the camera and Ness */
         G->depth = zc;
         G->ahead = a;
         G->scale = F / zc;
@@ -833,6 +1042,24 @@ static void overworld(int M, int lines)
             const uint16_t *zrow = zw + (size_t)y * W;
             uint16_t za = (uint16_t)(G->ahead > 0 ? G->ahead : 0);
             int32_t sxx = sx0;
+            if (G->img >= 0) {                          /* turned: its picture from the ROM */
+                int iw = turn_w[G->img];
+                int v = syy - G->ry0;
+                if (v < 0 || v >= turn_h[G->img]) continue;
+                const uint8_t *img = turn_img[G->img] + (size_t)v * iw;
+                const uint16_t *pp = pal + 128;
+                for (int x = dx0; x < dx1; x++, sxx += inv) {
+                    int ix = sxx >> 16;
+                    if (ix < G->x0 || ix > G->x1) continue;
+                    int u = ix - G->rx0;
+                    if (u < 0 || u >= iw) continue;
+                    uint8_t c = img[u];
+                    if (!c) continue;
+                    if (walls && zrow[x] < za) continue;
+                    out[x] = pp[c];
+                }
+                continue;
+            }
             for (int x = dx0; x < dx1; x++, sxx += inv) {
                 int ix = sxx >> 16;
                 if (ix < G->x0 || ix > G->x1) continue;

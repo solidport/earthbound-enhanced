@@ -1585,12 +1585,9 @@ static void log_writer_stop(void)
 }
 
 /* ------------------------------------------------------------- 3D view */
-/* The game's sprites show characters facing the world's directions, so the
- * tilted and third-person cameras always look north and the D-pad works as
- * in the original. First person is a free look: the right stick (or , and .
- * on a keyboard) turns the view an eighth at a time, and walking follows
- * the view, so Up always walks the way you look. The game only knows eight
- * directions, which is why the view turns in eighths. */
+/* Third and first person look around freely with the right stick, and
+ * walking follows the view. Characters seen from a turned camera show the
+ * side they turn to it (view3d.c draws them from the ROM). */
 #define WR_LEADER_DIR (0x97F5 + 138)             /* GAME_STATE::leader_direction, 0 = up, clockwise */
 /* atan2 without the maths library (launcher 3 has none): ~0.005 rad */
 static float v_atan2(float y, float x)
@@ -1626,8 +1623,8 @@ static void view3d_look_input(float *turn, float *tilt)
     *tilt = ty * (ty < 0 ? -ty : ty);
 }
 
-/* First person looks around freely: the right stick turns the view and tilts
- * it up and down, at any angle. Walking follows the view: the left stick
+/* Third and first person look around freely: the right stick turns the view
+ * and tilts it up and down, at any angle. Walking follows the view: the left stick
  * (at any angle) or the D-pad picks a direction relative to where you look.
  * The game itself only walks in eight directions, so a direction between two
  * of them is walked by mixing the two, frame by frame, in the right
@@ -1636,21 +1633,24 @@ static void view3d_look_input(float *turn, float *tilt)
 static uint16_t view3d_input(uint16_t pad)
 {
     static const uint16_t dir_bits[8] = { J_UP, J_UP | J_RIGHT, J_RIGHT, J_DOWN | J_RIGHT, J_DOWN, J_DOWN | J_LEFT, J_LEFT, J_UP | J_LEFT };
-    static int was_first, away = 1000;
+    static int was_first = -1, away = 1000;
     static float yaw, pitch, mix;
     const float PI = 3.14159265f, PI4 = 0.785398163f, TWO_PI = 6.28318531f;
-    g_v3_mode = g_settings.view3d;
-    int first = g_v3_mode == EB_VIEW_FIRST;
-    /* start facing Ness's way, level: when the view is turned on, and when the
-     * map comes back after a while away (a save loaded, a door, a battle) */
+    static const int runtime_mode[EB_VIEW_COUNT] = { 0, 2, 3 };   /* Original, Third person, First person */
+    int view = g_settings.view3d >= 0 && g_settings.view3d < EB_VIEW_COUNT ? g_settings.view3d : 0;
+    g_v3_mode = runtime_mode[view];
+    int first = view == EB_VIEW_FIRST, free_look = view != EB_VIEW_ORIGINAL;
+    /* start facing Ness's way, level: when the view is turned on or changed,
+     * and when the map comes back after a while away (a save loaded, a door,
+     * a battle) */
     away = g_v3_ready ? 0 : away + 1;
-    if (first && (!was_first || away > 20)) {
+    if (free_look && (was_first != view || away > 20)) {
         yaw = (g_wram[WR_LEADER_DIR] & 7) * PI4;
         pitch = 0;
         mix = 0;
     }
-    was_first = first;
-    if (!first) { g_v3_pitch = 0; return pad; }
+    was_first = view;
+    if (!free_look) { g_v3_pitch = 0; g_v3_yaw = 0; return pad; }
 
     int walking = g_wide_overworld && !eb_menu_active() && wram16(WR_FOCUS_WINDOW) == 0xFFFF;
     if (walking) {
@@ -1658,8 +1658,9 @@ static uint16_t view3d_input(uint16_t pad)
         view3d_look_input(&turn, &tilt);
         yaw += turn * 0.055f;                                   /* full stick: about half a turn a second */
         pitch += tilt * 0.025f;
-        if (pitch < -0.45f) pitch = -0.45f;                     /* up to about 15 degrees above level */
-        if (pitch > 0.60f) pitch = 0.60f;                       /* down to about 45 degrees below */
+        float up = first ? -0.45f : -0.30f, down = first ? 0.60f : 0.40f;   /* first person: 15 up, 45 down */
+        if (pitch < up) pitch = up;
+        if (pitch > down) pitch = down;
     }
     while (yaw >= TWO_PI) yaw -= TWO_PI;
     while (yaw < 0) yaw += TWO_PI;

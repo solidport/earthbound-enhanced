@@ -7,8 +7,9 @@ from that frame and the game's own data.
 
 | Setting | Values |
 |---|---|
-| View | Original, Tilted, Third person, First person |
-| GamePad screen (Wii U) | Same as TV, Original 2D (from the next start) |
+| View | Original, Third person, First person |
+| Smooth distance, Shadows | On, Off |
+| GamePad screen (Wii U) | Same as TV, Original 2D, Town map |
 
 The 3D view is only used while walking around. Battles, menus and story
 scenes stay exactly as they are.
@@ -66,17 +67,29 @@ scenes stay exactly as they are.
 
 ## Cameras and controls
 
-The game's sprites show characters facing the world's directions (up is
-north). So the tilted and third-person cameras always look north, and the
-D-pad works exactly as in the original. First person starts facing Ness's
-way, level, and looks around freely: the right stick turns the view at any
-angle and tilts it up (to about 15 degrees above level) and down (to about
-45 below); `,` `.` and PgUp PgDn on a keyboard. Walking follows the view:
-the left stick at any angle, or the D-pad's eight ways, relative to where
-you look. The game itself only walks in eight directions, so a direction
-between two of them is walked by mixing the two in runs of a few frames,
-in the right proportion (a line drawn on a grid of pixels): Ness goes the
-way you aim. Ness is not drawn, so no sprite looks the wrong way.
+Third person (a low camera behind Ness) and first person both start facing
+Ness's way, level, and look around freely: the right stick turns the view
+at any angle and tilts it up and down (first person: about 15 degrees up,
+45 down; third person a little less); `,` `.` and PgUp PgDn on a keyboard.
+Walking follows the view: the left stick at any angle, or the D-pad's eight
+ways, relative to where you look. The game itself only walks in eight
+directions, so a direction between two of them is walked by mixing the two
+in runs of a few frames, in the right proportion (a line drawn on a grid of
+pixels): Ness goes the way you aim. In first person Ness is not drawn; in
+third person, walls and people between the camera and Ness are left out.
+
+**Turned characters.** The game draws each character facing its direction
+on the map (up is north). When the camera looks another way, characters
+show the side they turn to the camera: walking away from the camera, Ness
+shows his back. The picture comes from the ROM the way the game picks one
+(`UPDATE_ENTITY_SPRITE_FRAME_CURRENT`: the entity's frame pointers, 8
+directions x 2 steps, rows of tiles laid out in VRAM as
+`UPDATE_SPRITE_TILE_ROW` does, placed by the entity's spritemap). Each
+frame, a character is first drawn this way facing its real direction and
+compared with what the game drew; only if every visible pixel matches is
+it turned, so a character the game poses (a script frame, water, tall
+grass, a palette effect) is always shown as the game drew it. Sprites with
+only four directions show their side view for the diagonals.
 
 On Wii U the GamePad always has its own picture: the same as the TV, or
 with **GamePad screen: Original 2D**, the flat original while the TV shows
@@ -88,8 +101,7 @@ EarthBound's world is painted at an angle with no height information. In
 first and third person the collision map gives walls their footprint, and the art
 gives their height, so a building is a block with its front art on every
 side, not a modelled house. Places with invisible walls become see-through
-blocks where their art is plain ground. Tilted keeps everything flat, as
-the original looks from above.
+blocks where their art is plain ground.
 
 ## Testing
 

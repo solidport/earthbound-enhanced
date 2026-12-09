@@ -18,7 +18,7 @@ const char *const eb_smooth_names[EB_SMOOTH_COUNT] = { "Off", "Sharp", "Soft" };
 static const char *const scan_names[EB_SCAN_COUNT] = { "Off", "Light", "Strong" };
 static const char *const border_names[EB_BORDER_COUNT] = { "Black", "Ambient" };
 static const char *const onoff_names[2] = { "Off", "On" };
-static const char *const view_names[EB_VIEW_COUNT] = { "Original", "Tilted", "Third person", "First person" };
+static const char *const view_names[EB_VIEW_COUNT] = { "Original", "Third person", "First person" };
 static const char *const gamepad_view_names[3] = { "Same as TV", "Original 2D", "Town map" };
 static const char *const colours_names[EB_COLOURS_COUNT] = { "Original", "Warm TV", "Vivid", "Pastel", "Sepia",
                                                              "Greyscale", "Game Boy" };
@@ -39,8 +39,7 @@ static const char *const border_help[EB_BORDER_COUNT] = {
     "Black: plain bars.", "Ambient: a glow of the picture's colours." };
 static const char *const view_help[EB_VIEW_COUNT] = {
     "Original: the game as it was, flat.",
-    "Tilted: the world laid out ahead of you.",
-    "Third person: from just behind Ness.",
+    "Third person: behind Ness; stick looks around.",
     "First person: right stick looks around." };
 static const char *const gamepad_help[3] = {
     "Same as TV: both show the same picture.",
@@ -101,7 +100,7 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "check_updates", offsetof(eb_settings, check_updates), 2 },
     { "save_logs",    offsetof(eb_settings, save_logs),    2 },
     { "save_page",    offsetof(eb_settings, save_page),    9 },
-    { "view3d",       offsetof(eb_settings, view3d),       EB_VIEW_COUNT },
+    { "view",         offsetof(eb_settings, view3d),       EB_VIEW_COUNT },
     { "gamepad_view", offsetof(eb_settings, gamepad_view), 3 },
     { "colours",      offsetof(eb_settings, colours),      EB_COLOURS_COUNT },
     { "day_night",    offsetof(eb_settings, day_night),    2 },
@@ -510,7 +509,7 @@ static void build_pages(void)
           "A different look for the whole game. The menus keep theirs.", colours_help },
         { K_CHOICE, "Day and night", &s->day_night, 2, onoff_names, 0,
           "Outdoors follows your real clock: dawn, sunset, dusk and night." },
-        { K_PAGE, "3D view", 0, 0, 0, P_VIEW3D, "Tilted, third person or first person, with shadows and smooth distance." },
+        { K_PAGE, "3D view", 0, 0, 0, P_VIEW3D, "Third person or first person, with shadows and smooth distance." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 9 };
 
