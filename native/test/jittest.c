@@ -264,11 +264,13 @@ void hw_frame_hook(void)
     if (getenv("EB_MATHLOG")) {
         extern int g_v3_math; extern int g_v3_ready;
         static int last = -1;
-        int st = g_v3_math_why;
-        if (st != last) { fprintf(stderr, "F%u math why %d regs %08x ready %d\n", g_hw.frame, st, g_v3_math_regs, g_v3_ready); last = st; }
+        int st = g_v3_math_why | (g_v3_ready ? 0x100 : 0);
+        if (st != last) { extern int g_wide_overworld; fprintf(stderr, "F%u math why %d regs %08x ready %d wide %d cam %d inidisp %02X\n", g_hw.frame, st, g_v3_math_regs, g_v3_ready, g_wide_overworld, g_wram[0x97F5 + 176] | g_wram[0x97F5 + 177] << 8, g_ppu.reg[0]); last = st; }
     }
 #ifdef V3_PROFILE
-    if (getenv("EB_PROF") && g_hw.frame == (unsigned)atoi(getenv("EB_PROF"))) { extern double g_v3_prof[8]; for (int i = 0; i < 6; i++) fprintf(stderr, "prof %d %.4f ms/frame\n", i, g_v3_prof[i] * 1000.0 / g_v3_prof[7]); fprintf(stderr, "frames %.0f\n", g_v3_prof[7]); }
+    if (getenv("EB_PROF_FROM") && g_hw.frame == (unsigned)atoi(getenv("EB_PROF_FROM"))) { extern double g_v3_prof[8], g_v3_sprof[8]; memset(g_v3_prof, 0, sizeof(double) * 8); memset(g_v3_sprof, 0, sizeof(double) * 8); }
+    if (getenv("EB_PROF") && g_hw.frame == (unsigned)atoi(getenv("EB_PROF"))) { extern double g_v3_prof[8]; for (int i = 0; i < 6; i++) fprintf(stderr, "prof %d %.4f ms/frame\n", i, g_v3_prof[i] * 1000.0 / g_v3_prof[7]); fprintf(stderr, "frames %.0f\n", g_v3_prof[7]);
+        extern double g_v3_sprof[8]; fprintf(stderr, "scene: chunks %.4f ms, world texture %.4f ms a frame; %.1f chunks built a frame\n", g_v3_sprof[0] * 1000 / g_v3_prof[7], g_v3_sprof[1] * 1000 / g_v3_prof[7], g_v3_sprof[7] / g_v3_prof[7]); }
 #endif
     if (getenv("EB_TURNTEST") && g_hw.frame % 50 == 0) { extern int g_v3_turned; fprintf(stderr, "turned %d\n", g_v3_turned); }
     if (getenv("EB_INSTANT")) {                /* the frontend's Instant text + Quick battle text */

@@ -478,21 +478,35 @@ void ppu_render_line(int y)
                 c = (uint16_t)(r | g << 5 | b << 10);
             }
             if (cap_layer && ((c ^ c0) & 0x7FFF)) {
-                /* for the 3D view: the same change as a colour over it. Darker:
-                 * black by how much darker; lighter or tinted: the result, half */
+                /* for the 3D view: the same change as a colour k laid over it
+                 * with strength a, so that c0 * (1 - a) + k * a = c here.
+                 * a comes from how much darker or lighter it got, k is then
+                 * worked out per channel: a darkening gives black, a tint
+                 * (the green battle swirl) its own colour */
                 changed = 1;
+                /* the same pair of colours comes up again and again: kept */
+                static uint32_t fxc_key[2048], fxc_val[2048];
+                uint32_t pk = (uint32_t)(c0 & 0x7FFF) << 15 | (c & 0x7FFF);
+                uint32_t slot = (pk * 2654435761u) >> 21;
+                if (fxc_key[slot] == pk + 1) { g_v3_fx[(size_t)(y - 1) * (size_t)W + (size_t)x] = fxc_val[slot]; out[x] = conv[c & 0x7FFF]; continue; }
                 int r0 = c0 & 31, g0 = (c0 >> 5) & 31, b0 = (c0 >> 10) & 31;
                 int r1 = c & 31, g1 = (c >> 5) & 31, b1 = (c >> 10) & 31;
-                int l0 = r0 * 2 + g0 * 4 + b0, l1 = r1 * 2 + g1 * 4 + b1;
-                uint32_t fx;
-                if (l1 <= l0) {
-                    int a = l0 ? 255 - l1 * 255 / l0 : 0;
-                    if (!l1) a = 255;
-                    fx = (uint32_t)(a < 1 ? 1 : a);
-                } else {
-                    fx = (uint32_t)(r1 << 3 | r1 >> 2) << 24 | (uint32_t)(g1 << 3 | g1 >> 2) << 16 | (uint32_t)(b1 << 3 | b1 >> 2) << 8 | 128;
+                int l0 = r0 * 2 + g0 * 4 + b0, l1 = r1 * 2 + g1 * 4 + b1;     /* 0..217 */
+                int a;                                                  /* 0..256 */
+                if (l1 < l0) a = 256 - l1 * 256 / l0;
+                else if (l1 > l0) a = (l1 - l0) * 256 / (217 - l0 > 0 ? 217 - l0 : 1);
+                else a = 128;                                           /* same brightness, another hue */
+                if (a < 64) a = 64;                                     /* (k stays in range for a tint) */
+                if (a > 256) a = 256;
+                int k[3], c0c[3] = { r0, g0, b0 }, c1c[3] = { r1, g1, b1 };
+                for (int ch = 0; ch < 3; ch++) {
+                    int v = (c1c[ch] * 256 - c0c[ch] * (256 - a)) / a;     /* 5-bit */
+                    k[ch] = v < 0 ? 0 : v > 31 ? 31 : v;
                 }
-                g_v3_fx[(size_t)(y - 1) * (size_t)W + (size_t)x] = fx;
+                uint32_t A = (uint32_t)(a > 255 ? 255 : a);
+                uint32_t fxv = (uint32_t)(k[0] << 3 | k[0] >> 2) << 24 | (uint32_t)(k[1] << 3 | k[1] >> 2) << 16 | (uint32_t)(k[2] << 3 | k[2] >> 2) << 8 | A;
+                fxc_key[slot] = pk + 1; fxc_val[slot] = fxv;
+                g_v3_fx[(size_t)(y - 1) * (size_t)W + (size_t)x] = fxv;
             }
             out[x] = conv[c & 0x7FFF];
         }

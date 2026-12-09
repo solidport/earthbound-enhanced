@@ -38,7 +38,7 @@ real job:
 - 🔊 **The audio hardware** plays the result through the Wii U's own sound
   system, on your TV and your GamePad speaker, kept in step with the
   picture at 60 frames a second. With **Sound: Played by: DSP**
-  (experimental) the Wii U's sound chip plays each of the SNES's voices
+  (the default on Wii U) the Wii U's sound chip plays each of the SNES's voices
   itself, with the echo, instead of the CPU mixing them.
 
 The result? The same game you remember, every note of "Onett" in place,

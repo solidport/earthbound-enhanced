@@ -95,6 +95,9 @@ void eb_settings_defaults(eb_settings *s)
     s->v3_smooth = 1;
     s->v3_shadows = 1;
     s->renderer = 1;
+#ifdef __WIIU__
+    s->sound_engine = 1;            /* the DSP: no crackle, and the processor's time back for the game */
+#endif
 }
 
 static const struct { const char *key; size_t off; int count; } keys[] = {

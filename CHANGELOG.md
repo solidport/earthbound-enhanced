@@ -4,6 +4,30 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.7.2] - 2026-12-10
+### Faster
+- **Caves, buildings and boss rooms (3D)**: indoors every wall of the 3D
+  view was built again every frame (the walls depend on which room Ness is
+  in), which cost the Wii U 6 to 13 ms a frame: your log showed 35 to 45 fps
+  in the cave and the police station. Walls are now built again only where
+  the room actually changed (and when the map changes), and the world's
+  picture is no longer gone over in full every frame indoors. Replaying your
+  session: the same pictures, frame for frame, at a third to a fifth of the
+  cost.
+### Fixed
+- **The battle swirl in 3D** looked wrong: as an encounter began the view
+  flipped to the flat 2D map for a moment (the game's short "encounter"
+  camera pause was taken for a scripted scene), and the swirl's green came
+  out black over the 3D world. The view now stays 3D through the pause, and
+  colour effects are carried over as the colour they really are (the green
+  swirl is green). The effect is also worked out once per pair of colours
+  instead of for every pixel, so the swirl no longer slows the game.
+### Changed
+- **Sound: Played by** is now **DSP** by default on the Wii U: no crackle
+  when a frame runs long (your log showed the CPU sound running dry during
+  the boss fights), and the processor's time goes to the game. CPU is still
+  there in the menu.
+
 ## [0.7.1] - 2026-12-10
 ### Fixed
 - **Ness zigzagging and the camera swaying while walking** (third and

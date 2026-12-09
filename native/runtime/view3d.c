@@ -110,7 +110,10 @@ void view3d_frame_start(void)
      * not while the camera is scripted (story scenes pan, follow someone
      * else or scroll by themselves) */
     int slot = g_wram[0xB4A1];                       /* CURRENT_SAVE_SLOT: 0 in the title demo */
-    g_v3_capture = g_v3_mode && g_wide_overworld && wram16(GS_CAMERA_MODE) == 0 && slot >= 1 && slot <= 3;
+    /* (camera mode 3 is the short pause as an enemy encounter begins: the
+     * view stays 3D through it instead of flipping to 2D before the swirl) */
+    int cam = wram16(GS_CAMERA_MODE);
+    g_v3_capture = g_v3_mode && g_wide_overworld && (cam == 0 || cam == 3) && slot >= 1 && slot <= 3;
     g_v3_math = 0; g_v3_math_why = 0;
 }
 
@@ -370,6 +373,17 @@ static inline int wall_at(int tx, int ty, int *bot)
 #define RW 64
 static uint8_t room[RW * RW];             /* 1 = part of the room */
 static int rw_x0, rw_y0;
+/* the tiles whose room membership changed since the walls were last built
+ * (indoors only those parts are built again, not every wall every frame) */
+static int rd_x0 = 1 << 30, rd_y0, rd_x1, rd_y1;
+static void room_dirty(int tx, int ty)
+{
+    if (rd_x0 == 1 << 30) { rd_x0 = rd_x1 = tx; rd_y0 = rd_y1 = ty; return; }
+    if (tx < rd_x0) rd_x0 = tx;
+    if (tx > rd_x1) rd_x1 = tx;
+    if (ty < rd_y0) rd_y0 = ty;
+    if (ty > rd_y1) rd_y1 = ty;
+}
 
 static void build_room(int ctx, int cty)
 {
@@ -379,6 +393,10 @@ static void build_room(int ctx, int cty)
     static uint32_t last_frame;
     if (ctx == last_x && cty == last_y && tframe - last_frame < 16) return;
     last_x = ctx; last_y = cty; last_frame = tframe;
+    static uint8_t prev[RW * RW];
+    static int px0, py0, have_prev;
+    memcpy(prev, room, sizeof prev);
+    px0 = rw_x0; py0 = rw_y0;
     rw_x0 = ctx - RW / 2; rw_y0 = cty - RW / 2;
     memset(room, 0, sizeof room);
     for (int j = 0; j < RW; j++)
@@ -391,7 +409,11 @@ static void build_room(int ctx, int cty)
                 int i = RW / 2 + (k == 0 ? d : k == 1 ? -d : 0), j = RW / 2 + (k == 2 ? d : k == 3 ? -d : 0);
                 if (!tblank[j * RW + i]) { start = j * RW + i; found = 1; }
             }
-        if (!found) return;
+        if (!found) {
+            for (int j = 0; j < RW; j++)
+                for (int i = 0; i < RW; i++) if (prev[j * RW + i]) room_dirty(px0 + i, py0 + j);
+            return;
+        }
     }
     room[start] = 1;
     stack[sp++] = (uint16_t)start;
@@ -407,6 +429,21 @@ static void build_room(int ctx, int cty)
             stack[sp++] = (uint16_t)q;
         }
     }
+    /* what changed, in map tiles */
+    for (int j = 0; j < RW; j++)
+        for (int i = 0; i < RW; i++) {
+            int ax = rw_x0 + i, ay = rw_y0 + j, oi = ax - px0, oj = ay - py0;
+            int was = have_prev && (unsigned)oi < RW && (unsigned)oj < RW && prev[oj * RW + oi];
+            if (was != room[j * RW + i]) room_dirty(ax, ay);
+        }
+    if (have_prev)
+        for (int j = 0; j < RW; j++)
+            for (int i = 0; i < RW; i++) {
+                if (!prev[j * RW + i]) continue;
+                int ax = px0 + i, ay = py0 + j;
+                if ((unsigned)(ax - rw_x0) >= RW || (unsigned)(ay - rw_y0) >= RW) room_dirty(ax, ay);   /* left the window */
+            }
+    have_prev = 1;
 }
 
 /* The most common colour of a ground tile: the walkable ground in front of
@@ -846,6 +883,7 @@ static void wt_write(int tx, int ty, int n, const uint8_t *p, int ak, int inroom
     }
 }
 
+static int akey_valid(uint32_t e);
 static void world_texture(const scene_in *in)
 {
     /* each palette row's colours as the screen shows them */
@@ -855,11 +893,15 @@ static void world_texture(const scene_in *in)
         row_sig[r] = h;
     }
     uint32_t landsig = in->land;
+    /* a palette change (a fade, a flash) shows at once everywhere */
+    static uint32_t last_row_sig[8], last_land;
+    int pal_changed = in->indoors && (memcmp(last_row_sig, row_sig, sizeof row_sig) != 0 || last_land != landsig);   /* (indoors, as before: outdoors eighth by eighth) */
+    memcpy(last_row_sig, row_sig, sizeof row_sig); last_land = landsig;
     /* which tiles to look at: all of them when the map changed or the
      * window jumped; else the rows and columns that came into the window,
      * and an eighth of the rows each frame (palette changes, animated tiles) */
     static int last_x0 = 1 << 30, last_y0, last_stamp;
-    int all = last_x0 == (1 << 30) || last_stamp != (int)chunk_stamp
+    int all = last_x0 == (1 << 30) || last_stamp != (int)chunk_stamp || pal_changed
            || tw_x0 - last_x0 > 8 || last_x0 - tw_x0 > 8 || tw_y0 - last_y0 > 8 || last_y0 - tw_y0 > 8;
     int nx0 = tw_x0 < last_x0 ? tw_x0 : last_x0 + TW, nx1 = tw_x0 < last_x0 ? last_x0 : tw_x0 + TW;   /* new columns [nx0, nx1) */
     int ny0 = tw_y0 < last_y0 ? tw_y0 : last_y0 + TW, ny1 = tw_y0 < last_y0 ? last_y0 : tw_y0 + TW;
@@ -869,7 +911,8 @@ static void world_texture(const scene_in *in)
     int phase = (int)(g_hw.frame & 7);
     for (int j = 0; j < TW; j++) {
         int ty = tw_y0 + j;
-        int row_all = all || (ty & 7) == phase || (ty >= ny0 && ty < ny1);
+        int row_all = all || (ty & 7) == phase || (ty >= ny0 && ty < ny1)
+                      || (in->indoors && rd_x0 != 1 << 30 && ty >= rd_y0 - WALL_MAX / 8 - 1 && ty <= rd_y1);   /* the room changed here (and the art above) */
         for (int i = 0; i < TW; i++) {
             int tx = tw_x0 + i;
             if (!row_all) {
@@ -881,7 +924,7 @@ static void world_texture(const scene_in *in)
             uint32_t key = tile_key(tx, ty);
             const uint8_t *p = tile_pixels(tx, ty);
             int inroom = in->indoors ? inroom_tile(tx, ty) : 1;
-            int ak = (wt_akey_key[n] == key && wt_akey_epoch[n] == chunk_stamp) ? wt_akey[n] : -1;
+            int ak = (wt_akey_key[n] == key && akey_valid(wt_akey_epoch[n])) ? wt_akey[n] : -1;
             uint32_t sig = mix32(mix32(key, (uint32_t)(uintptr_t)p), (uint32_t)(ak + 1) | (uint32_t)inroom << 16);
             if (p) {
                 const dtile_t *d = (const dtile_t *)(p - offsetof(dtile_t, pix));
@@ -908,7 +951,7 @@ static void world_texture(const scene_in *in)
 #define CH 16
 #define NCH (TW / CH)                          /* the window spans NCH + 1 chunks each way */
 #define RING 16                                /* chunk slots each way (> NCH + 1, a power of two) */
-typedef struct { int cx, cy, ox, oy; uint32_t stamp; v3vert *v; int nface, nroof, nfloor, cap, partial; } chunk_t;
+typedef struct { int cx, cy, ox, oy; uint32_t stamp, gen; v3vert *v; int nface, nroof, nfloor, cap, partial; } chunk_t;   /* gen: builds so far */
 static const uint16_t *chunk_pal;              /* colours for the ground patches */
 /* the ground under scenery that now stands up (a sign, a post box, a
  * hedge's crown) is darkened like a shadow: it reads as the object's own
@@ -929,8 +972,15 @@ static inline v3vert *quad4(v3vert *o, const v3vert *a, const v3vert *b, const v
     return o + 6;
 }
 
+static int akey_valid(uint32_t e)
+{
+    const chunk_t *c = &chunks[(e >> 24) % (RING * RING)];
+    return (c->gen & 0xFFFFFF) == (e & 0xFFFFFF) && c->v != NULL;
+}
+
 static int build_chunk(chunk_t *c, int cx, int cy)
 {
+    c->gen++;                                  /* the art keys of its last build no longer count */
     /* count first, then fill */
     static v3vert face[CH * CH * 4 * 6], roof[CH * CH * 6], floor_[CH * CH * 2 * 6];
     int nf = 0, nr = 0, nl = 0;
@@ -945,7 +995,8 @@ static int build_chunk(chunk_t *c, int cx, int cy)
                 int key = ground_key(tx, bot + 1);
                 for (int k = 0; k < h / 8; k++) {
                     int n = slot(tx, bot - k);
-                    wt_akey[n] = (int16_t)key; wt_akey_key[n] = tile_key(tx, bot - k); wt_akey_epoch[n] = chunk_stamp;
+                    wt_akey[n] = (int16_t)key; wt_akey_key[n] = tile_key(tx, bot - k);
+                    wt_akey_epoch[n] = (uint32_t)(c - chunks) << 24 | (c->gen & 0xFFFFFF);   /* valid while this build of the chunk is */
                     /* the art above the solid part (a tree's crown, a sign's
                      * face) now stands up. The ground under it continues
                      * the ground in front of it, in shadow (PATCH_SHADE): the first plain open tile
@@ -1079,6 +1130,11 @@ static v3vert *poly_in_front(v3vert *o, const v3vert *in, int n)
     return o;
 }
 
+#ifdef V3_PROFILE
+#include <time.h>
+extern double g_v3_sprof[8];
+static double now_s(void);
+#endif
 static void scene_build(const scene_in *in)
 {
     const v3backend *b = g_v3_backend;
@@ -1143,9 +1199,16 @@ static void scene_build(const scene_in *in)
     }
 
     /* ---- walls first (they also say which art is see-through) */
+#ifdef V3_PROFILE
+    double sp0 = now_s();
+#endif
     int ccx = tw_x0 / CH - (tw_x0 < 0), ccy = tw_y0 / CH - (tw_y0 < 0);
-    uint32_t stamp = chunk_stamp = in->indoors ? tframe : w_map;
+    /* a chunk is built again when the map changes, and indoors where the
+     * room changed (the walls depend on which tiles are in the room); it
+     * used to be every frame indoors, which cost the Wii U 6 to 13 ms */
+    uint32_t stamp = chunk_stamp = in->indoors ? w_map ^ 0x9E3779B9u : w_map;
     chunk_pal = in->pal;
+    int rdirty = in->indoors && rd_x0 != 1 << 30;
     for (int j = 0; j <= NCH; j++)
         for (int i = 0; i <= NCH; i++) {
             int cx = ccx + i, cy = ccy + j;
@@ -1153,13 +1216,27 @@ static void scene_build(const scene_in *in)
             /* a chunk at the window's edge was built with part of it
              * missing: again when the window moves */
             int partial = cx * CH < tw_x0 || cy * CH < tw_y0 || cx * CH + CH > tw_x0 + TW || cy * CH + CH > tw_y0 + TW;
-            if (c->cx != cx || c->cy != cy || c->stamp != stamp || !c->v
+            /* the room changed under it, or within a wall's height of it
+             * (its walls reach up from below; its own reach above) */
+            int roomed = rdirty && cx * CH <= rd_x1 + 1 && cx * CH + CH > rd_x0 - 1
+                         && cy * CH - WALL_MAX / 8 - 1 <= rd_y1 && cy * CH + CH + WALL_MAX / 8 + 1 > rd_y0;   /* (a wall's height reaches either way) */
+            if (roomed || c->cx != cx || c->cy != cy || c->stamp != stamp || !c->v
                 || ((partial || c->partial) && (c->ox != tw_x0 || c->oy != tw_y0))) {
                 c->cx = cx; c->cy = cy; c->stamp = stamp; c->ox = tw_x0; c->oy = tw_y0; c->partial = partial;
+#ifdef V3_PROFILE
+                g_v3_sprof[7] += 1;                     /* chunks built */
+#endif
                 if (!build_chunk(c, cx, cy)) { c->stamp = 0; continue; }
             }
         }
+#ifdef V3_PROFILE
+    double sp1 = now_s(); g_v3_sprof[0] += sp1 - sp0;
+#endif
     world_texture(in);
+    rd_x0 = 1 << 30;                               /* (the world texture used it too) */
+#ifdef V3_PROFILE
+    double sp2 = now_s(); g_v3_sprof[1] += sp2 - sp1;
+#endif
     /* ---- the ground: one square over the whole window of the map */
     {
         float x0 = (float)(tw_x0 * 8), y0 = (float)(tw_y0 * 8), x1 = x0 + TW * 8, y1 = y0 + TW * 8;
@@ -1349,6 +1426,7 @@ static void scene_build(const scene_in *in)
 #ifdef V3_PROFILE
 #include <time.h>
 double g_v3_prof[8];
+double g_v3_sprof[8];                          /* scene_build: chunks, world texture, the rest; [7] chunks built */
 static double prof_t0;
 static double now_s(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
 #define PROF(i) do { double t_ = now_s(); g_v3_prof[i] += t_ - prof_t0; prof_t0 = t_; } while (0)
