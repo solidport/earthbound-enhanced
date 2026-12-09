@@ -17,6 +17,31 @@ the same updates and the same goodies.
 > fun, learning and the community: not affiliated with or endorsed by
 > Nintendo, APE or HAL Laboratory, and never for sale.
 
+## No emulator, just your Wii U doing its thing 🔬
+Most ways to play EarthBound today run an emulator: a program pretending,
+instruction by instruction, to be a Super Nintendo. Not here. Nothing
+interprets SNES instructions while you play. Each part of the Wii U does a
+real job:
+
+- 🧠 **The CPU (IBM "Espresso", three PowerPC cores)** runs EarthBound
+  itself. Every one of the game's routines, from Ness's walk to the last
+  battle, is translated from the SNES's 65816 into **native PowerPC code**,
+  on your console, from your ROM. The SNES's picture and sound chips don't
+  exist on a Wii U, so their jobs are done by native code written for this
+  console: a picture renderer that draws each frame the way the SNES did
+  (that's where widescreen, the 3D view and the filters plug in), and a
+  sound mixer with the SNES sound chip's 8 voices, echo and all. The game's
+  music driver is translated into PowerPC code too.
+- 🎨 **The GPU (AMD "Latte")** takes each finished frame and puts it on
+  screen: scaled to 1080p on the TV, sent to the GamePad, with smoothing,
+  scanlines and the ambient side glow.
+- 🔊 **The audio hardware** plays the result through the Wii U's own sound
+  system, on your TV and your GamePad speaker, kept in step with the
+  picture at 60 frames a second.
+
+The result? The same game you remember, every note of "Onett" in place,
+running on the console in your hands. SMAAAASH!!
+
 ## Getting started on Wii U 🎒
 All you need is a Wii U with [Aroma](https://aroma.foryour.cafe/), an SD card
 and a ROM backup of your own EarthBound (USA) cartridge.
