@@ -4,6 +4,21 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.5.11] - 2026-12-09
+### Fixed
+- **Cars and vans swinging from side to side** while driving straight in
+  3D. Vehicles have pictures for four sides only; the side shown is now
+  worked out from the camera's real angle, and near the middle between
+  two sides a character keeps the one it had instead of flicking.
+- **"Update available" notice while the app restarts for an update**:
+  the notice now goes as soon as the update is downloading, installed,
+  or the app is closing.
+### Changed
+- **Camera (experimental)**: the 3D views are marked experimental in
+  Enhanced Options while they are reworked. The next milestone (0.6.0)
+  moves drawing to the Wii U's graphics chip and sound to its sound
+  chip; the 3D camera returns, rebuilt on that, in 0.7.0.
+
 ## [0.5.10] - 2026-12-09
 ### Fixed
 - **Ness looked in different directions while walking** in third person.

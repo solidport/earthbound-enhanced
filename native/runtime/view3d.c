@@ -499,6 +499,9 @@ static uint8_t turn_img[32][TURN_IMG_MAX];             /* sprite colours (palett
 static int turn_w[32], turn_h[32];
 static uint32_t ok_frame[ENT_MAX];                     /* last frame a character's picture matched the game's */
 static uint16_t ok_sprite[ENT_MAX];
+static uint8_t last_side[ENT_MAX];                    /* the side each character showed last, to hold it near a middle */
+static uint16_t last_side_sprite[ENT_MAX];
+static uint32_t last_side_frame[ENT_MAX];
 
 /* First person: the party members following Ness (GAME_STATE's
  * party_entities, after the leader) walk right behind the camera, where
@@ -859,11 +862,31 @@ static void overworld(int M, int lines)
             if (g_v3_turn_test == 4 && G->leader) V3_DEBUG("F%u lead e%d %s dir %d anim %d seen %d wrong %d surf %d\n", (unsigned)g_hw.frame, e, ok ? "OK" : "BAD", g_wram[ENT_DIRECTION + e * 2], wram16(ENT_ANIM_FRAME + e * 2), seen, wrong, wram16(ENT_SURFACE + e * 2));
             if (ok) { ok_frame[e] = g_hw.frame; ok_sprite[e] = (uint16_t)sprite; }
             else if (!(ok_frame[e] && g_hw.frame - ok_frame[e] <= 8 && ok_sprite[e] == sprite)) continue;
-            int d = (g_wram[ENT_DIRECTION + e * 2] - yaw8) & 7;
-            if (G->leader && g_v3_face >= 0) d = g_v3_face;          /* walking: where the stick points */
             int frames = group_frames(sprite);
             if (frames < 8) continue;                                /* no pictures for the other sides */
-            if (frames < 16 && (d & 1)) d = d < 4 ? 2 : 6;           /* four directions only: the side view */
+            /* the side it shows: its direction on the map less the camera's
+             * heading, to the nearest of its eight (or four: cars, vans)
+             * pictures; near the middle between two it keeps the one it
+             * had, so it does not flick from side to side */
+            int n = frames < 16 ? 4 : 8, d;
+            if (G->leader && g_v3_face >= 0) {
+                d = g_v3_face;                                        /* walking: where the stick points */
+                if (n == 4 && (d & 1)) d = (d + 1) & 6;
+            } else {
+                float q = ((float)g_wram[ENT_DIRECTION + e * 2] * 0.785398163f - yaw0) * (float)n / 6.28318531f;
+                while (q < 0) q += (float)n;
+                while (q >= (float)n) q -= (float)n;
+                int c = (int)(q + 0.5f) % n;
+                if (last_side_sprite[e] == sprite && g_hw.frame - last_side_frame[e] <= 2) {
+                    int l = last_side[e] / (8 / n);
+                    float off = q - (float)l;
+                    if (off > n * 0.5f) off -= (float)n;
+                    if (off < -n * 0.5f) off += (float)n;
+                    if (off < 0.65f && off > -0.65f) c = l;           /* not clearly past the middle: keep it */
+                }
+                d = c * (8 / n);
+            }
+            last_side[e] = (uint8_t)d; last_side_sprite[e] = (uint16_t)sprite; last_side_frame[e] = g_hw.frame;
             if (turned_picture(e, d, k, bw, bh, g_ppu.reg[0x01], 0)) {
                 if (g_v3_turn_test == 3) V3_DEBUG("turn e%d sprite %d dir %d->%d box %dx%d\n", e, wram16(0x2CD6 + e * 2), g_wram[ENT_DIRECTION + e * 2], d, bw, bh);
                 G->img = k++;

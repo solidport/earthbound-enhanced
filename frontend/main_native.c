@@ -114,6 +114,7 @@ static char sram_path[256] = EB_SRAM_FILE;      /* the save page's file (saves.c
 static char page_banner[40];                    /* "L  Page 2 of 8  R" on the file screen */
 static int toast_frames;          /* "update available" notice still showing */
 static char toast_text[80];
+static int toast_is_update;         /* the toast says an update is available */
 static int leaving;               /* exiting or restarting the app: no more notices */
 static int cur_page = 1;                        /* save page, 1..EB_SAVE_PAGES */
 static uint16_t view3d_input(uint16_t pad);
@@ -613,6 +614,9 @@ static void drc_town_map(void)
 
 static void present_game(const uint16_t *center)
 {
+    /* an "update available" notice is stale once the update is on its way
+     * or installed (it could otherwise show while the app restarts for it) */
+    if (toast_frames > 0 && toast_is_update && (upd_status()->state != UPD_AVAILABLE || leaving)) toast_frames = 0;
     int toast = (toast_frames > 0 || page_banner[0]) && !eb_menu_active() && !leaving;
     const char *toast_msg = toast_frames > 0 ? toast_text : page_banner;
     int panel = slot_info1[0] && !eb_menu_active();
@@ -875,6 +879,7 @@ static void ngplus_frame(void)
             eb_log("new game+: cycle %d ready in page %d slot %d; restarting", m.ngplus, cur_page, slot);
             snprintf(toast_text, sizeof toast_text, "New Game+ is ready in slot %d!", slot);
             toast_frames = 6 * 60;
+            toast_is_update = 0;
             keep_toast = 1;
             longjmp(exit_jmp, JMP_RESTART);
         }
@@ -1473,6 +1478,7 @@ void hw_frame_hook(void)
 #endif
                      "Update installed: see Exit and update");
             toast_frames = 6 * 60;
+            toast_is_update = 0;
         }
         if (sstate != last_state && sstate == UPD_AVAILABLE && !eb_menu_active()) {
             if (!strcmp(upd_status()->latest, EB_VERSION_STRING))
@@ -1480,6 +1486,7 @@ void hw_frame_hook(void)
             else
                 snprintf(toast_text, sizeof toast_text, "Update %s available: see Enhanced Options", upd_status()->latest);
             toast_frames = 6 * 60;
+            toast_is_update = 1;
         }
         if (sstate != last_state) eb_log("updater: %s", upd_status_text());
         last_state = sstate;

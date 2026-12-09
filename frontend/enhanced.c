@@ -461,7 +461,7 @@ static void build_pages(void)
     *p = (page_t){ "Enhanced Options", {
         { K_ACTION, "Back to the game", 0, 0, 0, A_RESUME, "Close this menu and carry on. Your settings are saved." },
         { K_PAGE, "Display", 0, 0, 0, P_DISPLAY, "How the game looks: picture size, filters, colours, and day and night." },
-        { K_PAGE, "Camera", 0, 0, 0, P_VIEW3D, "Original, third person or first person, with shadows, and what the GamePad shows." },
+        { K_PAGE, "Camera (experimental)", 0, 0, 0, P_VIEW3D, "Original, or walk around in 3D (still being worked on), and what the GamePad shows." },
         { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "How loud the music and sound effects are." },
         { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what, the left stick, and rumble." },
         { K_PAGE, "Game Session", 0, 0, 0, P_GAMEINFO, "The save you are playing: slot, play time, game mode and randomizer." },
@@ -473,7 +473,7 @@ static void build_pages(void)
     main_all = pages[P_MAIN];
 
     p = &pages[P_VIEW3D];
-    *p = (page_t){ "Camera", {
+    *p = (page_t){ "Camera (experimental)", {
         { K_CHOICE, "View", &s->view3d, EB_VIEW_COUNT, view_names, 0,
           "Walk around in 3D. Battles and story scenes stay as they are.", view_help },
         { K_CHOICE, "Smooth distance", &s->v3_smooth, 2, onoff_names, 0,
