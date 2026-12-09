@@ -27,7 +27,11 @@ typedef struct {
     int      env, env_mode;
     int      out;          /* last output, used for pitch modulation and OUTX */
     int      active;
+    uint32_t kon_count, kon_at;   /* key-ons so far, and the sample of the last (for the sound chip path) */
+    uint16_t kon_start, kon_loop; /* the sample's start and loop addresses at that key-on */
 } voice_t;
+
+int g_dsp_hw;              /* the Wii U's sound chip plays the voices (dsp_hw.c): no mixing here */
 
 static uint8_t regs[128];
 static voice_t vc[8];
@@ -107,6 +111,10 @@ static void key_on(int i)
     uint16_t dir = (uint16_t)(regs[0x5D] << 8);
     uint16_t entry = (uint16_t)(dir + VREG(i, 4) * 4);
     v->brr_addr = (uint16_t)(g_aram[entry] | g_aram[(uint16_t)(entry + 1)] << 8);
+    v->kon_start = v->brr_addr;
+    v->kon_loop = (uint16_t)(g_aram[(uint16_t)(entry + 2)] | g_aram[(uint16_t)(entry + 3)] << 8);
+    v->kon_count++;
+    v->kon_at = sample_count;
     memset(v->hist, 0, sizeof v->hist);
     memset(v->block, 0, sizeof v->block);
     v->pos = 0;
@@ -222,6 +230,17 @@ static void dsp_sample(void)
             v->hist[3] = next_brr(i);
         }
         int s;
+        if (g_dsp_hw) {
+            /* the sound chip makes the sound: only the state goes on here
+             * (stream position, ENDX, envelope) */
+            v->pos += (uint32_t)pitch;
+            run_envelope(i);
+            v->out = 0;
+            VREG(i, 8) = (uint8_t)(v->env >> 4);
+            VREG(i, 9) = 0;
+            if (v->env_mode == ENV_RELEASE && v->env == 0) v->active = 0;
+            continue;
+        }
         if (non & (1 << i)) {
             s = (int16_t)(noise << 1);
         } else {
@@ -243,6 +262,8 @@ static void dsp_sample(void)
         main_l = clamp16(main_l + l); main_r = clamp16(main_r + r);
         if (eon & (1 << i)) { echo_l = clamp16(echo_l + l); echo_r = clamp16(echo_r + r); }
     }
+
+    if (g_dsp_hw) return;
 
     /* echo: read buffer, FIR, feedback, write back */
     uint16_t esa = (uint16_t)(regs[0x6D] << 8);
@@ -283,6 +304,20 @@ static void dsp_sample(void)
 }
 
 /* ----------------------------------------------------------------- API */
+void dsp_voice_info(int i, dsp_vinfo *o)
+{
+    const voice_t *v = &vc[i & 7];
+    o->active = v->active;
+    o->kon_count = v->kon_count; o->kon_at = v->kon_at;
+    o->start = v->kon_start; o->loop = v->kon_loop;
+    o->env = v->env;
+    o->pitch = (VREG(i, 2) | VREG(i, 3) << 8) & 0x3FFF;
+    o->vol_l = (int8_t)VREG(i, 0); o->vol_r = (int8_t)VREG(i, 1);
+    o->noise = (regs[0x3D] >> i) & 1;
+    o->echo = (regs[0x4D] >> i) & 1;
+}
+uint32_t dsp_sample_count(void) { return sample_count; }
+int dsp_noise_period(void) { int r = regs[0x6C] & 0x1F; return r ? rate_period[r] : 0; }
 static uint64_t dsp_cyc;
 
 void dsp_reset(void)

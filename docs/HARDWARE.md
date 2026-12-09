@@ -71,14 +71,22 @@ the CPU.
   - **Pitch**: the SNES pitch register becomes the voice's
     sample-rate ratio.
   - **Volume and envelopes**: ADSR and GAIN run on the CPU at the
-    S-DSP's own rate and set the voice volume each AX frame (3 ms), with
-    AX's volume ramp in between.
-  - **Echo**: voices with echo on also feed AX's auxiliary bus; its
-    callback runs the SNES echo (FIR filter and feedback) on the CPU,
-    which is a small job for one stereo stream.
-- Not possible on the DSP, so Hardware sounds slightly different: the
-  SNES's Gaussian sample smoothing (the DSP interpolates its own way) and
-  pitch modulation (rare). CPU stays the default.
+    S-DSP's own rate (as do key-on, key-off and where each sample has got
+    to, so the music driver reads the same registers); once a frame each
+    voice's volume ramps from where the envelope was to where it is.
+  - **Timing**: every decoded sample starts with 2048 silent samples, so
+    a key-on part-way through a frame starts that far into the next one.
+  - **Echo**: each voice with echo on gets three more AX voices that
+    replay it EDL x 16 ms apart, quieter by the feedback and the FIR
+    filter's gain. (AX's auxiliary-bus callback would run on another core,
+    where the engine's code cannot run.)
+- Not carried over, so Sound chip sounds slightly different: the SNES's
+  Gaussian sample smoothing (AX resamples itself: a little brighter), the
+  echo filter's tone, and pitch modulation (rare). CPU stays the default.
+- Checked on a PC with a software model of the AX voices
+  (native/test/ax_model.c, jittest EB_WAV / EB_SNDHW): over replayed
+  sessions its loudness follows the CPU mix (envelope correlation 0.95,
+  level within 7%, same stereo balance).
 
 ## Steps
 

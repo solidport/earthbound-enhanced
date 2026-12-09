@@ -190,8 +190,44 @@ static void dump_frame(void)
     fclose(o);
 }
 
+#include "dsp.h"
+#include "dsp_hw.h"
+extern const hws_backend ax_model;
+void ax_model_render(int16_t *out, int n);
+void ax_model_stats(void);
+/* EB_WAV=file: the game's sound (raw 32 kHz stereo 16-bit); with EB_SNDHW
+ * set, played through the sound chip path's software model instead */
+static void sound_hook(void)
+{
+    static FILE *wav;
+    static int init, hw;
+    static uint32_t last;
+    if (!init) {
+        init = 1;
+        if (getenv("EB_WAV")) wav = fopen(getenv("EB_WAV"), "wb");
+        hw = getenv("EB_SNDHW") != NULL;
+        if (hw) { g_dsp_hw = 1; g_hws = &ax_model; }
+        last = dsp_sample_count();
+    }
+    static int16_t buf[8192 * 2];
+    if (hw) {
+        dsp_hw_frame(256);
+        uint32_t now = dsp_sample_count(), n = now - last;
+        last = now;
+        if (n > 8192) n = 8192;
+        ax_model_render(buf, (int)n);
+        if (wav) fwrite(buf, 4, n, wav);
+        if (g_hw.frame % 600 == 0) { char st[128]; dsp_hw_stats(st, sizeof st); fprintf(stderr, "sound chip: %s\n", st); ax_model_stats(); }
+    } else {
+        size_t n;
+        while ((n = dsp_audio_read(buf, 8192)) > 0) if (wav) fwrite(buf, 4, n, wav);
+    }
+    if (wav) fflush(wav);
+}
+
 void hw_frame_hook(void)
 {
+    if (getenv("EB_WAV") || getenv("EB_SNDHW")) sound_hook();
 #ifdef V3_PROFILE
     if (getenv("EB_PROF") && g_hw.frame == (unsigned)atoi(getenv("EB_PROF"))) { extern double g_v3_prof[8]; for (int i = 0; i < 6; i++) fprintf(stderr, "prof %d %.4f ms/frame\n", i, g_v3_prof[i] * 1000.0 / g_v3_prof[7]); fprintf(stderr, "frames %.0f\n", g_v3_prof[7]); }
 #endif

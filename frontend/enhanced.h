@@ -44,6 +44,7 @@ typedef struct {
     int v3_smooth;      /* 3D view: smooth the distant ground, 0/1 */
     int v3_shadows;     /* 3D view: shadows under characters, 0/1 */
     int renderer;       /* 3D view: 0 drawn by the CPU, 1 by the GPU (the Wii U's graphics chip) */
+    int sound_engine;   /* 0 the CPU mixes the sound, 1 the sound chip's voices play it (Wii U) */
     int instant_text;   /* text appears a whole window at a time, 0/1 */
     int quick_battle;   /* battle messages move on sooner, 0/1 */
     int rumble;         /* SMAAAASH hits shake the controllers, 0/1 (off at first) */

@@ -16,6 +16,8 @@ extern uint8_t g_wram[0x20000];          /* the game's RAM (cpu65.h, included fu
 #include "gpu.h"
 #include "v3scene.h"
 #include "hwsnd.h"
+#include "dsp.h"
+#include "dsp_hw.h"
 #include "selfbuild.h"
 #include "selfupdate.h"
 #include "dsp.h"
@@ -355,6 +357,7 @@ static void open_menu_kind(int kind)
     else if (kind == MENU_GEAR) { eb_log("new game+: asking about gear and money"); eb_menu_open_gear_question(); }
     else eb_log("new game+: offering it");                    /* opened by the caller with its labels */
     int combo_prev = 1;
+    dsp_hw_pause();                               /* the sound chip's notes wait with the game */
     while (eb_menu_active()) {
         int close = 0;
         SDL_Event e;
@@ -1921,10 +1924,37 @@ static void audio_open(void)
     }
 }
 
+/* the sound chip plays the game's sound (Sound: Played by) */
+static int snd_chip;
+static int sound_chip_frame(void)
+{
+    int want = g_settings.sound_engine == 1;
+    if (want && !snd_chip) {
+        static int said;
+        const hws_backend *b = (const hws_backend *)hwsnd_backend();
+        if (b) {
+            g_hws = b; g_dsp_hw = 1; snd_chip = 1;
+            eb_log("sound: played by the sound chip");
+        } else if (!said) { said = 1; eb_log("sound: the sound chip cannot be used, the CPU plays it"); }
+    } else if (!want && snd_chip) {
+        dsp_hw_stop();
+        g_dsp_hw = 0; g_hws = NULL; snd_chip = 0;
+        hwsnd_release();
+        audio_settle = 30;
+        eb_log("sound: played by the CPU");
+    }
+    if (!snd_chip) return 0;
+    int vol = g_settings.volume;
+    dsp_hw_frame(vol >= 10 ? 256 : vol * vol * 256 / 100);
+    if ((g_hw.frame % 3600) == 0) { char st[128]; dsp_hw_stats(st, sizeof st); eb_log("sound chip: %s", st); }
+    return 1;
+}
+
 static void audio_frame(void)
 {
     static int16_t in[4096 * 2];
     static int16_t out[8192 * 2];
+    if (sound_chip_frame()) { hw_audio_read(in, 4096); return; }   /* (nothing is mixed: nothing to queue) */
     size_t n = hw_audio_read(in, 4096);
     if (!audio_dev || n == 0) return;
 

@@ -29,12 +29,12 @@ file(WRITE ${CMAKE_BINARY_DIR}/eb_abi.txt "${EB_ABI_HEX}\n")
 # (tools/native) and passed in with -DEB_NATIVE_GEN=<dir>. Never committed.
 set(EB_NATIVE_GEN "" CACHE PATH "Directory with generated native game code")
 set(EB_RT_SOURCES native/runtime/snes_hw.c native/runtime/ppu_render.c native/runtime/widescreen.c native/runtime/view3d.c
-                  native/runtime/spc.c native/runtime/dsp.c)
+                  native/runtime/spc.c native/runtime/dsp.c native/runtime/dsp_hw.c)
 if(EB_NATIVE_GEN)
     file(GLOB EB_GEN_SOURCES ${EB_NATIVE_GEN}/*.c)
 endif()
 if(EB_NATIVE_GEN AND NOT EB_WIIU)
-    add_library(ebgame STATIC ${EB_GEN_SOURCES} native/runtime/snes_hw.c native/runtime/ppu_render.c native/runtime/widescreen.c native/runtime/view3d.c native/runtime/spc.c native/runtime/dsp.c)
+    add_library(ebgame STATIC ${EB_GEN_SOURCES} native/runtime/snes_hw.c native/runtime/ppu_render.c native/runtime/widescreen.c native/runtime/view3d.c native/runtime/spc.c native/runtime/dsp.c native/runtime/dsp_hw.c)
     target_include_directories(ebgame PUBLIC native/runtime ${EB_NATIVE_GEN})
     # generated code is huge and goto-heavy: favour build time over warnings
     target_compile_options(ebgame PRIVATE -O2 -w)

@@ -37,7 +37,9 @@ real job:
   scanlines and the ambient side glow.
 - 🔊 **The audio hardware** plays the result through the Wii U's own sound
   system, on your TV and your GamePad speaker, kept in step with the
-  picture at 60 frames a second.
+  picture at 60 frames a second. With **Sound: Played by: Sound chip**
+  (experimental) the Wii U's sound chip plays each of the SNES's voices
+  itself, with the echo, instead of the CPU mixing them.
 
 The result? The same game you remember, every note of "Onett" in place,
 running on the console in your hands. SMAAAASH!!
@@ -113,7 +115,7 @@ way for those PCs, and Android is on the list too.
     they are. On Wii U the **GamePad screen** can show the same as the
     TV, the original 2D view, or a live **town map** (the game's own map,
     labels and Ness's marker, once you have a Town map)
-  - Sound: volume
+  - Sound: volume, and on Wii U what plays it (CPU, or the Sound chip: experimental)
   - Controls: remap every game button, left stick on/off, and **rumble**
     on SMAAAASH!! hits (off at first; GamePad, Pro Controller, Wii Remote
     with or without a Nunchuk or Classic Controller, any rumbling

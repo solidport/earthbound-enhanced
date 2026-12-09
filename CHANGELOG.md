@@ -4,6 +4,29 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.6.7] - 2026-12-09
+### Added
+- **Sound: Played by: CPU / Sound chip** (Wii U, experimental, CPU by
+  default). With Sound chip, the Wii U's sound chip plays the game's
+  music and sound effects: each SNES voice is an AX voice playing its
+  sample (decoded once from the SNES format and kept), at its pitch and
+  volume, and the echo is played by extra voices replaying each voice a
+  little later. The CPU still follows the SNES sound chip's state so the
+  game's music driver behaves exactly the same; it no longer mixes the
+  sound. It sounds very close to CPU but not identical (a little
+  brighter; the echo's tone is simpler). If the sound chip cannot be used
+  the CPU plays the sound, and the log says why.
+### Fixed
+- **White or black rectangles on the ground under stop signs, post boxes
+  and other standing scenery (GPU)**: the ground under art that now stands
+  up was filled with the tile's most common colour. It now continues the
+  ground in front of it (its own texture), like the street signs.
+### Testing
+- A software model of the sound chip's voices plays replayed sessions on
+  a PC; its loudness follows the CPU's mix closely (no clipping, same
+  balance), and it runs clean under the address and undefined-behaviour
+  checkers.
+
 ## [0.6.6] - 2026-12-09
 ### Fixed
 - **Ground disappearing (GPU)**: indoors the floor near the camera went

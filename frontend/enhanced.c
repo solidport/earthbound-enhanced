@@ -23,6 +23,10 @@ static const char *const drawn_names[2] = { "CPU", "GPU" };
 static const char *const drawn_help[2] = {
     "CPU: the processor draws the 3D world, as in 0.5.",
     "GPU: the Wii U's graphics chip draws the 3D world." };
+static const char *const sound_engine_names[2] = { "CPU", "Sound chip" };
+static const char *const sound_engine_help[2] = {
+    "CPU: the processor plays the SNES sound chip, exactly.",
+    "Sound chip: the Wii U's sound chip plays each voice. Experimental." };
 static const char *const gamepad_view_names[3] = { "Same as TV", "Original 2D", "Town map" };
 static const char *const colours_names[EB_COLOURS_COUNT] = { "Original", "Warm TV", "Vivid", "Pastel", "Sepia",
                                                              "Greyscale", "Game Boy" };
@@ -113,6 +117,7 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "v3_smooth",    offsetof(eb_settings, v3_smooth),    2 },
     { "v3_shadows",   offsetof(eb_settings, v3_shadows),   2 },
     { "renderer",     offsetof(eb_settings, renderer),     2 },
+    { "sound_engine", offsetof(eb_settings, sound_engine), 2 },
     { "instant_text", offsetof(eb_settings, instant_text), 2 },
     { "quick_battle", offsetof(eb_settings, quick_battle), 2 },
     { "rumble",       offsetof(eb_settings, rumble),       2 },
@@ -563,8 +568,16 @@ static void build_pages(void)
     p = &pages[P_SOUND];
     *p = (page_t){ "Sound", {
         { K_CHOICE, "Volume", &s->volume, 11, volume_names, 0, "Music and sound effects together." },
+#ifdef __WIIU__
+        { K_CHOICE, "Played by", &s->sound_engine, 2, sound_engine_names, 0,
+          "What plays the music and sound effects.", sound_engine_help },
+#endif
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
+#ifdef __WIIU__
+    }, 3 };
+#else
     }, 2 };
+#endif
 
     p = &pages[P_CONTROLS];
     *p = (page_t){ "Controls", {

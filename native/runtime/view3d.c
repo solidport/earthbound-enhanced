@@ -922,18 +922,17 @@ static int build_chunk(chunk_t *c, int cx, int cy)
                     int n = slot(tx, bot - k);
                     wt_akey[n] = (int16_t)key; wt_akey_key[n] = tile_key(tx, bot - k); wt_akey_epoch[n] = chunk_stamp;
                     /* the art above the solid part (a tree's crown, a sign's
-                     * face) now stands up: the ground under it shows the
-                     * plain ground colour, not the art lying flat again */
-                    int bt2, ay = bot - k;
-                    if (key >= 0 && chunk_pal && wall_at(tx, ay, &bt2) == 0 && nl + 6 <= (int)(sizeof floor_ / sizeof floor_[0])) {
-                        uint16_t c = chunk_pal[key];
-                        uint8_t r = (uint8_t)((c >> 11) << 3 | (c >> 13)), g = (uint8_t)(((c >> 5) & 63) << 2 | ((c >> 9) & 3)), bl = (uint8_t)((c & 31) << 3 | ((c >> 2) & 7));
+                     * face) now stands up: the ground under it is the ground
+                     * in front of it (the tile below, its texture repeated),
+                     * not the art lying flat again */
+                    int bt2, bt3, ay = bot - k;
+                    if (wall_at(tx, ay, &bt2) == 0 && wall_at(tx, bot + 1, &bt3) == 0 && nl + 6 <= (int)(sizeof floor_ / sizeof floor_[0])) {
                         v3vert q[4];
-                        float px0 = (float)(tx * 8), py0 = (float)(ay * 8);
-                        for (int i2 = 0; i2 < 4; i2++) {
-                            q[i2].x = px0 + ((i2 == 1 || i2 == 2) ? 8 : 0); q[i2].y = py0 + (i2 >= 2 ? 8 : 0); q[i2].z = 0.05f;
-                            q[i2].u = 0.5f; q[i2].v = 0.5f; q[i2].r = r; q[i2].g = g; q[i2].b = bl; q[i2].a = 255;
-                        }
+                        float px0 = (float)(tx * 8), py0 = (float)(ay * 8), dv = (float)((bot + 1 - ay) * 8);
+                        vtx(&q[0], px0, py0, 0.05f, px0, py0 + dv, 256);
+                        vtx(&q[1], px0 + 8, py0, 0.05f, px0 + 8, py0 + dv, 256);
+                        vtx(&q[2], px0 + 8, py0 + 8, 0.05f, px0 + 8, py0 + 8 + dv, 256);
+                        vtx(&q[3], px0, py0 + 8, 0.05f, px0, py0 + 8 + dv, 256);
                         quad4(&floor_[nl], &q[0], &q[1], &q[2], &q[3]); nl += 6;
                     }
                 }
@@ -1131,7 +1130,7 @@ static void scene_build(const scene_in *in)
         if (c->cx < ccx || c->cx > ccx + NCH || c->cy < ccy || c->cy > ccy + NCH) continue;
         add_draw(c->v, c->nface, V3T_WORLD, 1, 0, V3D_TEST_WRITE, 0, 0);
         add_draw(c->v + c->nface, c->nroof, V3T_WORLD, 0, 0, V3D_TEST_WRITE, 0, 0);
-        add_draw(c->v + c->nface + c->nroof, c->nfloor, V3T_BLOB, 0, 0, V3D_TEST_WRITE, 0, 1);
+        add_draw(c->v + c->nface + c->nroof, c->nfloor, V3T_WORLD, 0, 0, V3D_TEST_WRITE, 0, 1);
     }
 
     /* ---- people: shadows, then billboards from the sprite atlas */
@@ -1411,6 +1410,7 @@ static void overworld(int M, int lines)
                 uint32_t arr = (uint32_t)(g_wram[ENT_GFX_HIGH + e * 2]) << 16 | wram16(ENT_GFX_LOW + e * 2);
                 static const uint8_t m8[8] = { 0, 4, 1, 5, 2, 6, 3, 7 };
                 uint32_t pn = arr + m8[g_wram[ENT_DIRECTION + e * 2] & 7] * 4;
+                (void)pn;
                 if (sprite == 208) { V3_DEBUG("all:"); for (int q = 0; q < 16; q++) V3_DEBUG(" %02x%02x", rom8(arr + q * 2 + 1), rom8(arr + q * 2)); V3_DEBUG("\n"); }
                 V3_DEBUG("F%u e%d sprite %d ok %d anim %d dir %d shown %04x ptrs %02x%02x %02x%02x\n", (unsigned)g_hw.frame, e, sprite, ok, wram16(ENT_ANIM_FRAME + e * 2), g_wram[ENT_DIRECTION + e * 2], wram16(ENT_SHOWN + e * 2), rom8(pn+1), rom8(pn), rom8(pn+3), rom8(pn+2));
             }
