@@ -7,7 +7,7 @@
 #include <string.h>
 #include <math.h>
 
-static uint16_t *lvl[V3_WORLD_MIPS];
+static uint32_t *lvl[V3_WORLD_MIPS];
 static uint32_t *atl[3], blob[V3_BLOB * V3_BLOB];
 static v3vert *vb[3];
 static int cur;
@@ -26,7 +26,7 @@ static v3backend be;
 const v3backend *v3soft_init(void)
 {
     for (int l = 0; l < V3_WORLD_MIPS; l++) {
-        lvl[l] = calloc((size_t)(V3_WORLD >> l) * (V3_WORLD >> l), 2);
+        lvl[l] = calloc((size_t)(V3_WORLD >> l) * (V3_WORLD >> l), 4);
         be.world[l] = lvl[l]; be.world_pitch[l] = V3_WORLD >> l;
     }
     for (int i = 0; i < 3; i++) { atl[i] = calloc(V3_ATLAS * V3_ATLAS, 4); vb[i] = calloc(VCAP, sizeof(v3vert)); }
@@ -55,8 +55,8 @@ static void sample(int tex, float u, float v, float *o)
 {
     if (tex == V3T_WORLD) {
         int x = (int)floorf(u * V3_WORLD) & (V3_WORLD - 1), y = (int)floorf(v * V3_WORLD) & (V3_WORLD - 1);
-        uint16_t c = lvl[0][y * V3_WORLD + x];
-        o[0] = (c >> 11) / 31.0f; o[1] = ((c >> 6) & 31) / 31.0f; o[2] = ((c >> 1) & 31) / 31.0f; o[3] = c & 1;
+        uint32_t c = lvl[0][y * V3_WORLD + x];
+        o[0] = (c >> 24) / 255.0f; o[1] = ((c >> 16) & 255) / 255.0f; o[2] = ((c >> 8) & 255) / 255.0f; o[3] = (c & 255) / 255.0f;
         return;
     }
     const uint32_t *t = tex == V3T_SPRITES ? atl[cur] : blob;   /* this frame's */

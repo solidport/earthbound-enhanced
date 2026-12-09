@@ -512,7 +512,7 @@ static void build_pages(void)
           "Soft shadows on the ground under people, animals and cars." },
 #ifdef __WIIU__
         { K_CHOICE, "Renderer", &s->renderer, 2, drawn_names, 0,
-          "What draws the 3D world. With the GPU, the GamePad shows the 2D game.", drawn_help },
+          "What draws the 3D views. Original is the game's own picture, scaled by the GPU.", drawn_help },
         { K_CHOICE, "GamePad screen", &s->gamepad_view, 3, gamepad_view_names, 0,
           "What the GamePad shows.", gamepad_help },
 #endif
@@ -691,6 +691,8 @@ static int install_possible(void)
 static int unselectable(const item_t *it)
 {
     if (it->kind == K_TEXT) return 1;
+    /* the renderer only draws the 3D views: Original is the game's own picture */
+    if (it->kind == K_CHOICE && it->value == &g_settings.renderer && g_settings.view3d == EB_VIEW_ORIGINAL) return 1;
     if (it->kind == K_ACTION && it->target == A_INSTALL_UPDATE && !install_possible()) return 1;
     /* no checking again while one downloads, or once it is installed */
     if (it->kind == K_ACTION && it->target == A_CHECK_UPDATE) {

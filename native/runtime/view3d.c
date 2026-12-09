@@ -472,7 +472,7 @@ static inline int haze_k(float d, float d0, float d1)
 #define MAX_GROUPS 64
 #define GS_LEADER_X (0x97F5 + 130)                 /* GAME_STATE::leader_x_coord */
 #define GS_LEADER_Y (0x97F5 + 134)
-typedef struct { int bx, by, x0, y0, x1, y1; float depth, sx, sy, scale, ahead; int leader, pal, img, rx0, ry0, rx1, ry1; } group_t;
+typedef struct { int bx, by, x0, y0, x1, y1; float depth, sx, sy, scale, ahead; int leader, pal, img, rx0, ry0, rx1, ry1, vehicle; } group_t;   /* vehicle: 1 + its direction (GPU: drawn as a box) */
 
 /* What a ground row needs from the camera */
 /* ------------------------------------------------- turned characters
@@ -546,6 +546,16 @@ static int group_frames(int id)
 /* The sprites on screen were placed a frame before the entities moved on,
  * so a walking character is a pixel or two from where its sprite says:
  * the nearest entity within a few pixels */
+/* a sprite whose up, right and down pictures are one and the same, and
+ * left is that one mirrored: a vehicle seen only from its side */
+static int side_only(int e)
+{
+    uint32_t arr = (uint32_t)(g_wram[ENT_GFX_HIGH + e * 2]) << 16 | wram16(ENT_GFX_LOW + e * 2);
+    uint16_t p[4];
+    for (int i = 0; i < 4; i++) p[i] = (uint16_t)(rom8(arr + (uint32_t)i * 4) | rom8(arr + (uint32_t)i * 4 + 1) << 8);
+    return (p[0] & ~1) == (p[1] & ~1) && (p[1] & ~1) == (p[2] & ~1) && (p[3] & ~1) == (p[1] & ~1) && p[3] != p[1];
+}
+
 static int entity_at(int wx, int wy)
 {
     int best = -1, bd = 5;
@@ -752,15 +762,12 @@ typedef struct {
     const camera_t *cm;
 } scene_in;
 
-static inline uint16_t to5551(uint16_t c, int opaque)
-{
-    return (uint16_t)((c & 0xF800) | ((c & 0x07C0)) | ((c & 0x1F) << 1) | (opaque ? 1 : 0));
-}
 static inline uint32_t to8888(uint16_t c)
 {
     uint32_t r = c >> 11, g = (c >> 5) & 63, b = c & 31;
     return ((r << 3 | r >> 2) << 24) | ((g << 2 | g >> 4) << 16) | ((b << 3 | b >> 2) << 8) | 0xFF;
 }
+static inline uint32_t texel(uint16_t c, int opaque) { return opaque ? to8888(c) : (to8888(c) & 0xFFFFFF00u); }
 
 /* ---- the world texture: per tile slot what was written there */
 static uint32_t wt_key[TW * TW], wt_sig[TW * TW];
@@ -776,43 +783,43 @@ static void wt_write(int tx, int ty, int n, const uint8_t *p, int ak, int inroom
 {
     const v3backend *b = g_v3_backend;
     int x0 = (tx & (TW - 1)) * 8, y0 = (ty & (TW - 1)) * 8;
-    uint16_t t[64];
+    uint32_t t[64];
     uint8_t rows = 0;
     for (int k = 0; k < 64; k++) {
-        if (!p) { t[k] = inroom ? to5551(land, 1) : to5551(0, 1); continue; }   /* (land: the haze, steady) */
+        if (!p) { t[k] = inroom ? texel(land, 1) : texel(0, 1); continue; }   /* (land: the haze, steady) */
         int ci = p[k];
         rows |= (uint8_t)(1u << ((ci >> 4) & 7));
-        t[k] = to5551(pal[ci], ci != ak);
+        t[k] = texel(pal[ci], ci != ak);
     }
     wt_rows[n] = rows;
     /* level 0, then each smaller level averaged from the one above */
-    uint16_t *w0 = b->world[0];
+    uint32_t *w0 = b->world[0];
     int pitch = b->world_pitch[0];
     for (int y = 0; y < 8; y++) {
-        memcpy(&w0[(size_t)(y0 + y) * pitch + x0], &t[y * 8], 16);
-        b->flush(&w0[(size_t)(y0 + y) * pitch + x0], 16);
+        memcpy(&w0[(size_t)(y0 + y) * pitch + x0], &t[y * 8], 32);
+        b->flush(&w0[(size_t)(y0 + y) * pitch + x0], 32);
     }
-    uint16_t cur[64]; memcpy(cur, t, sizeof cur);
+    uint32_t cur[64]; memcpy(cur, t, sizeof cur);
     int size = 8;
     for (int l = 1; l < V3_WORLD_MIPS && size > 1; l++) {
         int ns = size / 2;
-        uint16_t nx[16];
+        uint32_t nx[16];
         for (int y = 0; y < ns; y++)
             for (int x = 0; x < ns; x++) {
-                int r = 0, g = 0, bl = 0, a = 0;
+                uint32_t r = 0, g = 0, bl = 0, a = 0;
                 for (int k = 0; k < 4; k++) {
-                    uint16_t c = cur[(y * 2 + (k >> 1)) * size + x * 2 + (k & 1)];
-                    r += c >> 11; g += (c >> 6) & 31; bl += (c >> 1) & 31; a += c & 1;
+                    uint32_t c = cur[(y * 2 + (k >> 1)) * size + x * 2 + (k & 1)];
+                    r += c >> 24; g += (c >> 16) & 255; bl += (c >> 8) & 255; a += c & 255;
                 }
-                nx[y * ns + x] = (uint16_t)((r / 4) << 11 | (g / 4) << 6 | (bl / 4) << 1 | (a >= 2));
+                nx[y * ns + x] = (r / 4) << 24 | (g / 4) << 16 | (bl / 4) << 8 | (a / 4);
             }
-        uint16_t *wl = b->world[l];
+        uint32_t *wl = b->world[l];
         int lp = b->world_pitch[l], lx = x0 >> l, ly = y0 >> l;
         for (int y = 0; y < ns; y++) {
-            memcpy(&wl[(size_t)(ly + y) * lp + lx], &nx[y * ns], (size_t)ns * 2);
-            b->flush(&wl[(size_t)(ly + y) * lp + lx], (size_t)ns * 2);
+            memcpy(&wl[(size_t)(ly + y) * lp + lx], &nx[y * ns], (size_t)ns * 4);
+            b->flush(&wl[(size_t)(ly + y) * lp + lx], (size_t)ns * 4);
         }
-        memcpy(cur, nx, (size_t)ns * ns * 2);
+        memcpy(cur, nx, (size_t)ns * ns * 4);
         size = ns;
     }
 }
@@ -1098,6 +1105,8 @@ static void scene_build(const scene_in *in)
     /* ---- people: shadows, then billboards from the sprite atlas */
     int ax = 0, ay = 0, shelf = 0;
     v3vert *spr0 = NULL;
+    static v3vert solid[64 * 18];                  /* vehicles' ends and roofs */
+    int nsolid = 0;
     v3vert *shadows = dv;
     for (int g = 0; g < in->ng; g++) {
         group_t *G = &in->gr[g];
@@ -1152,6 +1161,53 @@ static void scene_build(const scene_in *in)
             }
             b->flush(row, (size_t)bw * 4);
         }
+        if (G->vehicle && dv + 30 - dv0 <= vcap && nsolid + 18 <= (int)(sizeof solid / sizeof solid[0])) {
+            /* a box heading the way it drives: its side picture on both long
+             * sides (back to front: the picture's left to right), the ends
+             * and the roof in its body colour */
+            static const float hx[8] = { 0, 0.7071f, 1, 0.7071f, 0, -0.7071f, -1, -0.7071f };
+            static const float hy[8] = { -1, -0.7071f, 0, 0.7071f, 1, 0.7071f, 0, -0.7071f };
+            int dir = G->vehicle - 1;
+            float Hx = hx[dir], Hy = hy[dir], Rx = -Hy, Ry = Hx;               /* heading, its right */
+            float cx0 = (float)(in->hofs + G->bx), cy0 = (float)(in->vofs + G->by);
+            float L = (float)bw, D = L * 0.42f, Ht = (float)bh;
+            float U0 = (float)ax / V3_ATLAS, U1 = (float)(ax + bw) / V3_ATLAS, V0 = (float)ay / V3_ATLAS, V1 = (float)(ay + bh) / V3_ATLAS;
+            /* corners: back/front x right/left */
+            float bxr = cx0 - Hx * L / 2 + Rx * D / 2, byr = cy0 - Hy * L / 2 + Ry * D / 2;
+            float fxr = cx0 + Hx * L / 2 + Rx * D / 2, fyr = cy0 + Hy * L / 2 + Ry * D / 2;
+            float bxl = cx0 - Hx * L / 2 - Rx * D / 2, byl = cy0 - Hy * L / 2 - Ry * D / 2;
+            float fxl = cx0 + Hx * L / 2 - Rx * D / 2, fyl = cy0 + Hy * L / 2 - Ry * D / 2;
+            v3vert q[4];
+#define VV(i, X, Y, Z, U, V) do { q[i].x = X; q[i].y = Y; q[i].z = Z; q[i].u = U; q[i].v = V; q[i].r = q[i].g = q[i].b = q[i].a = 255; } while (0)
+            VV(0, bxr, byr, 0, U0, V1); VV(1, fxr, fyr, 0, U1, V1); VV(2, fxr, fyr, Ht, U1, V0); VV(3, bxr, byr, Ht, U0, V0);
+            dv = quad4(dv, &q[0], &q[1], &q[2], &q[3]);
+            VV(0, bxl, byl, 0, U0, V1); VV(1, fxl, fyl, 0, U1, V1); VV(2, fxl, fyl, Ht, U1, V0); VV(3, bxl, byl, Ht, U0, V0);
+            dv = quad4(dv, &q[0], &q[1], &q[2], &q[3]);
+#undef VV
+            /* the body colour: the picture's most common colour */
+            uint32_t body = 0xC0C0C0FFu;
+            {
+                static uint16_t cnt[256];
+                memset(cnt, 0, sizeof cnt);
+                int best = 0;
+                const uint8_t *im = turn_img[G->img];
+                for (int i = 0; i < turn_w[G->img] * turn_h[G->img]; i++) if (im[i] && ++cnt[im[i]] > cnt[best]) best = im[i];
+                if (best) body = to8888(in->pal[128 + best]);
+            }
+            uint8_t r8 = (uint8_t)(body >> 24), g8 = (uint8_t)(body >> 16), b8 = (uint8_t)(body >> 8);
+            float sh = Ht * 0.92f;                                               /* the roof a little lower than the picture's top */
+#define SV(i, X, Y, Z, K) do { q[i].x = X; q[i].y = Y; q[i].z = Z; q[i].u = 0.5f; q[i].v = 0.5f; q[i].r = (uint8_t)(r8 * K / 256); q[i].g = (uint8_t)(g8 * K / 256); q[i].b = (uint8_t)(b8 * K / 256); q[i].a = 255; } while (0)
+            SV(0, fxr, fyr, 0, 215); SV(1, fxl, fyl, 0, 215); SV(2, fxl, fyl, sh, 215); SV(3, fxr, fyr, sh, 215);
+            quad4(&solid[nsolid], &q[0], &q[1], &q[2], &q[3]); nsolid += 6;
+            SV(0, bxl, byl, 0, 190); SV(1, bxr, byr, 0, 190); SV(2, bxr, byr, sh, 190); SV(3, bxl, byl, sh, 190);
+            quad4(&solid[nsolid], &q[0], &q[1], &q[2], &q[3]); nsolid += 6;
+            SV(0, bxr, byr, sh, 255); SV(1, fxr, fyr, sh, 255); SV(2, fxl, fyl, sh, 255); SV(3, bxl, byl, sh, 255);
+            quad4(&solid[nsolid], &q[0], &q[1], &q[2], &q[3]); nsolid += 6;
+#undef SV
+            ax += bw + 1;
+            if (bh + 1 > shelf) shelf = bh + 1;
+            continue;
+        }
         /* standing at its spot, facing the camera */
         float wx = (float)(in->hofs + G->bx), wy = (float)(in->vofs + G->by);
         int ax_ = G->bx + in->M, ay_ = G->by;
@@ -1168,6 +1224,11 @@ static void scene_build(const scene_in *in)
         if (bh + 1 > shelf) shelf = bh + 1;
     }
     add_draw(spr0, (int)(dv - spr0), V3T_SPRITES, 1, 0, V3D_TEST_WRITE, 0, 1);
+    if (nsolid && dv + nsolid - dv0 <= vcap) {
+        memcpy(dv, solid, sizeof(v3vert) * (size_t)nsolid);
+        add_draw(dv, nsolid, V3T_BLOB, 0, 0, V3D_TEST_WRITE, 0, 1);
+        dv += nsolid;
+    }
     b->flush(dv0, sizeof(v3vert) * (size_t)(dv - dv0));
     s->ready = 1;
 }
@@ -1270,12 +1331,13 @@ static void overworld(int M, int lines)
     /* characters seen from a turned camera show the side they turn to it */
     float yaw0 = g_v3_mode >= 2 ? g_v3_yaw : 0.0f;
     int yaw8 = (int)(yaw0 / 0.785398163f + 0.5f) & 7;
-    if (yaw8 || g_v3_face >= 0 || g_v3_turn_test == 1 || g_v3_turn_test == 2) {
+    int hw = g_v3_hw && g_v3_backend;
+    if (yaw8 || hw || g_v3_face >= 0 || g_v3_turn_test == 1 || g_v3_turn_test == 2) {
         int k = 0;
         for (int g = 0; g < ng && k < 31; g++) {
             group_t *G = &gr[g];
             if (G->x1 < 0 || G->pal < 0) continue;
-            if (!yaw8 && !G->leader && !g_v3_turn_test) continue;   /* camera facing north: only Ness may need turning */
+            if (!yaw8 && !hw && !G->leader && !g_v3_turn_test) continue;   /* camera facing north: only Ness may need turning */
             int e = entity_at(hofs + G->bx, vofs + G->by);
             if (e < 0) { if (g_v3_turn_test) V3_DEBUG("nomatch %d,%d box %dx%d\n", hofs + G->bx, vofs + G->by, G->x1 - G->x0 + 1, G->y1 - G->y0 + 1); continue; }
             int bw = G->rx1 - G->rx0 + 1, bh = G->ry1 - G->ry0 + 1;
@@ -1308,12 +1370,24 @@ static void overworld(int M, int lines)
                 uint32_t arr = (uint32_t)(g_wram[ENT_GFX_HIGH + e * 2]) << 16 | wram16(ENT_GFX_LOW + e * 2);
                 static const uint8_t m8[8] = { 0, 4, 1, 5, 2, 6, 3, 7 };
                 uint32_t pn = arr + m8[g_wram[ENT_DIRECTION + e * 2] & 7] * 4;
+                if (sprite == 208) { V3_DEBUG("all:"); for (int q = 0; q < 16; q++) V3_DEBUG(" %02x%02x", rom8(arr + q * 2 + 1), rom8(arr + q * 2)); V3_DEBUG("\n"); }
                 V3_DEBUG("F%u e%d sprite %d ok %d anim %d dir %d shown %04x ptrs %02x%02x %02x%02x\n", (unsigned)g_hw.frame, e, sprite, ok, wram16(ENT_ANIM_FRAME + e * 2), g_wram[ENT_DIRECTION + e * 2], wram16(ENT_SHOWN + e * 2), rom8(pn+1), rom8(pn), rom8(pn+3), rom8(pn+2));
             }
             if (ok) { ok_frame[e] = g_hw.frame; ok_sprite[e] = (uint16_t)sprite; }
             else if (!(ok_frame[e] && g_hw.frame - ok_frame[e] <= 8 && ok_sprite[e] == sprite)) continue;
             int frames = group_frames(sprite);
             if (frames < 8) continue;                                /* no pictures for the other sides */
+            if (hw && side_only(e)) {
+                /* a vehicle with only a side picture (the van, cars): the
+                 * GPU draws it as a box, its picture (facing right) on both
+                 * long sides, heading the way it drives */
+                if (turned_picture(e, 2, k, bw, bh, g_ppu.reg[0x01], 0)) {
+                    G->img = k++;
+                    G->vehicle = 1 + (g_wram[ENT_DIRECTION + e * 2] & 7);
+                }
+                continue;
+            }
+            if (!yaw8 && !G->leader && !g_v3_turn_test) continue;
             /* the side it shows: its direction on the map less the camera's
              * heading, to the nearest of its eight (or four: cars, vans)
              * pictures; near the middle between two it keeps the one it

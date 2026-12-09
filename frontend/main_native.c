@@ -51,6 +51,7 @@ extern uint8_t g_wram[0x20000];          /* the game's RAM (cpu65.h, included fu
 static int out_w = 1280, out_h = 720;
 static int sharp_factor = 3;
 static int perf_reset;
+static Uint64 hw_ticks[4];          /* GPU frames: drawing, the overlay, the GamePad, the flip */
 static int wide_wait;             /* widescreen just turned on: no wide frame drawn yet */
 
 static SDL_Window *win;
@@ -540,7 +541,10 @@ static int tex_over_w;
 static int present_hw3d(const uint16_t *px, int width)
 {
     static int fails, drawn;
+    Uint64 q0 = SDL_GetPerformanceCounter();
     SDL_Texture *world = gpu_v3_draw(&g_v3_scene, 4, g_settings.v3_smooth);
+    Uint64 q1 = SDL_GetPerformanceCounter();
+    hw_ticks[0] += q1 - q0;
     if (!world) {
         /* not drawn: the CPU draws the 3D view from now on (logged) */
         if (++fails == 3) { eb_log("gpu: the 3D view could not be drawn by the graphics chip; the CPU draws it this session"); gpu_failed = 1; }
@@ -555,20 +559,26 @@ static int present_hw3d(const uint16_t *px, int width)
         SDL_SetTextureScaleMode(tex_over, g_settings.smoothing == EB_SMOOTH_OFF ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
         tex_over_w = width;
     }
+    /* every 16-bit colour as RGBA, see-through clear: one table look-up a pixel */
+    static uint32_t *lut;
+    if (!lut && (lut = malloc(65536 * sizeof *lut)) != NULL)
+        for (uint32_t c = 0; c < 65536; c++) {
+            uint32_t r = c >> 11, g = (c >> 5) & 63, b = c & 31;
+            lut[c] = c == V3_SEE_THROUGH ? 0 : ((r << 3 | r >> 2) << 24) | ((g << 2 | g >> 4) << 16) | ((b << 3 | b >> 2) << 8) | 0xFF;
+        }
     void *pix; int pitch;
-    if (SDL_LockTexture(tex_over, NULL, &pix, &pitch) == 0) {
+    if (lut && SDL_LockTexture(tex_over, NULL, &pix, &pitch) == 0) {
         for (int y = 0; y < 224; y++) {
             uint32_t *o = (uint32_t *)((uint8_t *)pix + (size_t)y * pitch);
             const uint16_t *s = px + (size_t)y * width;
-            for (int x = 0; x < width; x++) {
-                uint16_t c = s[x];
-                if (c == V3_SEE_THROUGH) { o[x] = 0; continue; }
-                uint32_t r = c >> 11, g = (c >> 5) & 63, b = c & 31;
-                o[x] = ((r << 3 | r >> 2) << 24) | ((g << 2 | g >> 4) << 16) | ((b << 3 | b >> 2) << 8) | 0xFF;
+            for (int x = 0; x < width; x += 4) {
+                o[x] = lut[s[x]]; o[x + 1] = lut[s[x + 1]]; o[x + 2] = lut[s[x + 2]]; o[x + 3] = lut[s[x + 3]];
             }
         }
         SDL_UnlockTexture(tex_over);
     }
+    Uint64 q2 = SDL_GetPerformanceCounter();
+    hw_ticks[1] += q2 - q1;
 #ifndef __WIIU__
     SDL_GetRendererOutputSize(ren, &out_w, &out_h);
 #endif
@@ -582,7 +592,9 @@ static int present_hw3d(const uint16_t *px, int width)
         SDL_SetTextureAlphaMod(tex_scan, g_settings.scanlines == EB_SCAN_LIGHT ? 70 : 140);
         SDL_RenderCopy(ren, tex_scan, NULL, &dst);
     }
+    Uint64 q3 = SDL_GetPerformanceCounter();
     SDL_RenderPresent(ren);
+    hw_ticks[3] += SDL_GetPerformanceCounter() - q3;
     return 1;
 }
 
@@ -592,7 +604,9 @@ static void present(const uint16_t *px, int width)
     rumble_stop_check(0);
     if (ren_drc) {
         int flat = (g_settings.gamepad_view || hw3d_frame) && drc_px;   /* "Original 2D" while the TV shows 3D (always when the GPU draws it), or the town map */
+        Uint64 d0 = SDL_GetPerformanceCounter();
         present_drc(flat ? drc_px : px, flat ? drc_w : width);
+        if (hw3d_frame) hw_ticks[2] += SDL_GetPerformanceCounter() - d0;
     }
     if (hw3d_frame) {
         if (present_hw3d(px, width)) return;
@@ -1602,7 +1616,7 @@ void hw_frame_hook(void)
     present_ticks += SDL_GetPerformanceCounter() - p0;
 
     static Uint32 t30, t0;
-    if (perf_reset) { t30 = t0 = 0; perf_reset = 0; g_v3_ticks = 0; present_ticks = 0; }   /* time in the menu is not game time */
+    if (perf_reset) { t30 = t0 = 0; perf_reset = 0; g_v3_ticks = 0; present_ticks = 0; memset(hw_ticks, 0, sizeof hw_ticks); }   /* time in the menu is not game time */
     if ((g_hw.frame % 30) == 0) {
         Uint32 now = SDL_GetTicks();
         if (t30 && now > t30) fps_now = 30000.0 / (now - t30);
@@ -1618,8 +1632,10 @@ void hw_frame_hook(void)
             double f = (double)SDL_GetPerformanceFrequency() * 600.0 / 1000.0;
             if (g_v3_ticks) eb_log("perf: %.1f fps (a frame: 3D view %.1f ms, to the screens %.1f ms, of %.1f ms)", 600000.0 / (now - t0), g_v3_ticks / f, present_ticks / f, (now - t0) / 600.0);
             else eb_log("perf: %.1f fps (a frame: to the screens %.1f ms, of %.1f ms)", 600000.0 / (now - t0), present_ticks / f, (now - t0) / 600.0);
+            if (hw_ticks[0]) eb_log("perf: to the screens with the GPU: drawing %.1f ms, overlay %.1f ms, GamePad %.1f ms, flip %.1f ms",
+                                    hw_ticks[0] / f, hw_ticks[1] / f, hw_ticks[2] / f, hw_ticks[3] / f);
         }
-        if ((g_hw.frame % 600) == 0) { t0 = now; g_v3_ticks = 0; present_ticks = 0; }
+        if ((g_hw.frame % 600) == 0) { t0 = now; g_v3_ticks = 0; present_ticks = 0; memset(hw_ticks, 0, sizeof hw_ticks); }
     }
 }
 

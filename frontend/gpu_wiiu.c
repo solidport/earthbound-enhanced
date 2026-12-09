@@ -455,11 +455,11 @@ const v3backend *gpu_v3_backend(void *sdl_renderer)
     if (hw3d >= 0) return hw3d ? &be : NULL;
     hw3d = 0;
     if (!gpu_init(ren)) return NULL;
-    if (!make_tex(&t_world, V3_WORLD, V3_WORLD, GX2_SURFACE_FORMAT_UNORM_R5_G5_B5_A1, V3_WORLD_MIPS)) { eb_log("gpu: no memory for the world texture"); return NULL; }
+    if (!make_tex(&t_world, V3_WORLD, V3_WORLD, GX2_SURFACE_FORMAT_UNORM_R8_G8_B8_A8, V3_WORLD_MIPS)) { eb_log("gpu: no memory for the world texture"); return NULL; }
     for (int l = 0; l < V3_WORLD_MIPS; l++) {
         uint8_t *base = l == 0 ? t_world.surface.image : l == 1 ? t_world.surface.mipmaps
                       : (uint8_t *)t_world.surface.mipmaps + t_world.surface.mipLevelOffset[l - 1];
-        be.world[l] = (uint16_t *)base;
+        be.world[l] = (uint32_t *)base;
         be.world_pitch[l] = l == 0 ? (int)t_world.surface.pitch : ((V3_WORLD >> l) + 63) & ~63;
     }
     eb_log("gpu: world texture %ux%u, pitch %u, levels at +0, mipmaps %u bytes, offsets %u %u %u",

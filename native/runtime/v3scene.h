@@ -15,7 +15,7 @@ typedef struct { float x, y, z, u, v; uint8_t r, g, b, a; } v3vert;   /* 24 byte
 
 enum { V3T_WORLD, V3T_SPRITES, V3T_BLOB, V3T_COUNT };
 /* the world texture: the map around the camera, one texel per map pixel,
- * wrapping (texel = world position mod V3_WORLD), R5G5B5A1, mip levels */
+ * wrapping (texel = world position mod V3_WORLD), RGBA8 (0xRRGGBBAA), mip levels */
 #define V3_WORLD       1024
 #define V3_WORLD_MIPS  4
 #define V3_ATLAS       512                  /* sprite atlas, RGBA8, filled every frame */
@@ -51,7 +51,7 @@ typedef struct {
     void *(*alloc)(size_t size, size_t align);
     void (*free_later)(void *p);            /* freed once the GPU is surely done with it */
     void (*flush)(const void *p, size_t size);
-    uint16_t *world[V3_WORLD_MIPS];         /* the world texture's levels (level l: V3_WORLD >> l square) */
+    uint32_t *world[V3_WORLD_MIPS];         /* the world texture's levels (level l: V3_WORLD >> l square) */
     int world_pitch[V3_WORLD_MIPS];         /* in texels */
     uint32_t *(*atlas)(int *pitch);         /* this frame's sprite atlas (RGBA8, V3_ATLAS square) */
     v3vert *(*verts)(int *capacity);        /* this frame's buffer for vertices made every frame */

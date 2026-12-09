@@ -4,6 +4,26 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.6.5] - 2026-12-09
+### Fixed
+- **Colours all wrong with Renderer: GPU**: the world's picture was handed
+  to the graphics chip in a 16-bit layout it reads differently, so grass,
+  roads and walls came out in the wrong colours. It is now a 32-bit
+  picture (the same layout the people and the self-test already use).
+- **Vans and cars driving sideways (GPU)**: they only have a side picture
+  in the game, so a flat picture showed their side whichever way they
+  drove. With the GPU they are now solid boxes heading the way they
+  drive: their picture on both long sides, the ends and roof in the
+  vehicle's own colour.
+### Changed
+- **Renderer** is greyed out while View is Original: Original is the
+  game's own 2D picture (drawn by the CPU, as on the SNES, and scaled to
+  the screen by the GPU), so the setting only applies to the 3D views.
+- Faster GPU frames: the layer of text and windows over the 3D picture is
+  converted with a look-up table.
+- The log's perf line now also splits a GPU frame into drawing, overlay,
+  GamePad and flip, to find what still keeps it under 60 fps.
+
 ## [0.6.4] - 2026-12-09
 ### Fixed
 - **Renderer: GPU fell back to the CPU**: the GPU's picture texture was
