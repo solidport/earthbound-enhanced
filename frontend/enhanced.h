@@ -109,6 +109,9 @@ void eb_menu_open_ngplus(const char *slot1, const char *slot2, const char *slot3
 int  eb_menu_ngplus_slot(void);       /* 1..3, 0 not now, -1 not answered */
 /* whether Restart can also start a newly installed update (a full relaunch) */
 void eb_menu_set_can_relaunch(int yes);
+/* Advanced > Test the graphics chip / sound chip (Wii U): the hardware
+ * engine's tests */
+void eb_menu_set_hw_tests(int (*gpu)(char *out, size_t cap), int (*snd)(char *out, size_t cap));
 /* "Save when closing": possible now (walking freely), and the slot */
 void eb_menu_set_can_save(int yes, int slot);
 /* Draws the dimmed game picture plus the menu into out. */

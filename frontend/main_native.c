@@ -13,6 +13,8 @@
 #include "townmap.h"
 extern uint8_t g_wram[0x20000];          /* the game's RAM (cpu65.h, included further down) */
 #include "updater.h"
+#include "gpu.h"
+#include "hwsnd.h"
 #include "selfbuild.h"
 #include "selfupdate.h"
 #include "dsp.h"
@@ -64,6 +66,12 @@ static SDL_Texture *tex_scan;     /* scanline pattern */
  * to the TV window). */
 static SDL_Window *win_drc;
 static SDL_Renderer *ren_drc;
+/* Advanced > Test the graphics chip */
+static int gpu_test_from_menu(char *out, size_t cap)
+{
+    gpu_init(ren);
+    return gpu_self_test(out, cap);
+}
 static SDL_Texture *tex_drc, *tex_drc_wide;
 static SDL_Texture *tex_filt;      /* the picture after the pixel filter (made when first needed) */
 static int tex_filt_w, tex_filt_h;
@@ -1975,6 +1983,7 @@ static int engine_body(int argc, char **argv)
     lu_cleanup();
 #ifdef __WIIU__
     eb_menu_set_can_relaunch(SYSRelaunchTitle != NULL || lu_available());
+    eb_menu_set_hw_tests(gpu_test_from_menu, hwsnd_self_test);
 #endif
     make_textures();
     g_wide_margin = g_settings.picture_size == EB_SIZE_WIDE ? EB_WIDE_MARGIN : 0;

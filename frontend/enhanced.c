@@ -299,7 +299,7 @@ void eb_dim(uint16_t *px, size_t n)
 enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
 enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGGEAR, P_NGPLUS, P_UPDREADY, P_COUNT };
 enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE, A_RESTART, A_EXIT,
-       A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_GEAR_YES, A_GEAR_NO, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER, A_UPD_NOW };
+       A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_GEAR_YES, A_GEAR_NO, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER, A_UPD_NOW, A_GPU_TEST, A_SND_TEST };
 
 typedef struct {
     int kind;
@@ -363,6 +363,10 @@ static void refresh_update_lines(void)
 }
 
 void eb_menu_set_can_relaunch(int yes) { can_relaunch = yes; }
+static int (*gpu_test_fn)(char *out, size_t cap), (*snd_test_fn)(char *out, size_t cap);
+static char gpu_line[96] = "Draws a small 3D scene on the Wii U's graphics chip and checks it.";
+static char snd_line[96] = "Plays a short chime on the Wii U's sound chip, next to the game's sound.";
+void eb_menu_set_hw_tests(int (*gpu)(char *out, size_t cap), int (*snd)(char *out, size_t cap)) { gpu_test_fn = gpu; snd_test_fn = snd; }
 void eb_menu_set_can_save(int yes, int slot)
 {
     can_save = yes;
@@ -553,9 +557,17 @@ static void build_pages(void)
 #else
         { K_CHOICE, "Save logs to disk", &s->save_logs, 2, onoff_names, 0, "Keeps a record of what happened in the logs folder (under 4 MB), for bug reports." },
 #endif
+#ifdef __WIIU__
+        { K_ACTION, "Test the graphics chip", 0, 0, 0, A_GPU_TEST, gpu_line },
+        { K_ACTION, "Test the sound chip", 0, 0, 0, A_SND_TEST, snd_line },
+#endif
         { K_PAGE, "About", 0, 0, 0, P_ABOUT, "The version, and how to open this menu." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
+#ifdef __WIIU__
+    }, 6 };
+#else
     }, 4 };
+#endif
 
     p = &pages[P_GAMEINFO];
     *p = (page_t){ "Game Session", {
@@ -858,6 +870,12 @@ int eb_menu_update(uint16_t pad, int close_pressed)
             } else if (it->target == A_GEAR_YES || it->target == A_GEAR_NO) {
                 ng_gear = it->target == A_GEAR_YES;
                 active = 0; modal = 0;
+            } else if (it->target == A_GPU_TEST) {
+                if (gpu_test_fn) gpu_test_fn(gpu_line, sizeof gpu_line);
+                else snprintf(gpu_line, sizeof gpu_line, "Not available here.");
+            } else if (it->target == A_SND_TEST) {
+                if (snd_test_fn) snd_test_fn(snd_line, sizeof snd_line);
+                else snprintf(snd_line, sizeof snd_line, "Not available here.");
             } else if (it->target == A_UPD_NOW) {
                 request = can_relaunch ? EB_REQ_RESTART : EB_REQ_EXIT;
                 active = 0;
