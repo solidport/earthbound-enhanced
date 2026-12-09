@@ -75,8 +75,9 @@ Walking follows the view: the left stick at any angle, or the D-pad's eight
 ways, relative to where you look. The game itself only walks in eight
 directions, so a direction between two of them is walked by mixing the two
 in runs of a few frames, in the right proportion (a line drawn on a grid of
-pixels): Ness goes the way you aim. In first person Ness is not drawn; in
-third person, walls and people between the camera and Ness are left out.
+pixels): Ness goes the way you aim. In first person Ness and the party
+members following him are not drawn; in third person, walls and people
+between the camera and Ness are left out.
 
 **Turned characters.** The game draws each character facing its direction
 on the map (up is north). When the camera looks another way, characters

@@ -4,6 +4,21 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.5.9] - 2026-12-09
+### Fixed
+- **First person with a full party**: the party members following Ness
+  walk right behind the camera, so looking back filled the view with a
+  giant Paula, Jeff or Poo. They are left out in first person (people
+  you meet are still shown, also right in front of you to talk to).
+### Tested
+- A full party of four (Ness, Paula, Jeff, Poo, one of them knocked out)
+  in third and first person, at eight camera angles: in third person
+  every party member turns to the camera correctly and walks behind
+  Ness; long walks while turning and tilting, with memory and
+  undefined-behaviour checks on.
+- Long runs (20,000 frames) of third and first person in Twoson, Onett,
+  indoors and the cave with the same checks: no errors.
+
 ## [0.5.8] - 2026-12-09
 ### Changed
 - **Tilted is gone**: 3D view is now Original, Third person or First

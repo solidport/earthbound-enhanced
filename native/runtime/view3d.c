@@ -461,6 +461,20 @@ typedef struct { int bx, by, x0, y0, x1, y1; float depth, sx, sy, scale, ahead; 
 static uint8_t turn_img[32][TURN_IMG_MAX];             /* sprite colours (palette * 16 + colour), 0 = see-through */
 static int turn_w[32], turn_h[32];
 
+/* First person: the party members following Ness (GAME_STATE's
+ * party_entities, after the leader) walk right behind the camera, where
+ * they would fill the view when you look back; they are left out. */
+static int entity_at(int wx, int wy);
+static int party_follower(int wx, int wy)
+{
+    int e = entity_at(wx, wy);
+    if (e < 0) return 0;
+    int n = g_wram[0x97F5 + 174];                              /* party_count */
+    for (int i = 1; i < n && i < 6; i++)
+        if (wram16(0x97F5 + 162 + i * 2) == e) return 1;
+    return 0;
+}
+
 /* How many frame pointers a sprite group has (8: four directions, 16: all
  * eight), from where the next group starts in the ROM; 0 if unsure */
 #define SPRITE_GROUPS      464
@@ -988,6 +1002,7 @@ static void overworld(int M, int lines)
         float zc = a * cp + H * spch, yc = a * spch - H * cp;
         if (zc < 8.0f || a >= D1) continue;
         if (g_v3_mode == 2 && a < cm->back * 0.5f) continue;   /* third person: nobody between the camera and Ness */
+        if (g_v3_mode == 3 && party_follower(hofs + G->bx, vofs + G->by)) continue;   /* first person: the party walks behind you */
         G->depth = zc;
         G->ahead = a;
         G->scale = F / zc;
