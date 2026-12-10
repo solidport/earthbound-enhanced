@@ -336,11 +336,81 @@ static int w_indoors;
 static int inroom_tile(int tx, int ty);
 static int person_in_room(float wx, float wy);
 
+/* Rivers and lakes: the game marks water you can't cross as plain solid
+ * ground (no water bit), so collision alone can't tell a river from a
+ * cliff. Its tiles give it away: one plain tile of a single colour (a
+ * glint or two at most) repeated over a wide stretch of solid ground. Once
+ * per map epoch, outdoors, the solid tiles around the camera are counted by
+ * tile; a tile found 48 times or more whose picture is near enough one
+ * colour is taken as water, and solid tiles drawn with it lie flat. */
+static uint8_t liquid[1024];
+static int liquid_any;
+static uint32_t liquid_sig;
+static uint32_t liquid_epoch = 0xFFFFFFFFu;
+static const uint8_t *decoded(uint16_t e1, uint16_t e2);
+static int world_collision(int tx, int ty);
+static void liquid_scan(int cx, int cy)
+{
+    static uint16_t count[1024], sample[1024];
+    memset(count, 0, sizeof count);
+    memset(liquid, 0, sizeof liquid);
+    liquid_any = 0;
+    for (int ty = cy - 48; ty < cy + 48; ty++)
+        for (int tx = cx - 48; tx < cx + 48; tx++) {
+            int c = world_collision(tx, ty), ok;
+            if (c < 0 || !(c & 0x80) || (c & 0x08)) continue;
+            uint16_t e = world_entry(0, tx, ty, &ok);
+            if (!ok) continue;
+            int t = e & 0x3FF;
+            if (count[t] < 0xFFFF) count[t]++;
+            sample[t] = e;
+        }
+    uint8_t wcol[256];                             /* the water's colours */
+    memset(wcol, 0, sizeof wcol);
+    for (int t = 0; t < 1024; t++) {
+        if (count[t] < 48) continue;
+        const uint8_t *px = decoded(sample[t], 0);
+        int best = 0, bc = 0;
+        for (int k = 0; k < 64; k++) {
+            int n = 0;
+            for (int j = 0; j < 64; j++) n += px[j] == px[k];
+            if (n > best) { best = n; bc = px[k]; }
+            if (best >= 56) break;
+        }
+        /* water is blue or purple: more blue than green, and not much
+         * redder than blue (a plain beige or grey wall is not water) */
+        uint16_t c = g_ppu.cgram[bc & 0xFF];
+        int r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
+        if (best >= 56 && b > g + 2 && r <= b + 3) { liquid[t] = 1; liquid_any = 1; wcol[bc] = 1; }
+    }
+    /* its edges: solid tiles mostly in the water's own colour (the ripples
+     * along a bank), with the colour's other shades of a wave at most */
+    if (liquid_any)
+        for (int t = 0; t < 1024; t++) {
+            if (liquid[t] || count[t] < 3) continue;
+            const uint8_t *px = decoded(sample[t], 0);
+            int n = 0;
+            for (int k = 0; k < 64; k++) n += wcol[px[k]];
+            if (n >= 32) liquid[t] = 1;
+        }
+    uint32_t sig = 2166136261u;
+    for (int t = 0; t < 1024; t++) if (liquid[t]) sig = (sig ^ (uint32_t)t) * 16777619u;
+    liquid_sig = liquid_any ? sig : 0;
+}
+static int tile_liquid(int tx, int ty)
+{
+    if (!liquid_any || w_indoors) return 0;
+    int ok;
+    uint16_t e = world_entry(0, tx, ty, &ok);
+    return ok && liquid[e & 0x3FF];
+}
+
 static int coll_solid(int tx, int ty)
 {
     int c = world_collision(tx, ty);
     if (c < 0 || !(c & 0x80)) return 0;
     if (c & 0x08) return 0;                      /* water (shallow or deep): the ground, not a wall */
+    if (tile_liquid(tx, ty)) return 0;           /* a river the game marks solid */
     if (w_indoors && !inroom_tile(tx, ty)) return 0;
     return 1;
 }
@@ -525,6 +595,7 @@ static inline int wall_hard(int tx, int ty)
     return wrun[slot(tx, ty)] >= HARD_RUN;
 }
 int view3d_collision_at(int tx, int ty) { return world_collision(tx, ty); }
+int view3d_entry_at(int tx, int ty) { int ok; uint16_t e = world_entry(0, tx, ty, &ok); return ok ? e : -1; }   /* for tests: BG1's map entry */
 int view3d_wall_at(int tx, int ty, int *bot)       /* for tests, after a 3D frame */
 {
     return wall_at(tx, ty, bot);
@@ -1410,7 +1481,7 @@ static void scene_build(const scene_in *in)
     /* a chunk is built again when the map changes, and indoors where the
      * room changed (the walls depend on which tiles are in the room); it
      * used to be every frame indoors, which cost the Wii U 6 to 13 ms */
-    uint32_t stamp = chunk_stamp = in->indoors ? w_map ^ 0x9E3779B9u : w_map;
+    uint32_t stamp = chunk_stamp = (in->indoors ? w_map ^ 0x9E3779B9u : w_map) ^ liquid_sig;   /* (water found: built again) */
     {   /* a new map: for about a second its building is spread over frames */
         static uint32_t last_stamp_sb = 0xFFFFFFFFu;
         static int since = 1 << 20;
@@ -1821,6 +1892,10 @@ static void overworld(int M, int lines)
         if (!w_epoch) w_epoch = 0x80000000u;
         if (sig != last_sig) w_map++;               /* another map: the GPU's walls are built again */
         if (sig != last_sig || tframe - last_bump >= 64) { w_epoch++; last_sig = sig; last_bump = tframe; }
+        if (!g_wide_indoors && w_epoch != liquid_epoch) {   /* (every 64 frames, or another map) */
+            liquid_epoch = w_epoch;
+            liquid_scan((int)tx >> 3, (int)ty >> 3);
+        }
     }
     tw_x0 = ((int)tx >> 3) - TW / 2;
     tw_y0 = ((int)ty >> 3) - TW / 2;

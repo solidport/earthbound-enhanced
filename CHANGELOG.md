@@ -4,6 +4,13 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.8.9] - 2026-12-11
+### Fixed
+- **3D: rivers lie flat.** Rivers and lakes you can't cross (Peaceful Rest
+  Valley's, Twoson's) stood up like tall buildings. They now stay on the
+  ground, ripples along the banks included, while cliffs and buildings
+  beside them still stand.
+
 ## [0.8.8] - 2026-12-11
 ### Fixed
 - **Faster boss battles and other 4:3 screens.** Some boss fights (Burglin

@@ -66,7 +66,11 @@ scenes stay exactly as they are.
   between: only tiles reachable from the camera's tile without crossing a
   blank tile are drawn, and only the people standing on them.
 - **Water** (collision bit 0x08) is ground: never a wall, and never stood up
-  as walk-behind art.
+  as walk-behind art. Water you can't cross is marked plain solid by the
+  game; outdoors, a solid tile seen 48 times or more around the camera
+  whose picture is one blue or purple colour (56 of its 64 pixels) is
+  taken as water, and so are solid tiles at least half in that colour (the
+  ripples along a bank). They lie flat. Looked at again every 64 frames.
 - **Doors.** A new map's world texture is filled 16 rows a frame from the
   camera's row outwards, and its wall chunks near the camera at once, the
   others 10 a frame; a chunk not built for the new map yet is not drawn.

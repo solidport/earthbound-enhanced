@@ -12,3 +12,9 @@ and then connect to the host directly. Nothing else goes through it.
    That address goes into the game as the default `lobby_url`.
 
 It runs on the free plan (one Durable Object holds the list in memory).
+
+## Or from GitHub
+
+The `lobby` workflow deploys it: add the repository secrets
+`CLOUDFLARE_API_TOKEN` (made from Cloudflare's "Edit Cloudflare Workers"
+token template) and `CLOUDFLARE_ACCOUNT_ID`, then run the workflow.

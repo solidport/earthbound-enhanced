@@ -493,6 +493,43 @@ void hw_frame_hook(void)
             }
         }
     }
+    if (getenv("EB_MAPDUMP") && g_hw.frame == (unsigned)atoi(getenv("EB_MAPDUMP"))) {
+        /* 96x96 tiles around the camera: BG1 entry and collision, for analysis */
+        extern int view3d_entry_at(int tx, int ty), view3d_collision_at(int tx, int ty);
+        int cx = (g_wram[0x97F5 + 130] | g_wram[0x97F5 + 131] << 8) >> 3, cy = (g_wram[0x97F5 + 134] | g_wram[0x97F5 + 135] << 8) >> 3;
+        FILE *f = fopen(getenv("EB_MAPDUMP_OUT"), "w");
+        if (f) {
+            fprintf(f, "%d %d\n", cx - 48, cy - 48);
+            for (int ty = cy - 48; ty < cy + 48; ty++) {
+                for (int tx = cx - 48; tx < cx + 48; tx++) fprintf(f, "%d:%d ", view3d_entry_at(tx, ty), view3d_collision_at(tx, ty));
+                fprintf(f, "\n");
+            }
+            fclose(f);
+        }
+    }
+    if (getenv("EB_CGDIFF")) {
+        /* which BG colours changed since the frame named (palette animation) */
+        static uint16_t snap[256];
+        unsigned f0 = (unsigned)atoi(getenv("EB_CGDIFF"));
+        if (g_hw.frame == f0) memcpy(snap, g_ppu.cgram, sizeof snap);
+        else if (g_hw.frame > f0 && (g_hw.frame - f0) % 20 == 0 && g_hw.frame - f0 <= 100) {
+            fprintf(stderr, "cgdiff F%u:", g_hw.frame);
+            for (int i = 0; i < 128; i++) if (snap[i] != g_ppu.cgram[i]) fprintf(stderr, " %d", i);
+            fprintf(stderr, "\n");
+        }
+    }
+    if (getenv("EB_VRAMDIFF")) {
+        /* which 8x8 tiles' graphics changed since the frame named (animated tiles) */
+        static uint16_t snap[0x8000];
+        unsigned f0 = (unsigned)atoi(getenv("EB_VRAMDIFF"));
+        if (g_hw.frame == f0) memcpy(snap, g_ppu.vram, sizeof snap);
+        else if (g_hw.frame > f0 && (g_hw.frame - f0) % 10 == 0 && g_hw.frame - f0 <= 60) {
+            int n = 0, first = -1;
+            for (int a = 0; a < 0x8000; a++) if (snap[a] != g_ppu.vram[a]) { n++; if (first < 0) first = a; }
+            fprintf(stderr, "vramdiff F%u: %d words changed since F%u, first at %04X (obsel %02X bg12nba %02X sc %02X %02X %02X)\n", g_hw.frame, n, f0, first,
+                    g_ppu.reg[0x01], g_ppu.reg[0x0B], g_ppu.reg[0x07], g_ppu.reg[0x08], g_ppu.reg[0x09]);
+        }
+    }
     if (getenv("EB_FRAMEPROF")) {                /* per frame: the 2D lines and the 3D view, in ms */
         static uint64_t last_ppu, last_v3;
         fprintf(stderr, "fp %u %.3f %.3f\n", g_hw.frame, (double)(g_ppu_ticks - g_v3_ticks - last_ppu) / 1e6, (double)(g_v3_ticks - last_v3) / 1e6);
