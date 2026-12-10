@@ -70,6 +70,8 @@ scenes stay exactly as they are.
 - **Doors.** A new map's world texture is filled 16 rows a frame from the
   camera's row outwards, and its wall chunks near the camera at once, the
   others 10 a frame; a chunk not built for the new map yet is not drawn.
+  For a second after a new map, its palette coming in and its rooms being
+  found are spread the same way.
 - **Smooth distance.** Where a screen pixel covers more than about one map
   pixel (far away), the ground is sampled four times a pixel (a half pixel
   across and a half row down) and averaged, so it does not shimmer.

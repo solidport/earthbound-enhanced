@@ -1919,7 +1919,19 @@ void hw_frame_hook(void)
 #endif
 
     static Uint32 t30, t0;
-    if (perf_reset) { t30 = t0 = 0; perf_reset = 0; g_v3_ticks = 0; present_ticks = 0; memset(hw_ticks, 0, sizeof hw_ticks); g_ppu_ticks = 0; }   /* time in the menu is not game time */
+    /* the slowest frame in each 10 seconds, and how many missed their turn */
+    static Uint64 frame_t, worst;
+    static int slow;
+    {
+        Uint64 tn = SDL_GetPerformanceCounter();
+        if (frame_t && !perf_reset) {
+            Uint64 d = tn - frame_t;
+            if (d > worst) worst = d;
+            if (d > SDL_GetPerformanceFrequency() / 55) slow++;
+        }
+        frame_t = tn;
+    }
+    if (perf_reset) { t30 = t0 = 0; perf_reset = 0; g_v3_ticks = 0; present_ticks = 0; memset(hw_ticks, 0, sizeof hw_ticks); g_ppu_ticks = 0; g_spc_ticks = 0; worst = 0; slow = 0; }   /* time in the menu is not game time */
     if ((g_hw.frame % 30) == 0) {
         Uint32 now = SDL_GetTicks();
         if (t30 && now > t30) fps_now = 30000.0 / (now - t30);
@@ -1935,11 +1947,12 @@ void hw_frame_hook(void)
             double f = (double)SDL_GetPerformanceFrequency() * 600.0 / 1000.0;
             if (g_v3_ticks) eb_log("perf: %.1f fps (a frame: 3D view %.1f ms, to the screens %.1f ms, of %.1f ms)", 600000.0 / (now - t0), g_v3_ticks / f, present_ticks / f, (now - t0) / 600.0);
             else eb_log("perf: %.1f fps (a frame: to the screens %.1f ms, of %.1f ms)", 600000.0 / (now - t0), present_ticks / f, (now - t0) / 600.0);
-            eb_log("perf: the 2D picture %.1f ms a frame", g_ppu_ticks / f);
+            eb_log("perf: the 2D picture %.1f ms a frame, the sound chip %.1f ms; slowest frame %.1f ms, %d frames slower than 55 fps",
+                   g_ppu_ticks / f, g_spc_ticks / f, worst * 1000.0 / (double)SDL_GetPerformanceFrequency(), slow);
             if (hw_ticks[0]) eb_log("perf: to the screens with the GPU: drawing %.1f ms, overlay %.1f ms, GamePad %.1f ms, flip %.1f ms",
                                     hw_ticks[0] / f, hw_ticks[1] / f, hw_ticks[2] / f, hw_ticks[3] / f);
         }
-        if ((g_hw.frame % 600) == 0) { t0 = now; g_v3_ticks = 0; present_ticks = 0; memset(hw_ticks, 0, sizeof hw_ticks); g_ppu_ticks = 0; }
+        if ((g_hw.frame % 600) == 0) { t0 = now; g_v3_ticks = 0; present_ticks = 0; memset(hw_ticks, 0, sizeof hw_ticks); g_ppu_ticks = 0; g_spc_ticks = 0; worst = 0; slow = 0; }
     }
 }
 
@@ -2046,25 +2059,45 @@ static float v_atan2(float y, float x)
     return y < 0 ? -r : r;
 }
 
-/* the right stick (or , . and PgUp PgDn on a keyboard), -1..1 each way,
- * with a dead zone and a gentle curve for fine aiming */
+/* square root without the maths library (launcher 3 has none) */
+static float v_sqrt(float v)
+{
+    if (v <= 0) return 0;
+    float r = v > 1 ? v : 1;
+    for (int i = 0; i < 12; i++) r = 0.5f * (r + v / r);
+    return r;
+}
+
+/* the right stick (or , . and PgUp PgDn on a keyboard), -1..1 each way.
+ * A round dead zone, with the stick's travel past it used in full (no jump
+ * at its edge); pushes that are mostly sideways turn only and mostly up or
+ * down tilt only, so turning doesn't tilt the view by accident; and a
+ * gentle curve: small pushes for fine aiming, a full push turns fast */
 static void view3d_look_input(float *turn, float *tilt)
 {
     float tx = 0, ty = 0;
+    const float DZ = 0.16f;
     for (int i = 0; i < MAX_PADS; i++) {
         if (!pads[i]) continue;
         float x = SDL_GameControllerGetAxis(pads[i], SDL_CONTROLLER_AXIS_RIGHTX) / 32767.0f;
         float y = SDL_GameControllerGetAxis(pads[i], SDL_CONTROLLER_AXIS_RIGHTY) / 32767.0f;
-        if (x * x + y * y < 0.2f * 0.2f) continue;             /* dead zone */
+        float m = v_sqrt(x * x + y * y);
+        if (m < DZ) continue;                                    /* dead zone */
+        float k = (m > 1 ? 1 : m - DZ) / (1 - DZ) / m;
+        x *= k; y *= k;
+        float ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
+        if (ay < ax * 0.5f) y = 0;                               /* mostly sideways: turn only */
+        else if (ax < ay * 0.5f) x = 0;                          /* mostly up or down: tilt only */
         tx = x; ty = y;
     }
-    const Uint8 *k = SDL_GetKeyboardState(NULL);
-    if (k[SDL_SCANCODE_COMMA]) tx = -1;
-    if (k[SDL_SCANCODE_PERIOD]) tx = 1;
-    if (k[SDL_SCANCODE_PAGEUP]) ty = -1;
-    if (k[SDL_SCANCODE_PAGEDOWN]) ty = 1;
-    *turn = tx * (tx < 0 ? -tx : tx);                            /* squared, keeping the sign */
-    *tilt = ty * (ty < 0 ? -ty : ty);
+    const Uint8 *kb = SDL_GetKeyboardState(NULL);
+    if (kb[SDL_SCANCODE_COMMA]) tx = -1;
+    if (kb[SDL_SCANCODE_PERIOD]) tx = 1;
+    if (kb[SDL_SCANCODE_PAGEUP]) ty = -1;
+    if (kb[SDL_SCANCODE_PAGEDOWN]) ty = 1;
+    float ax = tx < 0 ? -tx : tx, ay = ty < 0 ? -ty : ty;
+    *turn = tx * (0.35f + 0.65f * ax);                           /* between straight and squared */
+    *tilt = ty * (0.35f + 0.65f * ay);
 }
 
 /* Third and first person look around freely: the right stick turns the view
@@ -2118,8 +2151,8 @@ static uint16_t view3d_input(uint16_t pad)
     if (walking) {
         float tilt;
         view3d_look_input(&turn, &tilt);
-        yaw += turn * 0.055f;                                   /* full stick: about half a turn a second */
-        pitch += tilt * 0.025f;
+        yaw += turn * 0.075f;                                   /* full stick: about 0.7 of a turn a second */
+        pitch += tilt * 0.022f;
         float up = first ? -0.45f : -0.30f, down = first ? 0.60f : 0.40f;   /* first person: 15 up, 45 down */
         if (pitch < up) pitch = up;
         if (pitch > down) pitch = down;

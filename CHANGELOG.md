@@ -4,6 +4,20 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.8.7] - 2026-12-11
+### Fixed
+- **3D: smoother doors indoors too.** Going into or out of a big building
+  (the Twoson mall, say), the new place's ground, palette and walls were
+  still built in one go. They're now built over the first frames of the
+  fade, nearest first, outdoors and indoors.
+- **Right stick camera.** The camera now moves smoothly from the moment you
+  push: the stick's whole travel past its dead zone is used, a sideways push
+  turns without tilting the view, and a full push turns faster.
+
+### Changed
+- The log's `perf:` lines now also give the sound chip's time and the
+  slowest frame of each 10 seconds, to find slowdowns in battles.
+
 ## [0.8.6] - 2026-12-11
 ### Fixed
 - **3D: no more flashes of the 2D picture.** Going through doors and in a

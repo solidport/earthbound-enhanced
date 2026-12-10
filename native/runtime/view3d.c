@@ -1029,6 +1029,7 @@ static void wt_write(int tx, int ty, int n, const uint8_t *p, int ak, int inroom
 }
 
 static int akey_valid(uint32_t e);
+static int g_v3_recent_load;                    /* a new map in the last second: its building is spread out */
 #define WT_ROWS 16                             /* rows of the world texture looked at a frame after a door */
 static void world_texture(const scene_in *in)
 {
@@ -1068,8 +1069,14 @@ static void world_texture(const scene_in *in)
     static int npend;
     int load = last_x0 == (1 << 30) || last_stamp != (int)chunk_stamp
            || tw_x0 - last_x0 > 8 || last_x0 - tw_x0 > 8 || tw_y0 - last_y0 > 8 || last_y0 - tw_y0 > 8;
+    static int since_load = 1 << 20;            /* frames since a new map */
+    since_load = load ? 0 : since_load + 1;
     if (load) { memset(pend, 1, sizeof pend); npend = TW; }
     int all = pal_changed;
+    if (all && since_load < 60) {
+        /* the new map's palette coming in (a door's fade): spread too */
+        memset(pend, 1, sizeof pend); npend = TW; all = 0;
+    }
     if (all) { memset(pend, 0, sizeof pend); npend = 0; }
     uint8_t pick[TW];
     memset(pick, 0, sizeof pick);
@@ -1404,6 +1411,13 @@ static void scene_build(const scene_in *in)
      * room changed (the walls depend on which tiles are in the room); it
      * used to be every frame indoors, which cost the Wii U 6 to 13 ms */
     uint32_t stamp = chunk_stamp = in->indoors ? w_map ^ 0x9E3779B9u : w_map;
+    {   /* a new map: for about a second its building is spread over frames */
+        static uint32_t last_stamp_sb = 0xFFFFFFFFu;
+        static int since = 1 << 20;
+        since = stamp != last_stamp_sb ? 0 : since + 1;
+        last_stamp_sb = stamp;
+        g_v3_recent_load = since < 60;
+    }
     chunk_pal = in->pal;
     int rdirty = in->indoors && rd_x0 != 1 << 30;
     /* a chunk at the window's edge (half a screen's width and more beyond
@@ -1428,11 +1442,11 @@ static void scene_build(const scene_in *in)
         /* a new map (a door): the chunks near the camera at once, the
          * rest a few a frame (MAP_BUDGET), nearest first by rotation; one
          * not built yet for this map is not drawn */
-        if (need && !roomed && (i < NCH / 2 - 1 || i > NCH / 2 + 2 || j < NCH / 2 - 1 || j > NCH / 2 + 2)) {
+        if (need && (!roomed || g_v3_recent_load) && (i < NCH / 2 - 1 || i > NCH / 2 + 2 || j < NCH / 2 - 1 || j > NCH / 2 + 2)) {
             if (map_budget > 0) map_budget--;
             else need = 0;
         }
-        if (!need && (partial || c->partial)) {
+        if (!need && c->stamp == stamp && c->built && (partial || c->partial)) {   /* (one waiting its turn for a new map: not here) */
             int lag = edge_lag(cx, cy, c->ox, c->oy);
             need = lag >= EDGE_LAG_MAX || (lag >= EDGE_LAG && budget > 0 && budget--);
         }

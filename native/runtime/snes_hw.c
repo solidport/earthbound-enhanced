@@ -247,10 +247,13 @@ enum { APU_IPL, APU_UPLOAD, APU_DRIVER };
 #define SPC_PER_CPU_DEN LINE_CYCLES
 uint64_t g_cycle_base;                /* CPU cycles before the last rebase */
 
+uint64_t g_spc_ticks;                 /* time spent running the sound chip (perf log) */
 static void apu_sync(void)
 {
     uint64_t cpu_total = g_cycle_base + g_cycles;
+    uint64_t c0 = g_v3_clock ? g_v3_clock() : 0;
     spc_run_until(cpu_total * SPC_PER_CPU_NUM / SPC_PER_CPU_DEN);
+    if (g_v3_clock) g_spc_ticks += g_v3_clock() - c0;
 }
 
 void hw_apu_enter_ipl(void)

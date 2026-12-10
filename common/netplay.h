@@ -15,7 +15,7 @@
 #include <stdint.h>
 
 #define NP_PORT        52525
-#define NP_PROTO       2
+#define NP_PROTO       3
 #define NP_MAX_PLAYERS 16
 #define NP_NAME_MAX    16      /* player and game names, without the NUL */
 #define NP_CHAT_MAX    80      /* one chat line */
@@ -48,10 +48,14 @@ typedef struct {
     int      is_you;
 } np_player_t;
 
+enum { NP_LINE_CHAT, NP_LINE_GAME, NP_LINE_WHISPER, NP_LINE_NOTE };
 typedef struct {
     uint8_t from;              /* player id, or 0xFF for game messages */
+    uint8_t kind;              /* NP_LINE_*: said to all, the game's own, said to you alone (or by you), news */
     char    text[NP_CHAT_MAX + NP_NAME_MAX + 32];
 } np_chat_t;
+
+#define NP_TRADE_MAX 200       /* one trade message (the frontend's own format) */
 
 typedef struct {
     uint32_t ip;
@@ -93,6 +97,15 @@ int   np_players(const np_t *np, np_player_t *out, int max);
 int   np_chat(np_t *np, const char *text);
 /* Next line for the chat log (chat and game messages). Returns 1 or 0. */
 int   np_chat_next(np_t *np, np_chat_t *out);
+/* say something to one player only (their id); 0 if sent */
+int   np_whisper(np_t *np, int to, const char *text);
+/* news everyone sees as a line of its own (someone found something) */
+int   np_note(np_t *np, const char *text);
+/* trading: a message to one player, and the next one that came for you */
+int   np_trade_send(np_t *np, int to, const uint8_t *data, int len);
+int   np_trade_next(np_t *np, int *from, uint8_t *data, int *len);
+/* the game's name (what the host called it) */
+const char *np_game_name(const np_t *np);
 
 /* LAN games: start looking (target 0 = broadcast on the network; port 0 =
  * NP_PORT), list what answers. */

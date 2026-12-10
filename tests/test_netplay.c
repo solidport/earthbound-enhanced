@@ -235,6 +235,53 @@ static void test_junk(void)
     np_destroy(host); np_destroy(a);
 }
 
+/* whispers reach one player only; news reaches all; trades go to one;
+ * joiners learn the game's name */
+static void test_private(void)
+{
+    np_t *host = np_create("0.9.0"), *ann = np_create("0.9.0"), *bob = np_create("0.9.0");
+    np_t *all[] = { host, ann, bob };
+    char log[4096];
+    np_host(host, port, "Ness", "", 4);
+    np_join(ann, LOCAL, port, "Ann");
+    run(all, 3, 300);
+    np_join(bob, LOCAL, port, "Bob");
+    run(all, 3, 300);
+    CHECK(!strcmp(np_game_name(bob), "Ness's game"), "bob's game name: %s", np_game_name(bob));
+    drain(host, log, sizeof log); drain(ann, log, sizeof log); drain(bob, log, sizeof log);
+    CHECK(np_whisper(ann, 2, "psst bob") == 0, "ann whispers to bob");
+    CHECK(np_whisper(ann, 1, "to myself") != 0, "not to yourself");
+    run(all, 3, 200);
+    drain(bob, log, sizeof log);
+    CHECK(!strcmp(log, "Ann (to you): psst bob|"), "bob: %s", log);
+    drain(host, log, sizeof log);
+    CHECK(!strcmp(log, ""), "the host doesn't see it: %s", log);
+    drain(ann, log, sizeof log);
+    CHECK(!strcmp(log, "(to Bob) psst bob|"), "ann's own: %s", log);
+    CHECK(np_whisper(bob, 0, "hi host") == 0, "bob whispers to the host");
+    run(all, 3, 200);
+    drain(host, log, sizeof log);
+    CHECK(!strcmp(log, "Bob (to you): hi host|"), "host: %s", log);
+    drain(ann, log, sizeof log);
+    CHECK(!strcmp(log, ""), "ann doesn't see it: %s", log);
+    CHECK(np_note(bob, "Bob found a Sword of Kings!") == 0, "note");
+    run(all, 3, 200);
+    drain(ann, log, sizeof log);
+    CHECK(!strcmp(log, "Bob found a Sword of Kings!|"), "ann: %s", log);
+    drain(host, log, sizeof log);
+    CHECK(!strcmp(log, "Bob found a Sword of Kings!|"), "host: %s", log);
+    uint8_t t[3] = { 1, 2, 3 }, got[NP_TRADE_MAX];
+    int from = -1, n = 0;
+    CHECK(np_trade_send(ann, 2, t, 3) == 0, "trade sent");
+    run(all, 3, 200);
+    CHECK(!np_trade_next(host, &from, got, &n), "the host gets nothing");
+    CHECK(np_trade_next(bob, &from, got, &n) && from == 1 && n == 3 && got[2] == 3, "bob gets ann's trade");
+    CHECK(np_trade_send(host, 1, t, 2) == 0, "host trades with ann");
+    run(all, 3, 200);
+    CHECK(np_trade_next(ann, &from, got, &n) && from == 0 && n == 2, "ann gets the host's");
+    np_destroy(host); np_destroy(ann); np_destroy(bob);
+}
+
 /* a full game: the host and 15 others see each other; a 17th is refused */
 static void test_sixteen(void)
 {
@@ -274,6 +321,7 @@ int main(void)
     test_lan();
     test_junk();
     test_sixteen();
+    test_private();
     if (fails) { printf("%d failed\n", fails); return 1; }
     printf("netplay: all passed\n");
     return 0;

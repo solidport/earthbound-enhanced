@@ -84,6 +84,7 @@ extern float g_v3_cam_back;            /* third person: how far behind Ness the 
 extern uint64_t (*g_v3_clock)(void);   /* set by the frontend: a fine clock, to time the 3D view */
 extern uint64_t g_v3_ticks;            /* clock ticks spent drawing the 3D view */
 extern uint64_t g_ppu_ticks;
+extern uint64_t g_spc_ticks;             /* the sound chip */
 extern int g_v3_math_why;
 extern uint32_t g_v3_fx[];             /* see view3d.c */
 extern uint8_t g_v3_fxrow[224];

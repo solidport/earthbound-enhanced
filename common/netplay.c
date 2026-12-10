@@ -42,7 +42,8 @@
 #define LAN_EXPIRE_MS     4000
 
 enum { P_LAN_QUERY = 1, P_LAN_INFO, P_CONNECT, P_ACCEPT, P_REJECT, P_DATA, P_BYE };
-enum { M_PRESENCE = 1, M_PING, M_PONG, M_PINGS, M_CHAT = 0x80 | 1, M_JOINED = 0x80 | 2, M_LEFT = 0x80 | 3 };
+enum { M_PRESENCE = 1, M_PING, M_PONG, M_PINGS, M_CHAT = 0x80 | 1, M_JOINED = 0x80 | 2, M_LEFT = 0x80 | 3,
+       M_WHISPER = 0x80 | 4, M_NOTE = 0x80 | 5, M_TRADE = 0x80 | 6 };
 #define M_RELIABLE 0x80
 enum { R_VERSION = 1, R_FULL, R_CLOSED };
 enum { LEFT_QUIT = 0, LEFT_TIMEOUT = 1, LEFT_SLOW = 2 };
@@ -96,6 +97,8 @@ struct np {
     uint16_t join_port;
     np_chat_t chat[CHATQ];
     int      chat_head, chat_count;
+    struct { uint8_t from, len; uint8_t data[NP_TRADE_MAX]; } trade[8];
+    int      trade_head, trade_count;
     int      lan_sock;
     uint32_t lan_target, lan_nonce, lan_last_query;
     uint16_t lan_port;
@@ -156,14 +159,19 @@ static uint32_t rnd(np_t *np)
 static int s16(uint16_t a, uint16_t b) { return (int16_t)(uint16_t)(a - b); }
 
 /* ---- chat log ------------------------------------------------------------- */
-static void log_line(np_t *np, uint8_t from, const char *fmt, const char *a, const char *b)
+static void log_kind(np_t *np, uint8_t from, int kind, const char *fmt, const char *a, const char *b)
 {
     if (np->chat_count == CHATQ) { np->chat_head = (np->chat_head + 1) % CHATQ; np->chat_count--; }
     np_chat_t *c = &np->chat[(np->chat_head + np->chat_count++) % CHATQ];
     c->from = from;
+    c->kind = (uint8_t)kind;
     char t[sizeof c->text];                     /* (a may be a name kept in np) */
     snprintf(t, sizeof t, fmt, a ? a : "", b ? b : "");
     memcpy(c->text, t, sizeof t);
+}
+static void log_line(np_t *np, uint8_t from, const char *fmt, const char *a, const char *b)
+{
+    log_kind(np, from, from == 0xFF ? NP_LINE_GAME : NP_LINE_CHAT, fmt, a, b);
 }
 
 static const char *pname(np_t *np, int id)
@@ -305,6 +313,69 @@ static void on_msg(np_t *np, conn_t *c, uint8_t kind, const uint8_t *d, int len)
         log_line(np, (uint8_t)from, "%s: %s", pname(np, from), text);
         break;
     }
+    case M_WHISPER: {
+        unsigned from = r8(&r), to = r8(&r);
+        char raw[256], text[NP_CHAT_MAX + 1];
+        int n = len - 2;
+        if (r.bad || n <= 0 || from >= NP_MAX_PLAYERS || to >= NP_MAX_PLAYERS) return;
+        memcpy(raw, d + 2, n);
+        raw[n] = 0;
+        clean(text, raw, NP_CHAT_MAX);
+        if (!text[0]) return;
+        if (np->is_host) {
+            if (from != c->id) return;
+            if (to != np->my_id) {                       /* for someone else: on to them alone */
+                if (!np->conn[to].used) return;
+                uint8_t b[2 + NP_CHAT_MAX];
+                b[0] = (uint8_t)from; b[1] = (uint8_t)to;
+                int tl = (int)strlen(text);
+                memcpy(b + 2, text, tl);
+                if (queue(&np->conn[to], M_WHISPER, b, 2 + tl) != 0) drop_conn(np, to, LEFT_SLOW);
+                return;
+            }
+        } else if (to != np->my_id) return;
+        log_kind(np, (uint8_t)from, NP_LINE_WHISPER, "%s (to you): %s", pname(np, from), text);
+        break;
+    }
+    case M_NOTE: {
+        unsigned from = r8(&r);
+        char raw[256], text[NP_CHAT_MAX + 1];
+        int n = len - 1;
+        if (r.bad || n <= 0 || from >= NP_MAX_PLAYERS) return;
+        memcpy(raw, d + 1, n);
+        raw[n] = 0;
+        clean(text, raw, NP_CHAT_MAX);
+        if (!text[0]) return;
+        if (np->is_host) {
+            if (from != c->id) return;
+            uint8_t b[1 + NP_CHAT_MAX];
+            b[0] = (uint8_t)from;
+            int tl = (int)strlen(text);
+            memcpy(b + 1, text, tl);
+            queue_all(np, c->id, M_NOTE, b, 1 + tl);
+        }
+        log_kind(np, (uint8_t)from, NP_LINE_NOTE, "%s%s", text, "");
+        break;
+    }
+    case M_TRADE: {
+        unsigned from = r8(&r), to = r8(&r);
+        int n = len - 2;
+        if (r.bad || n <= 0 || n > NP_TRADE_MAX || from >= NP_MAX_PLAYERS || to >= NP_MAX_PLAYERS) return;
+        if (np->is_host) {
+            if (from != c->id) return;
+            if (to != np->my_id) {
+                if (!np->conn[to].used) return;
+                if (queue(&np->conn[to], M_TRADE, d, len) != 0) drop_conn(np, to, LEFT_SLOW);
+                return;
+            }
+        } else if (to != np->my_id) return;
+        if (np->trade_count == 8) { np->trade_head = (np->trade_head + 1) % 8; np->trade_count--; }
+        int k = (np->trade_head + np->trade_count++) % 8;
+        np->trade[k].from = (uint8_t)from;
+        np->trade[k].len = (uint8_t)n;
+        memcpy(np->trade[k].data, d + 2, n);
+        break;
+    }
     case M_JOINED: {
         if (np->is_host) return;
         unsigned id = r8(&r), is_new = r8(&r);
@@ -415,7 +486,7 @@ static void host_on_connect(np_t *np, uint32_t ip, uint16_t port, rb_t *r)
         log_line(np, 0xFF, "%s joined the game.%s", pl->name, "");
     }
     head(&w, buf, P_ACCEPT);
-    w32(&w, token); w32(&w, np->session); w8(&w, id);
+    w32(&w, token); w32(&w, np->session); w8(&w, id); wstr(&w, np->game_name, NP_NAME_MAX);
     send_to(np, np->sock, ip, port, &w);
 }
 
@@ -470,6 +541,9 @@ static void on_packet(np_t *np, const uint8_t *buf, int n, uint32_t ip, uint16_t
         uint32_t session = r32(&r);
         unsigned id = r8(&r);
         if (r.bad || id == 0 || id >= NP_MAX_PLAYERS) return;
+        {   char gn[NP_NAME_MAX + 1];
+            rstr(&r, gn, NP_NAME_MAX);
+            if (!r.bad) clean(np->game_name, gn, NP_NAME_MAX); }
         np->session = session;
         np->my_id = (uint8_t)id;
         reset_conn(&np->conn[0], ip, port, 0, np->token, np->now);
@@ -830,6 +904,64 @@ int np_chat(np_t *np, const char *text)
     log_line(np, np->my_id, "%s: %s", np->my_name, t);
     return 0;
 }
+
+int np_whisper(np_t *np, int to, const char *text)
+{
+    if (np->state != NP_HOSTING && np->state != NP_CONNECTED) return -1;
+    if (to < 0 || to >= NP_MAX_PLAYERS || to == np->my_id || !np->pl[to].used) return -1;
+    char t[NP_CHAT_MAX + 1];
+    clean(t, text, NP_CHAT_MAX);
+    if (!t[0]) return -1;
+    uint8_t b[2 + NP_CHAT_MAX];
+    b[0] = np->my_id; b[1] = (uint8_t)to;
+    int tl = (int)strlen(t);
+    memcpy(b + 2, t, tl);
+    conn_t *c = np->is_host ? &np->conn[to] : &np->conn[0];
+    if (queue(c, M_WHISPER, b, 2 + tl) != 0) return -1;
+    log_kind(np, np->my_id, NP_LINE_WHISPER, "(to %s) %s", np->pl[to].name, t);
+    return 0;
+}
+
+int np_note(np_t *np, const char *text)
+{
+    if (np->state != NP_HOSTING && np->state != NP_CONNECTED) return -1;
+    char t[NP_CHAT_MAX + 1];
+    clean(t, text, NP_CHAT_MAX);
+    if (!t[0]) return -1;
+    uint8_t b[1 + NP_CHAT_MAX];
+    b[0] = np->my_id;
+    int tl = (int)strlen(t);
+    memcpy(b + 1, t, tl);
+    if (np->is_host) queue_all(np, -1, M_NOTE, b, 1 + tl);
+    else if (queue(&np->conn[0], M_NOTE, b, 1 + tl) != 0) return -1;
+    log_kind(np, np->my_id, NP_LINE_NOTE, "%s%s", t, "");
+    return 0;
+}
+
+int np_trade_send(np_t *np, int to, const uint8_t *data, int len)
+{
+    if (np->state != NP_HOSTING && np->state != NP_CONNECTED) return -1;
+    if (to < 0 || to >= NP_MAX_PLAYERS || to == np->my_id || !np->pl[to].used || len <= 0 || len > NP_TRADE_MAX) return -1;
+    uint8_t b[2 + NP_TRADE_MAX];
+    b[0] = np->my_id; b[1] = (uint8_t)to;
+    memcpy(b + 2, data, len);
+    conn_t *c = np->is_host ? &np->conn[to] : &np->conn[0];
+    return queue(c, M_TRADE, b, 2 + len);
+}
+
+int np_trade_next(np_t *np, int *from, uint8_t *data, int *len)
+{
+    if (!np->trade_count) return 0;
+    int k = np->trade_head;
+    *from = np->trade[k].from;
+    *len = np->trade[k].len;
+    memcpy(data, np->trade[k].data, np->trade[k].len);
+    np->trade_head = (k + 1) % 8;
+    np->trade_count--;
+    return 1;
+}
+
+const char *np_game_name(const np_t *np) { return np->game_name; }
 
 int np_chat_next(np_t *np, np_chat_t *out)
 {
