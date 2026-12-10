@@ -11,6 +11,8 @@ and then connect to the host directly. Nothing else goes through it.
 3. Wrangler prints the address, e.g. `https://eb-lobby.<you>.workers.dev`.
    That address goes into the game as the default `lobby_url`.
 
+The project's list lives at `https://eb-lobby.solidport.workers.dev`.
+
 It runs on the free plan (one Durable Object holds the list in memory).
 
 ## Or from GitHub

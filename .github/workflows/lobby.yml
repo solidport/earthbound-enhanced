@@ -24,4 +24,13 @@ jobs:
           if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "Add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets first."; exit 1; fi
           npx --yes wrangler@4 deploy
       - name: Check it answers
-        run: echo "Deployed. The address is in the Deploy step's output (https://eb-lobby.<subdomain>.workers.dev)."
+        run: |
+          U=https://eb-lobby.solidport.workers.dev
+          sleep 5
+          curl -sf "$U/ip" && echo
+          curl -sf -X POST "$U/register" -H 'content-type: application/json' \
+            -d '{"name":"Check","host":"CI","version":"check","port":52525,"players":1,"max":16}' | tee r.json && echo
+          curl -sf "$U/list?version=check" | grep -q '"name":"Check"' && echo "listed"
+          ID=$(sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p' r.json)
+          curl -sf -X POST "$U/unregister" -H 'content-type: application/json' -d "{\"id\":\"$ID\"}" && echo
+          curl -sf "$U/list?version=check" | grep -q '"games":\[\]' && echo "removed again"
