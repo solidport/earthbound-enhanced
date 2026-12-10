@@ -60,10 +60,16 @@ scenes stay exactly as they are.
   it passes, and those between it and Ness are left out so he is never
   hidden. Buildings are never cut: they look solid from every side.
 - **On top.** Text and windows (BG3) and sprites with no entity stay where
-  they are in 2D.
+  they are in 2D. A sprite that was a character's within the last half
+  second but has none this frame (a door, a load) is left out instead.
 - **Indoors.** Rooms sit next to each other on the map with darkness in
   between: only tiles reachable from the camera's tile without crossing a
-  blank tile are drawn.
+  blank tile are drawn, and only the people standing on them.
+- **Water** (collision bit 0x08) is ground: never a wall, and never stood up
+  as walk-behind art.
+- **Doors.** A new map's world texture is filled 16 rows a frame from the
+  camera's row outwards, and its wall chunks near the camera at once, the
+  others 10 a frame; a chunk not built for the new map yet is not drawn.
 - **Smooth distance.** Where a screen pixel covers more than about one map
   pixel (far away), the ground is sampled four times a pixel (a half pixel
   across and a half row down) and averaged, so it does not shimmer.

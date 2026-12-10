@@ -461,6 +461,22 @@ void hw_frame_hook(void)
                 for (int y = ty - 1; k < 3; y--, k++) { int q = view3d_collision_at(tx, y); if (q < 0 || (q & 0x80) || !(q & 3)) break; }
                 cnt[f][k]++;
             }
+        {   int hist[256] = {0};
+            for (int ty = cy - 40; ty < cy + 40; ty++) for (int tx = cx - 40; tx < cx + 40; tx++) { int c = view3d_collision_at(tx, ty); if (c >= 0) hist[c & 0xFF]++; }
+            fprintf(stderr, "collhist F%u:", g_hw.frame);
+            for (int v = 0; v < 256; v++) if (hist[v]) fprintf(stderr, " %02X:%d", v, hist[v]);
+            fprintf(stderr, "\n");
+            extern int view3d_wall_at(int tx, int ty, int *bot);
+            int wet = 0;
+            for (int ty = cy - 40; ty < cy + 40; ty++) for (int tx = cx - 40; tx < cx + 40; tx++) {
+                int c = view3d_collision_at(tx, ty), b;
+                if (c < 0 || !(c & 0x08)) continue;
+                int h = view3d_wall_at(tx, ty, &b);
+                for (int y = ty + 1; !h && y < ty + 9; y++) { int hh = view3d_wall_at(tx, y, &b); if (hh && y - hh / 8 < ty + 1) h = hh; }
+                if (h > 0 && wet < 8) { fprintf(stderr, "wet %d,%d h %d col", tx, ty, h); for (int y = ty - 2; y <= ty + 5; y++) fprintf(stderr, " %02X", view3d_collision_at(tx, y) & 0xFF); fprintf(stderr, "\n"); }
+                wet += h > 0;
+            }
+            fprintf(stderr, "water under a wall box: %d\n", wet); }
         fprintf(stderr, "crownstat F%u", g_hw.frame);
         for (int f = 0; f < 4; f++) fprintf(stderr, " | flag %d: rows0 %d rows1 %d rows2 %d rows3+ %d", f, cnt[f][0], cnt[f][1], cnt[f][2], cnt[f][3]);
         fprintf(stderr, "\n");

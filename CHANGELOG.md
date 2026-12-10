@@ -4,6 +4,22 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.8.6] - 2026-12-11
+### Fixed
+- **3D: no more flashes of the 2D picture.** Going through doors and in a
+  few other moments, the game redraws its characters another way for a
+  frame or two; those frames showed the characters flat, as in Original,
+  over the 3D view. They are now left out for that moment.
+- **3D indoors: people in other rooms.** Rooms sit side by side on the map;
+  people standing in a neighbouring room were drawn floating over the
+  walls. Only the people in your room are drawn now.
+- **3D: rivers and creeks lie flat.** Water that hides a wader's legs was
+  stood up as blocks along the banks. It now stays on the ground.
+- **3D on Wii U: smoother doors.** After a door, the new map's ground and
+  distant walls are now built over the first few frames of the fade in,
+  nearest first, instead of all in one frame (which showed as the frame
+  rate dropping at every door).
+
 ## [0.8.5] - 2026-12-11
 ### Fixed
 - **PC: the game runs at normal speed on any monitor.** On a 120, 144 or

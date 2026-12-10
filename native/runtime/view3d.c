@@ -334,11 +334,13 @@ static uint8_t wcrown[TW * TW];                  /* walk-behind tiles above the 
 static uint32_t wstamp[TW * TW];
 static int w_indoors;
 static int inroom_tile(int tx, int ty);
+static int person_in_room(float wx, float wy);
 
 static int coll_solid(int tx, int ty)
 {
     int c = world_collision(tx, ty);
     if (c < 0 || !(c & 0x80)) return 0;
+    if (c & 0x08) return 0;                      /* water (shallow or deep): the ground, not a wall */
     if (w_indoors && !inroom_tile(tx, ty)) return 0;
     return 1;
 }
@@ -360,6 +362,7 @@ static int wall_fill(int tx, int ty, int n)
         for (int k = 0; k < 8; k++) {              /* walk-behind art above (a tree's crown) */
             int c = world_collision(tx, t - 1);
             if (c < 0 || (c & 0x80) || !(c & 0x03)) break;
+            if (c & 0x08) break;                   /* water hides a wader's legs: it lies flat, never stands up */
             t--;
         }
         int h = (b - t + 1) * 8;
@@ -1026,6 +1029,7 @@ static void wt_write(int tx, int ty, int n, const uint8_t *p, int ak, int inroom
 }
 
 static int akey_valid(uint32_t e);
+#define WT_ROWS 16                             /* rows of the world texture looked at a frame after a door */
 static void world_texture(const scene_in *in)
 {
     /* each palette row's colours as the screen shows them */
@@ -1056,8 +1060,24 @@ static void world_texture(const scene_in *in)
      * window jumped; else the rows and columns that came into the window,
      * and an eighth of the rows each frame (palette changes, animated tiles) */
     static int last_x0 = 1 << 30, last_y0, last_stamp;
-    int all = last_x0 == (1 << 30) || last_stamp != (int)chunk_stamp || pal_changed
+    /* a new map (a door) or a jump: every row, but spread over the next
+     * frames, the rows nearest the camera first (WT_ROWS a frame); all at
+     * once cost the Wii U a tenth of a second or more at every door. A
+     * palette change (a fade) still does every row at once */
+    static uint8_t pend[TW];                       /* by the row's slot: still to look at */
+    static int npend;
+    int load = last_x0 == (1 << 30) || last_stamp != (int)chunk_stamp
            || tw_x0 - last_x0 > 8 || last_x0 - tw_x0 > 8 || tw_y0 - last_y0 > 8 || last_y0 - tw_y0 > 8;
+    if (load) { memset(pend, 1, sizeof pend); npend = TW; }
+    int all = pal_changed;
+    if (all) { memset(pend, 0, sizeof pend); npend = 0; }
+    uint8_t pick[TW];
+    memset(pick, 0, sizeof pick);
+    for (int k = 0, n = 0; k < TW && n < WT_ROWS && npend > 0; k++) {
+        int j = TW / 2 + ((k & 1) ? -(k + 1) / 2 : k / 2);   /* the middle row, then out either way */
+        int r = (tw_y0 + j) & (TW - 1);
+        if (pend[r]) { pend[r] = 0; npend--; pick[j] = 1; n++; }
+    }
     int nx0 = tw_x0 < last_x0 ? tw_x0 : last_x0 + TW, nx1 = tw_x0 < last_x0 ? last_x0 : tw_x0 + TW;   /* new columns [nx0, nx1) */
     int ny0 = tw_y0 < last_y0 ? tw_y0 : last_y0 + TW, ny1 = tw_y0 < last_y0 ? last_y0 : tw_y0 + TW;
     if (tw_x0 == last_x0) nx0 = nx1 = 0;
@@ -1066,7 +1086,8 @@ static void world_texture(const scene_in *in)
     int phase = (int)(g_hw.frame & 7);
     for (int j = 0; j < TW; j++) {
         int ty = tw_y0 + j;
-        int row_all = all || (ty & 7) == phase || (ty >= ny0 && ty < ny1)
+        if (pend[ty & (TW - 1)]) continue;            /* its turn comes */
+        int row_all = all || pick[j] || (ty & 7) == phase || (ty >= ny0 && ty < ny1)
                       || (in->indoors && rd_x0 != 1 << 30 && ty >= rd_y0 - WALL_MAX / 8 - 1 && ty <= rd_y1);   /* the room changed here (and the art above) */
         for (int i = 0; i < TW; i++) {
             int tx = tw_x0 + i;
@@ -1139,6 +1160,7 @@ static int akey_valid(uint32_t e)
 #define EDGE_LAG 2
 #define EDGE_LAG_MAX 6
 #define EDGE_BUDGET 6
+#define MAP_BUDGET 10
 static int edge_lag(int cx, int cy, int ox, int oy)
 {
 #define CLAMP_(a, lo, hi) ((a) < (lo) ? (lo) : (a) > (hi) ? (hi) : (a))
@@ -1390,7 +1412,7 @@ static void scene_build(const scene_in *in)
      * few such chunks a frame (EDGE_BUDGET), and at the latest at
      * EDGE_LAG_MAX tiles. Building all of them at every tile Ness walked
      * (34 chunks every 6 frames or so) cost the Wii U a frame each time. */
-    int budget = EDGE_BUDGET, nch1 = NCH + 1, total = nch1 * nch1;
+    int budget = EDGE_BUDGET, map_budget = MAP_BUDGET, nch1 = NCH + 1, total = nch1 * nch1;
     static unsigned rot;
     rot = (rot + 7) % (unsigned)total;                 /* whose turn first: in rotation */
     for (int k = 0; k < total; k++) {
@@ -1403,6 +1425,13 @@ static void scene_build(const scene_in *in)
         int roomed = rdirty && cx * CH <= rd_x1 + 1 && cx * CH + CH > rd_x0 - 1
                      && cy * CH - WALL_MAX / 8 - 1 <= rd_y1 && cy * CH + CH + WALL_MAX / 8 + 1 > rd_y0;   /* (a wall's height reaches either way) */
         int need = roomed || c->cx != cx || c->cy != cy || c->stamp != stamp || !c->built;   /* (a chunk with nothing in it is built too: not again every frame) */
+        /* a new map (a door): the chunks near the camera at once, the
+         * rest a few a frame (MAP_BUDGET), nearest first by rotation; one
+         * not built yet for this map is not drawn */
+        if (need && !roomed && (i < NCH / 2 - 1 || i > NCH / 2 + 2 || j < NCH / 2 - 1 || j > NCH / 2 + 2)) {
+            if (map_budget > 0) map_budget--;
+            else need = 0;
+        }
         if (!need && (partial || c->partial)) {
             int lag = edge_lag(cx, cy, c->ox, c->oy);
             need = lag >= EDGE_LAG_MAX || (lag >= EDGE_LAG && budget > 0 && budget--);
@@ -1442,7 +1471,7 @@ static void scene_build(const scene_in *in)
     int nord = 0;
     for (int k = 0; k < RING * RING; k++) {
         chunk_t *c = &chunks[k];
-        if (!c->v) continue;
+        if (!c->v || c->stamp != chunk_stamp || !c->built) continue;   /* (not built for this map yet) */
         if (c->cx < ccx || c->cx > ccx + NCH || c->cy < ccy || c->cy > ccy + NCH) continue;
         float dx = (c->cx * CH + CH / 2) * 8.0f - in->camx, dy = (c->cy * CH + CH / 2) * 8.0f - in->camy;
         float d = dx * dx + dy * dy;
@@ -1513,6 +1542,7 @@ static void scene_build(const scene_in *in)
         if (G->x1 < 0) continue;
         if (v3_hide_leader && G->leader) continue;
         float wx = (float)(in->hofs + G->bx), wy = (float)(in->vofs + G->by + g_foot(G));
+        if (!person_in_room(wx, wy)) continue;
         float px = wx - in->camx, py = wy - in->camy;
         float a = px * in->fx + py * in->fy;
         if (a < 4.0f || a >= in->D1) continue;
@@ -1669,6 +1699,21 @@ static double now_s(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &
 #define PROF(i) ((void)0)
 #define PROF0() ((void)0)
 #endif
+/* the last frame each OAM entry was a character's: a sprite that was one a
+ * moment ago and now has no character found for it (a door, a load: the
+ * game redraws its sprites another way for a few frames) is not laid flat
+ * over the 3D view, where it showed as the 2D picture flickering through */
+static uint32_t ent_seen[128];
+/* indoors: someone standing in another room (rooms sit side by side on
+ * the map) is not drawn, as that room isn't; the tile just north of the
+ * feet counts too (the feet can be on a room's edge) */
+static int person_in_room(float wx, float wy)
+{
+    if (!w_indoors) return 1;
+    int tx = (int)wx >> 3, ty = (int)wy >> 3;
+    return inroom_tile(tx, ty) || inroom_tile(tx, ty - 1);
+}
+#define FLAT_OK(i) ((i) >= 128 || g_hw.frame - ent_seen[(i)] > 30)
 static void overworld(int M, int lines)
 {
     PROF0();
@@ -1701,6 +1746,7 @@ static void overworld(int M, int lines)
             ng++;
         }
         gid[i] = (int8_t)g;
+        if (g >= 0) ent_seen[i] = g_hw.frame;
     }
 
     /* each entity's box: its sprites' rectangles in the 2D picture */
@@ -2039,7 +2085,7 @@ static void overworld(int M, int lines)
             uint16_t *out = g_v3_frame + (size_t)y * W;
             for (int x = 0; x < W; x++) {
                 uint8_t l = lay[x];
-                if (l == 2 || (l == 4 && gid[own[x]] < 0)) out[x] = srow[x] == V3_SEE_THROUGH ? 0 : srow[x];
+                if (l == 2 || (l == 4 && gid[own[x]] < 0 && FLAT_OK(own[x]))) out[x] = srow[x] == V3_SEE_THROUGH ? 0 : srow[x];
             }
         }
         g_v3_ready = g_v3_scene.ready;
@@ -2230,6 +2276,7 @@ static void overworld(int M, int lines)
         group_t *G = &gr[g];
         if (G->x1 < 0) continue;
         if (v3_hide_leader && G->leader) continue;      /* first person: not yourself */
+        if (!person_in_room((float)(hofs + G->bx), (float)(vofs + G->by + g_foot(G)))) continue;
         float px = (float)(hofs + G->bx) - camx, py = (float)(vofs + G->by + g_foot(G)) - camy;
         float a = px * fx + py * fy, b = px * rx + py * ry;
         float zc = a * cp + H * spch, yc = a * spch - H * cp;
@@ -2335,7 +2382,7 @@ static void overworld(int M, int lines)
         uint16_t *out = g_v3_frame + (size_t)y * W;
         for (int x = 0; x < W; x++) {
             uint8_t l = lay[x];
-            if (l == 2 || (l == 4 && gid[own[x]] < 0)) out[x] = srow[x];
+            if (l == 2 || (l == 4 && gid[own[x]] < 0 && FLAT_OK(own[x]))) out[x] = srow[x];
         }
     }
     /* colour effects (the battle swirls, fades, tints): over the 3D picture */
