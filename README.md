@@ -32,9 +32,11 @@ real job:
   (that's where widescreen, the 3D view and the filters plug in), and a
   sound mixer with the SNES sound chip's 8 voices, echo and all. The game's
   music driver is translated into PowerPC code too.
-- 🎨 **The GPU (AMD "Latte")** takes each finished frame and puts it on
-  screen: scaled to 1080p on the TV, sent to the GamePad, with smoothing,
-  scanlines and the ambient side glow.
+- 🎨 **The GPU (AMD "Latte")** puts each finished frame on screen: scaled
+  to 1080p on the TV, sent to the GamePad, with smoothing, scanlines and the
+  ambient side glow. In the third- and first-person cameras it draws the
+  whole 3D world itself, at 60 fps: depth, textures, fog, shadows, and the
+  game's own colour effects (battle swirls, dark caves) blended on top.
 - 🔊 **The audio hardware** plays the result through the Wii U's own sound
   system, on your TV and your GamePad speaker, kept in step with the
   picture at 60 frames a second. With **Sound: Played by: DSP**
@@ -116,7 +118,7 @@ way for those PCs, and Android is on the list too.
     else); battles stay as they are. On Wii U the **GamePad screen** can show the same as the
     TV, the original 2D view, or a live **town map** (the game's own map,
     labels and Ness's marker, once you have a Town map)
-  - Sound: volume, and on Wii U what plays it (CPU, or the Wii U's DSP sound chip: experimental)
+  - Sound: volume, and on Wii U what plays it: the Wii U's **DSP** sound chip (the default) or the CPU
   - Controls: remap every game button, left stick on/off, and **rumble**
     on SMAAAASH!! hits (off at first; GamePad, Pro Controller, Wii Remote
     with or without a Nunchuk or Classic Controller, any rumbling
@@ -132,8 +134,7 @@ way for those PCs, and Android is on the list too.
     (and see your launcher version)
   - Advanced: Interface (**instant text**, **quick battle text**, FPS
     counter), save logs to the SD card (kept under 4 MB), **tests of the
-    Wii U's graphics chip and sound chip** (the hardware engine coming in
-    0.6.x), and About
+    Wii U's graphics chip and sound chip**, and About
   - Restart game and Exit game (each asks "Are you sure?")
 - **Item Randomizer** 🎲: when you start a new game, right after picking your
   window flavour, choose Original, Shuffle, Balanced or Chaos. Gift boxes,
@@ -145,13 +146,17 @@ way for those PCs, and Android is on the list too.
   randomizer mode.
 - **New Game+** 🌟: finish the game and keep your party's levels and stats
   (and, if you like, your gear and money) for another adventure, with
-  tougher enemies every time around.
+  tougher enemies every time around: x1.5 on the first one, then half as
+  strong again each time, up to **x32** (from NG+62; the count itself goes
+  on forever). In New Game+ your party keeps levelling **past 99, up to
+  255**; stats stop at 255 and HP and PP at 999, as the game shows them.
+  First playthroughs are exactly the original.
 - If something ever goes wrong, the game shows where instead of freezing.
 - Releases: one ZIP per platform (Wii U, Windows x64 / x86 / ARM64, Linux
   x64), each with a `rom` folder for your ROM. Windows x64 and Linux x64
   include the PC game; every PC ZIP has the tools (`ebpatch`, `ebtranslate`).
 
-Coming up: online co-op with a live server
+Coming up next (M7): online co-op with a live server
 browser. Peek at [docs/ROADMAP.md](docs/ROADMAP.md) for the full adventure map.
 
 ## On the SD card
@@ -164,6 +169,7 @@ SD:/wiiu/apps/earthbound-enhanced/
   cache/game-code.bin        game code made from your ROM (made again when needed)
   saves/earthbound.srm       save page 1 (pages 2-8: earthbound-page<n>.srm)
   saves/slots.ini            randomizer / New Game+ chosen for each slot
+  saves/ngplus-page<p>-slot<s>.bin   the party carried into a New Game+
   logs/  settings.ini
 ```
 
@@ -184,8 +190,8 @@ SD:/wiiu/apps/earthbound-enhanced/
 | M3 Item Randomizer, chosen per save slot in the new-game setup ([docs/RANDOMIZER.md](docs/RANDOMIZER.md)) | done (0.4.24) |
 | M4 3D view, first pass (CPU) | 0.5.0 to 0.5.11: 3D views (Camera, experimental), GamePad 2D, free-look third and first person, turned characters |
 | M5 Wii U hardware engine: a real 3D engine on the graphics chip, sound on the sound chip, with a Hardware / CPU choice | done (0.6.0 to 0.6.8) |
-| M6 3D camera rebuilt on the hardware engine | in progress (0.7.0 to 0.7.3) |
-| M7 Online co-op | designed ([docs/ONLINE.md](docs/ONLINE.md)) |
+| M6 3D camera rebuilt on the hardware engine | done (0.7.0 to 0.7.4): GPU 3D at 60 fps, story scenes and battle swirls in 3D; New Game+ to x32 and levels to 255 in 0.7.4 |
+| M7 Online co-op | next: designed ([docs/ONLINE.md](docs/ONLINE.md)) |
 | M8 WUP installer | planned |
 | M9 PC and Android | Windows x64 + Linux x64 playable; x86, ARM64 and Android on the way |
 
@@ -210,13 +216,14 @@ Changes per version: [CHANGELOG.md](CHANGELOG.md).
 ## Layout
 ```
 frontend/        engine front end: video, audio, input, Enhanced Options
-native/runtime/  native hardware layer: CPU helpers, picture, sound chip, widescreen
+native/runtime/  native hardware layer: CPU helpers, picture, sound chip, widescreen, 3D view,
+                 and the hooks the translator puts into the game (levels past 99)
 wiiu/launcher/   Wii U launcher and module loader
 native/translator/ ebtranslate: the game's code -> C from your ROM + data/codemap.bin
 tools/native/    developer tools (Python translators, code map export)
 data/            codemap.bin (instruction addresses and lengths; no game bytes)
 tools/patcher/   ebpatch: verify a ROM and prepare an SD card
-common/          shared code (SHA-1, ROM identification, randomizer, version)
+common/          shared code (SHA-1, ROM identification, randomizer, New Game+, levels, version)
 docs/            roadmap, native port, online design, testing guide
 ```
 

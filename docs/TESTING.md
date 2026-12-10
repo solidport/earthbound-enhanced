@@ -75,3 +75,17 @@ camera mode and whether the 3D view is on, and `EB_SWIRLFX=r,g,b,half` turns
 any battle swirl into another (`28,5,12,0` green, `0,31,31,0` red, `4,4,0,1`
 the plain one; half `1` for the bosses'). Compare the 3D pictures (EB_V3=2 or
 3, EB_V3HW=1) with Original's.
+
+### Levels past 99 and New Game+ (PC, development)
+`EB_MAXLEVEL=255` gives the level limit New Game+ has (a replay's slot
+setting sets it too: `rando m,seed,g,s,d,cycle` with a cycle above 0).
+`EB_SETCHAR=frame,char,level,exp,stats,maxhp,maxpp` sets a party member
+(1 Ness .. 4 Poo) at that frame, so the next battle levels them up from
+there; `EB_WRAMOUT=file` writes work RAM and save RAM at the end, to compare
+runs byte for byte. Checks made for 0.7.4: with the limit at 99 a replay ends
+with the same RAM as before the change (first playthroughs are the
+original); level 199 to 202 and 254 to 255 in one battle, stats stopping at
+255 and HP / PP at 999 with the messages showing what was really added; the
+status window at 255; a battle at NG+100 (x32). The PowerPC code (build
+jittest with -DJIT_PPC and native/test/ppcsim.c, as check_machine_code.sh
+does) must end with the same RAM as the x86-64 run.

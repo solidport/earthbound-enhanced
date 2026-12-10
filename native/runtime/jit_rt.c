@@ -65,6 +65,7 @@ SH(pld, op_pld()) SH(phk, push8(cpu.PB)) SH(wai, rt_wait_interrupt())
 SH(acc_inc, acc_inc()) SH(acc_dec, acc_dec()) SH(acc_asl, acc_asl()) SH(acc_lsr, acc_lsr())
 SH(acc_rol, acc_rol()) SH(acc_ror, acc_ror())
 SH(hook_oam, eb_hook_oam_xhigh())
+static void s_hook(uint32_t o, uint32_t u) { (void)u; eb_hook(o); }
 SH(tick, TICK(3))
 SH(rts, { uint16_t r = pull16(); rt_return(rt_canon((uint32_t)cpu.PB << 16 | (uint16_t)(r + 1))); })
 SH(rtl, { uint16_t r = pull16(); cpu.PB = pull8(); rt_return(rt_canon((uint32_t)cpu.PB << 16 | (uint16_t)(r + 1))); })
@@ -110,7 +111,7 @@ static helper_t helpers[] = {
     F(s, tya), F(s, txs), F(s, tsx), F(s, txy), F(s, tyx), F(s, tcd), F(s, tdc), F(s, tcs), F(s, tsc), F(s, inx),
     F(s, iny), F(s, dex), F(s, dey), F(s, xba), F(s, xce), F(s, pha), F(s, pla), F(s, phx), F(s, plx), F(s, phy),
     F(s, ply), F(s, php), F(s, plp), F(s, phb), F(s, plb), F(s, phd), F(s, pld), F(s, phk), F(s, wai),
-    F(s, acc_inc), F(s, acc_dec), F(s, acc_asl), F(s, acc_lsr), F(s, acc_rol), F(s, acc_ror), F(s, hook_oam),
+    F(s, acc_inc), F(s, acc_dec), F(s, acc_asl), F(s, acc_lsr), F(s, acc_rol), F(s, acc_ror), F(s, hook_oam), F(s, hook),
     F(s, tick), F(s, rts), F(s, rtl), F(s, rti),
     F(o, rep), F(o, sep), F(o, mvn), F(o, mvp), F(o, push16), F(o, pei), F(o, set_pb), F(o, dispatch), F(o, stop),
     F(o, unknown), F(o, jmp_ind), F(o, jmp_indx), F(o, jml_indl), F(o, jsr_indx),

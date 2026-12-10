@@ -1,0 +1,31 @@
+/* Native hooks the translator puts into the game's code: a call to the
+ * runtime (eb_hook, native/runtime/game_hooks.c) just before the
+ * instruction at a given address. Shared by the translator and the runtime,
+ * so both agree on the numbers. */
+#ifndef EB_HOOKS_H
+#define EB_HOOKS_H
+
+enum {
+    EB_HOOK_NONE = 0,
+    EB_HOOK_OAM_XHIGH,      /* RENDER_SPRITE_TO_OAM: widescreen sprites; the 3D view's sprite owners */
+    /* levels past 99 (New Game+, common/levels.h) */
+    EB_HOOK_LEVEL_LIMIT,    /* GAIN_EXP, just after LDA #99: A = the level limit */
+    EB_HOOK_LEVEL_TOP,      /* GET_REQUIRED_EXP, before CMP #99: A = 99 at the limit, else 0 */
+    /* LEVEL_UP_CHAR, as each gain is worked out: no stat past 255, no max
+     * HP or PP past 999. The gain itself is made smaller, before the game
+     * checks it, so what it adds and what it announces agree, and a gain
+     * of 0 is skipped as the game skips any other. */
+    EB_HOOK_GAIN_OFFENSE,   /* gain in A and dp $2 */
+    EB_HOOK_GAIN_DEFENSE,
+    EB_HOOK_GAIN_SPEED,     /* gain in X and dp $14 */
+    EB_HOOK_GAIN_GUTS,      /* gain in A and dp $2 */
+    EB_HOOK_GAIN_LUCK,      /* gain in X and dp $14 */
+    EB_HOOK_GAIN_VITALITY,  /* gain in A and dp $2 */
+    EB_HOOK_GAIN_IQ,
+    EB_HOOK_GAIN_HP,        /* gain in X, about to go to dp $2 */
+    EB_HOOK_SHOW_HP,        /* the BEQ that skips max HP's message: skip it for a gain of 0 too */
+    EB_HOOK_GAIN_PP,        /* gain in A (and the Z flag the next BEQ skips on), about to go to dp $14 */
+    EB_HOOK_COUNT
+};
+
+#endif

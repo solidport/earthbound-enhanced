@@ -4,6 +4,38 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.7.4] - 2026-12-10
+This release completes milestone M6 (the 3D camera on the hardware engine).
+Next: M7, online co-op.
+### Added
+- **New Game+ keeps getting tougher**: enemies were x1.5 on the first New
+  Game+ and stopped at x3 from the fourth. They now keep rising by half the
+  original strength every time around, up to x32 from NG+62 (the count
+  itself goes on with no end). Enemy stats stop where the game's battle
+  numbers would run out (HP at 32,767, attack at 6,500), so nothing wraps
+  round, and a hit that strong already knocks out anyone.
+- **Levels past 99 in New Game+, up to 255**: the experience needed carries
+  on the game's own curve (each level takes 2% more than the one before), so
+  level 255 takes between 339 and 430 million points depending on the
+  character. Stats keep growing by the game's own formula and stop at 255;
+  max HP and PP stop at 999, the most the game can show. The level-up
+  messages show what was really added, and once a stat is at its top the
+  game simply doesn't announce it. The status window shows the level and
+  how much experience is needed for the next one; the total experience line
+  shows 9,999,999 once it passes that, as it has room for seven digits.
+  First playthroughs are exactly the original (checked: a replay ends with
+  the same memory, byte for byte, as before this change). The New Game+
+  offer after the credits now says so.
+### Changed
+- The game reads a 4 MiB image of your ROM: the cartridge, then the longer
+  experience table in the bank past its end. The few instructions of the
+  game's code involved are changed when the game builds itself, each one
+  checked against what your ROM has there first (if anything differs,
+  levels stop at 99 as in the original). Your console rebuilds the game
+  code once after this update, as after any update.
+- READMEs brought up to date: what the GPU and the DSP do now, New Game+,
+  the save files, milestone M6 done and M7 next.
+
 ## [0.7.3] - 2026-12-10
 ### Fixed
 - **Story scenes dropped to the Original camera** (third and first person):

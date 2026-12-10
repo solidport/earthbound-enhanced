@@ -29,7 +29,10 @@ typedef struct {
     uint8_t  chars[EB_NGP_CHARS][EB_CHAR_SIZE];
 } eb_ngplus_carry;
 
-/* Enemy strength for a cycle, in tenths: 10 (normal), 15, 20, 25, 30 max. */
+/* Enemy strength for a cycle, in tenths: 10 (normal), then +5 a cycle (x1.5,
+ * x2, x2.5 ...) up to x32 from cycle 62 on. The stats themselves stop where
+ * the battle code's numbers would run out (HP 32767, offense 6500). */
+#define EB_NGP_FACTOR10_MAX 320
 int  eb_ngplus_factor10(int cycle);
 /* Scale enemy HP, PP, offense, defense, EXP and money in a 3 MiB headerless
  * ROM image. Bosses too. Returns the number of enemies changed. */

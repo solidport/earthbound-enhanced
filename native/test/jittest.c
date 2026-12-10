@@ -26,6 +26,7 @@
 #include "cpu65.h"
 #include "eb_game.h"
 #include "rominfo.h"
+#include "levels.h"
 #ifdef JT_RANDO
 #include "randomizer.h"
 #include "ngplus.h"
@@ -102,7 +103,7 @@ static uint64_t fnv(const void *p, size_t n, uint64_t h)
 typedef struct { unsigned frame; uint16_t pad; int margin; int kind; int page; char arg[160]; } replay_ev;
 enum { EV_PAD, EV_PAGE, EV_RANDO };
 static const uint8_t *orig_rom_p;
-static size_t orig_len_v;
+static size_t orig_len_v, orig_img_len_v;   /* the ROM; the whole image (levels.h) */
 static uint8_t *pages_sram[16];
 static int cur_page_v = 1;
 
@@ -126,14 +127,16 @@ static void ev_rando(const char *spec)
 #ifdef JT_RANDO
     static uint8_t *copy;
     int m, g, sh, d, ng = 0; unsigned seed;
-    if (sscanf(spec, "%d,%x,%d,%d,%d,%d", &m, &seed, &g, &sh, &d, &ng) < 5 || (!m && !ng)) { g_rom = orig_rom_p; return; }
-    if (!copy) copy = malloc(orig_len_v);
-    memcpy(copy, orig_rom_p, orig_len_v);
+    if (sscanf(spec, "%d,%x,%d,%d,%d,%d", &m, &seed, &g, &sh, &d, &ng) < 5) return;
+    g_eb_max_level = getenv("EB_MAXLEVEL") ? atoi(getenv("EB_MAXLEVEL")) : ng ? EB_LEVEL_LIMIT_NGPLUS : EB_LEVEL_LIMIT_ORIGINAL;
+    if (!m && !ng) { g_rom = orig_rom_p; return; }
+    if (!copy) copy = malloc(orig_img_len_v);
+    memcpy(copy, orig_rom_p, orig_img_len_v);
     if (m) {
         eb_rando_settings rs; eb_rando_result rr;
         eb_rando_defaults(&rs, seed);
         rs.mode = (eb_rando_mode)m; rs.gift_boxes = (uint8_t)g; rs.shops = (uint8_t)sh; rs.enemy_drops = (uint8_t)d;
-        if (eb_rando_apply(copy, orig_len_v, &rs, &rr) != 0) memcpy(copy, orig_rom_p, orig_len_v);
+        if (eb_rando_apply(copy, orig_len_v, &rs, &rr) != 0) memcpy(copy, orig_rom_p, orig_img_len_v);
     }
     if (ng) eb_ngplus_scale_enemies(copy, orig_len_v, ng);
     g_rom = copy;
@@ -262,6 +265,20 @@ void hw_frame_hook(void)
     }
     { extern int g_dma_log; g_dma_log = getenv("EB_DMALOG") && g_hw.frame >= (unsigned)atoi(getenv("EB_DMALOG")); }
     if (getenv("EB_DEBUGFLAG")) { g_wram[0x436C] = 1; g_wram[0x436D] = 0; }   /* tests: the game's own debug menus (B/Select + R) */
+    if (getenv("EB_SETCHAR")) {                /* tests: "frame,char(1-4),level,exp,stats,maxhp,maxpp" */
+        unsigned fr = 0, ch = 1, lv = 1, ex = 0, st = 0, hp = 0, pp = 0;
+        sscanf(getenv("EB_SETCHAR"), "%u,%u,%u,%u,%u,%u,%u", &fr, &ch, &lv, &ex, &st, &hp, &pp);
+        if (g_hw.frame == fr && ch >= 1 && ch <= 4) {
+            uint8_t *c = g_wram + 0x99CE + (ch - 1) * 0x5F;
+            c[5] = (uint8_t)lv;
+            c[6] = (uint8_t)ex; c[7] = (uint8_t)(ex >> 8); c[8] = (uint8_t)(ex >> 16); c[9] = (uint8_t)(ex >> 24);
+            for (int k = 0; k < 7; k++) { c[21 + k] = (uint8_t)st; c[28 + k] = (uint8_t)st; }
+            c[10] = (uint8_t)hp; c[11] = (uint8_t)(hp >> 8); c[12] = (uint8_t)pp; c[13] = (uint8_t)(pp >> 8);
+            c[69] = c[71] = (uint8_t)hp; c[70] = c[72] = (uint8_t)(hp >> 8);
+            c[75] = c[77] = (uint8_t)pp; c[76] = c[78] = (uint8_t)(pp >> 8);
+            fprintf(stderr, "setchar: %u level %u exp %u stats %u hp %u pp %u at frame %u\n", ch, lv, ex, st, hp, pp, fr);
+        }
+    }
     if (getenv("EB_SWIRLFX")) {                /* tests: another battle swirl colour, "r,g,b,half" (BATTLE_SWIRL_SEQUENCE's) */
         int r = 0, g = 0, b = 0, half = 0;
         sscanf(getenv("EB_SWIRLFX"), "%d,%d,%d,%d", &r, &g, &b, &half);
@@ -510,9 +527,14 @@ int main(int argc, char **argv)
     if (getenv("EB_PITCH")) { extern float g_v3_pitch; g_v3_pitch = (float)atof(getenv("EB_PITCH")); }
     if (getenv("EB_TURNTEST")) { extern int g_v3_turn_test; g_v3_turn_test = atoi(getenv("EB_TURNTEST")); }
     if (getenv("EB_YAW")) { extern float g_v3_yaw; g_v3_yaw = (float)atof(getenv("EB_YAW")) * 0.0174532925f; }
-    orig_rom_p = rom + info.offset;
+    {   /* the image the game reads (levels.h), as the frontend makes it */
+        uint8_t *img = eb_levels_rom_image(rom + info.offset, info.size);
+        orig_rom_p = img ? img : rom + info.offset;
+        orig_img_len_v = img ? EB_ROM_IMAGE_LEN : info.size;
+    }
     orig_len_v = info.size;
-    hw_reset(rom + info.offset);
+    if (getenv("EB_MAXLEVEL")) g_eb_max_level = atoi(getenv("EB_MAXLEVEL"));
+    hw_reset(orig_rom_p);
     if (strcmp(argv[2], "-") != 0) {
         FILE *sf = fopen(argv[2], "rb");
         if (sf) { size_t got = fread(g_sram, 1, sizeof g_sram, sf); fclose(sf); (void)got; }
@@ -522,5 +544,9 @@ int main(int argc, char **argv)
     if (r == 0) hw_run();
     fprintf(stderr, "stopped %s at frame %u after %.2f s\n", r == 1 ? "normally" : "on an error", g_hw.frame,
             (double)(clock() - t0) / CLOCKS_PER_SEC);
+    if (getenv("EB_WRAMOUT")) {                /* tests: work RAM and save RAM at the end, to compare runs */
+        FILE *wf = fopen(getenv("EB_WRAMOUT"), "wb");
+        if (wf) { fwrite(g_wram, 1, sizeof g_wram, wf); fwrite(g_sram, 1, sizeof g_sram, wf); fclose(wf); }
+    }
     return r == 1 ? 0 : 1;
 }

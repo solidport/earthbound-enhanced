@@ -25,6 +25,7 @@ extern uint8_t g_wram[0x20000];          /* the game's RAM (cpu65.h, included fu
 #include "rominfo.h"
 #include "saves.h"
 #include "ngplus.h"
+#include "levels.h"
 #include "randomizer.h"
 #include "version.h"
 
@@ -934,8 +935,9 @@ static void present_game(const uint16_t *center)
 
 #include "cpu65.h"                       /* g_rom */
 
-static const uint8_t *orig_rom;
-static size_t orig_len;
+static const uint8_t *orig_rom;   /* what the game reads: the ROM and the longer experience table (levels.h) */
+static size_t orig_len;           /* the ROM's part of it (the randomizer and New Game+ change that) */
+static size_t orig_img_len;       /* all of it */
 static uint8_t *rando_rom;
 static eb_rando_settings applied;
 static int applied_set, slot_key = -1;
@@ -960,6 +962,8 @@ static void replay_snapshot_page(int page)
 static int applied_ngplus;
 static void apply_slot(const eb_rando_settings *r, int ngplus)
 {
+    /* levels past 99 in New Game+ (levels.h); the original stops at 99 */
+    g_eb_max_level = ngplus ? EB_LEVEL_LIMIT_NGPLUS : EB_LEVEL_LIMIT_ORIGINAL;
     if (applied_set && !memcmp(&applied, r, sizeof applied) && applied_ngplus == ngplus) return;
     applied = *r;
     applied_ngplus = ngplus;
@@ -967,14 +971,14 @@ static void apply_slot(const eb_rando_settings *r, int ngplus)
     eb_log("replay: randomizer %d,%08X,%d,%d,%d,%d (frame %u)", (int)r->mode, (unsigned)r->seed,
            r->gift_boxes, r->shops, r->enemy_drops, ngplus, g_hw.frame);
     if (r->mode == EB_RANDO_ORIGINAL && !ngplus) { g_rom = orig_rom; return; }
-    if (!rando_rom) rando_rom = malloc(orig_len);
+    if (!rando_rom) rando_rom = malloc(orig_img_len);
     if (!rando_rom) { eb_log("randomizer: ERROR out of memory, original layout"); g_rom = orig_rom; return; }
-    memcpy(rando_rom, orig_rom, orig_len);
+    memcpy(rando_rom, orig_rom, orig_img_len);
     if (r->mode != EB_RANDO_ORIGINAL) {
         eb_rando_result res;
         if (eb_rando_apply(rando_rom, orig_len, r, &res) != 0) {
             eb_log("randomizer: ERROR not applied, original layout");
-            memcpy(rando_rom, orig_rom, orig_len);
+            memcpy(rando_rom, orig_rom, orig_img_len);
         } else {
             char code[12];
             eb_rando_seed_code(r->seed, code);
@@ -2331,7 +2335,16 @@ static int engine_body(int argc, char **argv)
             /* code built here always fits the engine, so any engine update applies */
             upd_init(EB_VERSION_STRING, self_built ? 0 : (g_game ? g_game->abi : 0), eb_launcher_version);
             for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) pad_added(i);
-            orig_rom = rom + info.offset;
+            /* the image the game reads: the ROM, then the longer
+             * experience table for levels past 99 (levels.h) */
+            {
+                uint8_t *img = eb_levels_rom_image(rom + info.offset, info.size);
+                if (img) { orig_rom = img; orig_img_len = EB_ROM_IMAGE_LEN; }
+                else if (info.size == EB_ROM_LEN) {
+                    eb_log("levels: ERROR no memory for the game's ROM image");
+                    goto no_game;
+                } else { orig_rom = rom + info.offset; orig_img_len = info.size; }
+            }
             orig_len = info.size;
             {
                 int moved = saves_init();

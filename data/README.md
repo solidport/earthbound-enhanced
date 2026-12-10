@@ -10,3 +10,8 @@ code without Python, the ebsrc sources or an assembler.
 
 Made from the ebsrc disassembly (Herringway and contributors) by
 `tools/native/export_codemap.py`; see docs/NATIVE.md.
+
+The translator also changes a handful of the game's instructions for
+Enhanced features (levels past 99 in New Game+; `LEVEL_CHANGES` in
+`native/translator/recomp65.c`), each checked against the bytes the USA ROM
+has there first. Those addresses live in the translator, not here.

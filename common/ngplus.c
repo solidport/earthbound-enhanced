@@ -22,12 +22,17 @@ enum { EN_HP = 33, EN_PP = 35, EN_EXP = 37, EN_MONEY = 41, EN_OFFENSE = 56, EN_D
 int eb_ngplus_factor10(int cycle)
 {
     if (cycle <= 0) return 10;
-    int f = 10 + 5 * cycle;          /* 1 -> 15, 2 -> 20, 3 -> 25, 4+ -> 30 */
-    return f > 30 ? 30 : f;
+    if (cycle >= 62) return EB_NGP_FACTOR10_MAX;
+    return 10 + 5 * cycle;           /* 1 -> 15, 2 -> 20, ... 62 and on -> 320 */
 }
 
 static uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
-static void wr16(uint8_t *p, uint32_t v) { if (v > 0xFFFF) v = 0xFFFF; p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+/* The battle code compares HP, PP, defense and the like as signed 16-bit
+ * numbers, and a heavy attack is the attacker's offense x 4, then up to 25%
+ * more: so the stats stop where those stay below 32768. */
+#define CAP16       32767u
+#define CAP_OFFENSE 6500u
+static void wr16(uint8_t *p, uint32_t v, uint32_t cap) { if (v > cap) v = cap; p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
 
@@ -38,13 +43,13 @@ int eb_ngplus_scale_enemies(uint8_t *rom, size_t len, int cycle)
     for (unsigned i = 1; i < EB_ENEMY_COUNT; i++) {          /* 0 is the unused "null" enemy */
         uint8_t *e = rom + EB_ENEMY_TABLE + i * EB_ENEMY_SIZE;
         if (!rd16(e + EN_HP)) continue;
-        wr16(e + EN_HP, (uint32_t)rd16(e + EN_HP) * (uint32_t)f / 10);
-        wr16(e + EN_PP, (uint32_t)rd16(e + EN_PP) * (uint32_t)f / 10);
-        wr16(e + EN_OFFENSE, (uint32_t)rd16(e + EN_OFFENSE) * (uint32_t)f / 10);
-        wr16(e + EN_DEFENSE, (uint32_t)rd16(e + EN_DEFENSE) * (uint32_t)f / 10);
+        wr16(e + EN_HP, (uint32_t)rd16(e + EN_HP) * (uint32_t)f / 10, CAP16);
+        wr16(e + EN_PP, (uint32_t)rd16(e + EN_PP) * (uint32_t)f / 10, CAP16);
+        wr16(e + EN_OFFENSE, (uint32_t)rd16(e + EN_OFFENSE) * (uint32_t)f / 10, CAP_OFFENSE);
+        wr16(e + EN_DEFENSE, (uint32_t)rd16(e + EN_DEFENSE) * (uint32_t)f / 10, CAP16);
         uint64_t x = (uint64_t)rd32(e + EN_EXP) * (uint64_t)f / 10;
         wr32(e + EN_EXP, x > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)x);
-        wr16(e + EN_MONEY, (uint32_t)rd16(e + EN_MONEY) * (uint32_t)f / 10);
+        wr16(e + EN_MONEY, (uint32_t)rd16(e + EN_MONEY) * (uint32_t)f / 10, CAP16);
         n++;
     }
     return n;

@@ -14,7 +14,9 @@ static int bad;
 int main(void)
 {
     CHECK(eb_ngplus_factor10(0) == 10 && eb_ngplus_factor10(1) == 15 && eb_ngplus_factor10(2) == 20 &&
-          eb_ngplus_factor10(3) == 25 && eb_ngplus_factor10(9) == 30, "strength per cycle: 1.0 1.5 2.0 2.5 3.0 max");
+          eb_ngplus_factor10(4) == 30 && eb_ngplus_factor10(9) == 55 && eb_ngplus_factor10(61) == 315 &&
+          eb_ngplus_factor10(62) == 320 && eb_ngplus_factor10(999) == 320 && eb_ngplus_factor10(1 << 30) == 320,
+          "strength per cycle: x1.5, x2 ... +0.5 each, x32 from cycle 62 on");
 
     const char *rp = getenv("EB_TEST_ROM");
     FILE *f = rp ? fopen(rp, "rb") : NULL;
@@ -37,6 +39,23 @@ int main(void)
     for (size_t i = 0; i < info.size; i++)
         if (scaled[i] != rom[i] && (i < EB_ENEMY_TABLE || i >= EB_ENEMY_TABLE + EB_ENEMY_COUNT * EB_ENEMY_SIZE)) outside++;
     CHECK(outside == 0, "nothing changed outside the enemy table");
+    {
+        /* far cycles: x32, and no stat past what the battle code can hold */
+        static uint8_t far[3 << 20];
+        memcpy(far, rom, info.size);
+        eb_ngplus_scale_enemies(far, info.size, 500);
+        unsigned top_hp = 0, top_off = 0, wrapped = 0;
+        for (unsigned i = 1; i < EB_ENEMY_COUNT; i++) {
+            const uint8_t *a = rom + EB_ENEMY_TABLE + i * EB_ENEMY_SIZE, *b = far + EB_ENEMY_TABLE + i * EB_ENEMY_SIZE;
+            unsigned h0 = a[33] | a[34] << 8, h1 = b[33] | b[34] << 8, o0 = a[56] | a[57] << 8, o1 = b[56] | b[57] << 8;
+            if (!h0) continue;
+            if (h1 > top_hp) top_hp = h1;
+            if (o1 > top_off) top_off = o1;
+            if (h1 < h0 || o1 < o0 || h1 != (h0 * 32 > 32767 ? 32767 : h0 * 32)) wrapped++;
+        }
+        snprintf(m, sizeof m, "NG+500: x32, top HP %u (<= 32767), top offense %u (<= 6500)", top_hp, top_off);
+        CHECK(wrapped == 0 && top_hp <= 32767 && top_off <= 6500, m);
+    }
 
     /* a key item and an ordinary one */
     unsigned key = 0, normal = 0;

@@ -669,11 +669,12 @@ static void build_pages(void)
     *p = (page_t){ "You did it!  New Game+", {
         { K_TEXT, "Start again with your party's levels.", 0, 0, 0, 0, "" },
         { K_TEXT, "Enemies get tougher each time.", 0, 0, 0, 0, "" },
+        { K_TEXT, "Levels now go up to 255.", 0, 0, 0, 0, "" },
         { K_ACTION, ngp_label[0], 0, 0, 0, A_NGP_SLOT1, "Set up New Game+ in this slot." },
         { K_ACTION, ngp_label[1], 0, 0, 0, A_NGP_SLOT2, "Set up New Game+ in this slot." },
         { K_ACTION, ngp_label[2], 0, 0, 0, A_NGP_SLOT3, "Set up New Game+ in this slot." },
         { K_ACTION, "Not now", 0, 0, 0, A_NGP_LATER, "Keep your saves as they are." },
-    }, 6 };
+    }, 7 };
 
     p = &pages[P_CONFIRM];
     *p = (page_t){ confirm_title, {

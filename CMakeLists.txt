@@ -29,13 +29,13 @@ file(WRITE ${CMAKE_BINARY_DIR}/eb_abi.txt "${EB_ABI_HEX}\n")
 # (tools/native) and passed in with -DEB_NATIVE_GEN=<dir>. Never committed.
 set(EB_NATIVE_GEN "" CACHE PATH "Directory with generated native game code")
 set(EB_RT_SOURCES native/runtime/snes_hw.c native/runtime/ppu_render.c native/runtime/widescreen.c native/runtime/view3d.c
-                  native/runtime/spc.c native/runtime/dsp.c native/runtime/dsp_hw.c)
+                  native/runtime/spc.c native/runtime/dsp.c native/runtime/dsp_hw.c native/runtime/game_hooks.c)
 if(EB_NATIVE_GEN)
     file(GLOB EB_GEN_SOURCES ${EB_NATIVE_GEN}/*.c)
 endif()
 if(EB_NATIVE_GEN AND NOT EB_WIIU)
-    add_library(ebgame STATIC ${EB_GEN_SOURCES} native/runtime/snes_hw.c native/runtime/ppu_render.c native/runtime/widescreen.c native/runtime/view3d.c native/runtime/spc.c native/runtime/dsp.c native/runtime/dsp_hw.c)
-    target_include_directories(ebgame PUBLIC native/runtime ${EB_NATIVE_GEN})
+    add_library(ebgame STATIC ${EB_GEN_SOURCES} native/runtime/snes_hw.c native/runtime/ppu_render.c native/runtime/widescreen.c native/runtime/view3d.c native/runtime/spc.c native/runtime/dsp.c native/runtime/dsp_hw.c native/runtime/game_hooks.c)
+    target_include_directories(ebgame PUBLIC native/runtime native/translator ${EB_NATIVE_GEN})
     # generated code is huge and goto-heavy: favour build time over warnings
     target_compile_options(ebgame PRIVATE -O2 -w)
     if(EB_TRACE)
@@ -43,7 +43,7 @@ if(EB_NATIVE_GEN AND NOT EB_WIIU)
     endif()
 endif()
 
-add_library(ebcommon STATIC common/sha1.c common/rominfo.c common/randomizer.c common/ngplus.c)
+add_library(ebcommon STATIC common/sha1.c common/rominfo.c common/randomizer.c common/ngplus.c common/levels.c)
 target_include_directories(ebcommon PUBLIC common)
 
 if(EB_WIIU)
@@ -87,7 +87,7 @@ if(EB_WIIU)
                 native/translator/recomp65.c native/translator/recomp_spc.c native/translator/optables.c
                 native/translator/sbuf.c native/translator/mc.c native/translator/mc_ppc.c
                 ${CMAKE_BINARY_DIR}/codemap_data.c
-                common/sha1.c common/rominfo.c common/randomizer.c common/ngplus.c)
+                common/sha1.c common/rominfo.c common/randomizer.c common/ngplus.c common/levels.c)
     target_include_directories(eb_engine_obj PRIVATE frontend common native/runtime native/translator)
     target_compile_definitions(eb_engine_obj PRIVATE EB_ENGINE_MODULE EB_HAVE_NET)
     target_compile_options(eb_engine_obj PRIVATE ${EB_MODULE_FLAGS} -Wall)

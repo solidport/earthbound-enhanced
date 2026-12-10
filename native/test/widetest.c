@@ -10,6 +10,7 @@
  */
 #include "snes_hw.h"
 #include "rominfo.h"
+#include "levels.h"
 
 #include <setjmp.h>
 #include <stdarg.h>
@@ -118,7 +119,10 @@ int main(int argc, char **argv)
         if (*p == ',') p++;
     }
 
-    hw_reset(rom + info.offset);
+    {   /* the image the game reads (levels.h) */
+        uint8_t *img = eb_levels_rom_image(rom + info.offset, info.size);
+        hw_reset(img ? img : rom + info.offset);
+    }
     if (strcmp(argv[2], "-") != 0) {
         FILE *sf = fopen(argv[2], "rb");
         if (sf) { size_t got = fread(g_sram, 1, sizeof g_sram, sf); fclose(sf); printf("save: %zu bytes\n", got); }

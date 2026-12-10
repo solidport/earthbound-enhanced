@@ -2,6 +2,7 @@
  * for the model). Output must stay byte-identical to the Python version;
  * tests/test_translator.sh checks it on a developer's machine. */
 #include "translator.h"
+#include "hooks.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,14 +12,27 @@
 enum { FC_ = 0x01, FZ_ = 0x02, FV_ = 0x40, FN_ = 0x80 };   /* 65816 flags */
 enum { F_ENTRY = 1, F_SEEN = 2, F_LABEL = 4, F_BODY = 8 };
 
+#define MAX_HOOKS 32
 typedef struct {
     const uint8_t *rom;
     size_t rom_len;
     uint8_t *size;      /* instruction length at a canonical address, 0 = none */
     uint8_t *fl;
-    uint32_t hook_at;   /* 0 = none */
+    struct { uint32_t at; int id; } hook[MAX_HOOKS];   /* native calls before these instructions (hooks.h) */
+    int nhooks;
+    uint8_t *changed;   /* the ROM with the game's code changed (levels past 99), or NULL */
     uint32_t vec[5];
 } prog_t;
+
+static int hook_at(const prog_t *p, uint32_t a)
+{
+    for (int i = 0; i < p->nhooks; i++) if (p->hook[i].at == a) return p->hook[i].id;
+    return EB_HOOK_NONE;
+}
+static void add_hook(prog_t *p, uint32_t a, int id)
+{
+    if (p->nhooks < MAX_HOOKS) { p->hook[p->nhooks].at = a; p->hook[p->nhooks].id = id; p->nhooks++; }
+}
 
 static uint32_t canon(uint32_t a)
 {
@@ -143,13 +157,121 @@ static void find_hooks(prog_t *p, uint32_t start, const tr_out_t *out)
             /* at the BEQ: runs for every sprite tile (the 3D view notes
              * each one); the widescreen change only ever turns a non-zero
              * high byte into another non-zero one, so the branch is unchanged */
-            p->hook_at = seq[i + 1];
+            add_hook(p, seq[i + 1], EB_HOOK_OAM_XHIGH);
             snprintf(m, sizeof m, "hook oam_xhigh at %06X", (unsigned)seq[i + 1]);
             if (out->log) out->log(out->user, m);
             return;
         }
     }
     if (out->log) out->log(out->user, "warning: widescreen sprite hook pattern not found");
+}
+
+/* Levels past 99 (New Game+; common/levels.h). The game's level limit is a
+ * constant in its code and its experience table has 100 levels for each
+ * character. Here the code is changed so that the limit comes from the
+ * runtime (99, or 255 in New Game+) and the table read is the longer one the
+ * runtime keeps at $F0:0000 (256 levels a character); a level-up past 99
+ * cannot wrap a stat past 255 or take max HP and PP past 999. Each place is
+ * checked against the bytes the USA ROM has there first: if any differs,
+ * nothing is changed and levels stop at 99 as in the original. */
+static const struct {
+    uint32_t at;
+    uint8_t n;                /* the instruction's length there */
+    int32_t operand;          /* its new operand (an immediate), or -1: unchanged */
+    int hook, after;          /* a hook before this instruction, or before the next one */
+} LEVEL_CHANGES[] = {
+    /* GET_REQUIRED_EXP */
+    { 0xC459B9, 3, -1,     EB_HOOK_LEVEL_TOP, 0 },     /* CMP #99 */
+    { 0xC459DA, 3, 0x0000, 0, 0 },                     /* LDA #.LOWORD(EXP_TABLE): the longer one's */
+    { 0xC459DF, 3, 0x00F0, 0, 0 },                     /* LDA #.BANKBYTE(EXP_TABLE): $F0 */
+    { 0xC459F5, 3, 0x0400, 0, 0 },                     /* LDY #4 * 100 (a character's table): 4 * 256 */
+    /* GAIN_EXP (twice: the first level-up, then each further one) */
+    { 0xC1DA49, 3, -1,     EB_HOOK_LEVEL_LIMIT, 1 },   /* LDA #99 */
+    { 0xC1DA63, 3, 0x0000, 0, 0 },
+    { 0xC1DA68, 3, 0x00F0, 0, 0 },
+    { 0xC1DA7E, 3, 0x0400, 0, 0 },
+    { 0xC1DAD0, 3, -1,     EB_HOOK_LEVEL_LIMIT, 1 },
+    { 0xC1DADE, 3, 0x0000, 0, 0 },
+    { 0xC1DAE3, 3, 0x00F0, 0, 0 },
+    { 0xC1DAF9, 3, 0x0400, 0, 0 },
+    /* RESET_CHAR_LEVEL_ONE */
+    { 0xC1D9A1, 3, 0x0000, 0, 0 },
+    { 0xC1D9A6, 3, 0x00F0, 0, 0 },
+    { 0xC1D9B8, 3, 0x0400, 0, 0 },
+    /* LEVEL_UP_CHAR: each stat's base (ADC #char_struct::base_...), then
+     * where its gain is first kept (STA dp $2, or TAX / STX dp $14) */
+    { 0xC1D199, 3, -1, 0, 0 },                         /* base offense */
+    { 0xC1D1C3, 2, -1, EB_HOOK_GAIN_OFFENSE, 1 },
+    { 0xC1D220, 3, -1, 0, 0 },                         /* base defense */
+    { 0xC1D24B, 2, -1, EB_HOOK_GAIN_DEFENSE, 1 },
+    { 0xC1D2A8, 3, -1, 0, 0 },                         /* base speed */
+    { 0xC1D2D3, 1, -1, 0, 0 },
+    { 0xC1D2D4, 2, -1, EB_HOOK_GAIN_SPEED, 1 },
+    { 0xC1D337, 3, -1, 0, 0 },                         /* base guts */
+    { 0xC1D364, 2, -1, EB_HOOK_GAIN_GUTS, 1 },
+    { 0xC1D591, 3, -1, 0, 0 },                         /* base luck */
+    { 0xC1D5BE, 1, -1, 0, 0 },
+    { 0xC1D5BF, 2, -1, EB_HOOK_GAIN_LUCK, 1 },
+    { 0xC1D458, 3, -1, 0, 0 },                         /* base vitality */
+    { 0xC1D43F, 2, -1, EB_HOOK_GAIN_VITALITY, 1 },
+    { 0xC1D540, 3, -1, 0, 0 },                         /* base IQ */
+    { 0xC1D527, 2, -1, EB_HOOK_GAIN_IQ, 1 },
+    /* max HP: the gain goes to dp $2 (STX), is added to max HP (ADC
+     * #char_struct::max_hp ... STA), then announced unless dp $1D is 0 */
+    { 0xC1D653, 2, -1, EB_HOOK_GAIN_HP, 0 },
+    { 0xC1D662, 3, -1, 0, 0 },
+    { 0xC1D67F, 2, -1, EB_HOOK_SHOW_HP, 1 },           /* before the BEQ after LDA dp $1D */
+    { 0xC1D681, 2, -1, 0, 0 },
+    /* max PP: TXA, then the gain to dp $14 and BEQ past it all for 0 */
+    { 0xC1D71A, 1, -1, EB_HOOK_GAIN_PP, 1 },
+    { 0xC1D71B, 2, -1, 0, 0 },
+    { 0xC1D71D, 2, -1, 0, 0 },
+    { 0xC1D730, 3, -1, 0, 0 },                         /* max PP */
+};
+/* FNV-1a of the bytes at all those places (each instruction, in this order)
+ * in the USA ROM: the code there is as expected. Only the hash is kept here:
+ * the bytes themselves are the game's. */
+#define LEVEL_CODE_HASH 0xAB015EF6u
+
+static void change_levels(prog_t *p, const tr_out_t *out)
+{
+    const int n = (int)(sizeof LEVEL_CHANGES / sizeof LEVEL_CHANGES[0]);
+    if (p->rom_len != 0x300000) {
+        if (out->log) out->log(out->user, "levels: not the 3 MiB USA ROM, levels stop at 99");
+        return;
+    }
+    uint32_t h = 2166136261u;
+    for (int i = 0; i < n; i++) {
+        uint32_t a = LEVEL_CHANGES[i].at;
+        int ok = p->size[a] == LEVEL_CHANGES[i].n;
+        if (LEVEL_CHANGES[i].after) ok = ok && p->size[canon(a + LEVEL_CHANGES[i].n)];
+        if (!ok) {
+            char m[96];
+            snprintf(m, sizeof m, "levels: no instruction at %06X as expected, levels stop at 99", (unsigned)a);
+            if (out->log) out->log(out->user, m);
+            return;
+        }
+        for (int k = 0; k < LEVEL_CHANGES[i].n; k++) h = (h ^ rom8(p, a + (uint32_t)k)) * 16777619u;
+    }
+    if (h != LEVEL_CODE_HASH) {
+        if (out->log) out->log(out->user, "levels: the game's code is not as expected, levels stop at 99");
+        return;
+    }
+    p->changed = (uint8_t *)malloc(p->rom_len);
+    if (!p->changed) { if (out->log) out->log(out->user, "levels: out of memory, levels stop at 99"); return; }
+    memcpy(p->changed, p->rom, p->rom_len);
+    for (int i = 0; i < n; i++) {
+        uint32_t a = LEVEL_CHANGES[i].at;
+        if (LEVEL_CHANGES[i].operand >= 0) {                 /* the opcode stays; its 16-bit operand changes */
+            uint32_t o = canon(a) & 0x3FFFFF;
+            p->changed[o + 1] = (uint8_t)LEVEL_CHANGES[i].operand;
+            p->changed[o + 2] = (uint8_t)(LEVEL_CHANGES[i].operand >> 8);
+        }
+        if (LEVEL_CHANGES[i].hook)
+            add_hook(p, LEVEL_CHANGES[i].after ? canon(a + LEVEL_CHANGES[i].n) : a, LEVEL_CHANGES[i].hook);
+    }
+    p->rom = p->changed;
+    if (out->log) out->log(out->user, "levels: past 99 possible (New Game+)");
 }
 
 /* ------------------------------------------------------------- emitting */
@@ -375,7 +497,7 @@ static int gen_function(prog_t *p, uint32_t entry, sbuf_t *b, const tr_out_t *ou
                 goto done;
             }
             L->code = tr_strdup(e.code);
-            L->hook = a == p->hook_at;
+            L->hook = hook_at(p, a);
             if (e.next != ~0u) {
                 TOUCH(e.next);
                 p->fl[e.next] |= F_LABEL;
@@ -423,7 +545,8 @@ static int gen_function(prog_t *p, uint32_t entry, sbuf_t *b, const tr_out_t *ou
         sb_put(b, "\n    ");
         if (p->fl[a] & F_LABEL) sb_printf(b, "L_%06X: ", a);
         const char *c = lines[i].code;
-        if (lines[i].hook) { sb_put(b, "eb_hook_oam_xhigh();"); if (*c) { sb_put(b, " "); sb_put(b, c); } }
+        if (lines[i].hook == EB_HOOK_OAM_XHIGH) { sb_put(b, "eb_hook_oam_xhigh();"); if (*c) { sb_put(b, " "); sb_put(b, c); } }
+        else if (lines[i].hook) { sb_printf(b, "eb_hook(%d);", lines[i].hook); if (*c) { sb_put(b, " "); sb_put(b, c); } }
         else sb_put(b, *c ? c : ";");
         if (fall[i] != ~0u) sb_printf(b, "\n    goto L_%06X;", fall[i]);
     }
@@ -437,7 +560,9 @@ done:
 
 int tr_translate_65816(const uint8_t *rom, size_t rom_len, const uint8_t *codemap, size_t cm_len, const tr_out_t *out)
 {
-    prog_t p = { rom, rom_len, tr_zalloc(SPACE), tr_zalloc(SPACE), 0, { 0 } };
+    prog_t p;
+    memset(&p, 0, sizeof p);
+    p.rom = rom; p.rom_len = rom_len; p.size = tr_zalloc(SPACE); p.fl = tr_zalloc(SPACE);
     int rc = -1;
     char m[160];
     sbuf_t hdr = { 0 }, bank = { 0 }, disp = { 0 };
@@ -447,6 +572,7 @@ int tr_translate_65816(const uint8_t *rom, size_t rom_len, const uint8_t *codema
     if (load_codemap(&p, codemap, cm_len, &oam, out) != 0) goto done;
     find_entries(&p);
     find_hooks(&p, oam ? canon(oam) : 0, out);
+    change_levels(&p, out);
 
     int nent = 0, unknown = 0;
     for (uint32_t a = 0; a < SPACE; a++) if (p.fl[a] & F_ENTRY) nent++;
@@ -483,7 +609,7 @@ int tr_translate_65816(const uint8_t *rom, size_t rom_len, const uint8_t *codema
     rc = 0;
 done:
     sb_free(&hdr); sb_free(&bank); sb_free(&disp);
-    free(p.size); free(p.fl);
+    free(p.size); free(p.fl); free(p.changed);
     return rc;
 }
 
@@ -512,7 +638,8 @@ static int emit_mc(prog_t *p, uint32_t entry, uint32_t a, int unknown, int hook,
     uint32_t o = size > 1 ? operand(p, a, size - 1) : 0;
     uint32_t bank = a & 0xFF0000;
     char name[32], lo[8];
-    if (hook) CALL("s_hook_oam", 0, 0);
+    if (hook == EB_HOOK_OAM_XHIGH) CALL("s_hook_oam", 0, 0);
+    else if (hook) CALL("s_hook", (uint32_t)hook, 0);
     static const struct { const char *mn; uint8_t mask; int if_set; } BR[] = {
         { "BPL", FN_, 0 }, { "BMI", FN_, 1 }, { "BVC", FV_, 0 }, { "BVS", FV_, 1 },
         { "BCC", FC_, 0 }, { "BCS", FC_, 1 }, { "BNE", FZ_, 0 }, { "BEQ", FZ_, 1 } };
@@ -587,7 +714,9 @@ static int emit_mc(prog_t *p, uint32_t entry, uint32_t a, int unknown, int hook,
 int tr_build_65816_mc(const uint8_t *rom, size_t rom_len, const uint8_t *codemap, size_t cm_len,
                       const mc_backend_t *be, tr_helper_fn helper, const tr_out_t *out, tr_mc_result_t *res)
 {
-    prog_t p = { rom, rom_len, tr_zalloc(SPACE), tr_zalloc(SPACE), 0, { 0 } };
+    prog_t p;
+    memset(&p, 0, sizeof p);
+    p.rom = rom; p.rom_len = rom_len; p.size = tr_zalloc(SPACE); p.fl = tr_zalloc(SPACE);
     int rc = -1, n = 0;
     uint32_t oam = 0;
     if (!p.size || !p.fl) goto done;
@@ -595,6 +724,7 @@ int tr_build_65816_mc(const uint8_t *rom, size_t rom_len, const uint8_t *codemap
     if (load_codemap(&p, codemap, cm_len, &oam, out) != 0) goto done;
     find_entries(&p);
     find_hooks(&p, oam ? canon(oam) : 0, out);
+    change_levels(&p, out);
     for (uint32_t a = 0; a < SPACE; a++) {
         if (!(p.fl[a] & F_ENTRY)) continue;
         if (gen_function(&p, a, NULL, out, be, helper) < 0) goto done;
@@ -604,6 +734,6 @@ int tr_build_65816_mc(const uint8_t *rom, size_t rom_len, const uint8_t *codemap
     res->functions = n;
     rc = 0;
 done:
-    free(p.size); free(p.fl);
+    free(p.size); free(p.fl); free(p.changed);
     return rc;
 }
