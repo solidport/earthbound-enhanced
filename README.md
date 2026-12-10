@@ -7,8 +7,11 @@ from your ROM, so it runs at a smooth 60 fps right on your console. It plays
 just like the original, and when you're ready for something new, Enhanced
 Mode is waiting with widescreen, an Item Randomizer and more.
 
-Prefer to play on a computer? **Windows and Linux are supported too**, with
-the same updates and the same goodies.
+Prefer to play on a computer? **Windows and Linux builds come with every
+release**, with the same updates and the same goodies. Just know that
+**EarthBound Enhanced is a Wii U native port first**: it's made and tested
+on the Wii U. **PC and any other platform are highly experimental** and may
+not work as designed.
 
 It's a **solidport** project: you'll see our name, and the version you're
 playing, for a moment after the game's own logos at start-up.
@@ -70,6 +73,10 @@ your ROM. It keeps the result on the SD card, so after that it's straight to
 the fun.
 
 ## Playing on Windows or Linux 💻
+> 🧪 **Highly experimental.** This is a Wii U native port; the PC builds are
+> a bonus and may not work as designed. If something's off, the Wii U
+> version is the one to play.
+
 **Windows x64** and **Linux x64**:
 
 1. Download **`EarthBound-Enhanced-<version>-Windows-x64.zip`** (or

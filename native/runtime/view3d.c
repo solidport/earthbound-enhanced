@@ -364,6 +364,15 @@ static int wall_fill(int tx, int ty, int n)
         }
         int h = (b - t + 1) * 8;
         wcrown[n] = (uint8_t)(t_solid - t);
+        /* a single row of art above that the game marks as hiding only the
+         * legs of whoever stands there (a shop or hotel counter's top, a
+         * low fence): low, so only the solid part stands up and that art
+         * lies on top of it. Whoever stands behind shows from the waist
+         * up, as in the original; stood up it was taller than them */
+        if (wrun[n] <= 2 && wcrown[n] == 1 && (world_collision(tx, t_solid - 1) & 0x03) == 0x01) {
+            h = wrun[n] * 8;
+            wcrown[n] = 0;
+        }
         wh[n] = (uint8_t)(h > WALL_MAX ? WALL_MAX : h);
         wbot[n] = (int16_t)b;
     }
@@ -537,7 +546,7 @@ static const camera_t cams[4] = {
     { 0, 0, 0, 0, 0 },
     { 230.0f, 160.0f, 0.96f, 280.0f, 128.0f },      /* tilted overhead: ~55 degrees */
     { 70.0f, 120.0f, 0.32f, 210.0f, 126.0f },       /* third person: low behind Ness, looking north */
-    { 34.0f, 0.0f, 0.20f, 170.0f, 104.0f },         /* first person, eye height, facing Ness's way */
+    { 22.0f, 0.0f, 0.06f, 170.0f, 104.0f },         /* first person: Ness's eye height (grown-ups are taller), facing his way */
 };
 
 /* ------------------------------------------------ the camera and walls
@@ -559,6 +568,8 @@ static const camera_t cams[4] = {
 #define CAM_NEAR    3.0f                 /* third person: nothing nearer the camera is drawn (< CAM_ROOM) */
 #define CAM_MIN    64.0f                 /* third person: the camera comes no nearer Ness than this */
 #define FP_ROOM    12.0f                 /* first person: the eye keeps this far from a wall in front */
+#define FP_BACK    10.0f                 /* first person: the eye at the back of Ness's head, so whoever he faces is in view */
+#define FP_NEAR     8.0f                 /* first person: nobody nearer than this to the eye is drawn */
 static int v3_hide_leader;                       /* this frame: Ness is not drawn (first person) */
 
 static int wall_near(float x, float y, float top, int hard_only)
@@ -650,6 +661,18 @@ static inline int haze_k(float d, float d0, float d1)
 #define GS_LEADER_Y (0x97F5 + 134)
 #define GS_LEADER_DIR (0x97F5 + 138)               /* GAME_STATE::leader_direction, 0 = up, clockwise */
 typedef struct { int bx, by, x0, y0, x1, y1; float depth, sx, sy, scale, ahead; int leader, pal, img, rx0, ry0, rx1, ry1, vehicle, remote; } group_t;   /* vehicle: 1 + its direction (GPU: drawn as a box); remote: 1 + another player's number (online) */
+/* 3D: where a character stands is where its feet are in the 2D picture,
+ * the bottom of its sprites, and it stands up from there. The game's own
+ * point for it (bx, by) is higher up the sprite (8 pixels for most people):
+ * standing on that point sank everyone 8 pixels into the floor, so people
+ * looked short and vanished behind shop counters. Pixels from that point
+ * down to the feet (vehicles keep their point: drawn as boxes). */
+static inline int g_foot(const group_t *G)
+{
+    if (G->vehicle || G->ry1 < G->by) return 0;
+    int f = G->ry1 + 1 - G->by;
+    return f > 32 ? 32 : f;
+}
 
 /* What a ground row needs from the camera */
 /* ------------------------------------------------- turned characters
@@ -1083,7 +1106,7 @@ static void world_texture(const scene_in *in)
 #define CH 16
 #define NCH (TW / CH)                          /* the window spans NCH + 1 chunks each way */
 #define RING 16                                /* chunk slots each way (> NCH + 1, a power of two) */
-typedef struct { int cx, cy, ox, oy; uint32_t stamp, gen; v3vert *v; int nface, nroof, nfloor, cap, partial;
+typedef struct { int cx, cy, ox, oy; uint32_t stamp, gen; v3vert *v; int nface, nroof, nfloor, cap, partial, built;
                  uint16_t fo[CH * CH + 1], ro[CH * CH + 1]; } chunk_t;   /* gen: builds so far; fo, ro: where each tile's faces and roof start */
 static const uint16_t *chunk_pal;              /* colours for the ground patches */
 /* the ground under scenery that now stands up (a sign, a post box, a
@@ -1109,6 +1132,23 @@ static int akey_valid(uint32_t e)
 {
     const chunk_t *c = &chunks[(e >> 24) % (RING * RING)];
     return (c->gen & 0xFFFFFF) == (e & 0xFFFFFF) && c->v != NULL;
+}
+
+/* how far (in tiles) the part of chunk cx,cy inside the window has moved
+ * since it was built with the window at ox,oy: 0 when it is the same */
+#define EDGE_LAG 2
+#define EDGE_LAG_MAX 6
+#define EDGE_BUDGET 6
+static int edge_lag(int cx, int cy, int ox, int oy)
+{
+#define CLAMP_(a, lo, hi) ((a) < (lo) ? (lo) : (a) > (hi) ? (hi) : (a))
+    int x0 = cx * CH, y0 = cy * CH, x1 = x0 + CH, y1 = y0 + CH;
+    int d[4] = { CLAMP_(tw_x0, x0, x1) - CLAMP_(ox, x0, x1), CLAMP_(tw_x0 + TW, x0, x1) - CLAMP_(ox + TW, x0, x1),
+                 CLAMP_(tw_y0, y0, y1) - CLAMP_(oy, y0, y1), CLAMP_(tw_y0 + TW, y0, y1) - CLAMP_(oy + TW, y0, y1) };
+#undef CLAMP_
+    int lag = 0;
+    for (int k = 0; k < 4; k++) { int a = d[k] < 0 ? -d[k] : d[k]; if (a > lag) lag = a; }
+    return lag;
 }
 
 static int build_chunk(chunk_t *c, int cx, int cy)
@@ -1344,26 +1384,38 @@ static void scene_build(const scene_in *in)
     uint32_t stamp = chunk_stamp = in->indoors ? w_map ^ 0x9E3779B9u : w_map;
     chunk_pal = in->pal;
     int rdirty = in->indoors && rd_x0 != 1 << 30;
-    for (int j = 0; j <= NCH; j++)
-        for (int i = 0; i <= NCH; i++) {
-            int cx = ccx + i, cy = ccy + j;
-            chunk_t *c = &chunks[((cy & (RING - 1)) * RING) + (cx & (RING - 1))];
-            /* a chunk at the window's edge was built with part of it
-             * missing: again when the window moves */
-            int partial = cx * CH < tw_x0 || cy * CH < tw_y0 || cx * CH + CH > tw_x0 + TW || cy * CH + CH > tw_y0 + TW;
-            /* the room changed under it, or within a wall's height of it
-             * (its walls reach up from below; its own reach above) */
-            int roomed = rdirty && cx * CH <= rd_x1 + 1 && cx * CH + CH > rd_x0 - 1
-                         && cy * CH - WALL_MAX / 8 - 1 <= rd_y1 && cy * CH + CH + WALL_MAX / 8 + 1 > rd_y0;   /* (a wall's height reaches either way) */
-            if (roomed || c->cx != cx || c->cy != cy || c->stamp != stamp || !c->v
-                || ((partial || c->partial) && (c->ox != tw_x0 || c->oy != tw_y0))) {
-                c->cx = cx; c->cy = cy; c->stamp = stamp; c->ox = tw_x0; c->oy = tw_y0; c->partial = partial;
-#ifdef V3_PROFILE
-                g_v3_sprof[7] += 1;                     /* chunks built */
-#endif
-                if (!build_chunk(c, cx, cy)) { c->stamp = 0; continue; }
-            }
+    /* a chunk at the window's edge (half a screen's width and more beyond
+     * the haze) was built with the part outside the window missing. It is
+     * built again once the window has moved EDGE_LAG tiles across it, a
+     * few such chunks a frame (EDGE_BUDGET), and at the latest at
+     * EDGE_LAG_MAX tiles. Building all of them at every tile Ness walked
+     * (34 chunks every 6 frames or so) cost the Wii U a frame each time. */
+    int budget = EDGE_BUDGET, nch1 = NCH + 1, total = nch1 * nch1;
+    static unsigned rot;
+    rot = (rot + 7) % (unsigned)total;                 /* whose turn first: in rotation */
+    for (int k = 0; k < total; k++) {
+        int q = (int)((k + rot) % (unsigned)total), i = q % nch1, j = q / nch1;
+        int cx = ccx + i, cy = ccy + j;
+        chunk_t *c = &chunks[((cy & (RING - 1)) * RING) + (cx & (RING - 1))];
+        int partial = cx * CH < tw_x0 || cy * CH < tw_y0 || cx * CH + CH > tw_x0 + TW || cy * CH + CH > tw_y0 + TW;
+        /* the room changed under it, or within a wall's height of it
+         * (its walls reach up from below; its own reach above) */
+        int roomed = rdirty && cx * CH <= rd_x1 + 1 && cx * CH + CH > rd_x0 - 1
+                     && cy * CH - WALL_MAX / 8 - 1 <= rd_y1 && cy * CH + CH + WALL_MAX / 8 + 1 > rd_y0;   /* (a wall's height reaches either way) */
+        int need = roomed || c->cx != cx || c->cy != cy || c->stamp != stamp || !c->built;   /* (a chunk with nothing in it is built too: not again every frame) */
+        if (!need && (partial || c->partial)) {
+            int lag = edge_lag(cx, cy, c->ox, c->oy);
+            need = lag >= EDGE_LAG_MAX || (lag >= EDGE_LAG && budget > 0 && budget--);
         }
+        if (need) {
+            c->cx = cx; c->cy = cy; c->stamp = stamp; c->ox = tw_x0; c->oy = tw_y0; c->partial = partial;
+#ifdef V3_PROFILE
+            g_v3_sprof[7] += 1;                     /* chunks built */
+#endif
+            c->built = build_chunk(c, cx, cy);
+            if (!c->built) { c->stamp = 0; continue; }
+        }
+    }
 #ifdef V3_PROFILE
     double sp1 = now_s(); g_v3_sprof[0] += sp1 - sp0;
 #endif
@@ -1460,12 +1512,12 @@ static void scene_build(const scene_in *in)
         group_t *G = &in->gr[g];
         if (G->x1 < 0) continue;
         if (v3_hide_leader && G->leader) continue;
-        float wx = (float)(in->hofs + G->bx), wy = (float)(in->vofs + G->by);
+        float wx = (float)(in->hofs + G->bx), wy = (float)(in->vofs + G->by + g_foot(G));
         float px = wx - in->camx, py = wy - in->camy;
         float a = px * in->fx + py * in->fy;
         if (a < 4.0f || a >= in->D1) continue;
         if (g_v3_mode == 2 && a < in->cm->back * 0.5f) continue;
-        if (g_v3_mode == 3 && a < 14.0f) continue;
+        if (g_v3_mode == 3 && a < FP_NEAR) continue;
         if (g_v3_mode == 3 && party_follower(in->hofs + G->bx, in->vofs + G->by)) continue;
         G->depth = a;
         if (!g_v3_shadows) continue;
@@ -1586,8 +1638,8 @@ static void scene_build(const scene_in *in)
             continue;
         }
         /* standing at its spot, facing the camera */
-        float wx = (float)(in->hofs + G->bx), wy = (float)(in->vofs + G->by);
-        int ax_ = G->bx + in->M, ay_ = G->by;
+        float wx = (float)(in->hofs + G->bx), wy = (float)(in->vofs + G->by + g_foot(G));
+        int ax_ = G->bx + in->M, ay_ = G->by + g_foot(G);   /* (the feet: z 0 there) */
         float l = (float)(bx0 - ax_), r = (float)(bx0 + bw - ax_), t = (float)(ay_ - by0), bo = (float)(ay_ - by0 - bh);
         float U0 = (float)ax / V3_ATLAS, U1 = (float)(ax + bw) / V3_ATLAS, V0 = (float)ay / V3_ATLAS, V1 = (float)(ay + bh) / V3_ATLAS;
         v3vert q[4];
@@ -1904,13 +1956,13 @@ static void overworld(int M, int lines)
         cam_now.height = CAM_MID + (cams[2].height - CAM_MID) * cam_d / want;   /* on the same line */
         if (cam_free(tx, ty, fx, fy, cam_d, cam_now.height) < cam_d - 0.5f) near3 = cam_d - 6.0f;   /* in a wall */
     } else if (g_v3_mode == 3) {
-        /* first person: the eye a step back from a wall right in front */
+        /* first person: the eye at the back of Ness's head, and a step
+         * further back from a wall right in front; never inside a wall
+         * behind him */
         float ahead = eye_free(tx, ty, fx, fy, FP_ROOM, cams[3].height);
-        if (ahead < FP_ROOM) {
-            float back = FP_ROOM - ahead;
-            while (back > 0 && wall_near(tx - fx * back, ty - fy * back, cams[3].height - CAM_OVER, 0)) back -= 2.0f;
-            if (back > 0) { eyex = tx - fx * back; eyey = ty - fy * back; }
-        }
+        float back = FP_BACK + (ahead < FP_ROOM ? FP_ROOM - ahead : 0.0f);
+        while (back > 0 && wall_near(tx - fx * back, ty - fy * back, cams[3].height - CAM_OVER, 0)) back -= 2.0f;
+        if (back > 0) { eyex = tx - fx * back; eyey = ty - fy * back; }
     }
     g_v3_cam_back = cm->back;
     float soft_cut = g_v3_mode == 2 ? cm->back - 6.0f : 0.0f;   /* third person: small walls nearer are not drawn */
@@ -1926,17 +1978,17 @@ static void overworld(int M, int lines)
     for (int g = 0; g < ng; g++) {
         group_t *G = &gr[g];
         if (!G->remote) continue;
-        float px = (float)(hofs + G->bx) - camx, py = (float)(vofs + G->by) - camy;
+        float px = (float)(hofs + G->bx) - camx, py = (float)(vofs + G->by + g_foot(G)) - camy;
         float a = px * fx + py * fy, b = px * rx + py * ry;
         float zc = a * cp + H * spch, yc = a * spch - H * cp;
         if (zc < 8.0f || a < 4.0f || a >= D1) continue;
         if (g_v3_mode == 2 && a < cm->back * 0.5f) continue;
-        if (g_v3_mode == 3 && a < 14.0f) continue;
+        if (g_v3_mode == 3 && a < FP_NEAR) continue;
         float sc = F / zc, sx = cx + b * sc, sy = cy - yc * sc;
         eb_remote_tag_t *t = &g_remote_tag[G->remote - 1];
         t->drawn = 1;
         t->x = (int)(sx + (float)((G->rx0 + G->rx1 + 1) / 2 - (G->bx + M)) * sc);
-        t->y = (int)(sy + (float)(G->ry0 - G->by) * sc) - 1;
+        t->y = (int)(sy + (float)(G->ry0 - G->by - g_foot(G)) * sc) - 1;
     }
     g_remote_tags_3d = 1;
     int dark = indoors;
@@ -2178,11 +2230,11 @@ static void overworld(int M, int lines)
         group_t *G = &gr[g];
         if (G->x1 < 0) continue;
         if (v3_hide_leader && G->leader) continue;      /* first person: not yourself */
-        float px = (float)(hofs + G->bx) - camx, py = (float)(vofs + G->by) - camy;
+        float px = (float)(hofs + G->bx) - camx, py = (float)(vofs + G->by + g_foot(G)) - camy;
         float a = px * fx + py * fy, b = px * rx + py * ry;
         float zc = a * cp + H * spch, yc = a * spch - H * cp;
         if (zc < 8.0f || a >= D1) continue;
-        if (g_v3_mode == 3 && a < 14.0f) continue;      /* first person: someone right in your face would fill the view */
+        if (g_v3_mode == 3 && a < FP_NEAR) continue;    /* first person: someone right in your face would fill the view */
         if (g_v3_mode == 2 && a < cm->back * 0.5f) continue;   /* third person: nobody between the camera and Ness */
         if (g_v3_mode == 3 && party_follower(hofs + G->bx, vofs + G->by)) continue;   /* first person: the party walks behind you */
         G->depth = zc;
@@ -2226,7 +2278,7 @@ static void overworld(int M, int lines)
     for (int k = 0; k < n; k++) {
         group_t *G = &gr[order[k]];
         float s = G->scale;
-        int ax = G->bx + M, ay = G->by;
+        int ax = G->bx + M, ay = G->by + g_foot(G);     /* the feet on the ground */
         int dx0 = ifloor(G->sx + (G->x0 - ax) * s), dx1 = iceil(G->sx + (G->x1 + 1 - ax) * s);
         int dy0 = ifloor(G->sy + (G->y0 - ay) * s), dy1 = iceil(G->sy + (G->y1 + 1 - ay) * s);
         if (dx0 < 0) dx0 = 0;

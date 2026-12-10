@@ -428,6 +428,68 @@ void hw_frame_hook(void)
             if (sp < 3) { g_wram[0x964B] = 15; g_wram[0x964C] = 0; }
         }
     }
+    if (getenv("EB_COUNTERS") && g_hw.frame == (unsigned)atoi(getenv("EB_COUNTERS"))) {
+        /* people standing just behind (north of) a solid run, as behind a
+         * counter: their tile, and the walls on the three tiles south */
+        extern int view3d_wall_at(int tx, int ty, int *bot);
+        int lead = g_wram[0x97F5 + 162] | g_wram[0x97F5 + 163] << 8;
+        int lx = g_wram[0x0B8E + lead * 2] | g_wram[0x0B8F + lead * 2] << 8, ly = g_wram[0x0BCA + lead * 2] | g_wram[0x0BCB + lead * 2] << 8;
+        for (int e = 0; e < 30; e++) {
+            int grp = g_wram[0x2CD6 + e * 2] | g_wram[0x2CD7 + e * 2] << 8;
+            if (e == lead || grp == 0xFFFF || grp == 0) continue;
+            int x = g_wram[0x0B8E + e * 2] | g_wram[0x0B8F + e * 2] << 8, y = g_wram[0x0BCA + e * 2] | g_wram[0x0BCB + e * 2] << 8;
+            if (abs(x - lx) > 200 || abs(y - ly) > 200) continue;
+            int tx = x >> 3, ty = y >> 3, b0, b1, b2, b3;
+            int h0 = view3d_wall_at(tx, ty, &b0), h1 = view3d_wall_at(tx, ty + 1, &b1), h2 = view3d_wall_at(tx, ty + 2, &b2), h3 = view3d_wall_at(tx, ty + 3, &b3);
+            fprintf(stderr, "[indoors %d] ", g_wide_indoors);
+            fprintf(stderr, "who %d grp %d at %d,%d (y%%8 %d) walls here %d/%d s1 %d/%d s2 %d/%d s3 %d/%d coll", e, grp, x, y, y & 7, h0, b0 - ty, h1, b1 - ty, h2, b2 - ty, h3, b3 - ty);
+            extern int view3d_collision_at(int tx, int ty);
+            for (int dx = -2; dx <= 2; dx++) { fprintf(stderr, " |"); for (int dy = -3; dy <= 4; dy++) fprintf(stderr, " %02X", view3d_collision_at(tx + dx, ty + dy) & 0xFF); }
+            fprintf(stderr, "\n");
+        }
+    }
+    if (getenv("EB_CROWNSTAT") && g_hw.frame == (unsigned)atoi(getenv("EB_CROWNSTAT"))) {
+        /* the walk-behind art just above each solid run: which body part it hides, and how many such rows */
+        extern int view3d_collision_at(int tx, int ty);
+        int cx = (g_wram[0x97F5 + 130] | g_wram[0x97F5 + 131] << 8) >> 3, cy = (g_wram[0x97F5 + 134] | g_wram[0x97F5 + 135] << 8) >> 3;
+        int cnt[4][4] = {{0}};
+        for (int ty = cy - 40; ty < cy + 40; ty++)
+            for (int tx = cx - 40; tx < cx + 40; tx++) {
+                int c = view3d_collision_at(tx, ty), u = view3d_collision_at(tx, ty - 1);
+                if (c < 0 || u < 0 || !(c & 0x80) || (u & 0x80)) continue;
+                int k = 0, f = u & 3;
+                for (int y = ty - 1; k < 3; y--, k++) { int q = view3d_collision_at(tx, y); if (q < 0 || (q & 0x80) || !(q & 3)) break; }
+                cnt[f][k]++;
+            }
+        fprintf(stderr, "crownstat F%u", g_hw.frame);
+        for (int f = 0; f < 4; f++) fprintf(stderr, " | flag %d: rows0 %d rows1 %d rows2 %d rows3+ %d", f, cnt[f][0], cnt[f][1], cnt[f][2], cnt[f][3]);
+        fprintf(stderr, "\n");
+    }
+    if (getenv("EB_SPRZ") && g_hw.frame == (unsigned)atoi(getenv("EB_SPRZ")) && g_v3_scene.ready) {
+        /* the characters' quads: lowest and highest corner above the ground */
+        for (int d = 0; d < g_v3_scene.ndraw; d++) {
+            const v3draw *D = &g_v3_scene.draw[d];
+            if (D->tex != V3T_SPRITES) continue;
+            for (int q = 0; q + 5 < D->count; q += 6) {
+                float lo = 1e9f, hi = -1e9f;
+                for (int k = 0; k < 6; k++) { float z = D->v[q + k].z; if (z < lo) lo = z; if (z > hi) hi = z; }
+                fprintf(stderr, "sprz quad %d: z %.1f .. %.1f\n", q / 6, lo, hi);
+            }
+        }
+    }
+    if (getenv("EB_FRAMEPROF")) {                /* per frame: the 2D lines and the 3D view, in ms */
+        static uint64_t last_ppu, last_v3;
+        fprintf(stderr, "fp %u %.3f %.3f\n", g_hw.frame, (double)(g_ppu_ticks - g_v3_ticks - last_ppu) / 1e6, (double)(g_v3_ticks - last_v3) / 1e6);
+        last_ppu = g_ppu_ticks - g_v3_ticks; last_v3 = g_v3_ticks;
+#ifdef V3_PROFILE
+        {   extern double g_v3_prof[8], g_v3_sprof[8];
+            static double lp[8], ls[8];
+            fprintf(stderr, "fq %u", g_hw.frame);
+            for (int i = 0; i < 6; i++) { fprintf(stderr, " %.3f", (g_v3_prof[i] - lp[i]) * 1e3); lp[i] = g_v3_prof[i]; }
+            fprintf(stderr, " | ch %.3f wt %.3f n %.0f\n", (g_v3_sprof[0] - ls[0]) * 1e3, (g_v3_sprof[1] - ls[1]) * 1e3, g_v3_sprof[7] - ls[7]);
+            ls[0] = g_v3_sprof[0]; ls[1] = g_v3_sprof[1]; ls[7] = g_v3_sprof[7]; }
+#endif
+    }
     if (getenv("EB_FTIME")) {                    /* time each frame took (for profiling) */
         static struct timespec last;
         struct timespec now;
@@ -555,8 +617,10 @@ static int build_jit(const uint8_t *rom, size_t rl, const char *cm_path)
 }
 #endif
 
+static uint64_t jt_ns_clock(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000000u + (uint64_t)t.tv_nsec; }
 int main(int argc, char **argv)
 {
+    if (getenv("EB_FRAMEPROF")) g_v3_clock = jt_ns_clock;
     if (argc < 5) { fprintf(stderr, "usage: jittest rom save frames script [codemap]\n"); return 2; }
     size_t n;
     uint8_t *rom = slurp(argv[1], &n);

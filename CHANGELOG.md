@@ -4,6 +4,33 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.8.5] - 2026-12-11
+### Fixed
+- **PC: the game runs at normal speed on any monitor.** On a 120, 144 or
+  165 Hz display (or where the graphics driver ignores vsync) the game,
+  its music and its sound ran as fast as the screen refreshed. The game
+  now keeps the SNES's 60.1 frames a second by itself there; on a 60 Hz
+  display vsync paces it as before. Below 59 Hz vsync is turned off so the
+  game doesn't slow down.
+- **3D: people stand on their feet.** In third and first person every
+  character stood 8 pixels into the floor, so people looked short and
+  disappeared behind shop counters. They now stand where their feet are in
+  the original, with their shadow under them.
+- **3D: counters.** Shop and hotel counters (and other low things the
+  original draws over people's legs) are now only as tall as their front:
+  whoever stands behind shows from the waist up, as in the original.
+- **First person: eye level.** The view is now at Ness's eye height, from
+  just behind his head: grown-ups are a little taller than you, and
+  whoever you walk up to and talk to stays in view.
+- **3D on Wii U: smoother walking.** The walls at the far edge of the map
+  around Ness are now rebuilt a few at a time as he walks, instead of all
+  of them every time he crosses a tile, which cost a dropped frame every
+  few steps.
+
+### Changed
+- README: EarthBound Enhanced is a Wii U native port first; the PC builds
+  are highly experimental.
+
 ## [0.8.4] - 2026-12-10
 ### Added
 - **solidport splash.** After the Nintendo, APE and HALKEN logos at start-up

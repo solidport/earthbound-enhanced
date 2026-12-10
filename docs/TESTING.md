@@ -86,6 +86,32 @@ the colours, and the one-colour flash of a win with no battle, show there);
 `EB_WALLMAP=frame` a map of the walls around the leader (`H` kept out of,
 `T` the same with walk-behind art above, `s` passed); `EB_CGOUT=file` the
 colours at the end. `EB_TURNTEST=9` says which wall stopped the camera.
+`EB_FRAMEPROF=1` each frame's 2D picture and 3D view time (with
+`-DV3_PROFILE`, the 3D view's stages and the wall chunks built);
+`EB_COUNTERS=frame` people near the leader, the walls on the tiles south of
+them and the collision around them; `EB_CROWNSTAT=frame` which body part
+the art above solid tiles hides; `EB_SPRZ=frame` each character's height
+range in the GPU scene (from 0, the ground).
+
+### Frame pacing on PC (development)
+The headless PC game takes `EB_REALCLOCK=1` (real time), `EB_HZ=n` (the
+display's refresh rate) and `EB_PACE=0/1/2` (never, always, as decided).
+`EB_REALCLOCK=1 EB_HZ=165 EB_PACE=2 EB_FRAMES=2500` takes about 40
+seconds, and the log says `a timer keeps the game at 60.1` and
+`perf: 60.1 fps`.
+
+## 3D checklist (0.8.5)
+- [ ] First person in a town: people's heads are about at eye level
+      (grown-ups a little above); walk up to someone and they stay in view,
+      head and all, while you talk.
+- [ ] A shop or hotel counter in first and third person: the person behind
+      it shows from the waist up over the counter, as in Original.
+- [ ] Third person: everyone stands on the ground with their shadow under
+      their feet.
+- [ ] Walk around a town and a field in third person: `perf:` lines in the
+      log stay near 60 fps.
+- [ ] PC on a 120/144/165 Hz monitor: the game, music and sound run at
+      normal speed; the log says `a timer keeps the game at 60.1`.
 
 ## Splash checklist (0.8.4)
 - [ ] Start the game and wait: Nintendo, APE, HALKEN, then "solidport" with

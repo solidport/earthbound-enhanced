@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 static Uint8 keys[SDL_NUM_SCANCODES];
 static unsigned presents;
@@ -76,9 +77,16 @@ const char *SDL_GetError(void) { return ""; }
 SDL_bool SDL_SetHint(const char *n, const char *v) { (void)n; (void)v; return SDL_TRUE; }
 char *SDL_GetBasePath(void) { char *p = malloc(3); strcpy(p, "./"); return p; }
 void SDL_free(void *p) { free(p); }
-Uint32 SDL_GetTicks(void) { static Uint32 calls; return presents * 16 + presents / 3 + (++calls / 64); }   /* also moves when nothing is presented (waits at exit) */
+static int real_clock(void) { static int r = -1; if (r < 0) r = getenv("EB_REALCLOCK") != NULL; return r; }   /* tests of the frame timer */
+static Uint64 real_us(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (Uint64)t.tv_sec * 1000000u + (Uint64)t.tv_nsec / 1000u; }
+Uint32 SDL_GetTicks(void) { static Uint32 calls; if (real_clock()) return (Uint32)(real_us() / 1000u); return presents * 16 + presents / 3 + (++calls / 64); }   /* also moves when nothing is presented (waits at exit) */
 int SDL_ShowSimpleMessageBox(Uint32 f, const char *t, const char *m, SDL_Window *w) { (void)f; (void)w; fprintf(stderr, "[message] %s: %s\n", t, m); return 0; }
 int SDL_GetDesktopDisplayMode(int i, SDL_DisplayMode *m) { (void)i; memset(m, 0, sizeof *m); m->w = 1280; m->h = 720; return 0; }
+/* the display's refresh rate: EB_HZ (default 60) */
+int SDL_GetCurrentDisplayMode(int i, SDL_DisplayMode *m) { (void)i; memset(m, 0, sizeof *m); m->w = 1280; m->h = 720; m->refresh_rate = getenv("EB_HZ") ? atoi(getenv("EB_HZ")) : 60; return 0; }
+int SDL_GetWindowDisplayIndex(SDL_Window *w) { (void)w; return 0; }
+const char *SDL_GetCurrentVideoDriver(void) { return "headless"; }
+int SDL_RenderSetVSync(SDL_Renderer *r, int v) { (void)r; (void)v; return 0; }
 SDL_Window *SDL_CreateWindow(const char *t, int x, int y, int w, int h, Uint32 f) { (void)t; (void)x; (void)y; (void)w; (void)h; (void)f; return (SDL_Window *)1; }
 void SDL_DestroyWindow(SDL_Window *w) { (void)w; }
 Uint32 SDL_GetWindowFlags(SDL_Window *w) { (void)w; return 0; }
@@ -163,7 +171,7 @@ Uint32 SDL_GetQueuedAudioSize(SDL_AudioDeviceID d) { (void)d; return 0; }
 void SDL_ClearQueuedAudio(SDL_AudioDeviceID d) { (void)d; }
 void *SDL_memset(void *d, int c, size_t n) { return memset(d, c, n); }
 Uint64 SDL_GetTicks64(void) { return SDL_GetTicks(); }
-Uint64 SDL_GetPerformanceCounter(void) { return (Uint64)SDL_GetTicks() * 1000; }
+Uint64 SDL_GetPerformanceCounter(void) { return real_clock() ? real_us() : (Uint64)SDL_GetTicks() * 1000; }
 Uint64 SDL_GetPerformanceFrequency(void) { return 1000000; }
 int SDL_LockTexture(SDL_Texture *t, const SDL_Rect *r, void **p, int *pitch) { (void)t; (void)r; static uint32_t buf[1024 * 512]; *p = buf; *pitch = 1024 * 4; return 0; }
 void SDL_UnlockTexture(SDL_Texture *t) { (void)t; }

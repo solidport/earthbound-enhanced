@@ -791,9 +791,76 @@ static int present_hw3d(const uint16_t *px, int width)
     return 1;
 }
 
+#ifndef __WIIU__
+/* PC: the game runs at the SNES's 60.0988 frames a second whatever the
+ * monitor's refresh rate. On a 60 Hz display vsync paces it, as before.
+ * On a faster one (120, 144, 165 Hz), a slower one, or where the driver
+ * ignores vsync, each frame waits here for its turn instead; otherwise the
+ * game, its music and its sound run as fast as the display refreshes. */
+#define EB_SNES_FPS 60.0988
+static Uint64 pace_waited;                    /* all the waits here (not counted as time going to the screens) */
+static void pc_pace(void)
+{
+    static int state = -1;                    /* -1 not set up, 0 off (headless), 1 on */
+    static int timed, vsync_on = 1, frames, first = 1, forced;
+    static Uint64 freq, period, next, win_t0, waited;
+    if (state < 0) {
+        const char *drv = SDL_GetCurrentVideoDriver();
+        const char *f = getenv("EB_PACE");    /* tests: 0 never, 1 always, 2 as decided below (also headless) */
+        state = f ? atoi(f) != 0 : !(drv && (!strcmp(drv, "dummy") || !strcmp(drv, "offscreen") || !strcmp(drv, "headless")));
+        forced = f && atoi(f) == 1;
+        freq = SDL_GetPerformanceFrequency();
+        period = (Uint64)((double)freq / EB_SNES_FPS + 0.5);
+        frames = 119;                         /* the first frame looks at the display's rate */
+    }
+    if (!state) return;
+    Uint64 now = SDL_GetPerformanceCounter();
+    if (!win_t0) win_t0 = now;
+    /* every 2 seconds: the display's refresh rate decides; a rate above
+     * 61.5 frames a second (not counting the waits here) means vsync is
+     * not holding the game back, so the timer does */
+    if (++frames >= 120) {
+        SDL_DisplayMode m;
+        int di = win ? SDL_GetWindowDisplayIndex(win) : 0;
+        int hz = (di >= 0 && SDL_GetCurrentDisplayMode(di, &m) == 0) ? m.refresh_rate : 0;
+        double busy = (double)(now - win_t0 - waited) / (double)freq;
+        double fps = first ? 0.0 : busy > 0 ? frames / busy : 1000.0;   /* (the first look: the display's rate alone) */
+        first = 0;
+        int want = (hz && (hz < 59 || hz > 61)) || fps > 61.5 || forced;
+        if (want != timed) {
+            timed = want;
+            if (timed) eb_log("video: display at %d Hz (%.0f frames a second): a timer keeps the game at 60.1", hz, fps);
+            else eb_log("video: display at %d Hz: vsync keeps the game at 60", hz);
+            next = 0;
+        }
+#if SDL_VERSION_ATLEAST(2, 0, 18)
+        {   /* below 59 Hz vsync would slow the game down: off there */
+            int vs = !(hz && hz < 59);
+            if (vs != vsync_on && SDL_RenderSetVSync(ren, vs) == 0) { vsync_on = vs; eb_log("video: vsync %s", vs ? "on" : "off"); }
+        }
+#endif
+        frames = 0; win_t0 = now; waited = 0;
+    }
+    if (!timed) return;
+    if (!next || now > next + 3 * period) next = now;     /* first frame, or far behind (a load): start again */
+    next += period;
+    Uint64 w0 = now;
+    while (now < next) {
+        Uint64 left_us = (next - now) * 1000000u / freq;
+        SDL_Delay(left_us > 2000 ? (Uint32)((left_us - 1500) / 1000) : 0);   /* sleep most of it, then the last bit finely */
+        now = SDL_GetPerformanceCounter();
+    }
+    waited += now - w0;
+    pace_waited += now - w0;
+}
+#endif
+
 /* px is width x 224: 256 (normal) or EB_WIDE_W (widescreen). */
 static void present(const uint16_t *px, int width)
 {
+#ifndef __WIIU__
+    pc_pace();
+#endif
     rumble_stop_check(0);
     if (ren_drc) {
         int flat = (g_settings.gamepad_view || hw3d_frame) && drc_px;   /* "Original 2D" while the TV shows 3D (always when the GPU draws it), or the town map */
@@ -1841,9 +1908,15 @@ void hw_frame_hook(void)
         if (!clock_set) { clock_set = 1; g_v3_clock = (uint64_t (*)(void))SDL_GetPerformanceCounter; }
     }
     Uint64 p0 = SDL_GetPerformanceCounter();
+#ifndef __WIIU__
+    Uint64 pw0 = pace_waited;
+#endif
     present_game(g_frame);
     static Uint64 present_ticks;
     present_ticks += SDL_GetPerformanceCounter() - p0;
+#ifndef __WIIU__
+    present_ticks -= pace_waited - pw0;           /* waiting for the frame's turn is not drawing */
+#endif
 
     static Uint32 t30, t0;
     if (perf_reset) { t30 = t0 = 0; perf_reset = 0; g_v3_ticks = 0; present_ticks = 0; memset(hw_ticks, 0, sizeof hw_ticks); g_ppu_ticks = 0; }   /* time in the menu is not game time */

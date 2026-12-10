@@ -33,7 +33,11 @@ scenes stay exactly as they are.
   that position for each OAM entry. Entities become billboards standing at
   that spot, made of the finished 2D pixels where their sprites are, so
   whatever hides part of a sprite in 2D (a tree top, a roof) hides the same
-  part here. They are drawn far to near.
+  part here. They are drawn far to near. Each stands where its feet are in
+  the 2D picture (the bottom of its sprites) and stands up from there: the
+  entity's own position is higher up the sprite (8 pixels for most people),
+  and standing on it sank everyone into the floor (vehicles keep it: they
+  are boxes).
 - **Walls (first and third person).** The collision map is built the way the
   game's `LOAD_COLLISION_ROW` does: each map block's 16 tile bytes come
   from `MAP_DATA_TILE_COLLISION_ARRANGEMENT_TABLE` (D8:0000) at the
@@ -41,7 +45,11 @@ scenes stay exactly as they are.
   with bit 0x80 cannot be walked on. Each north-going run of such tiles
   (plus the walk-behind tiles above it, bits 0x03, like a tree's crown)
   is a box over exactly those tiles, as tall as the run (at most 96
-  pixels). Every screen column casts a ray over the tile grid near to
+  pixels). A single row of walk-behind art that the game marks as hiding
+  only the lower body (bit 0x01 alone: a shop or hotel counter's top, a low
+  fence) does not stand up when the run under it is one or two tiles: the
+  box is only the solid part, with that art on top, so whoever stands
+  behind shows from the waist up, as in the original. Every screen column casts a ray over the tile grid near to
   far; a face shows the art above the run's south edge standing up (side
   faces show a slice of it, darker), the top of a box lower than the eye
   shows the art behind, and a per-pixel distance hides billboards behind
@@ -98,9 +106,12 @@ Only the right stick moves the camera: while it turns, the view is free;
 let go and it eases to the nearest of the eight headings (at most 22.5
 degrees), so straight ahead is always a way the game can walk. The left
 stick and the D-pad never change the view. In
-first person Ness and the party
-members following him are not drawn, and the eye keeps 12 pixels from a
-wall in front. In third person the camera comes in front of a building or
+first person the eye is at Ness's eye height (22 pixels; grown-ups are
+taller, children about the same) at the back of his head, 10 pixels behind
+where he stands, so whoever he faces to talk to is in view from the head
+down; it keeps 12 pixels from a wall in front and never goes into a wall
+behind. Ness and the party members following him are not drawn, nor
+anyone within 8 pixels of the eye. In third person the camera comes in front of a building or
 cliff behind Ness (at once; it goes back out gently), along the same line,
 so Ness stays where he is on the screen; it comes no nearer than 64 pixels,
 and with less room than that everything between it and Ness is left out,

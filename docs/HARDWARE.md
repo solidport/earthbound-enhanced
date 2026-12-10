@@ -51,7 +51,11 @@ the CPU.
   - Ground and walls are built from the collision map into vertex
     buffers per **chunk** of the world (e.g. 16x16 tiles), rebuilt only
     when the map or tile set changes. Each frame only the camera matrix,
-    the characters and their shadows change.
+    the characters and their shadows change. Chunks at the edge of the
+    loaded window (beyond the haze) are rebuilt a few a frame as the
+    window follows Ness, once it has moved 2 tiles across them (6 at the
+    latest), not all of them at every tile; a chunk with nothing in it
+    counts as built.
   - Depth buffer and mipmapped, perspective-correct textures remove the
     distance "blinds" and shimmer; buildings can be drawn as far as the
     map is loaded.
