@@ -614,9 +614,13 @@ static void lan_query(np_t *np)
 /* ---- API ---------------------------------------------------------------------- */
 np_t *np_create(const char *version)
 {
-    np_t *np = malloc(sizeof *np);              /* (launcher 3 has no calloc) */
+    /* Launcher 3 gives the engine no calloc, and GCC turns malloc plus a
+     * zeroing memset into calloc: zero it through a pointer it can't see
+     * through */
+    static void *(*volatile zero)(void *, int, size_t) = memset;
+    np_t *np = malloc(sizeof *np);
     if (!np) return NULL;
-    memset(np, 0, sizeof *np);
+    zero(np, 0, sizeof *np);
     snprintf(np->version, sizeof np->version, "%s", version ? version : "?");
     np->sock = np->lan_sock = -1;
     np->rng = (uint32_t)(uintptr_t)np ^ 0xA5A5F00Du;
