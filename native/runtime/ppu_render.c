@@ -37,6 +37,7 @@ static uint8_t bg_col[4][LB], bg_pri[4][LB];
 static uint8_t obj_col[LB], obj_pri[LB], obj_math[LB], obj_idx[LB];
 static uint8_t win_mask[6][LB];           /* BG1-4, OBJ, colour window */
 static int M, W;                           /* margin and width of this line */
+static int X0, X1;                         /* the columns drawn: all, or the middle 256 of a screen kept at 4:3 */
 static uint8_t rank_bg[4][2], rank_obj[4];  /* drawing order, see build_ranks */
 static uint8_t win_used[6];
 
@@ -115,8 +116,9 @@ static void render_bg_line(int bg, int bpp, int mode, int y)
     int palsize = 1 << bpp;
     int hofs = g_ppu.hofs[bg];
 
-    int x = 0;                               /* index into the line buffer */
-    while (x < W) {
+    int x = (bg < 4 && !(g_wide_bg_mask & (1 << bg))) ? X0 : 0;   /* index into the line buffer */
+    int xend = (bg < 4 && !(g_wide_bg_mask & (1 << bg))) ? X1 : W;
+    while (x < xend) {
         int px = (x - M + hofs) & 0x3FF;
         int tx = (px / tsize) & (mapw - 1);
         uint16_t addr = map_base;
@@ -126,7 +128,7 @@ static void render_bg_line(int bg, int bpp, int mode, int y)
         uint16_t entry = g_ppu.vram[addr & 0x7FFF];
         int fx_start = px % tsize;              /* first tile column on screen */
         int run = tsize - fx_start;
-        if (run > W - x) run = W - x;
+        if (run > xend - x) run = xend - x;
         /* widescreen overworld: tiles wholly outside the original screen
          * come from the game's map data, not from VRAM */
         if (M && g_wide_overworld && bg < 2 && tsize == 8 && (x + run <= M || x >= M + 256))
@@ -381,6 +383,11 @@ void ppu_render_line(int y)
     if (M < 0) M = 0;
     if (M > PPU_WIDE_MARGIN_MAX) M = PPU_WIDE_MARGIN_MAX;
     W = 256 + 2 * M;
+    /* a screen kept at 4:3 (no layer widened: title, story scenes, battles
+     * with backgrounds that stay 4:3) only needs its middle 256 columns:
+     * the sides end up black anyway */
+    X0 = 0; X1 = W;
+    if (M && !(g_wide_bg_mask & 0x1F) && !g_v3_capture) { X0 = M; X1 = M + 256; }
     uint16_t *out = M ? &g_frame_wide[(y - 1) * W] : &g_frame[(y - 1) * 256];
     uint8_t inidisp = R(0x00);
     /* Line 224 often holds leftovers from the tile maps (EarthBound never
@@ -451,7 +458,7 @@ void ppu_render_line(int y)
             for (int x = 0; x < W; x++) { int l = pick(mp, x); cap_layer[x] = (uint8_t)l; top |= l == 2 || l == 4; out[x] = conv[layer_color(l, x) & 0x7FFF]; }
             g_v3_rowtop[y - 1] = (uint8_t)top;
         } else {
-            for (int x = 0; x < W; x++) out[x] = conv[layer_color(pick(mp, x), x) & 0x7FFF];
+            for (int x = X0; x < X1; x++) out[x] = conv[layer_color(pick(mp, x), x) & 0x7FFF];
         }
     } else {
         if (cgwsel & 2) build_screen(sub_rk, sp, ts, tsw, nbg);
@@ -465,7 +472,7 @@ void ppu_render_line(int y)
         static const uint8_t layer_bits[6] = { 0x01, 0x02, 0x04, 0x08, 0x10, 0x20 };
         const uint8_t *cwin = win_used[5] ? win_mask[5] : NULL;
         int changed = 0;
-        for (int x = 0; x < W; x++) {
+        for (int x = X0; x < X1; x++) {
             int layer = pick(mp, x);
             if (cap_layer) { cap_layer[x] = (uint8_t)layer; if (layer == 2 || layer == 4) g_v3_rowtop[y - 1] = 1; }
             uint16_t c = layer_color(layer, x), c0 = c;
