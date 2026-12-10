@@ -959,19 +959,17 @@ static void replay_snapshot_page(int page)
 
 /* Make the ROM the game reads match the slot being played: its randomizer
  * layout and, in New Game+, tougher enemies. */
-static int applied_ngplus, applied_exp = -1;
+static int applied_ngplus;
 static void apply_slot(const eb_rando_settings *r, int ngplus)
 {
     /* levels past 99 in New Game+ (levels.h); the original stops at 99 */
     g_eb_max_level = ngplus ? EB_LEVEL_LIMIT_NGPLUS : EB_LEVEL_LIMIT_ORIGINAL;
-    int exp = ngplus ? g_settings.ngplus_exp : 0;
-    if (applied_set && !memcmp(&applied, r, sizeof applied) && applied_ngplus == ngplus && applied_exp == exp) return;
+    if (applied_set && !memcmp(&applied, r, sizeof applied) && applied_ngplus == ngplus) return;
     applied = *r;
     applied_ngplus = ngplus;
-    applied_exp = exp;
     applied_set = 1;
-    eb_log("replay: randomizer %d,%08X,%d,%d,%d,%d,%d (frame %u)", (int)r->mode, (unsigned)r->seed,
-           r->gift_boxes, r->shops, r->enemy_drops, ngplus, exp, g_hw.frame);
+    eb_log("replay: randomizer %d,%08X,%d,%d,%d,%d (frame %u)", (int)r->mode, (unsigned)r->seed,
+           r->gift_boxes, r->shops, r->enemy_drops, ngplus, g_hw.frame);
     if (r->mode == EB_RANDO_ORIGINAL && !ngplus) { g_rom = orig_rom; return; }
     if (!rando_rom) rando_rom = malloc(orig_img_len);
     if (!rando_rom) { eb_log("randomizer: ERROR out of memory, original layout"); g_rom = orig_rom; return; }
@@ -990,9 +988,9 @@ static void apply_slot(const eb_rando_settings *r, int ngplus)
     }
     if (ngplus) {
         int n = eb_ngplus_scale_enemies(rando_rom, orig_len, ngplus);
-        int f = eb_ngplus_factor10(ngplus), x = eb_ngplus_exp_times(exp);
-        eb_ngplus_bonus_exp(rando_rom, orig_len, x);           /* the experience setting, on top */
-        eb_log("new game+: cycle %d, %d enemies x%d.%d, experience x%d more", ngplus, n, f / 10, f % 10, x);
+        int f = eb_ngplus_factor10(ngplus);
+        eb_ngplus_bonus_exp(rando_rom, orig_len, EB_NGP_EXP_BONUS);   /* twice the experience, on top */
+        eb_log("new game+: cycle %d, %d enemies x%d.%d, experience x%d more", ngplus, n, f / 10, f % 10, EB_NGP_EXP_BONUS);
     }
     g_rom = rando_rom;
 }
@@ -1665,12 +1663,6 @@ static uint16_t saves_frame(uint16_t pad)
     /* 3. the slot being played decides the item layout */
     int slot = g_wram[WR_SAVE_SLOT];
     int key = (slot >= 1 && slot <= 3) ? cur_page * 4 + slot : 0;
-    if (key && key == slot_key && applied_ngplus && applied_exp != g_settings.ngplus_exp) {
-        /* New Game+'s experience setting changed in the menu: it counts from now */
-        eb_slot_meta m;
-        saves_get(cur_page, slot, &m);
-        apply_slot(&m.rando, m.ngplus);
-    }
     if (key != slot_key) {
         slot_key = key;
         eb_slot_meta m;

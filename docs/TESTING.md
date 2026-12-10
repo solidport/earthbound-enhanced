@@ -89,7 +89,6 @@ original); level 199 to 202 and 254 to 255 in one battle, stats stopping at
 status window at 255; a battle at NG+100 (x32). The PowerPC code (build
 jittest with -DJIT_PPC and native/test/ppcsim.c, as check_machine_code.sh
 does) must end with the same RAM as the x86-64 run.
-New Game+'s experience setting: a replay's slot line has it as a seventh
-field (`rando m,seed,g,s,d,cycle,exp`, exp 0..3 = x1 x2 x3 x5); without one
-jittest takes `EB_NGEXP` or the default, x2 (use `EB_NGEXP=0` for a session
-recorded before 0.7.5, which had none).
+New Game+ doubles battle experience on top of the enemies' strength
+(EB_NGP_EXP_BONUS); for a session recorded before 0.7.5, which had no
+bonus, run jittest with `EB_NGEXP=1`.

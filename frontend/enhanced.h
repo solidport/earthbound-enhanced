@@ -49,7 +49,6 @@ typedef struct {
     int quick_battle;   /* battle messages move on sooner, 0/1 */
     int rumble;         /* SMAAAASH hits shake the controllers, 0/1 (off at first) */
     int save_on_exit;   /* Exit / Restart / closing the app saves the game where you stand, 0/1 (off at first) */
-    int ngplus_exp;     /* New Game+: battle experience on top of the enemies' strength, 0..3 = x1 x2 x3 x5 (x2 at first) */
 } eb_settings;
 
 enum { EB_COLOURS_ORIGINAL, EB_COLOURS_WARM, EB_COLOURS_VIVID, EB_COLOURS_PASTEL, EB_COLOURS_SEPIA,

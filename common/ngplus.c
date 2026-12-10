@@ -36,12 +36,6 @@ static void wr16(uint8_t *p, uint32_t v, uint32_t cap) { if (v > cap) v = cap; p
 static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static void wr32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
 
-int eb_ngplus_exp_times(int setting)
-{
-    static const int times[4] = { 1, 2, 3, 5 };
-    return setting >= 0 && setting < 4 ? times[setting] : 2;
-}
-
 int eb_ngplus_bonus_exp(uint8_t *rom, size_t len, int times)
 {
     if (times <= 1 || len < EB_ENEMY_TABLE + (size_t)EB_ENEMY_COUNT * EB_ENEMY_SIZE) return 0;

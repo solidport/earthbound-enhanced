@@ -46,8 +46,7 @@ int main(void)
         eb_ngplus_scale_enemies(bon, info.size, 1);
         static uint8_t ref[3 << 20];
         memcpy(ref, bon, info.size);
-        CHECK(eb_ngplus_exp_times(0) == 1 && eb_ngplus_exp_times(1) == 2 && eb_ngplus_exp_times(2) == 3 &&
-              eb_ngplus_exp_times(3) == 5, "experience setting: x1 x2 x3 x5");
+        CHECK(EB_NGP_EXP_BONUS == 2, "New Game+ experience bonus: x2");
         eb_ngplus_bonus_exp(bon, info.size, 5);
         unsigned bad = 0, other = 0;
         for (size_t k = 0; k < info.size; k++) {
@@ -60,7 +59,7 @@ int main(void)
             uint32_t x0 = a[37] | a[38] << 8 | a[39] << 16 | (uint32_t)a[40] << 24, x1 = b[37] | b[38] << 8 | b[39] << 16 | (uint32_t)b[40] << 24;
             if (x1 != x0 * 5) bad++;
         }
-        CHECK(bad == 0 && other == 0, "experience x5 on top of NG+1: every enemy's experience, nothing else");
+        CHECK(bad == 0 && other == 0, "an experience bonus on top of NG+1: every enemy's experience, nothing else");
     }
     {
         /* far cycles: x32, and no stat past what the battle code can hold */

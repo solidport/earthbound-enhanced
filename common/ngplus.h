@@ -34,9 +34,9 @@ typedef struct {
  * the battle code's numbers would run out (HP 32767, offense 6500). */
 #define EB_NGP_FACTOR10_MAX 320
 
-/* New Game+'s experience bonus, on top of the enemies' strength (an
- * Enhanced Options setting, 0..3): x1, x2, x3 or x5. */
-int eb_ngplus_exp_times(int setting);
+/* New Game+ gives twice the battle experience, on top of what the enemies'
+ * strength adds (fixed: not a setting). */
+#define EB_NGP_EXP_BONUS 2
 /* Multiply every enemy's experience by `times` (saturating); returns how
  * many enemies changed. */
 int eb_ngplus_bonus_exp(uint8_t *rom, size_t len, int times);

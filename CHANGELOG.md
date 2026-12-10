@@ -4,6 +4,14 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.7.6] - 2026-12-10
+### Changed
+- **New Game+ experience is no longer a setting**: the choice added to
+  Enhanced Options > Game Session in 0.7.5 is gone, so players can't tune
+  the game's balance from the menu. New Game+ keeps the bonus built in:
+  twice the battle experience, on top of what tougher enemies give (x3 in a
+  first New Game+). A `ngplus_exp` line left in settings.ini is ignored.
+
 ## [0.7.5] - 2026-12-10
 ### Added
 - **New Game+ experience** (Enhanced Options > Game Session): x1, x2, x3 or

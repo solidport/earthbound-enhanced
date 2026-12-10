@@ -25,7 +25,6 @@ const char *const eb_smooth_names[EB_SMOOTH_COUNT] = { "Off", "Sharp", "Soft" };
 static const char *const scan_names[EB_SCAN_COUNT] = { "Off", "Light", "Strong" };
 static const char *const border_names[EB_BORDER_COUNT] = { "Black", "Ambient" };
 static const char *const onoff_names[2] = { "Off", "On" };
-static const char *const ngexp_names[4] = { "x1", "x2", "x3", "x5" };
 static const char *const view_names[EB_VIEW_COUNT] = { "Original", "Third person", "First person" };
 static const char *const drawn_names[2] = { "CPU", "GPU" };
 static const char *const drawn_help[2] = {
@@ -97,7 +96,6 @@ void eb_settings_defaults(eb_settings *s)
     s->v3_shadows = 1;
     s->renderer = 1;
 #ifdef __WIIU__
-    s->ngplus_exp = 1;              /* New Game+: twice the experience (enemies' strength aside) */
     s->sound_engine = 1;            /* the DSP: no crackle, and the processor's time back for the game */
 #endif
 }
@@ -134,7 +132,6 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "quick_battle", offsetof(eb_settings, quick_battle), 2 },
     { "rumble",       offsetof(eb_settings, rumble),       2 },
     { "save_on_exit", offsetof(eb_settings, save_on_exit), 2 },
-    { "ngplus_exp",   offsetof(eb_settings, ngplus_exp),   4 },
 };
 #define NKEYS (int)(sizeof keys / sizeof keys[0])
 
@@ -649,10 +646,8 @@ static void build_pages(void)
         { K_TEXT, game_line5, 0, 0, 0, 0, "" },
         { K_CHOICE, "Save when closing", &s->save_on_exit, 2, onoff_names, 0,
           "Exit, Restart or closing the app saves where you stand, while walking around." },
-        { K_CHOICE, "New Game+ experience", &s->ngplus_exp, 4, ngexp_names, 0,
-          "Battle experience in New Game+, on top of tougher enemies." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Play time is as of your last save." },
-    }, 8 };
+    }, 7 };
 
     p = &pages[P_NEWGAME];
     *p = (page_t){ "Item Randomizer", {

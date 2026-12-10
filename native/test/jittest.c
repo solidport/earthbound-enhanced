@@ -127,8 +127,9 @@ static void ev_rando(const char *spec)
 #ifdef JT_RANDO
     static uint8_t *copy;
     int m, g, sh, d, ng = 0; unsigned seed;
-    int ngexp = getenv("EB_NGEXP") ? atoi(getenv("EB_NGEXP")) : 1;   /* the setting's default: x2 */
-    if (sscanf(spec, "%d,%x,%d,%d,%d,%d,%d", &m, &seed, &g, &sh, &d, &ng, &ngexp) < 5) return;
+    /* New Game+'s experience bonus: x2 (EB_NGEXP=1 for a session from before 0.7.5) */
+    int ngexp = getenv("EB_NGEXP") ? atoi(getenv("EB_NGEXP")) : EB_NGP_EXP_BONUS;
+    if (sscanf(spec, "%d,%x,%d,%d,%d,%d", &m, &seed, &g, &sh, &d, &ng) < 5) return;
     g_eb_max_level = getenv("EB_MAXLEVEL") ? atoi(getenv("EB_MAXLEVEL")) : ng ? EB_LEVEL_LIMIT_NGPLUS : EB_LEVEL_LIMIT_ORIGINAL;
     if (!m && !ng) { g_rom = orig_rom_p; return; }
     if (!copy) copy = malloc(orig_img_len_v);
@@ -139,7 +140,7 @@ static void ev_rando(const char *spec)
         rs.mode = (eb_rando_mode)m; rs.gift_boxes = (uint8_t)g; rs.shops = (uint8_t)sh; rs.enemy_drops = (uint8_t)d;
         if (eb_rando_apply(copy, orig_len_v, &rs, &rr) != 0) memcpy(copy, orig_rom_p, orig_img_len_v);
     }
-    if (ng) { eb_ngplus_scale_enemies(copy, orig_len_v, ng); eb_ngplus_bonus_exp(copy, orig_len_v, eb_ngplus_exp_times(ngexp)); }
+    if (ng) { eb_ngplus_scale_enemies(copy, orig_len_v, ng); eb_ngplus_bonus_exp(copy, orig_len_v, ngexp); }
     g_rom = copy;
 #else
     (void)spec;
