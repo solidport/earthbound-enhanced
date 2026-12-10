@@ -45,7 +45,7 @@ def parse(log, segment):
 
 def build(tmp):
     inc = ['-I' + R + d for d in ('/native/runtime', '/common', '/native/translator', '/native/test')]
-    rt = [R + '/native/runtime/' + f for f in ('snes_hw.c', 'ppu_render.c', 'widescreen.c', 'view3d.c', 'spc.c', 'dsp.c', 'dsp_hw.c', 'game_hooks.c', 'jit_rt.c', 'jit_spc_rt.c', 'jit_spc.c')]
+    rt = [R + '/native/runtime/' + f for f in ('snes_hw.c', 'ppu_render.c', 'widescreen.c', 'view3d.c', 'spc.c', 'dsp.c', 'dsp_hw.c', 'game_hooks.c', 'remote.c', 'jit_rt.c', 'jit_spc_rt.c', 'jit_spc.c')]
     rt += [R + '/common/' + f for f in ('rominfo.c', 'sha1.c', 'randomizer.c', 'ngplus.c', 'levels.c')]
     rt += [R + '/native/translator/' + f for f in ('recomp65.c', 'recomp_spc.c', 'optables.c', 'sbuf.c', 'mc.c', 'mc_x64.c')]
     exe = os.path.join(tmp, 'jittest')

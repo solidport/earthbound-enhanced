@@ -1,6 +1,7 @@
 /* Every option's explanation fits its frame in the Enhanced Options menu,
  * the Wii U's own options included (EB_MENU_ALL). The menu's font comes
- * from the ROM: without one (CI) the test is skipped.
+ * from the ROM: without one (CI) that part is skipped. The chat box's
+ * keys are checked either way.
  *   test_menu [rom] */
 #include "enhanced.h"
 #include "updater.h"
@@ -24,8 +25,86 @@ static void report(const char *page, const char *label, const char *text)
     printf("does not fit: %s / %s: \"%s\"\n", page, label, text);
 }
 
+/* ---- the chat box: on-screen keyboard, phrases, a real keyboard */
+static int fails;
+#define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+static int press(uint16_t b) { int r = eb_chat_update(b); int r2 = eb_chat_update(0); return r ? r : r2; }
+static int presses(uint16_t b, int n) { int r = 0; while (n-- > 0 && !r) r = press(b); return r; }
+
+static void test_chat(void)
+{
+    /* typing "Ai" with the D-pad and A, B deleting a letter, START sending */
+    eb_chat_open();
+    CHECK(eb_chat_active(), "open");
+    CHECK(press(EBM_A) == 0, "a button still held from opening does nothing");   /* (guard: released first) */
+    press(EBM_A);                                   /* A */
+    presses(EBM_RIGHT, 7);
+    press(EBM_A);                                   /* H */
+    press(EBM_B);                                   /* deleted */
+    presses(EBM_DOWN, 2);
+    press(EBM_RIGHT);
+    press(EBM_A);                                   /* i */
+    CHECK(press(EBM_START) == 1 && !strcmp(eb_chat_line(), "Ai"), "typed line: %s", eb_chat_line());
+    CHECK(!eb_chat_active(), "closed after sending");
+
+    /* a phrase */
+    eb_chat_open();
+    eb_chat_update(0);
+    presses(EBM_DOWN, 6);                           /* the bottom row: Space Delete Phrases Send */
+    presses(EBM_RIGHT, 2);
+    press(EBM_A);
+    press(EBM_DOWN);
+    CHECK(press(EBM_A) == 1 && !strcmp(eb_chat_line(), "Wait for me!"), "phrase: %s", eb_chat_line());
+
+    /* a real keyboard: other characters dropped, Backspace, Return */
+    eb_chat_open();
+    eb_chat_type("hello");
+    eb_chat_key(EB_KEY_BACKSPACE);
+    eb_chat_type("o w\xc3\xa9!");
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 1 && !strcmp(eb_chat_line(), "hello w!"), "keyboard line: %s", eb_chat_line());
+    eb_chat_open();
+    for (int i = 0; i < 30; i++) eb_chat_type("abcd");
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 1 && strlen(eb_chat_line()) == 80, "long line kept to 80: %zu", strlen(eb_chat_line()));
+
+    /* ways out without sending */
+    eb_chat_open(); eb_chat_update(0);
+    CHECK(press(EBM_B) == -1 && !eb_chat_active(), "B on an empty line closes");
+    eb_chat_open();
+    CHECK(eb_chat_key(EB_KEY_ESCAPE) == -1 && !eb_chat_active(), "Escape closes");
+    eb_chat_open(); eb_chat_update(0);
+    CHECK(press(EBM_START) == -1 && !eb_chat_active(), "START on an empty line closes");
+    eb_chat_open(); eb_chat_type("   ");
+    CHECK(eb_chat_key(EB_KEY_RETURN) == -1, "spaces only are not sent");
+    CHECK(eb_chat_update(EBM_A) == 0 && eb_chat_key(EB_KEY_RETURN) == 0, "closed: keys do nothing");
+}
+
+/* with the font: the chat box, log and name tags drawn without stepping
+ * outside the picture */
+static void test_chat_draw(void)
+{
+    static uint16_t buf[340 * 224 + 64];
+    for (int w = 256; w <= 340; w += 84) {
+        memset(buf, 0, sizeof buf);
+        buf[340 * 224 + 5] = 0x1234;                 /* past the end: must stay */
+        eb_chat_open();
+        eb_chat_type("a long line that is longer than the box can show, to see the end of it");
+        eb_chat_draw(buf, w);
+        const char *lines[3] = { "Ness: hi", "Paula: a very long message that wraps onto a second line because it does not fit at all", "Jeff joined the game." };
+        int fade[3] = { 256, 128, 0 };
+        eb_draw_chat_log(buf, w, lines, fade, 3, 214);
+        eb_draw_name_tag(buf, w, -20, 5, "Ness");
+        eb_draw_name_tag(buf, w, w + 10, 230, "Poo");
+        eb_draw_name_tag(buf, w, w / 2, 100, "Paula");
+        CHECK(buf[340 * 224 + 5] == 0x1234, "drawing stayed inside (width %d)", w);
+        eb_chat_close();
+    }
+}
+
 int main(int argc, char **argv)
 {
+    test_chat();
+    if (fails) { printf("chat box: %d failed\n", fails); return 1; }
+    printf("chat box: all passed\n");
     const char *path = argc > 1 ? argv[1] : getenv("EB_ROM");
     FILE *f = path ? fopen(path, "rb") : NULL;
     if (!f) { printf("menu test: no ROM, skipped\n"); return 0; }
@@ -33,6 +112,8 @@ int main(int argc, char **argv)
     size_t n = fread(rom, 1, sizeof rom, f);
     fclose(f);
     if (!eb_menu_init(rom, n)) { printf("menu test: not a ROM the menu can use\n"); return 1; }
+    test_chat_draw();
+    if (fails) return 1;
     int bad = eb_menu_check_help(report);
     printf("menu test: %s\n", bad ? "some explanations do not fit" : "every explanation fits");
     return bad ? 1 : 0;

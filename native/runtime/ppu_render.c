@@ -11,6 +11,7 @@
  * brightness and forced blank.
  */
 #include "snes_hw.h"
+#include "remote.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -241,6 +242,23 @@ static void render_sprites(int y)
             }
         }
     }
+    /* other players (online play): behind the game's own sprites, in front
+     * of what their priority puts them in front of, like the party */
+    for (int s = 0; s < g_nremote_spr; s++) {
+        const remote_spr_t *e = &g_remote_spr[s];
+        int row = y - e->y;                  /* like OAM: the picture's row on this line */
+        if (row < 0 || row >= e->h) continue;
+        const uint8_t *px = e->pix + (size_t)row * (size_t)e->w;
+        for (int cx = 0; cx < e->w; cx++) {
+            uint8_t c = px[cx];
+            int x = e->x + cx + M;
+            if (!c || x < 0 || x >= W || obj_col[x]) continue;
+            obj_col[x] = (uint8_t)(128 + c);
+            obj_idx[x] = 0xFE;
+            obj_pri[x] = rank_obj[e->prio & 3];
+            obj_math[x] = (c >> 4) >= 4;
+        }
+    }
 }
 
 /* ------------------------------------------------------------ priorities */
@@ -357,7 +375,7 @@ static const uint16_t *conv_for(int bright)
 void ppu_render_line(int y)
 {
     if (y < 1 || y > 224) return;
-    if (y == 1) { wide_frame_start(); view3d_frame_start(); }
+    if (y == 1) { wide_frame_start(); view3d_frame_start(); remote_frame_start(); }
     if (!expand_ready) build_expand();
     M = g_wide_margin;
     if (M < 0) M = 0;

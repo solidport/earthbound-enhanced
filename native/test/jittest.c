@@ -27,6 +27,7 @@
 #include "eb_game.h"
 #include "rominfo.h"
 #include "levels.h"
+#include "remote.h"
 #ifdef JT_RANDO
 #include "randomizer.h"
 #include "ngplus.h"
@@ -245,6 +246,41 @@ static void sound_hook(void)
 void hw_frame_hook(void)
 {
     if (getenv("EB_WAV") || getenv("EB_SNDHW")) sound_hook();
+    /* tests: another player (online play) near the party leader, from a
+     * frame on: "from,dx,dy,sprite,dir,step,prio" (-1: the leader's own) */
+    if (getenv("EB_REMOTE")) {
+        int from, dx, dy, sp, d, st, pr;
+        if (sscanf(getenv("EB_REMOTE"), "%d,%d,%d,%d,%d,%d,%d", &from, &dx, &dy, &sp, &d, &st, &pr) == 7 && (int)g_hw.frame >= from) {
+            int e = g_wram[0x97F5 + 162] | g_wram[0x97F5 + 163] << 8;
+            eb_remote_t *r = &g_remote[0];
+            r->x = (int16_t)((g_wram[0x97F5 + 130] | g_wram[0x97F5 + 131] << 8) + dx);
+            r->y = (int16_t)((g_wram[0x97F5 + 134] | g_wram[0x97F5 + 135] << 8) + dy);
+            r->sprite = (uint16_t)(sp >= 0 ? sp : sp == -2 ? g_hw.frame % 470 : (g_wram[0x2CD6 + e * 2] | g_wram[0x2CD7 + e * 2] << 8));   /* -2: every group in turn (and a few past the end) */
+            r->dir = (uint8_t)(d >= 0 ? d : sp == -2 ? (g_hw.frame / 470) & 7 : g_wram[0x2AF6 + e * 2] & 7);
+            r->step = (uint8_t)(st >= 0 ? st : (g_wram[0x10F2 + e * 2] | g_wram[0x10F3 + e * 2] << 8) == 2);
+            r->prio = (uint8_t)(pr >= 0 ? pr : 3);
+            r->shown = 1;
+            g_nremote = 1;
+            if (getenv("EB_REMOTE_TRACE")) fprintf(stderr, "pos %u %d %d ow %d\n", g_hw.frame, r->x - dx, r->y - dy, g_wide_overworld);
+            if (getenv("EB_REMOTE_DBG") && (int)g_hw.frame == atoi(getenv("EB_REMOTE_DBG"))) {
+                int ex = g_wram[0x0B8E + e * 2] | g_wram[0x0B8F + e * 2] << 8, ey = g_wram[0x0BCA + e * 2] | g_wram[0x0BCB + e * 2] << 8;
+                int bx = g_wram[0x31] | g_wram[0x32] << 8, by = g_wram[0x33] | g_wram[0x34] << 8;
+                int hofs, vofs;
+                remote_screen_origin(&hofs, &vofs);
+                fprintf(stderr, "dbg F%u leader %d,%d entity %d at %d,%d bg1pos %d,%d ppu %d,%d origin %d,%d\n", g_hw.frame,
+                        r->x - dx, r->y - dy, e, ex, ey, bx, by, g_ppu.hofs[0], g_ppu.vofs[0], hofs, vofs);
+                { static uint8_t pic[64 * 80]; int w, h, mx, my, ok = remote_picture(r->sprite, r->dir, r->step, pic, sizeof pic, &w, &h, &mx, &my);
+                  fprintf(stderr, "  sprite %d dir %d step %d ok %d %dx%d min %d,%d margin %d; drawn %d:", r->sprite, r->dir, r->step, ok, w, h, mx, my, g_wide_margin, g_nremote_spr);
+                  for (int i = 0; i < g_nremote_spr; i++) fprintf(stderr, " (%d,%d %dx%d prio %d)", g_remote_spr[i].x, g_remote_spr[i].y, g_remote_spr[i].w, g_remote_spr[i].h, g_remote_spr[i].prio);
+                  fprintf(stderr, "\n"); }
+                fprintf(stderr, "  tag drawn %d at %d,%d (3d %d)\n", g_remote_tag[0].drawn, g_remote_tag[0].x, g_remote_tag[0].y, g_remote_tags_3d);
+                for (int i = 0; i < 128; i++) {
+                    const uint8_t *o = &g_ppu.oam[i * 4];
+                    if (o[1] < 224 && o[1] != 0xE0) fprintf(stderr, "  oam %d x %d y %d tile %02x attr %02x\n", i, o[0] | ((g_ppu.oam[0x200 + i / 4] >> ((i & 3) * 2)) & 1) << 8, o[1], o[2], o[3]);
+                }
+            }
+        }
+    }
     /* tests: EB_CALL=frame:address[:A] calls one of the game's routines from
      * here (the credits, the cast scene, a scripted battle), the game's own
      * frames running on inside it; the registers are put back after */

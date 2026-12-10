@@ -28,6 +28,7 @@ extern uint8_t g_wram[0x20000];          /* the game's RAM (cpu65.h, included fu
 #include "levels.h"
 #include "randomizer.h"
 #include "version.h"
+#include "online.h"
 
 #include <SDL.h>
 
@@ -374,6 +375,7 @@ static void open_menu_kind(int kind)
             }
         }
         if (quit_requested) break;
+        online_paused(in_game);
         /* The menu uses the controller's own buttons, never the game's
          * remapping: A is OK, B is back, + closes. Directions come from the
          * D-pad, stick and keyboard as usual. */
@@ -899,8 +901,10 @@ static void present_game(const uint16_t *center)
     if (g_settings.picture_size != EB_SIZE_WIDE || !tex_wide || g_wide_margin != EB_WIDE_MARGIN || wide_wait) {
         if (g_v3_ready && center == g_frame && g_wide_margin == 0) { center = g_v3_frame; drc_px = g_frame; drc_w = 256; }
         drc_town_map();
-        if ((g_settings.show_fps || toast || panel) && !eb_menu_active()) {
+        if ((g_settings.show_fps || toast || panel || online_has_overlay()) && !eb_menu_active()) {
+            int showing_3d = center == g_v3_frame;
             if (center != frame_buf) memcpy(frame_buf, center, sizeof frame_buf);
+            online_draw(frame_buf, 256, showing_3d);
             if (panel) eb_draw_panel(frame_buf, 256, SLOT_PANEL_Y, slot_info1, slot_info2, slot_info3, slot_info4, 0);
             if (g_settings.show_fps) eb_draw_fps(frame_buf, 256, fps_now);
             if (toast) eb_draw_toast(frame_buf, 256, toast_msg);
@@ -915,6 +919,7 @@ static void present_game(const uint16_t *center)
     if (center != g_frame && center != held_frame && center != g_v3_frame)
         for (int y = 0; y < 224; y++)
             memcpy(&wide_buf[y * EB_WIDE_W + EB_WIDE_MARGIN], &center[y * 256], 256 * 2);
+    if (!eb_menu_active()) online_draw(wide_buf, EB_WIDE_W, wide_src == g_v3_frame);
     if (g_settings.show_fps && !eb_menu_active()) eb_draw_fps(wide_buf, EB_WIDE_W, fps_now);
     if (panel) eb_draw_panel(wide_buf, EB_WIDE_W, SLOT_PANEL_Y, slot_info1, slot_info2, slot_info3, slot_info4, 0);
     if (toast) eb_draw_toast(wide_buf, EB_WIDE_W, toast_msg);
@@ -1696,7 +1701,18 @@ void hw_frame_hook(void)
                 Uint32 fl = SDL_GetWindowFlags(win);
                 SDL_SetWindowFullscreen(win, (fl & SDL_WINDOW_FULLSCREEN_DESKTOP) ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
             }
+            if (online_chat_open()) {                  /* typing a chat line */
+                SDL_Scancode sc = e.key.keysym.scancode;
+                if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER) online_key(EB_KEY_RETURN);
+                else if (sc == SDL_SCANCODE_BACKSPACE) online_key(EB_KEY_BACKSPACE);
+                else if (sc == SDL_SCANCODE_ESCAPE) online_key(EB_KEY_ESCAPE);
+                break;
+            }
+            if (e.key.keysym.scancode == SDL_SCANCODE_T && online_can_chat()) { online_open_chat(); break; }
             if (e.key.keysym.scancode == SDL_SCANCODE_F1 || e.key.keysym.scancode == SDL_SCANCODE_ESCAPE) want_menu = 1;
+            break;
+        case SDL_TEXTINPUT:
+            if (online_chat_open()) online_text(e.text.text);
             break;
         default: break;
         }
@@ -1718,6 +1734,18 @@ void hw_frame_hook(void)
         pad = 0;
     }
     if (combo) pad &= (uint16_t)~(J_SELECT | J_START);
+    if (online_chat_open()) {
+        /* the controllers' own buttons, as in the menu (A types, B deletes,
+         * + sends); the keyboard types letters instead. The game stands. */
+        uint16_t cp = read_input() & (uint16_t)(J_UP | J_DOWN | J_LEFT | J_RIGHT);
+        uint32_t raw = all_pads_raw();
+        if (raw & EB_PBIT(EB_PB_A)) cp |= J_A;
+        if (raw & EB_PBIT(EB_PB_B)) cp |= J_B;
+        if (raw & EB_PBIT(EB_PB_PLUS)) cp |= J_START;
+        online_chat_input(cp);
+        pad = 0;
+        if (!online_chat_open()) input_hold = 1;      /* buttons held to send or close don't reach the game */
+    }
     pad = saves_frame(pad);
     pad = view3d_input(pad);
     /* with the frame number, so tools/native/replay.py can play a session
@@ -1729,6 +1757,7 @@ void hw_frame_hook(void)
     }
     g_hw.pad[0] = pad;
     audio_frame();
+    online_frame(in_game);
 
     /* updates: look once, a few seconds in (the network connects in the
      * background at start-up), and say so briefly if there is one */
@@ -2310,6 +2339,7 @@ static int engine_body(int argc, char **argv)
         if (eb_rom_identify(rom, (size_t)n, &info)) {
             eb_log("ROM: verified");
             if (!eb_menu_init(rom + info.offset, info.size)) eb_log("menu: font not found");
+            online_init(EB_VERSION_STRING);
             int self_built = 0;
             if (!g_game) {
                 /* no game.elf (or an older one): make the game code from the ROM now */
@@ -2376,6 +2406,7 @@ static int engine_body(int argc, char **argv)
                 eb_log("leaving game (%s) after %u frames", why == JMP_QUIT ? "quit" : "error", g_hw.frame);
                 break;
             }
+            online_shutdown();                    /* the others are told */
             sram_flush();
         } else {
             eb_log("ROM is not EarthBound (USA): %s", rom_path);

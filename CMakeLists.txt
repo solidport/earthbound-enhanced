@@ -29,12 +29,13 @@ file(WRITE ${CMAKE_BINARY_DIR}/eb_abi.txt "${EB_ABI_HEX}\n")
 # (tools/native) and passed in with -DEB_NATIVE_GEN=<dir>. Never committed.
 set(EB_NATIVE_GEN "" CACHE PATH "Directory with generated native game code")
 set(EB_RT_SOURCES native/runtime/snes_hw.c native/runtime/ppu_render.c native/runtime/widescreen.c native/runtime/view3d.c
-                  native/runtime/spc.c native/runtime/dsp.c native/runtime/dsp_hw.c native/runtime/game_hooks.c)
+                  native/runtime/spc.c native/runtime/dsp.c native/runtime/dsp_hw.c native/runtime/game_hooks.c
+                  native/runtime/remote.c)
 if(EB_NATIVE_GEN)
     file(GLOB EB_GEN_SOURCES ${EB_NATIVE_GEN}/*.c)
 endif()
 if(EB_NATIVE_GEN AND NOT EB_WIIU)
-    add_library(ebgame STATIC ${EB_GEN_SOURCES} native/runtime/snes_hw.c native/runtime/ppu_render.c native/runtime/widescreen.c native/runtime/view3d.c native/runtime/spc.c native/runtime/dsp.c native/runtime/dsp_hw.c native/runtime/game_hooks.c)
+    add_library(ebgame STATIC ${EB_GEN_SOURCES} native/runtime/snes_hw.c native/runtime/ppu_render.c native/runtime/widescreen.c native/runtime/view3d.c native/runtime/spc.c native/runtime/dsp.c native/runtime/dsp_hw.c native/runtime/game_hooks.c native/runtime/remote.c)
     target_include_directories(ebgame PUBLIC native/runtime native/translator ${EB_NATIVE_GEN})
     # generated code is huge and goto-heavy: favour build time over warnings
     target_compile_options(ebgame PRIVATE -O2 -w)
@@ -87,7 +88,7 @@ if(EB_WIIU)
         DEPENDS data/codemap.bin cmake/embed_codemap.cmake)
     add_library(eb_engine_obj OBJECT ${EB_RT_SOURCES}
                 frontend/main_native.c frontend/enhanced.c frontend/looks.c frontend/townmap.c frontend/log.c frontend/updater.c frontend/gpu_wiiu.c frontend/hwsnd_wiiu.c
-                frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
+                frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c frontend/online.c native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
                 native/translator/recomp65.c native/translator/recomp_spc.c native/translator/optables.c
                 native/translator/sbuf.c native/translator/mc.c native/translator/mc_ppc.c
                 ${CMAKE_BINARY_DIR}/codemap_data.c
@@ -224,7 +225,7 @@ else()
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_codemap.cmake
             DEPENDS data/codemap.bin cmake/embed_codemap.cmake)
         add_executable(earthbound-enhanced WIN32 ${EB_RT_SOURCES}
-            frontend/main_native.c frontend/enhanced.c frontend/looks.c frontend/townmap.c frontend/log.c frontend/updater.c frontend/gpu_wiiu.c frontend/hwsnd_wiiu.c frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c
+            frontend/main_native.c frontend/enhanced.c frontend/looks.c frontend/townmap.c frontend/log.c frontend/updater.c frontend/gpu_wiiu.c frontend/hwsnd_wiiu.c frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c frontend/online.c
             native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
             ${EB_TRANSLATOR_SOURCES} native/translator/mc.c native/translator/mc_x64.c
             ${CMAKE_BINARY_DIR}/codemap_data.c)

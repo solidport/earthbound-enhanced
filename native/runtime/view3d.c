@@ -25,6 +25,7 @@
  */
 #include "snes_hw.h"
 #include "cpu65.h"
+#include "remote.h"
 
 #include <string.h>
 #ifndef __WIIU__
@@ -535,7 +536,7 @@ static inline int haze_k(float d, float d0, float d1)
 #define MAX_GROUPS 64
 #define GS_LEADER_X (0x97F5 + 130)                 /* GAME_STATE::leader_x_coord */
 #define GS_LEADER_Y (0x97F5 + 134)
-typedef struct { int bx, by, x0, y0, x1, y1; float depth, sx, sy, scale, ahead; int leader, pal, img, rx0, ry0, rx1, ry1, vehicle; } group_t;   /* vehicle: 1 + its direction (GPU: drawn as a box) */
+typedef struct { int bx, by, x0, y0, x1, y1; float depth, sx, sy, scale, ahead; int leader, pal, img, rx0, ry0, rx1, ry1, vehicle, remote; } group_t;   /* vehicle: 1 + its direction (GPU: drawn as a box); remote: 1 + another player's number (online) */
 
 /* What a ground row needs from the camera */
 /* ------------------------------------------------- turned characters
@@ -1527,9 +1528,11 @@ static void overworld(int M, int lines)
     float yaw0 = g_v3_mode >= 2 ? g_v3_yaw : 0.0f;
     int yaw8 = (int)(yaw0 / 0.785398163f + 0.5f) & 7;
     int hw = g_v3_hw && g_v3_backend;
+    int turn_used = 0;
+    int remote_slots = g_nremote < EB_REMOTE_MAX ? g_nremote : EB_REMOTE_MAX;
     if (yaw8 || hw || g_v3_face >= 0 || g_v3_turn_test == 1 || g_v3_turn_test == 2) {
         int k = 0;
-        for (int g = 0; g < ng && k < 31; g++) {
+        for (int g = 0; g < ng && k < 31 - remote_slots; g++) {
             group_t *G = &gr[g];
             if (G->x1 < 0 || G->pal < 0) continue;
             if (!yaw8 && !hw && !G->leader && !g_v3_turn_test) continue;   /* camera facing north: only Ness may need turning */
@@ -1629,6 +1632,32 @@ static void overworld(int M, int lines)
             }
         }
         g_v3_turned = k;
+        turn_used = k;
+    }
+    /* other players (online play): characters with their own picture from
+     * the ROM, showing the side they turn to the camera */
+    for (int i = 0; i < remote_slots && ng < MAX_GROUPS && turn_used < 31; i++) {
+        if (!g_remote[i].shown) continue;
+        float q = ((float)(g_remote[i].dir & 7) * 0.785398163f - yaw0) * 8.0f / 6.28318531f;
+        while (q < 0) q += 8.0f;
+        while (q >= 8.0f) q -= 8.0f;
+        int d = (int)(q + 0.5f) & 7;
+        const uint8_t *pix;
+        int w, h, ax, ay, mnx, mny;
+        if (!remote_for_3d(i, d, &pix, &w, &h, &ax, &ay, &mnx, &mny) || w * h > TURN_IMG_MAX) continue;
+        group_t *G = &gr[ng];
+        memset(G, 0, sizeof *G);
+        G->bx = ax; G->by = ay;
+        G->rx0 = ax + mnx + M; G->ry0 = ay + mny - 2;           /* as the game's own sprites: OAM's line, less one */
+        G->rx1 = G->rx0 + w - 1; G->ry1 = G->ry0 + h - 1;
+        G->x0 = G->rx0 < 0 ? 0 : G->rx0; G->y0 = G->ry0 < 0 ? 0 : G->ry0;
+        G->x1 = G->rx1 > W - 1 ? W - 1 : G->rx1; G->y1 = G->ry1 > lines - 1 ? lines - 1 : G->ry1;
+        if (G->x0 > G->x1 || G->y0 > G->y1) continue;           /* not on the 2D screen: like everyone else, not shown */
+        memcpy(turn_img[turn_used], pix, (size_t)(w * h));
+        turn_w[turn_used] = w; turn_h[turn_used] = h;
+        G->img = turn_used++;
+        G->remote = i + 1;
+        ng++;
     }
     g_v3_leader_x = (int)tx; g_v3_leader_y = (int)ty; g_v3_have_leader = lead >= 0;
 
@@ -1658,6 +1687,23 @@ static void overworld(int M, int lines)
     /* haze by distance ahead of the camera, so it meets the ground in a
      * straight line; the map reaches 512 pixels each way */
     const float D0 = indoors ? 300.0f : 260.0f, D1 = indoors ? 320.0f : 470.0f;
+    /* name tags over other players: the top middle of each one's picture */
+    for (int g = 0; g < ng; g++) {
+        group_t *G = &gr[g];
+        if (!G->remote) continue;
+        float px = (float)(hofs + G->bx) - camx, py = (float)(vofs + G->by) - camy;
+        float a = px * fx + py * fy, b = px * rx + py * ry;
+        float zc = a * cp + H * spch, yc = a * spch - H * cp;
+        if (zc < 8.0f || a < 4.0f || a >= D1) continue;
+        if (g_v3_mode == 2 && a < cm->back * 0.5f) continue;
+        if (g_v3_mode == 3 && a < 14.0f) continue;
+        float sc = F / zc, sx = cx + b * sc, sy = cy - yc * sc;
+        eb_remote_tag_t *t = &g_remote_tag[G->remote - 1];
+        t->drawn = 1;
+        t->x = (int)(sx + (float)((G->rx0 + G->rx1 + 1) / 2 - (G->bx + M)) * sc);
+        t->y = (int)(sy + (float)(G->ry0 - G->by) * sc) - 1;
+    }
+    g_remote_tags_3d = 1;
     int dark = indoors;
     if (!dark) {                                        /* a dark place (night, a house without the indoor flag) */
         int black = 0, n = 0;

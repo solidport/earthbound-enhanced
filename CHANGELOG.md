@@ -4,6 +4,28 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.8.0] - 2026-12-10
+### Added
+- **Online (preview)**, the first part of milestone M7 (Enhanced Options >
+  Online): host a game on your network, or pick one under Join a game
+  (found by itself). Each player plays their own save. Everyone in the game
+  sees the others' party leader on the map, in the original view and the 3D
+  views, drawn from your own ROM exactly as the game draws its characters
+  (behind roofs and tree tops too), with their name over their head. A
+  short log at the bottom left says who joined and left.
+- **Chat**: Online > Chat opens a box with an on-screen keyboard in the
+  game's style (D-pad and A type, B deletes, + sends) and ready-made
+  phrases. On PC, T opens it and the keyboard types.
+- Up to 4 players on the same network (UDP port 52525). A different
+  version can't join and is told which one the host runs. If the host
+  closes the game or the connection drops, everyone is told.
+- Works on Wii U with launcher 5 or later (no new launcher needed), and on
+  Windows and Linux; a Wii U and a PC can play together.
+### Changed
+- docs/ONLINE.md: what 0.8.0 does; the next steps are M7b to M7e.
+- Tests: online sessions over localhost (packet loss, refusals, time-outs,
+  the network list, junk packets) and the chat box's keys.
+
 ## [0.7.7] - 2026-12-10
 ### Changed
 - **New Game+ experience as in 0.7.4**: it grows with the enemies'

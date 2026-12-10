@@ -131,6 +131,39 @@ void eb_draw_panel(uint16_t *buf, int width, int y, const char *line1, const cha
 /* Darkens a picture the way the open menu does (for widescreen sides). */
 void eb_dim(uint16_t *px, size_t n);
 
+/* ---- Online page: the frontend runs the game session; the menu shows its
+ * lines and passes the player's choices back. */
+enum { EB_ONLINE_OFF, EB_ONLINE_IN_GAME, EB_ONLINE_UNAVAILABLE };
+typedef struct {
+    void (*host)(void);
+    void (*scan)(int on);            /* look for games on the network while the list is open */
+    void (*join)(int game);          /* one of the listed games */
+    void (*leave)(void);
+    void (*chat)(void);              /* open the chat box (the menu closes) */
+} eb_online_hooks;
+void eb_menu_set_online(const eb_online_hooks *h);
+/* state: EB_ONLINE_*; status: one line; players: up to 4 lines; games: up to 6 */
+void eb_menu_online_info(int state, const char *status, const char *const *players, int nplayers,
+                         const char *const *games, int ngames);
+
+/* ---- Chat box: a line typed with an on-screen keyboard (D-pad and A), a
+ * real keyboard, or picked from quick phrases. */
+enum { EB_KEY_RETURN = 1, EB_KEY_BACKSPACE, EB_KEY_ESCAPE };
+void eb_chat_open(void);
+void eb_chat_close(void);
+int  eb_chat_active(void);
+/* One frame (pad: EBM_* bits). Returns 1 when a line is ready to send
+ * (eb_chat_line), -1 when closed without sending, 0 otherwise. */
+int  eb_chat_update(uint16_t pad);
+void eb_chat_type(const char *utf8);       /* letters from a real keyboard */
+int  eb_chat_key(int key);                 /* EB_KEY_*: same results as eb_chat_update */
+const char *eb_chat_line(void);
+void eb_chat_draw(uint16_t *buf, int width);
+/* the last chat lines, bottom left; fade: 0..256 each (256 = solid) */
+void eb_draw_chat_log(uint16_t *buf, int width, const char *const *lines, const int *fade, int n, int bottom);
+/* a player's name over their head: centred on cx, ending at bottom */
+void eb_draw_name_tag(uint16_t *buf, int width, int cx, int bottom, const char *name);
+
 extern const char *const eb_size_names[EB_SIZE_COUNT];
 extern const char *const eb_smooth_names[EB_SMOOTH_COUNT];
 

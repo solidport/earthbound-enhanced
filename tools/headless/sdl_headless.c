@@ -189,3 +189,9 @@ void SDL_WaitThread(SDL_Thread *th, int *status) { struct thr *t = (struct thr *
 void SDL_Delay(Uint32 ms) { usleep(ms * 1000); }
 int SDL_AtomicSet(SDL_atomic_t *a, int v) { return __atomic_exchange_n(&a->value, v, __ATOMIC_SEQ_CST); }
 int SDL_AtomicGet(SDL_atomic_t *a) { return __atomic_load_n(&a->value, __ATOMIC_SEQ_CST); }
+SDL_BlendMode SDL_ComposeCustomBlendMode(SDL_BlendFactor a, SDL_BlendFactor b, SDL_BlendOperation c,
+                                         SDL_BlendFactor d, SDL_BlendFactor e, SDL_BlendOperation f)
+{
+    (void)a; (void)b; (void)c; (void)d; (void)e; (void)f;
+    return SDL_BLENDMODE_BLEND;
+}

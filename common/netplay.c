@@ -22,6 +22,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifdef NP_TRACE
+#define TRACE(...) fprintf(stderr, __VA_ARGS__)
+#else
+#define TRACE(...) ((void)0)
+#endif
+
 #define MTU               1200
 #define SEND_MS           50       /* 20 packets a second to each player */
 #define TIMEOUT_MS        8000
@@ -179,8 +185,10 @@ static void send_to(np_t *np, int sock, uint32_t ip, uint16_t port, const wb_t *
 
 static void set_status(np_t *np, int state, const char *text)
 {
+    char t[sizeof np->status];                  /* (text may be the old status) */
+    snprintf(t, sizeof t, "%s", text);
     np->state = state;
-    snprintf(np->status, sizeof np->status, "%s", text);
+    memcpy(np->status, t, sizeof t);
 }
 
 /* reliable message to one connection; -1 if its queue is full */
@@ -417,6 +425,7 @@ static void on_packet(np_t *np, const uint8_t *buf, int n, uint32_t ip, uint16_t
     uint8_t out[MTU];
     wb_t w;
 
+    TRACE("np %p: packet type %u from %08x:%u (host %d state %d)\n", (void *)np, type, (unsigned)ip, port, np->is_host, np->state);
     if (np->is_host && np->state == NP_HOSTING) {
         if (type == P_LAN_QUERY) {
             uint32_t nonce = r32(&r);
@@ -485,6 +494,7 @@ static void on_packet(np_t *np, const uint8_t *buf, int n, uint32_t ip, uint16_t
 
 static void lan_packet(np_t *np, const uint8_t *buf, int n, uint32_t ip)
 {
+    TRACE("np %p: LAN answer from %08x (%d bytes)\n", (void *)np, (unsigned)ip, n);
     rb_t r = { buf, n, 0, 0 };
     if (r8(&r) != 'E' || r8(&r) != 'B' || r8(&r) != NP_PROTO || r8(&r) != P_LAN_INFO) return;
     if (r32(&r) != np->lan_nonce) return;
@@ -589,6 +599,7 @@ static void send_bye(np_t *np, conn_t *c)
 
 static void lan_query(np_t *np)
 {
+    TRACE("np %p: LAN query to %08x:%u\n", (void *)np, (unsigned)np->lan_target, np->lan_port);
     uint8_t buf[MTU];
     wb_t w;
     head(&w, buf, P_LAN_QUERY);
@@ -741,8 +752,10 @@ void np_tick(np_t *np, uint32_t now_ms)
         if (np->now - np->last_pings >= PING_MS) np->last_pings = np->now;
         int count = 0;
         for (int i = 1; i < NP_MAX_PLAYERS; i++) count += np->conn[i].used;
-        set_status(np, NP_HOSTING, count ? (count == 1 ? "1 player joined." : "Players joined.") : "Waiting for players.");
-        if (count > 1) snprintf(np->status, sizeof np->status, "%d players joined.", count);
+        char t[48];
+        if (count > 1) snprintf(t, sizeof t, "%d players joined.", count);
+        else snprintf(t, sizeof t, "%s", count ? "1 player joined." : "Waiting for players.");
+        set_status(np, NP_HOSTING, t);
     } else if (np->state == NP_CONNECTED) {
         conn_t *c = &np->conn[0];
         if (np->now - c->last_recv >= TIMEOUT_MS) {

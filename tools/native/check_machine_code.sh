@@ -12,7 +12,7 @@ T=$(mktemp -d)
 cc -O2 -o "$T/ebtranslate" "$R"/native/translator/ebtranslate.c "$R"/native/translator/recomp65.c "$R"/native/translator/recomp_spc.c \
    "$R"/native/translator/optables.c "$R"/native/translator/sbuf.c
 mkdir "$T/gen" && "$T/ebtranslate" "$ROM" "$R/data/codemap.bin" "$T/gen" >/dev/null
-RT="$R/native/runtime/snes_hw.c $R/native/runtime/ppu_render.c $R/native/runtime/game_hooks.c $R/native/runtime/widescreen.c $R/native/runtime/view3d.c $R/native/runtime/spc.c $R/native/runtime/dsp.c $R/common/rominfo.c $R/common/sha1.c $R/common/levels.c"
+RT="$R/native/runtime/snes_hw.c $R/native/runtime/ppu_render.c $R/native/runtime/game_hooks.c $R/native/runtime/remote.c $R/native/runtime/widescreen.c $R/native/runtime/view3d.c $R/native/runtime/spc.c $R/native/runtime/dsp.c $R/common/rominfo.c $R/common/sha1.c $R/common/levels.c"
 INC="-I$R/native/runtime -I$R/common -I$R/native/translator -I$R/native/test"
 JIT="$R/native/runtime/jit_rt.c $R/native/runtime/jit_spc_rt.c $R/native/runtime/jit_spc.c $R/native/translator/recomp65.c $R/native/translator/recomp_spc.c $R/native/translator/optables.c $R/native/translator/sbuf.c $R/native/translator/mc.c"
 cc -O2 -w $INC -I"$T/gen" $RT "$T"/gen/*.c "$R/native/test/jittest.c" -o "$T/c" -lm

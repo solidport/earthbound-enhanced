@@ -76,6 +76,30 @@ any battle swirl into another (`28,5,12,0` green, `0,31,31,0` red, `4,4,0,1`
 the plain one; half `1` for the bosses'). Compare the 3D pictures (EB_V3=2 or
 3, EB_V3HW=1) with Original's.
 
+## Online checklist (0.8.0)
+Two Wii Us, or a Wii U and a PC, on the same network, both on 0.8.0, each
+with a save loaded (out on the map).
+- [ ] On one: Enhanced Options > Online (preview) > Host a game. The page says
+      "Hosting at <address>".
+- [ ] On the other: Online > Join a game. The host's game appears within a
+      couple of seconds; pick it. Both logs say who joined.
+- [ ] Walk to the same area: each sees the other walking, facing the right
+      way, with the name tag; behind roofs and tree tops as your own party is.
+- [ ] Same in Camera > Third person and First person.
+- [ ] Chat: Online > Chat, type with the D-pad and A, + to send; try Phrases.
+- [ ] Leave the game on one side, then close the app on the other: the
+      remaining player is told each time.
+- [ ] `logs/latest.log` lines starting with `online:` show what happened.
+
+### Online (PC, development)
+`test_netplay` runs sessions over localhost. In jittest,
+`EB_REMOTE=from,dx,dy,sprite,dir,step,prio` puts another player near the
+party leader from a frame on (-1: the leader's own; sprite -2 goes through
+every sprite group): placed on the leader with the leader's own sprite, the
+picture must not change at all (checked at standstill frames for 0.8.0), in
+2D; the 3D views show it as a character. Two headless PC games
+(tools/headless) can host and join each other on one computer.
+
 ### Levels past 99 and New Game+ (PC, development)
 `EB_MAXLEVEL=255` gives the level limit New Game+ has (a replay's slot
 setting sets it too: `rando m,seed,g,s,d,cycle` with a cycle above 0).

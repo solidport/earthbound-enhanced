@@ -121,8 +121,40 @@ split into two parts:
   be classified and tested before M7 ships.
 
 ## Milestones
-- M5a: LAN host/join, see each other move, chat
-- M5b: direct connect + UPnP, parties, invite/kick
-- M5c: host-synced world flags, puzzles, map blocks
-- M5d: shared EXP/loot, enemy scaling, boss respawn timers
-- M5e: optional internet game list, polish
+- M7a (0.8.0, preview): LAN host/join, see each other move, chat
+- M7b: direct connect + UPnP, parties, invite/kick
+- M7c: host-synced world flags, puzzles, map blocks
+- M7d: shared EXP/loot, enemy scaling, boss respawn timers
+- M7e: optional internet game list, polish
+
+## What 0.8.0 does (M7a)
+- **Menu**: Enhanced Options > Online (preview): Host a game, Join a game
+  (the games on the network, found by broadcast), the players with their
+  ping, Chat, Leave the game. Hosting and joining need a save being
+  played; going back to the title screen leaves the game.
+- **Each player plays their own save.** Nothing is shared but where each
+  party leader is (its spot on the map, sprite, direction and step, and the
+  sprite priority the game gave it) and chat lines. The host relays both to
+  the others.
+- **Other players on the map** (native/runtime/remote.c): drawn by the
+  engine, never added to the game's memory. Their picture comes from the
+  player's own ROM: the sprite group's frame for that direction and step,
+  placed by the group's sprite template the way CREATE_ENTITY does. In 2D
+  they are extra sprites after the game's own, so the game's sprites stay
+  in front and roofs and tree tops cover them as they cover the party; in
+  the 3D views they are extra characters with their own picture, turned to
+  the camera. Shown only while the overworld is on screen. Movement is
+  smoothed between the 20 updates a second.
+- **Name tags** over each other player (the hero's name from their save),
+  in 2D and 3D. **Chat**: an on-screen keyboard in the game's style and
+  ready-made phrases (any controller), or a PC keyboard (T, Enter, Esc).
+- **Network** (common/udp.c, common/netplay.c): UDP port 52525; a
+  handshake with the version (a different version is refused, with the
+  host's version shown); chat and players joining or leaving are resent
+  until acknowledged and arrive in order; positions are latest-wins; pings
+  every second; 8 seconds of silence ends a connection. On Wii U the
+  engine reaches the system's network library through the launcher's
+  dynamic linker (launcher 5 and later).
+- Up to 4 players (the protocol allows 8).
+- Not yet: party members following each leader, the system keyboard on the
+  GamePad, direct connect by address, and everything from M7b on.
