@@ -42,7 +42,7 @@ split into two parts:
 | Setting | Default | Notes |
 |---|---|---|
 | Game name / password | - | password optional |
-| Max players | 4 | 2-8 |
+| Max players | 16 | 2-16 |
 | Visibility | LAN + direct connect | add "Internet list" if enabled |
 | Boss respawn interval | 30 min | off, 10-120 min |
 | Free-text chat | on | quick-chat and emotes always available |
@@ -77,7 +77,7 @@ split into two parts:
   and can play together, as long as all are on the same game version.
 - **Live server browser (Among Us style)**: when you host you choose
   Public, Friends (room code) or Private. Public games appear in a live list
-  on everyone's Join screen: host name, game name, players 2/4, ping, mode
+  on everyone's Join screen: host name, game name, players 2/16, ping, mode
   (Original / randomizer + seed lock), boss respawn setting, version, and
   whether it is joinable now. The list refreshes by itself; pick one and join.
   A 6-letter room code joins Friends games directly.
@@ -120,7 +120,7 @@ split into two parts:
 
 ## Milestones
 - M7a (0.8.0, preview): LAN host/join, see each other move, chat
-- M7b: direct connect + UPnP, trading (money and items, not key items), kick
+- M7b: direct connect + UPnP, up to 16 players, trading (money and items, not key items), kick
 - M7c: host-synced world flags, puzzles, map blocks
 - M7d: boss respawn timers
 - M7e: optional internet game list, polish
