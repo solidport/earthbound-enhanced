@@ -235,6 +235,35 @@ static void test_junk(void)
     np_destroy(host); np_destroy(a);
 }
 
+/* a full game: the host and 15 others see each other; a 17th is refused */
+static void test_sixteen(void)
+{
+    np_t *all[17];
+    char nm[16];
+    for (int i = 0; i < 17; i++) all[i] = np_create("0.9.0");
+    CHECK(np_host(all[0], port, "Host", "Big game", 16) == 0, "host: %s", np_status(all[0]));
+    for (int i = 1; i < 16; i++) {
+        snprintf(nm, sizeof nm, "P%d", i);
+        CHECK(np_join(all[i], LOCAL, port, nm) == 0, "join %d", i);
+        run(all, 16, 120);
+    }
+    run(all, 16, 400);
+    int ok = 1;
+    for (int i = 1; i < 16; i++) ok &= np_state(all[i]) == NP_CONNECTED;
+    CHECK(ok, "15 joiners connected");
+    np_player_t pl[NP_MAX_PLAYERS];
+    CHECK(np_players(all[15], pl, NP_MAX_PLAYERS) == 16, "P15 sees 16 players (%d)", np_players(all[15], pl, NP_MAX_PLAYERS));
+    np_presence_t p = { 300, 400, 1, 2, 0, NP_PF_SHOWN, 0 };
+    np_set_presence(all[15], &p);
+    run(all, 16, 200);
+    np_player_t got;
+    CHECK(find_player(all[1], "P15", &got) && got.presence.x == 300, "P1 sees P15 move");
+    CHECK(np_join(all[16], LOCAL, port, "Late") == 0, "join 17th");
+    run(all, 17, 400);
+    CHECK(np_state(all[16]) == NP_FAILED && strstr(np_status(all[16]), "full"), "17th: %s", np_status(all[16]));
+    for (int i = 0; i < 17; i++) np_destroy(all[i]);
+}
+
 int main(void)
 {
     port = (uint16_t)(40000 + getpid() % 20000);
@@ -244,6 +273,7 @@ int main(void)
     test_loss();
     test_lan();
     test_junk();
+    test_sixteen();
     if (fails) { printf("%d failed\n", fails); return 1; }
     printf("netplay: all passed\n");
     return 0;

@@ -203,7 +203,7 @@ typedef int sock_t;
 typedef socklen_t socklen_t_;
 #endif
 
-#define MAX_SOCKS 16
+#define MAX_SOCKS 32
 static sock_t socks[MAX_SOCKS];
 static int used[MAX_SOCKS];
 

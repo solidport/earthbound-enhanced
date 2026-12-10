@@ -699,8 +699,8 @@ static inline int g_foot(const group_t *G)
 #define ENT_SURFACE      0x2BAA
 #define ENT_MAX          30
 #define TURN_IMG_MAX     (64 * 64)
-static uint8_t turn_img[32][TURN_IMG_MAX];             /* sprite colours (palette * 16 + colour), 0 = see-through */
-static int turn_w[32], turn_h[32];
+static uint8_t turn_img[48][TURN_IMG_MAX];             /* sprite colours (palette * 16 + colour), 0 = see-through */
+static int turn_w[48], turn_h[48];
 static uint32_t ok_frame[ENT_MAX];                     /* last frame a character's picture matched the game's */
 static uint16_t ok_sprite[ENT_MAX];
 static uint8_t last_side[ENT_MAX];                    /* the side each character showed last, to hold it near a middle */
@@ -1945,7 +1945,7 @@ static void overworld(int M, int lines)
     }
     /* other players (online play): characters with their own picture from
      * the ROM, showing the side they turn to the camera */
-    for (int i = 0; i < remote_slots && ng < MAX_GROUPS && turn_used < 31; i++) {
+    for (int i = 0; i < remote_slots && ng < MAX_GROUPS && turn_used < 47; i++) {
         if (!g_remote[i].shown) continue;
         float q = ((float)(g_remote[i].dir & 7) * 0.785398163f - yaw0) * 8.0f / 6.28318531f;
         while (q < 0) q += 8.0f;

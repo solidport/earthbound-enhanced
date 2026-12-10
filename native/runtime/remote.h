@@ -15,7 +15,7 @@
 
 #include <stdint.h>
 
-#define EB_REMOTE_MAX 7
+#define EB_REMOTE_MAX 15
 
 typedef struct {
     int16_t  x, y;          /* world position (the game's leader_x/y_coord) */

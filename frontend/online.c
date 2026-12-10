@@ -25,7 +25,7 @@ extern int g_wide_battle;
 #define ENT_DIRECTION   0x2AF6
 #define ENT_SPRITE_IDS  0x2CD6
 #define ENT_MAX         30
-#define MAX_PLAYERS_HOSTED 4
+#define MAX_PLAYERS_HOSTED 16
 
 static inline uint16_t wram16(uint32_t a) { return (uint16_t)(g_wram[a] | g_wram[a + 1] << 8); }
 

@@ -15,8 +15,8 @@
 #include <stdint.h>
 
 #define NP_PORT        52525
-#define NP_PROTO       1
-#define NP_MAX_PLAYERS 8
+#define NP_PROTO       2
+#define NP_MAX_PLAYERS 16
 #define NP_NAME_MAX    16      /* player and game names, without the NUL */
 #define NP_CHAT_MAX    80      /* one chat line */
 #define NP_VERSION_MAX 15
