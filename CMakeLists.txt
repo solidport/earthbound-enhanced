@@ -43,8 +43,12 @@ if(EB_NATIVE_GEN AND NOT EB_WIIU)
     endif()
 endif()
 
-add_library(ebcommon STATIC common/sha1.c common/rominfo.c common/randomizer.c common/ngplus.c common/levels.c)
+add_library(ebcommon STATIC common/sha1.c common/rominfo.c common/randomizer.c common/ngplus.c common/levels.c
+            common/udp.c common/netplay.c)
 target_include_directories(ebcommon PUBLIC common)
+if(WIN32)
+    target_link_libraries(ebcommon PUBLIC ws2_32)
+endif()
 
 if(EB_WIIU)
     # ---- Wii U (devkitPro + wut toolchain + wiiu-sdl2) -------------------
@@ -87,7 +91,8 @@ if(EB_WIIU)
                 native/translator/recomp65.c native/translator/recomp_spc.c native/translator/optables.c
                 native/translator/sbuf.c native/translator/mc.c native/translator/mc_ppc.c
                 ${CMAKE_BINARY_DIR}/codemap_data.c
-                common/sha1.c common/rominfo.c common/randomizer.c common/ngplus.c common/levels.c)
+                common/sha1.c common/rominfo.c common/randomizer.c common/ngplus.c common/levels.c
+                common/udp.c common/netplay.c)
     target_include_directories(eb_engine_obj PRIVATE frontend common native/runtime native/translator)
     target_compile_definitions(eb_engine_obj PRIVATE EB_ENGINE_MODULE EB_HAVE_NET)
     target_compile_options(eb_engine_obj PRIVATE ${EB_MODULE_FLAGS} -Wall)
@@ -181,6 +186,10 @@ else()
     target_include_directories(test_ngplus PRIVATE common)
     target_link_libraries(test_ngplus PRIVATE ebcommon)
     add_test(NAME ngplus COMMAND test_ngplus)
+    # online sessions over localhost (host, joiners, packet loss, LAN list)
+    add_executable(test_netplay tests/test_netplay.c)
+    target_link_libraries(test_netplay PRIVATE ebcommon)
+    add_test(NAME netplay COMMAND test_netplay)
     # the Enhanced Options' explanations fit their frames (with a ROM: EB_ROM)
     add_executable(test_menu tests/test_menu.c frontend/enhanced.c)
     target_include_directories(test_menu PRIVATE frontend common native/runtime)

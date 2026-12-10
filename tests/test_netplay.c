@@ -1,0 +1,250 @@
+/* Online sessions over localhost: a host and players in one process, with
+ * the clock passed in, so timeouts take no real time. */
+#include "netplay.h"
+#include "udp.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#define getpid() ((int)GetCurrentProcessId())
+#else
+#include <unistd.h>
+#endif
+
+static int fails;
+#define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static const uint32_t LOCAL = 0x7F000001u;
+static uint32_t now = 1000;
+static uint16_t port;
+
+/* chat lines a player received, gathered every frame as the game does */
+static np_t *collect_from;
+static char collected[16384];
+
+static void run(np_t **all, int n, int ms)
+{
+    for (int t = 0; t < ms; t += 16) {
+        now += 16;
+        for (int i = 0; i < n; i++) if (all[i]) np_tick(all[i], now);
+        np_chat_t c;
+        while (collect_from && np_chat_next(collect_from, &c)) {
+            strncat(collected, c.text, sizeof collected - strlen(collected) - 2);
+            strcat(collected, "|");
+        }
+    }
+}
+
+static int find_player(np_t *np, const char *name, np_player_t *out)
+{
+    np_player_t p[NP_MAX_PLAYERS];
+    int n = np_players(np, p, NP_MAX_PLAYERS);
+    for (int i = 0; i < n; i++) if (!strcmp(p[i].name, name)) { if (out) *out = p[i]; return 1; }
+    return 0;
+}
+
+/* collect the chat log into one string */
+static void drain(np_t *np, char *out, int max)
+{
+    np_chat_t c;
+    out[0] = 0;
+    while (np_chat_next(np, &c)) {
+        strncat(out, c.text, max - strlen(out) - 2);
+        strncat(out, "|", max - strlen(out) - 1);
+    }
+}
+
+static void test_basic(void)
+{
+    np_t *host = np_create("0.8.0"), *ann = np_create("0.8.0"), *bob = np_create("0.8.0");
+    np_t *all[] = { host, ann, bob };
+    char log[4096];
+    CHECK(np_host(host, port, "Host", "Onett run", 4) == 0, "host: %s", np_status(host));
+    CHECK(np_join(ann, LOCAL, port, "Ann") == 0, "join");
+    run(all, 3, 300);
+    CHECK(np_state(ann) == NP_CONNECTED, "ann connected: %s", np_status(ann));
+    CHECK(np_join(bob, LOCAL, port, "B\xc3\xb6" "b\x01") == 0, "join");
+    run(all, 3, 300);
+    CHECK(np_state(bob) == NP_CONNECTED, "bob connected");
+    CHECK(np_my_id(ann) == 1 && np_my_id(bob) == 2, "ids %d %d", np_my_id(ann), np_my_id(bob));
+    CHECK(find_player(bob, "Host", NULL) && find_player(bob, "Ann", NULL) && find_player(bob, "B?b?", NULL), "bob's list (names cleaned)");
+    CHECK(find_player(ann, "B?b?", NULL), "ann learns of bob");
+    drain(ann, log, sizeof log);
+    CHECK(strstr(log, "B?b? joined the game.") && !strstr(log, "Host joined"), "ann's log: %s", log);
+    drain(host, log, sizeof log);
+    CHECK(strstr(log, "Ann joined the game.") && strstr(log, "B?b? joined the game."), "host's log: %s", log);
+
+    /* presence: ann walks, everyone sees it; the host's own too */
+    np_presence_t p = { 1234, 567, 1, 3, 2, NP_PF_SHOWN, 0 };
+    np_set_presence(ann, &p);
+    np_presence_t hp = { 10, 20, 1, 0, 0, NP_PF_SHOWN, 0 };
+    np_set_presence(host, &hp);
+    run(all, 3, 200);
+    np_player_t got;
+    CHECK(find_player(bob, "Ann", &got) && got.has_presence && got.presence.x == 1234 && got.presence.y == 567 && got.presence.dir == 3,
+          "bob sees ann at %u,%u", got.presence.x, got.presence.y);
+    CHECK(find_player(host, "Ann", &got) && got.presence.x == 1234, "host sees ann");
+    CHECK(find_player(ann, "Host", &got) && got.presence.x == 10 && got.presence.y == 20, "ann sees the host");
+    p.x = 1240;
+    np_set_presence(ann, &p);
+    run(all, 3, 200);
+    CHECK(find_player(bob, "Ann", &got) && got.presence.x == 1240, "ann moved: %u", got.presence.x);
+    np_set_presence(ann, NULL);
+    run(all, 3, 200);
+    CHECK(find_player(bob, "Ann", &got) && !(got.presence.flags & NP_PF_SHOWN), "ann hidden");
+    CHECK(find_player(ann, "Ann", &got) && got.ping_ms < 1000 && got.is_you, "ann's ping %u", got.ping_ms);
+
+    /* chat */
+    CHECK(np_chat(bob, "  hello   ") == 0, "chat");
+    CHECK(np_chat(bob, "   ") != 0, "empty line refused");
+    run(all, 3, 200);
+    drain(ann, log, sizeof log);
+    CHECK(!strcmp(log, "B?b?: hello|"), "ann's log: %s", log);
+    drain(host, log, sizeof log);
+    CHECK(!strcmp(log, "B?b?: hello|"), "host's log: %s", log);
+    drain(bob, log, sizeof log);
+    CHECK(strstr(log, "B?b?: hello|") != NULL, "bob sees his own line: %s", log);
+    np_chat(host, "welcome");
+    run(all, 3, 200);
+    drain(ann, log, sizeof log);
+    CHECK(!strcmp(log, "Host: welcome|"), "host's line: %s", log);
+
+    /* leaving */
+    np_leave(ann);
+    run(all, 3, 200);
+    drain(bob, log, sizeof log);
+    CHECK(strstr(log, "Ann left the game.") != NULL, "bob: %s", log);
+    CHECK(!find_player(host, "Ann", NULL) && !find_player(bob, "Ann", NULL), "ann gone");
+    CHECK(np_state(ann) == NP_OFFLINE, "ann offline");
+
+    /* the host closes */
+    np_leave(host);
+    run(all, 3, 200);
+    CHECK(np_state(bob) == NP_FAILED && strstr(np_status(bob), "closed"), "bob: %s", np_status(bob));
+    np_destroy(host); np_destroy(ann); np_destroy(bob);
+}
+
+static void test_refusals(void)
+{
+    np_t *host = np_create("0.8.0"), *old = np_create("0.7.7"), *a = np_create("0.8.0"), *b = np_create("0.8.0");
+    np_t *all[] = { host, old, a, b };
+    np_host(host, port, "Host", "", 2);
+    np_join(old, LOCAL, port, "Old");
+    run(all, 4, 300);
+    CHECK(np_state(old) == NP_FAILED && strstr(np_status(old), "version 0.8.0"), "old: %s", np_status(old));
+    np_join(a, LOCAL, port, "A");
+    run(all, 4, 300);
+    CHECK(np_state(a) == NP_CONNECTED, "a in");
+    np_join(b, LOCAL, port, "B");
+    run(all, 4, 300);
+    CHECK(np_state(b) == NP_FAILED && strstr(np_status(b), "full"), "b: %s", np_status(b));
+
+    /* the host goes quiet: the joiner gives up after the timeout */
+    np_t *only_a[] = { a };
+    run(only_a, 1, 9000);
+    CHECK(np_state(a) == NP_FAILED && strstr(np_status(a), "Lost connection"), "a: %s", np_status(a));
+    /* ...and the host drops the joiner */
+    np_t *only_host[] = { host };
+    run(only_host, 1, 9000);
+    CHECK(!find_player(host, "A", NULL), "host dropped a");
+    np_leave(host);
+
+    /* nobody there */
+    np_join(b, LOCAL, port, "B");
+    np_t *only_b[] = { b };
+    run(only_b, 1, 11000);
+    CHECK(np_state(b) == NP_FAILED && strstr(np_status(b), "No answer from 127.0.0.1"), "b: %s", np_status(b));
+    np_destroy(host); np_destroy(old); np_destroy(a); np_destroy(b);
+}
+
+static void test_loss(void)
+{
+    np_t *host = np_create("0.8.0"), *a = np_create("0.8.0"), *b = np_create("0.8.0");
+    np_t *all[] = { host, a, b };
+    np_test_loss(host, 30, 1234);
+    np_test_loss(a, 30, 777);
+    np_test_loss(b, 30, 4242);
+    np_host(host, port, "Host", "", 4);
+    np_join(a, LOCAL, port, "A");
+    np_join(b, LOCAL, port, "B");
+    run(all, 3, 3000);
+    CHECK(np_state(a) == NP_CONNECTED && np_state(b) == NP_CONNECTED, "both in despite loss: %s / %s", np_status(a), np_status(b));
+    char log[8192], want[8192] = "";
+    drain(a, log, sizeof log);
+    drain(b, log, sizeof log);
+    collect_from = b;
+    collected[0] = 0;
+    for (int i = 0; i < 60; i++) {
+        char line[32];
+        snprintf(line, sizeof line, "line %d", i);
+        CHECK(np_chat(a, line) == 0, "queue %d", i);
+        char w[48];
+        snprintf(w, sizeof w, "A: %s|", line);
+        strcat(want, w);
+        if (i % 7 == 0) run(all, 3, 50);
+    }
+    run(all, 3, 6000);
+    collect_from = NULL;
+    CHECK(!strcmp(collected, want), "every line once, in order, through 30%% loss each way\n got %s", collected);
+    np_destroy(host); np_destroy(a); np_destroy(b);
+}
+
+static void test_lan(void)
+{
+    np_t *host = np_create("0.8.0"), *look = np_create("0.8.0");
+    np_t *all[] = { host, look };
+    np_host(host, port, "Ness", "Saturn Valley", 4);
+    CHECK(np_lan_scan(look, LOCAL, port) == 0, "scan");
+    run(all, 2, 300);
+    np_lan_game_t g[4];
+    int n = np_lan_games(look, g, 4);
+    CHECK(n == 1 && g[0].port == port && g[0].players == 1 && g[0].max_players == 4 &&
+          !strcmp(g[0].host, "Ness") && !strcmp(g[0].game, "Saturn Valley") && !strcmp(g[0].version, "0.8.0"),
+          "lan list: %d %s %s", n, n ? g[0].host : "", n ? g[0].game : "");
+    np_leave(host);
+    run(all, 2, 5000);
+    CHECK(np_lan_games(look, g, 4) == 0, "closed game leaves the list");
+    np_lan_stop(look);
+    np_destroy(host); np_destroy(look);
+}
+
+static void test_junk(void)
+{
+    np_t *host = np_create("0.8.0"), *a = np_create("0.8.0");
+    np_t *all[] = { host, a };
+    np_host(host, port, "Host", "", 4);
+    np_join(a, LOCAL, port, "A");
+    run(all, 2, 300);
+    int s = eb_udp_open(0, 0);
+    uint32_t r = 99;
+    uint8_t buf[1400];
+    for (int i = 0; i < 20000; i++) {
+        int len = 0;
+        r = r * 1103515245u + 12345u;
+        len = (int)(r >> 16) % (int)sizeof buf;
+        for (int j = 0; j < len; j++) { r = r * 1103515245u + 12345u; buf[j] = (uint8_t)(r >> 16); }
+        if (len >= 4 && i % 3) { buf[0] = 'E'; buf[1] = 'B'; buf[2] = NP_PROTO; buf[3] = (uint8_t)(1 + i % 7); }
+        eb_udp_send(s, LOCAL, port, buf, len);
+        if (i % 50 == 0) run(all, 2, 16);
+    }
+    eb_udp_close(s);
+    run(all, 2, 300);
+    CHECK(np_state(a) == NP_CONNECTED && find_player(host, "A", NULL), "still fine after junk");
+    np_destroy(host); np_destroy(a);
+}
+
+int main(void)
+{
+    port = (uint16_t)(40000 + getpid() % 20000);
+    if (!eb_udp_available()) { printf("no sockets here: skipped\n"); return 0; }
+    test_basic();
+    test_refusals();
+    test_loss();
+    test_lan();
+    test_junk();
+    if (fails) { printf("%d failed\n", fails); return 1; }
+    printf("netplay: all passed\n");
+    return 0;
+}

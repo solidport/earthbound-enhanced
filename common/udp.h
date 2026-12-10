@@ -1,0 +1,43 @@
+/* UDP sockets for online play, one small API on every platform.
+ *
+ * PC: POSIX sockets or Winsock. Wii U: the system's network library
+ * (nsysnet), reached through the launcher's dynamic linker (launcher 5 and
+ * later), so online play needs no new launcher. Everything is non-blocking:
+ * the game polls once a frame.
+ *
+ * Addresses are IPv4, kept in host byte order (192.168.1.2 = 0xC0A80102). */
+#ifndef EB_UDP_H
+#define EB_UDP_H
+
+#include <stdint.h>
+
+/* 1 if sockets can be used here (on Wii U: launcher 5+ and nsysnet found). */
+int  eb_udp_available(void);
+
+/* Open a socket bound to port (0 = any free port). broadcast: allow sending
+ * to broadcast addresses. Returns a handle >= 0, or -1 (error text in
+ * eb_udp_error()). */
+int  eb_udp_open(uint16_t port, int broadcast);
+void eb_udp_close(int h);
+
+/* Send one datagram. Returns 0 if handed to the system, -1 on error. */
+int  eb_udp_send(int h, uint32_t ip, uint16_t port, const void *buf, int len);
+
+/* Receive one datagram if one is waiting: returns its length (> 0), 0 when
+ * nothing is waiting, -1 on a socket error. */
+int  eb_udp_recv(int h, void *buf, int max, uint32_t *ip, uint16_t *port);
+
+/* The port a socket ended up bound to (for port 0), or 0. */
+uint16_t eb_udp_port(int h);
+
+/* This device's address on the local network, or 0 if not known. */
+uint32_t eb_udp_local_ip(void);
+
+/* "a.b.c.d" -> address. Returns 0 on success, -1 if it isn't a dotted quad. */
+int  eb_udp_parse_ip(const char *s, uint32_t *ip);
+/* address -> "a.b.c.d" (out must hold 16 bytes) */
+void eb_udp_format_ip(uint32_t ip, char *out);
+
+const char *eb_udp_error(void);
+
+#endif
