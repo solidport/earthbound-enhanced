@@ -71,11 +71,17 @@ Third person (a low camera behind Ness) and first person both start facing
 Ness's way, level, and look around freely: the right stick turns the view
 at any angle and tilts it up and down (first person: about 15 degrees up,
 45 down; third person a little less); `,` `.` and PgUp PgDn on a keyboard.
-Walking follows the view: the left stick at any angle, or the D-pad's eight
-ways, relative to where you look. The game itself only walks in eight
-directions, so a direction between two of them is walked by mixing the two
-in runs of a few frames, in the right proportion (a line drawn on a grid of
-pixels): Ness goes the way you aim. In first person Ness and the party
+Walking follows the view: the left stick or the D-pad pushes relative to
+where you look (frontend/walk3d.c). The game itself only walks in eight
+directions, so the push is taken to the nearest of eight ways around the
+view; near the edge between two it keeps the one it had until the push is
+clearly past (about 9 degrees), so a wobbling thumb can't make Ness weave.
+The left stick never turns the camera. Only when Ness starts walking with
+the view left between two of the eight headings (after turning it with the
+right stick) does the view ease to the nearest one, once, by at most 22.5
+degrees and the same whichever way the stick leans, so straight ahead is a
+way the game can walk. Standing still, the right stick looks anywhere. In
+first person Ness and the party
 members following him are not drawn; in third person, walls and people
 between the camera and Ness are left out.
 

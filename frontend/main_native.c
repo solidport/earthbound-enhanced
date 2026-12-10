@@ -29,6 +29,7 @@ extern uint8_t g_wram[0x20000];          /* the game's RAM (cpu65.h, included fu
 #include "randomizer.h"
 #include "version.h"
 #include "online.h"
+#include "walk3d.h"
 
 #include <SDL.h>
 
@@ -1952,17 +1953,16 @@ static void view3d_look_input(float *turn, float *tilt)
 }
 
 /* Third and first person look around freely: the right stick turns the view
- * and tilts it up and down, at any angle. Walking follows the view: the left stick
- * (at any angle) or the D-pad picks a direction relative to where you look.
- * The game itself only walks in eight directions: Ness takes the nearest
- * one, and the view turns gently until that one is straight ahead (see
- * below), so he walks straight and the camera does not sway. */
+ * and tilts it up and down, at any angle. Walking follows the view: the left
+ * stick or the D-pad pushes relative to where you look, and never turns the
+ * camera (frontend/walk3d.c). */
 static uint16_t view3d_input(uint16_t pad)
 {
     static const uint16_t dir_bits[8] = { J_UP, J_UP | J_RIGHT, J_RIGHT, J_DOWN | J_RIGHT, J_DOWN, J_DOWN | J_LEFT, J_LEFT, J_UP | J_LEFT };
     static int was_first = -1, away = 1000;
-    static float yaw, pitch, mix;
-    const float PI = 3.14159265f, PI4 = 0.785398163f, TWO_PI = 6.28318531f;
+    static float yaw, pitch;
+    static eb_walk_state walk = { -1, -1 };
+    const float PI4 = 0.785398163f, TWO_PI = 6.28318531f;
     static const int runtime_mode[EB_VIEW_COUNT] = { 0, 2, 3 };   /* Original, Third person, First person */
     int view = g_settings.view3d >= 0 && g_settings.view3d < EB_VIEW_COUNT ? g_settings.view3d : 0;
     g_v3_mode = runtime_mode[view];
@@ -1974,7 +1974,7 @@ static uint16_t view3d_input(uint16_t pad)
     if (free_look && (was_first != view || away > 20)) {
         yaw = (g_wram[WR_LEADER_DIR] & 7) * PI4;
         pitch = 0;
-        mix = 0;
+        eb_walk3d_reset(&walk);
     }
     was_first = view;
     g_v3_face = -1;
@@ -2005,7 +2005,7 @@ static uint16_t view3d_input(uint16_t pad)
     /* walking (no window open): the direction, relative to the view. Not in
      * a story scene where the game moves its own camera (an officer leading
      * you, say): the game takes no walking then, and Ness keeps his own way */
-    if (!walking || g_v3_scripted) return pad;
+    if (!walking || g_v3_scripted) { eb_walk3d(&walk, &yaw, turn != 0, -1, NULL); return pad; }
     float rel = -1;                                             /* radians clockwise from straight ahead */
     if (g_settings.stick_moves) {
         for (int i = 0; i < MAX_PADS && rel < 0; i++) {
@@ -2021,29 +2021,11 @@ static uint16_t view3d_input(uint16_t pad)
         uint16_t dirs = pad & (J_UP | J_DOWN | J_LEFT | J_RIGHT);
         for (int i = 0; i < 8; i++) if (dirs == dir_bits[i]) rel = i * PI4;
     }
-    if (rel < 0) return pad;
-    /* Ness faces where you push, as seen from the camera */
-    g_v3_face = (int)(rel / PI4 + 0.5f) & 7;
-    float want = yaw + rel;                                     /* the world direction to walk */
-    while (want >= TWO_PI) want -= TWO_PI;
-    /* The game walks only eight ways. Ness takes the nearest one (no
-     * switching between two to walk at an angle: that made him zigzag and
-     * the camera sway), and while the right stick is left alone the view
-     * turns gently, at most an eighth of a half turn, until that way is
-     * straight ahead of where you push: he walks straight, and so does
-     * the camera. */
-    float e = want / PI4;                                       /* in eighths */
-    int dir = (int)(e + 0.5f);
-    float off = ((float)dir - e) * PI4;                         /* -PI/8 .. PI/8: how far the view is off */
-    if (turn == 0) {
-        const float RATE = 0.03f;                               /* about 100 degrees a second */
-        yaw += off > RATE ? RATE : off < -RATE ? -RATE : off;
-        while (yaw >= TWO_PI) yaw -= TWO_PI;
-        while (yaw < 0) yaw += TWO_PI;
-        g_v3_yaw = yaw;
-    }
-    (void)mix;
-    (void)PI;
+    int face;
+    int dir = eb_walk3d(&walk, &yaw, turn != 0, rel, &face);
+    g_v3_yaw = yaw;
+    if (dir < 0) return pad;
+    g_v3_face = face;                                           /* Ness faces where you push, as seen from the camera */
     return (uint16_t)((pad & ~(J_UP | J_DOWN | J_LEFT | J_RIGHT)) | dir_bits[dir & 7]);
 }
 

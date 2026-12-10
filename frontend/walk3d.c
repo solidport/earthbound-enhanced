@@ -1,0 +1,66 @@
+/* See walk3d.h. */
+#include "walk3d.h"
+
+#define PI     3.14159265f
+#define TWO_PI 6.28318531f
+#define PI4    0.785398163f
+#define STICKY 0.15f        /* about 9 degrees past the edge before a push changes way */
+
+static float wrap(float a)                       /* to -PI .. PI */
+{
+    while (a > PI) a -= TWO_PI;
+    while (a < -PI) a += TWO_PI;
+    return a;
+}
+
+static float heading(float a)                    /* to 0 .. TWO_PI */
+{
+    while (a >= TWO_PI) a -= TWO_PI;
+    while (a < 0) a += TWO_PI;
+    return a;
+}
+
+void eb_walk3d_reset(eb_walk_state *s)
+{
+    s->settle = -1;
+    s->sector = -1;
+}
+
+int eb_walk3d(eb_walk_state *s, float *yaw, int turning, float rel, int *face)
+{
+    if (turning) s->settle = -1;                 /* the player turns the view: it is theirs */
+    if (rel < 0) {
+        s->sector = -1;
+        if (face) *face = -1;
+        return -1;
+    }
+    rel = heading(rel);
+    /* the nearest of the eight ways around the view, keeping the last one
+     * until the push is clearly past the edge */
+    int sector = (int)(rel / PI4 + 0.5f) & 7;
+    if (s->sector >= 0) {
+        float d = wrap(rel - (float)s->sector * PI4);
+        if (d < PI4 * 0.5f + STICKY && d > -(PI4 * 0.5f + STICKY)) sector = s->sector;
+    }
+    s->sector = sector;
+    if (face) *face = sector;
+
+    if (turning)                                 /* turning while walking: the way follows the view */
+        return (int)(heading(*yaw + (float)sector * PI4) / PI4 + 0.5f) & 7;
+
+    /* the view eases to the heading nearest where it looks (never towards the
+     * push), then stays */
+    if (s->settle < 0) s->settle = (int)(heading(*yaw) / PI4 + 0.5f) & 7;
+    float off = wrap((float)s->settle * PI4 - *yaw);
+    if (off != 0.0f) {
+        float step = off * 0.25f;                /* quick at first, then gentle */
+        const float MAXS = 0.06f, MINS = 0.004f;
+        if (step > MAXS) step = MAXS;
+        if (step < -MAXS) step = -MAXS;
+        if (step > 0 && step < MINS) step = MINS;
+        if (step < 0 && step > -MINS) step = -MINS;
+        if ((off > 0 && step >= off) || (off < 0 && step <= off)) *yaw = (float)s->settle * PI4;
+        else *yaw = heading(*yaw + step);
+    }
+    return (s->settle + sector) & 7;
+}

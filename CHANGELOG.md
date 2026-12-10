@@ -4,6 +4,18 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.8.1] - 2026-12-10
+### Fixed
+- **Third and first person: steady walking.** The left stick no longer
+  turns the camera. Pushing forward and a little to one side walks straight
+  ahead; Ness no longer weaves or drifts the other way, and his picture no
+  longer flicks from side to side. A push near the edge between two of the
+  game's eight walking directions keeps the one it had until it is clearly
+  past. When you start walking with the view left between two directions
+  (after turning it with the right stick), it eases to the nearest one,
+  once (at most 22.5 degrees). Standing still, the right stick still looks
+  anywhere.
+
 ## [0.8.0] - 2026-12-10
 ### Added
 - **Online (preview)**, the first part of milestone M7 (Enhanced Options >
