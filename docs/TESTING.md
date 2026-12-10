@@ -65,3 +65,13 @@ stop where the game stopped or hung (with pictures of each stop). Modes:
 `orig`, `cpu3d`, `gpu3d` (the GPU path's software model), `fp3d` (first
 person), `dsp` (the sound chip path's model). Build JITTEST with
 `tools/native/replay.py`'s build (or with `-fsanitize=address` to check memory).
+
+### Story scenes and colour effects (PC, development)
+jittest has hooks for the cases a replay rarely reaches:
+`EB_FOCUS=from,entity,to` puts the game's camera on someone else from frame
+`from` to `to` (as FOCUS_CAMERA_ON_NPC_ID does in story scenes; entity -1
+picks the nearest person), `EB_CAMLOG=1` prints each change of the game's
+camera mode and whether the 3D view is on, and `EB_SWIRLFX=r,g,b,half` turns
+any battle swirl into another (`28,5,12,0` green, `0,31,31,0` red, `4,4,0,1`
+the plain one; half `1` for the bosses'). Compare the 3D pictures (EB_V3=2 or
+3, EB_V3HW=1) with Original's.

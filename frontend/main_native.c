@@ -560,6 +560,41 @@ static SDL_Texture *tex_over_set[NOVER];
 static uint8_t over_clear[NOVER][224];     /* rows of each that are all see-through */
 static int over_i;
 static int tex_over_w;
+/* The game's own fixed-colour maths over the 3D picture (every battle swirl,
+ * green, red, the plain one and the bosses', and fades and tints; see
+ * V3_FX_EXACT): drawn by the GPU's blending, the colour subtracted, then the
+ * colour added, then the halving (a multiply by one half), each where the
+ * game does it. Three of each texture, used in turn as above. */
+enum { FX_SUB, FX_ADD, FX_HALF, FX_PASSES };
+static SDL_Texture *tex_fx_set[FX_PASSES][NOVER];
+static uint8_t fx_neutral[FX_PASSES][NOVER][224];   /* rows of each left with no effect */
+static uint32_t fx_sig[FX_PASSES][NOVER][224];      /* what each row of each holds otherwise (0: not known) */
+static SDL_BlendMode fx_mode[FX_PASSES];
+static int fx_ok = -1;                              /* the renderer blends that way (else: a tint) */
+static int fx_w;
+static int fx_textures(int width)
+{
+    if (fx_ok >= 0 && fx_w == width) return fx_ok;
+    fx_mode[FX_SUB] = SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_REV_SUBTRACT,
+                                                 SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD);
+    fx_mode[FX_ADD] = SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD,
+                                                 SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD);
+    fx_mode[FX_HALF] = SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_SRC_COLOR, SDL_BLENDOPERATION_ADD,
+                                                  SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD);
+    fx_ok = 1;
+    for (int p = 0; p < FX_PASSES; p++)
+        for (int i = 0; i < NOVER; i++) {
+            if (tex_fx_set[p][i]) SDL_DestroyTexture(tex_fx_set[p][i]);
+            tex_fx_set[p][i] = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STREAMING, width, 224);
+            if (!tex_fx_set[p][i] || SDL_SetTextureBlendMode(tex_fx_set[p][i], fx_mode[p]) != 0) fx_ok = 0;
+            memset(fx_neutral[p][i], 0, sizeof fx_neutral[p][i]);
+            memset(fx_sig[p][i], 0, sizeof fx_sig[p][i]);
+        }
+    fx_w = width;
+    if (fx_ok) eb_log("gpu: colour effects over the 3D view blended by the GPU");
+    else eb_log("gpu: colour effects over the 3D view as tints (%s)", SDL_GetError());
+    return fx_ok;
+}
 static int present_hw3d(const uint16_t *px, int width)
 {
     static int fails, drawn;
@@ -600,6 +635,7 @@ static int present_hw3d(const uint16_t *px, int width)
             lut[c] = c == V3_SEE_THROUGH ? 0 : ((r << 3 | r >> 2) << 24) | ((g << 2 | g >> 4) << 16) | ((b << 3 | b >> 2) << 8) | 0xFF;
         }
     void *pix; int pitch;
+    int blend_fx = fx_textures(width), fx_used = 0;
     if (lut && SDL_LockTexture(tex_over, NULL, &pix, &pitch) == 0) {
         uint8_t *clr = over_clear[over_i];
         for (int y = 0; y < 224; y++) {
@@ -618,10 +654,55 @@ static int present_hw3d(const uint16_t *px, int width)
             for (x = 0; x < width; x += 4) {
                 o[x] = lut[s[x]]; o[x + 1] = lut[s[x + 1]]; o[x + 2] = lut[s[x + 2]]; o[x + 3] = lut[s[x + 3]];
             }
-            if (fx)                                    /* colour effects (the battle swirl) over the 3D picture */
-                for (x = 0; x < width; x++) if (fx[x] && s[x] == V3_SEE_THROUGH) o[x] = fx[x];
+            if (fx)                                    /* colour effects (the battle swirls) over the 3D picture */
+                for (x = 0; x < width; x++) {
+                    uint32_t e = fx[x];
+                    if (!e || s[x] != V3_SEE_THROUGH) continue;
+                    if (!V3_FX_IS_EXACT(e)) { o[x] = e; continue; }
+                    if (blend_fx) { fx_used |= 1 << ((e & V3_FX_SUB) ? FX_SUB : FX_ADD) | ((e & V3_FX_HALF) ? 1 << FX_HALF : 0); continue; }
+                    /* the renderer cannot blend that way: a tint, what it does to a mid grey */
+                    o[x] = (uint32_t)fx_exact8(128, (int)(e >> 24), e) << 24 | (uint32_t)fx_exact8(128, (int)(e >> 16) & 255, e) << 16
+                         | (uint32_t)fx_exact8(128, (int)(e >> 8) & 255, e) << 8 | 128;
+                }
         }
         SDL_UnlockTexture(tex_over);
+    }
+    /* the fixed-colour maths, one texture for each kind used this frame */
+    for (int p = 0; p < FX_PASSES; p++) {
+        if (!(fx_used & 1 << p)) continue;
+        SDL_Texture *t = tex_fx_set[p][over_i];
+        SDL_SetTextureScaleMode(t, g_settings.smoothing == EB_SMOOTH_OFF ? SDL_ScaleModeNearest : SDL_ScaleModeLinear);
+        if (SDL_LockTexture(t, NULL, &pix, &pitch) != 0) { fx_used &= ~(1 << p); continue; }
+        uint8_t *neu = fx_neutral[p][over_i];
+        uint32_t *sig = fx_sig[p][over_i];
+        uint32_t none = p == FX_HALF ? 0xFFFFFFFFu : 0x000000FFu;   /* times one; nothing added or taken */
+        static uint32_t row[PPU_WIDE_MAX];
+        for (int y = 0; y < 224; y++) {
+            uint32_t *o = (uint32_t *)((uint8_t *)pix + (size_t)y * pitch);
+            const uint32_t *fx = g_v3_fxrow[y] ? g_v3_fx + (size_t)y * width : NULL;
+            if (!fx) {
+                if (!neu[y]) { for (int x = 0; x < width; x++) o[x] = none; neu[y] = 1; }
+                continue;
+            }
+            /* a dark cave darkens every frame alike: a row is only written
+             * to the texture when it differs from what that one holds */
+            const uint16_t *s = px + (size_t)y * width;
+            uint32_t h = 2166136261u;
+            for (int x = 0; x < width; x++) {
+                uint32_t e = fx[x], v = none;
+                if (e && V3_FX_IS_EXACT(e) && s[x] == V3_SEE_THROUGH) {
+                    if (p == FX_HALF) { if (e & V3_FX_HALF) v = 0x808080FFu; }
+                    else if (((e & V3_FX_SUB) != 0) == (p == FX_SUB)) v = (e & 0xFFFFFF00u) | 0xFF;
+                }
+                row[x] = v;
+                h = (h ^ v) * 16777619u;
+            }
+            h |= 1;                                          /* (0: not known) */
+            if (!neu[y] && sig[y] == h) continue;
+            memcpy(o, row, (size_t)width * 4);
+            neu[y] = 0; sig[y] = h;
+        }
+        SDL_UnlockTexture(t);
     }
     Uint64 q2 = SDL_GetPerformanceCounter();
     hw_ticks[1] += q2 - q1;
@@ -633,6 +714,8 @@ static int present_hw3d(const uint16_t *px, int width)
     SDL_RenderClear(ren);
     SDL_Rect src = { 0, 0, g_v3_scene.width * drawn_scale, g_v3_scene.height * drawn_scale };   /* the texture may be a little wider */
     SDL_RenderCopy(ren, world, &src, &dst);
+    for (int p = 0; p < FX_PASSES; p++)                        /* subtracted, added, halved: in the SNES's order */
+        if (fx_used & 1 << p) SDL_RenderCopy(ren, tex_fx_set[p][over_i], NULL, &dst);
     SDL_RenderCopy(ren, tex_over, NULL, &dst);
     if (g_settings.scanlines != EB_SCAN_OFF && tex_scan) {
         SDL_SetTextureAlphaMod(tex_scan, g_settings.scanlines == EB_SCAN_LIGHT ? 70 : 140);
@@ -1873,8 +1956,10 @@ static uint16_t view3d_input(uint16_t pad)
     g_v3_yaw = yaw;
     g_v3_pitch = pitch;
 
-    /* walking (no window open): the direction, relative to the view */
-    if (!walking) return pad;
+    /* walking (no window open): the direction, relative to the view. Not in
+     * a story scene where the game moves its own camera (an officer leading
+     * you, say): the game takes no walking then, and Ness keeps his own way */
+    if (!walking || g_v3_scripted) return pad;
     float rel = -1;                                             /* radians clockwise from straight ahead */
     if (g_settings.stick_moves) {
         for (int i = 0; i < MAX_PADS && rel < 0; i++) {
@@ -2311,6 +2396,7 @@ no_game:;
     if (tex_drc_wide_l) SDL_DestroyTexture(tex_drc_wide_l);
     for (int v = 0; v < 4; v++) for (int i = 1; i < 3; i++) if (drc_set[v][i]) SDL_DestroyTexture(drc_set[v][i]);
     for (int i = 0; i < NOVER; i++) if (tex_over_set[i]) SDL_DestroyTexture(tex_over_set[i]);
+    for (int p = 0; p < FX_PASSES; p++) for (int i = 0; i < NOVER; i++) if (tex_fx_set[p][i]) SDL_DestroyTexture(tex_fx_set[p][i]);
     if (tex_l) SDL_DestroyTexture(tex_l);
     if (tex_wide_l) SDL_DestroyTexture(tex_wide_l);
     if (tex_filt_l) SDL_DestroyTexture(tex_filt_l);

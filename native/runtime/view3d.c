@@ -45,6 +45,7 @@ uint64_t g_v3_ticks;
 uint64_t g_ppu_ticks;
 float g_v3_pitch;              /* first person: looking up (-) or down (+), radians, added to the camera's */
 int g_v3_capture;              /* this frame records layers and sprite owners */
+int g_v3_scripted;             /* the game moves its camera itself (a story scene): nobody walks by the stick */
 int g_v3_math;                 /* this frame used windows or colour maths */
 int g_v3_math_why;             /* tests: why (1 maths, 2 colour window, 4 layer windows) */
 uint32_t g_v3_math_regs;
@@ -106,14 +107,17 @@ void view3d_note_oam(void)
 #define GS_CAMERA_MODE (0x97F5 + 176)          /* GAME_STATE::camera_mode */
 void view3d_frame_start(void)
 {
-    /* only while walking around a save: not in the title screen's demo, and
-     * not while the camera is scripted (story scenes pan, follow someone
-     * else or scroll by themselves) */
+    /* only on the map with a save loaded: not in the title screen's demo.
+     * Story scenes stay 3D too. The game's camera modes are 0 (it follows
+     * Ness), 1 (it moves by itself), 2 (it follows someone else, as when an
+     * officer leads you through the police station: FOCUS_CAMERA_ON_NPC_ID,
+     * which also puts the party where that person is) and 3 (the short pause
+     * as an enemy encounter begins). In each, GAME_STATE's leader position is
+     * where the game's camera looks, and the 3D view looks there too. */
     int slot = g_wram[0xB4A1];                       /* CURRENT_SAVE_SLOT: 0 in the title demo */
-    /* (camera mode 3 is the short pause as an enemy encounter begins: the
-     * view stays 3D through it instead of flipping to 2D before the swirl) */
     int cam = wram16(GS_CAMERA_MODE);
-    g_v3_capture = g_v3_mode && g_wide_overworld && (cam == 0 || cam == 3) && slot >= 1 && slot <= 3;
+    g_v3_capture = g_v3_mode && g_wide_overworld && cam <= 3 && slot >= 1 && slot <= 3;
+    g_v3_scripted = cam == 1 || cam == 2;
     g_v3_math = 0; g_v3_math_why = 0;
 }
 
@@ -2000,7 +2004,7 @@ static void overworld(int M, int lines)
             if (l == 2 || (l == 4 && gid[own[x]] < 0)) out[x] = srow[x];
         }
     }
-    /* colour effects (the battle swirl): over the 3D picture */
+    /* colour effects (the battle swirls, fades, tints): over the 3D picture */
     for (int y = 0; y < lines; y++) {
         if (!g_v3_fxrow[y]) continue;
         const uint32_t *f = g_v3_fx + (size_t)y * W;
@@ -2008,6 +2012,13 @@ static void overworld(int M, int lines)
         for (int x = 0; x < W; x++) {
             uint32_t e = f[x];
             if (!e) continue;
+            if (V3_FX_IS_EXACT(e)) {                                   /* the game's fixed colour, added or subtracted */
+                uint16_t o = out[x];
+                int r = (o >> 11) << 3 | (o >> 13), g = ((o >> 5) & 63) << 2 | ((o >> 9) & 3), b = (o & 31) << 3 | ((o >> 2) & 7);
+                r = fx_exact8(r, (int)(e >> 24), e); g = fx_exact8(g, (int)(e >> 16) & 255, e); b = fx_exact8(b, (int)(e >> 8) & 255, e);
+                out[x] = (uint16_t)((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3));
+                continue;
+            }
             int a = (int)(e & 255) >> 3;                               /* 0..31 */
             uint16_t col = (uint16_t)(((e >> 27) & 31) << 11 | ((e >> 18) & 63) << 5 | ((e >> 11) & 31));
             out[x] = mix565(out[x], col, (32 - a) * 8);

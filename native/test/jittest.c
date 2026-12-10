@@ -187,7 +187,8 @@ static void dump_frame(void)
                 else {
                     for (int k = 0; k < 3; k++) { float f = rgb[(y * W2 + x) * 3 + k]; px[k] = (uint8_t)(f < 0 ? 0 : f > 1 ? 255 : f * 255); }
                     uint32_t e = g_v3_fxrow[y / 2] ? g_v3_fx[(y / 2) * w + x / 2] : 0;   /* as the frontend blends it */
-                    if (e) { int a = (int)(e & 255); for (int k = 0; k < 3; k++) { int fc = (int)(e >> (24 - 8 * k)) & 255; px[k] = (uint8_t)((px[k] * (255 - a) + fc * a) / 255); } }
+                    if (e && V3_FX_IS_EXACT(e)) { for (int k = 0; k < 3; k++) px[k] = (uint8_t)fx_exact8(px[k], (int)(e >> (24 - 8 * k)) & 255, e); }
+                    else if (e) { int a = (int)(e & 255); for (int k = 0; k < 3; k++) { int fc = (int)(e >> (24 - 8 * k)) & 255; px[k] = (uint8_t)((px[k] * (255 - a) + fc * a) / 255); } }
                 }
                 fwrite(px, 1, 3, o);
             }
@@ -261,6 +262,47 @@ void hw_frame_hook(void)
     }
     { extern int g_dma_log; g_dma_log = getenv("EB_DMALOG") && g_hw.frame >= (unsigned)atoi(getenv("EB_DMALOG")); }
     if (getenv("EB_DEBUGFLAG")) { g_wram[0x436C] = 1; g_wram[0x436D] = 0; }   /* tests: the game's own debug menus (B/Select + R) */
+    if (getenv("EB_SWIRLFX")) {                /* tests: another battle swirl colour, "r,g,b,half" (BATTLE_SWIRL_SEQUENCE's) */
+        int r = 0, g = 0, b = 0, half = 0;
+        sscanf(getenv("EB_SWIRLFX"), "%d,%d,%d,%d", &r, &g, &b, &half);
+        if ((g_ppu.reg[0x31] & 0x80) && (g_ppu.coldata[0] | g_ppu.coldata[1] | g_ppu.coldata[2])) {
+            g_ppu.coldata[0] = (uint8_t)r; g_ppu.coldata[1] = (uint8_t)g; g_ppu.coldata[2] = (uint8_t)b;
+            g_ppu.reg[0x31] = (uint8_t)((g_ppu.reg[0x31] & ~0x40) | (half ? 0x40 : 0));
+        }
+    }
+    if (getenv("EB_FOCUS")) {                  /* tests: a story scene's camera (FOCUS_CAMERA_ON_NPC_ID): "from,entity,to" */
+        unsigned from = 0, to = 0; int ent = -1;
+        sscanf(getenv("EB_FOCUS"), "%u,%d,%u", &from, &ent, &to);
+        if (g_hw.frame == from) {
+            int lx = g_wram[0x97F5 + 130] | g_wram[0x97F5 + 131] << 8, ly = g_wram[0x97F5 + 134] | g_wram[0x97F5 + 135] << 8, best = 1 << 30;
+            for (int e = 0; e < 30; e++) {
+                int sc = g_wram[0x0A62 + e * 2] | g_wram[0x0A63 + e * 2] << 8;
+                int x = (int16_t)(g_wram[0x0B8E + e * 2] | g_wram[0x0B8F + e * 2] << 8), y = (int16_t)(g_wram[0x0BCA + e * 2] | g_wram[0x0BCB + e * 2] << 8);
+                int npc = g_wram[0x2C9A + e * 2] | g_wram[0x2C9B + e * 2] << 8, spr = g_wram[0x2CD6 + e * 2] | g_wram[0x2CD7 + e * 2] << 8;
+                if (sc == 0xFFFF) continue;
+                fprintf(stderr, "focus: entity %d at %d,%d npc %d sprite %d\n", e, x, y, npc, spr);
+                int d = (x - lx) * (x - lx) + (y - ly) * (y - ly);
+                if (ent < 0 && npc != 0xFFFF && npc != 0 && d > 64 && d < best) { best = d; ent = e; }
+            }
+            if (ent >= 0) { g_wram[0x9E33] = (uint8_t)ent; g_wram[0x9E34] = 0; g_wram[0x97F5 + 176] = 2; g_wram[0x97F5 + 177] = 0; }
+            fprintf(stderr, "focus: camera on entity %d at frame %u\n", ent, g_hw.frame);
+        }
+        if (g_hw.frame > from && (!to || g_hw.frame < to) && (g_hw.frame - from) % 60 == 0) {
+            int le = g_wram[0x97F5 + 162] | g_wram[0x97F5 + 163] << 8, fe = g_wram[0x9E33];
+            fprintf(stderr, "focus: F%u leader coords %d,%d  Ness entity %d at %d,%d  focus entity %d at %d,%d\n", g_hw.frame,
+                (int16_t)(g_wram[0x97F5 + 130] | g_wram[0x97F5 + 131] << 8), (int16_t)(g_wram[0x97F5 + 134] | g_wram[0x97F5 + 135] << 8),
+                le, (int16_t)(g_wram[0x0B8E + le * 2] | g_wram[0x0B8F + le * 2] << 8), (int16_t)(g_wram[0x0BCA + le * 2] | g_wram[0x0BCB + le * 2] << 8),
+                fe, (int16_t)(g_wram[0x0B8E + fe * 2] | g_wram[0x0B8F + fe * 2] << 8), (int16_t)(g_wram[0x0BCA + fe * 2] | g_wram[0x0BCB + fe * 2] << 8));
+        }
+        if (to && g_hw.frame == to) { g_wram[0x97F5 + 176] = 0; g_wram[0x97F5 + 177] = 0; g_wram[0x97F5 + 144] = 0; g_wram[0x97F5 + 145] = 0; fprintf(stderr, "focus: cleared at frame %u\n", g_hw.frame); }
+    }
+    if (getenv("EB_CAMLOG")) {                 /* tests: camera mode / 3D capture changes */
+        extern int g_v3_capture, g_wide_overworld;
+        static int last = -1;
+        int cam = g_wram[0x97F5 + 176] | g_wram[0x97F5 + 177] << 8;
+        int st = cam | g_v3_capture << 8 | g_wide_overworld << 9 | g_wram[0xB4A1] << 10;
+        if (st != last) { fprintf(stderr, "F%u cam %d capture %d wide %d slot %d inidisp %02X\n", g_hw.frame, cam, g_v3_capture, g_wide_overworld, g_wram[0xB4A1], g_ppu.reg[0]); last = st; }
+    }
     if (getenv("EB_MATHLOG")) {
         extern int g_v3_math; extern int g_v3_ready;
         static int last = -1;
@@ -361,7 +403,8 @@ static void log_line(void *u, const char *m) { (void)u; fprintf(stderr, "%s\n", 
 static int build_jit(const uint8_t *rom, size_t rl, const char *cm_path)
 {
     size_t cl;
-    uint8_t *cm = slurp(cm_path, &cl);
+    static uint8_t *cm;                       /* kept for the whole run (static: not a leak to the sanitizer) */
+    cm = slurp(cm_path, &cl);
     if (!cm) { fprintf(stderr, "no code map\n"); return -1; }
     mc_buf_t *b = &mb;
     b->cap = 64u << 20;

@@ -77,12 +77,34 @@ extern int g_v3_mode, g_v3_capture, g_v3_math, g_v3_ready, g_v3_smooth, g_v3_sha
 extern float g_v3_yaw;
 extern float g_v3_pitch;      /* first person: look up (-) / down (+), radians */
 extern int g_v3_face;                  /* the leader's facing as seen from the camera (0 away, clockwise), -1: the game's own */
+extern int g_v3_scripted;              /* the game moves its camera itself (a story scene): the stick does not steer */
 extern uint64_t (*g_v3_clock)(void);   /* set by the frontend: a fine clock, to time the 3D view */
 extern uint64_t g_v3_ticks;            /* clock ticks spent drawing the 3D view */
 extern uint64_t g_ppu_ticks;
 extern int g_v3_math_why;
 extern uint32_t g_v3_fx[];             /* see view3d.c */
 extern uint8_t g_v3_fxrow[224];
+/* A g_v3_fx entry: 0 nothing; low byte 64..255: colour k (the high three
+ * bytes, R G B) laid over the 3D picture with that strength; low byte
+ * V3_FX_EXACT (+ SUB, + HALF): the game's fixed colour (the high bytes) added
+ * or subtracted, then halved if HALF, as the SNES does */
+#define V3_FX_EXACT 0x10u
+#define V3_FX_SUB   0x01u
+#define V3_FX_HALF  0x02u
+#define V3_FX_IS_EXACT(e) (((e) & 0xF0u) == V3_FX_EXACT && ((e) & 0xFFu) < 64u)
+static inline uint32_t fx_rgb8(uint16_t c)       /* a 15-bit colour as the high three bytes */
+{
+    uint32_t r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
+    return (r << 3 | r >> 2) << 24 | (g << 3 | g >> 2) << 16 | (b << 3 | b >> 2) << 8;
+}
+/* the exact maths on one 8-bit channel */
+static inline int fx_exact8(int v, int d, uint32_t e)
+{
+    v = (e & V3_FX_SUB) ? v - d : v + d;
+    if (v < 0) v = 0;
+    if (e & V3_FX_HALF) v >>= 1;
+    return v > 255 ? 255 : v;
+}
 extern uint32_t g_v3_math_regs;           /* clock ticks spent drawing the 2D picture */
 extern int g_v3_leader_x, g_v3_leader_y, g_v3_have_leader;
 extern uint8_t g_v3_layer[PPU_WIDE_MAX * 224], g_v3_owner[PPU_WIDE_MAX * 224];

@@ -4,6 +4,30 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.7.3] - 2026-12-10
+### Fixed
+- **Story scenes dropped to the Original camera** (third and first person):
+  when someone leads you somewhere, as the officer does through the Onett
+  police station, the game's camera follows that person instead of Ness,
+  and the 3D view took that for a scene it could not show and switched to
+  the flat 2D map until it ended. Scenes like this come up all through the
+  game. The 3D view now stays on through them, looking where the game's
+  camera looks, and picks up again as you were when the scene ends. The
+  stick does not steer Ness during these scenes (the game is moving the
+  party then), and you can still look around.
+- **Every battle swirl in 3D, not only some**: the swirl's colour depends on
+  who strikes first (green when you do, red when the enemy does, a dark one
+  otherwise) and bosses have their own, at half strength. Over the 3D world
+  the colour was an approximation that came out washed out for the green
+  and red ones. The 3D view now applies exactly what the game does (it
+  takes away or adds its colour, and halves it for the boss swirls), with
+  the graphics chip's own blending, so each one looks as it does in 2D. The
+  same goes for the game's other fades and tints.
+- **Dark caves only partly dark in 3D**: where the game darkens a cave, the
+  3D view darkened only the spots where the 2D picture visibly changed, so
+  the far floor stayed bright and light seams showed along the walls. The
+  whole 3D view is now darkened as the game does it.
+
 ## [0.7.2] - 2026-12-10
 ### Faster
 - **Caves, buildings and boss rooms (3D)**: indoors every wall of the 3D

@@ -457,16 +457,19 @@ void ppu_render_line(int y)
             int prevent = prevent_in[in_cwin];
             if (clip) c = 0;
             int layer_bit = layer_bits[layer];
+            uint32_t exact = 0;                          /* for the 3D view: the fixed colour's maths as they are */
             if ((cgadsub & layer_bit) && math_ok && !prevent) {
                 uint16_t sc;
-                int half = (cgadsub & 0x40) != 0;
+                int half = (cgadsub & 0x40) != 0, sub_layer = 0;
                 if (cgwsel & 2) {
                     int sl = pick(sp, x);
-                    if (sl == 5) { sc = fixed; half = 0; } else sc = layer_color(sl, x);
+                    if (sl == 5) { sc = fixed; half = 0; } else { sc = layer_color(sl, x); sub_layer = 1; }
                 } else {
                     sc = fixed;
                 }
                 if (clip) half = 0;
+                if (cap_layer && !sub_layer && !clip && (fixed || half))
+                    exact = fx_rgb8(fixed) | V3_FX_EXACT | (cgadsub & 0x80 ? V3_FX_SUB : 0) | (half ? V3_FX_HALF : 0);
                 int r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
                 int sr = sc & 31, sg = (sc >> 5) & 31, sb = (sc >> 10) & 31;
                 if (cgadsub & 0x80) { r -= sr; g -= sg; b -= sb; if (r < 0) r = 0; if (g < 0) g = 0; if (b < 0) b = 0; }
@@ -477,12 +480,25 @@ void ppu_render_line(int y)
                 if (b > 31) b = 31;
                 c = (uint16_t)(r | g << 5 | b << 10);
             }
-            if (cap_layer && ((c ^ c0) & 0x7FFF)) {
+            if (exact) {
+                /* for the 3D view: the game adds or subtracts its fixed
+                 * colour here (the battle swirls, every colour of them, fades
+                 * and tints), so the 3D picture gets exactly that, whatever
+                 * colour it has here (even where the game's own pixel did not
+                 * change: subtracting red from red, say) */
+                changed = 1;
+                g_v3_fx[(size_t)(y - 1) * (size_t)W + (size_t)x] = exact;
+            } else if (cap_layer && clip && ((c ^ c0) & 0x7FFF)) {
+                /* clipped to black first: the result is the same whatever
+                 * colour was there, so it is laid over as it is */
+                changed = 1;
+                g_v3_fx[(size_t)(y - 1) * (size_t)W + (size_t)x] = fx_rgb8(c) | 255;
+            } else if (cap_layer && ((c ^ c0) & 0x7FFF)) {
                 /* for the 3D view: the same change as a colour k laid over it
                  * with strength a, so that c0 * (1 - a) + k * a = c here.
                  * a comes from how much darker or lighter it got, k is then
                  * worked out per channel: a darkening gives black, a tint
-                 * (the green battle swirl) its own colour */
+                 * its own colour (maths with another layer: an approximation) */
                 changed = 1;
                 /* the same pair of colours comes up again and again: kept */
                 static uint32_t fxc_key[2048], fxc_val[2048];

@@ -111,8 +111,9 @@ way for those PCs, and Android is on the list too.
     **first person** (the **Renderer** setting picks the Wii U's **graphics chip** (GPU) or the CPU; Original is always the game's own 2D picture, scaled to the screen by the GPU), looking around freely with the right stick (up and
     down too); buildings and trees stand up, characters turn to show the
     side they face you, and you see far across the world, with smooth
-    distant ground and soft shadows. Battles and story scenes stay as
-    they are. On Wii U the **GamePad screen** can show the same as the
+    distant ground and soft shadows. Story scenes stay in the 3D view too
+    (the camera looks where the game's does, even when it follows someone
+    else); battles stay as they are. On Wii U the **GamePad screen** can show the same as the
     TV, the original 2D view, or a live **town map** (the game's own map,
     labels and Ness's marker, once you have a Town map)
   - Sound: volume, and on Wii U what plays it (CPU, or the Wii U's DSP sound chip: experimental)
@@ -183,7 +184,7 @@ SD:/wiiu/apps/earthbound-enhanced/
 | M3 Item Randomizer, chosen per save slot in the new-game setup ([docs/RANDOMIZER.md](docs/RANDOMIZER.md)) | done (0.4.24) |
 | M4 3D view, first pass (CPU) | 0.5.0 to 0.5.11: 3D views (Camera, experimental), GamePad 2D, free-look third and first person, turned characters |
 | M5 Wii U hardware engine: a real 3D engine on the graphics chip, sound on the sound chip, with a Hardware / CPU choice | done (0.6.0 to 0.6.8) |
-| M6 3D camera rebuilt on the hardware engine | in progress (0.7.0) |
+| M6 3D camera rebuilt on the hardware engine | in progress (0.7.0 to 0.7.3) |
 | M7 Online co-op | designed ([docs/ONLINE.md](docs/ONLINE.md)) |
 | M8 WUP installer | planned |
 | M9 PC and Android | Windows x64 + Linux x64 playable; x86, ARM64 and Android on the way |
