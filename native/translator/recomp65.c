@@ -274,6 +274,28 @@ static void change_levels(prog_t *p, const tr_out_t *out)
     if (out->log) out->log(out->user, "levels: past 99 possible (New Game+)");
 }
 
+/* The splash after the game's logos (Nintendo, APE, HALKEN): a hook where
+ * LOGO_SCREEN returns (both ways out of it meet there; A says which). The
+ * place is checked against the bytes the USA ROM has there (LDA #0 for the
+ * logos run to the end, then PLD and RTL): if they differ, no splash. */
+#define LOGOS_DONE_AT   0xC0F0D0u
+#define LOGOS_DONE_HASH 0xBCB55EC2u        /* FNV-1a of the 5 bytes from LOGOS_DONE_AT - 3 */
+
+static void find_logos_done(prog_t *p, const tr_out_t *out)
+{
+    uint32_t a = LOGOS_DONE_AT, h = 2166136261u;
+    if (p->rom_len != 0x300000 || p->size[a - 3] != 3 || p->size[a] != 1 || !p->size[a + 1]) {
+        if (out->log) out->log(out->user, "splash: the logo screen is not where expected, no splash");
+        return;
+    }
+    for (uint32_t k = 0; k < 5; k++) h = (h ^ rom8(p, a - 3 + k)) * 16777619u;
+    if (h != LOGOS_DONE_HASH) {
+        if (out->log) out->log(out->user, "splash: the logo screen's code is not as expected, no splash");
+        return;
+    }
+    add_hook(p, a, EB_HOOK_LOGOS_DONE);
+}
+
 /* ------------------------------------------------------------- emitting */
 static const char *mode_ea(const char *mode, uint32_t o, char *b, size_t n)
 {
@@ -573,6 +595,7 @@ int tr_translate_65816(const uint8_t *rom, size_t rom_len, const uint8_t *codema
     find_entries(&p);
     find_hooks(&p, oam ? canon(oam) : 0, out);
     change_levels(&p, out);
+    find_logos_done(&p, out);
 
     int nent = 0, unknown = 0;
     for (uint32_t a = 0; a < SPACE; a++) if (p.fl[a] & F_ENTRY) nent++;
@@ -725,6 +748,7 @@ int tr_build_65816_mc(const uint8_t *rom, size_t rom_len, const uint8_t *codemap
     find_entries(&p);
     find_hooks(&p, oam ? canon(oam) : 0, out);
     change_levels(&p, out);
+    find_logos_done(&p, out);
     for (uint32_t a = 0; a < SPACE; a++) {
         if (!(p.fl[a] & F_ENTRY)) continue;
         if (gen_function(&p, a, NULL, out, be, helper) < 0) goto done;

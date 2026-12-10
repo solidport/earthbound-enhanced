@@ -10,6 +10,9 @@ Mode is waiting with widescreen, an Item Randomizer and more.
 Prefer to play on a computer? **Windows and Linux are supported too**, with
 the same updates and the same goodies.
 
+It's a **solidport** project: you'll see our name, and the version you're
+playing, for a moment after the game's own logos at start-up.
+
 > 🍔 **Bring your own ROM backup!** This project contains no game data or
 > game code, only the tools to bring your own copy of EarthBound (USA) to
 > life. You'll need a ROM backup made from an EarthBound cartridge you own;

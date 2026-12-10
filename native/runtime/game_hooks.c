@@ -8,6 +8,11 @@
  * for the save being played: 99 as in the original, 255 in New Game+. */
 int g_eb_max_level = 99;
 
+/* After the game's logos: the frontend's splash (none in the tests). It is
+ * told whether the logos were skipped and returns 1 when a button skipped
+ * the splash, which then counts as skipping the logos: on to the title. */
+int (*g_eb_logos_done)(int skipped);
+
 enum { PARTY_CHARACTERS = 0x99CE, CHAR_SIZE = 0x5F, MAX_HP = 10, MAX_PP = 12, BASE_STATS = 28 };
 
 static uint16_t dp16(unsigned o) { return rd16((uint16_t)(cpu.D + o)); }
@@ -73,6 +78,9 @@ void eb_hook(uint32_t id)
         if (g != cpu.A) { cpu.A = g; cpu.P = (uint8_t)(g ? cpu.P & ~FZ : cpu.P | FZ); }
         break;
     }
+    case EB_HOOK_LOGOS_DONE:             /* LOGO_SCREEN returns A: 0 the logos ran, 1 skipped */
+        if (g_eb_logos_done && g_eb_logos_done(cpu.A != 0)) cpu.A = 1;
+        break;
     default:
         break;
     }

@@ -4,6 +4,15 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.8.4] - 2026-12-10
+### Added
+- **solidport splash.** After the Nintendo, APE and HALKEN logos at start-up
+  comes "solidport" in white pixel letters on the same dark background,
+  with the version in the bottom right corner. It fades in and out like the
+  logos before it and stays two seconds; a button skips it and goes
+  straight to the title screen, as a button does during the logos (and if
+  you skipped the logos, it is skipped too). In 16:9 it fills the screen.
+
 ## [0.8.3] - 2026-12-10
 ### Fixed
 - **Third person: the camera stays out of buildings.** A building, cliff

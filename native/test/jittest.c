@@ -12,7 +12,8 @@
  * Playing back a player's session (tools/native/replay.py does all this):
  *   EB_REPLAY=events.txt   lines "frame pad margin" from the game's log;
  *                          replaces the script. Also "frame page N file"
- *                          (save page flip) and "frame rando spec"
+ *                          (save page flip), "frame rando spec" and
+ *                          "frame splash" (the splash after the logos skipped)
  *                          (needs -DJT_RANDO)
  *   EB_DUMP_DIR, EB_DUMP_FROM, EB_DUMP_EVERY   write pictures (PPM) there
  *   EB_QUIET=1             no per-frame fingerprints
@@ -102,7 +103,18 @@ static uint64_t fnv(const void *p, size_t n, uint64_t h)
 }
 
 typedef struct { unsigned frame; uint16_t pad; int margin; int kind; int page; char arg[160]; } replay_ev;
-enum { EV_PAD, EV_PAGE, EV_RANDO };
+enum { EV_PAD, EV_PAGE, EV_RANDO, EV_SPLASH };
+/* the frontend's splash after the logos is not shown here; a player's skip
+ * of it ("frame splash") takes the game on to the title, as in their game */
+static unsigned splash_skips[8];
+static int nsplash_skips;
+static int jt_splash(int logos_skipped)
+{
+    if (!getenv("EB_QUIET") || getenv("EB_SPLASHLOG")) fprintf(stderr, "splash: logos done at frame %u (%s)\n", g_hw.frame, logos_skipped ? "skipped" : "shown");
+    if (logos_skipped) return 0;
+    for (int i = 0; i < nsplash_skips; i++) if (splash_skips[i] == g_hw.frame) return 1;
+    return 0;
+}
 static const uint8_t *orig_rom_p;
 static size_t orig_len_v, orig_img_len_v;   /* the ROM; the whole image (levels.h) */
 static uint8_t *pages_sram[16];
@@ -562,6 +574,11 @@ int main(int argc, char **argv)
             memset(&e, 0, sizeof e);
             if (sscanf(line, "%u page %d %159s", &fr, &pg, a1) == 3) { e.kind = EV_PAGE; e.page = pg; snprintf(e.arg, sizeof e.arg, "%s", a1); }
             else if (sscanf(line, "%u rando %159s", &fr, a1) == 2) { e.kind = EV_RANDO; snprintf(e.arg, sizeof e.arg, "%s", a1); }
+            else if (sscanf(line, "%u splas%1[h]", &fr, a1) == 2) {
+                if (nsplash_skips < 8) splash_skips[nsplash_skips++] = fr;
+                g_eb_logos_done = jt_splash;
+                continue;
+            }
             else if (sscanf(line, "%u %x %d", &fr, &pd, &mg) == 3) { e.kind = EV_PAD; e.pad = (uint16_t)pd; e.margin = mg; }
             else continue;
             e.frame = fr;

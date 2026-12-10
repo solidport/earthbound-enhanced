@@ -25,6 +25,9 @@ enum {
     EB_HOOK_GAIN_HP,        /* gain in X, about to go to dp $2 */
     EB_HOOK_SHOW_HP,        /* the BEQ that skips max HP's message: skip it for a gain of 0 too */
     EB_HOOK_GAIN_PP,        /* gain in A (and the Z flag the next BEQ skips on), about to go to dp $14 */
+    /* LOGO_SCREEN's end (PLD; RTL), after the HALKEN logo: A is 0 when the
+     * logos ran their course, 1 when a button skipped them (to the title) */
+    EB_HOOK_LOGOS_DONE,
     EB_HOOK_COUNT
 };
 

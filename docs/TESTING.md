@@ -87,6 +87,19 @@ the colours, and the one-colour flash of a win with no battle, show there);
 `T` the same with walk-behind art above, `s` passed); `EB_CGOUT=file` the
 colours at the end. `EB_TURNTEST=9` says which wall stopped the camera.
 
+## Splash checklist (0.8.4)
+- [ ] Start the game and wait: Nintendo, APE, HALKEN, then "solidport" with
+      the version (v0.8.4) in the bottom right corner; it fades like the
+      logos, then the game's opening plays.
+- [ ] Start again and press A during the solidport screen: it fades out at
+      once and the title screen comes.
+- [ ] Start again and press A during the APE logo: the title screen comes,
+      no solidport screen.
+- [ ] Picture size 16:9 and 4:3: the dark background fills the picture; the
+      version is in the corner. The GamePad shows it too.
+- [ ] `logs/latest.log` has `splash: solidport, v0.8.4` (and `replay: splash
+      skipped` when skipped).
+
 ## 3D checklist (0.8.3)
 Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] Walk out of a shop (the drug store in Onett): the camera is outside,

@@ -28,6 +28,7 @@ extern uint8_t g_wram[0x20000];          /* the game's RAM (cpu65.h, included fu
 #include "levels.h"
 #include "randomizer.h"
 #include "version.h"
+#include "splash.h"
 #include "online.h"
 #include "walk3d.h"
 
@@ -472,6 +473,47 @@ static void open_menu_kind(int kind)
     default: break;
     }
     if (quit_requested) longjmp(exit_jmp, JMP_QUIT);
+}
+
+/* ------------------------------------------------------------- splash
+ * After the game's logos, while it waits to go on (game_hooks.c calls this
+ * where its logo screen returns): solidport, then the version (splash.c).
+ * The game stands still meanwhile, as in the menu. A button skips it, and
+ * then the game's opening too, as a button does during the logos (the log
+ * says so, for replays). Not shown when the logos were skipped. */
+static int splash_run(int logos_skipped)
+{
+    if (logos_skipped) return 0;
+    char ver[24];
+    snprintf(ver, sizeof ver, "v%s", EB_VERSION_STRING);
+    int width = g_settings.picture_size == EB_SIZE_WIDE && tex_wide ? EB_WIDE_W : 256;
+    static uint16_t buf[EB_WIDE_W * 224];
+    eb_log("splash: solidport, %s", ver);
+    dsp_hw_pause();                               /* the sound chip waits with the game */
+    hw3d_frame = 0;
+    int skip_at = -1, held = read_input() != 0;   /* a button still held from the logos counts once let go */
+    for (int f = 0; !eb_splash_done(f, skip_at); f++) {
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            if (e.type == SDL_QUIT) quit_requested = 1;
+            else if (e.type == SDL_CONTROLLERDEVICEADDED) pad_added(e.cdevice.which);
+            else if (e.type == SDL_CONTROLLERDEVICEREMOVED) pad_removed(e.cdevice.which);
+        }
+        if (quit_requested) longjmp(exit_jmp, JMP_QUIT);
+        uint16_t pad = read_input();
+        if (!pad) held = 0;
+        else if (!held && skip_at < 0) {
+            skip_at = f;
+            eb_log("replay: splash skipped (frame %u)", g_hw.frame);
+        }
+        int b = eb_splash_brightness(f, skip_at);
+        eb_splash_draw(buf, width, b, ver, b > 0 ? ppu_conv(b) : NULL);
+        present(buf, width);
+    }
+    audio_settle = 90;                            /* the sound queue emptied meanwhile: not an underrun */
+    perf_reset = 1;
+    if (skip_at >= 0) input_hold = 1;             /* the button that skipped it doesn't reach the game */
+    return skip_at >= 0;
 }
 
 /* ---------------------------------------------------------------- video */
@@ -2334,6 +2376,7 @@ static int engine_body(int argc, char **argv)
             eb_log("ROM: verified");
             if (!eb_menu_init(rom + info.offset, info.size)) eb_log("menu: font not found");
             online_init(EB_VERSION_STRING);
+            g_eb_logos_done = splash_run;
             int self_built = 0;
             if (!g_game) {
                 /* no game.elf (or an older one): make the game code from the ROM now */

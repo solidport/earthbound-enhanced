@@ -22,7 +22,8 @@ R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 def parse(log, segment):
     """Events of one run of the game: (frame, kind, value). kind 'pad' value
-    (pad, margin); 'page' value page; 'rando' value spec."""
+    (pad, margin); 'page' value page; 'rando' value spec; 'splash' (the
+    splash after the logos skipped) no value."""
     segs, cur = [], None
     for line in open(log, errors='replace'):
         m = re.search(r'replay: start \(frame \d+.*?wide margin (\d+)(?:, page (\d+))?\)', line)
@@ -36,6 +37,8 @@ def parse(log, segment):
         if m: cur['events'].append((int(m.group(2)), 'margin', int(m.group(1)))); continue
         m = re.search(r'replay: page (\d+) \(frame (\d+)\)', line)
         if m: cur['events'].append((int(m.group(2)), 'page', int(m.group(1)))); continue
+        m = re.search(r'replay: splash skipped \(frame (\d+)\)', line)
+        if m: cur['events'].append((int(m.group(1)), 'splash', None)); continue
         m = re.search(r'replay: randomizer (\S+) \(frame (\d+)\)', line)
         if m: cur['events'].append((int(m.group(2)), 'rando', m.group(1))); continue
     if not segs: sys.exit('no "replay: start" in the log (needs 0.4.24 or later)')
@@ -79,6 +82,7 @@ def main():
                 elif kind == 'margin': f.write(f'{fr} {pad:04X} {v}\n')
                 elif kind == 'page': f.write(f'{fr} page {v} {os.path.join(logdir, f"replay-page{v}.srm")}\n')
                 elif kind == 'rando': f.write(f'{fr} rando {v}\n')
+                elif kind == 'splash': f.write(f'{fr} splash\n')
         env = dict(os.environ, EB_REPLAY=evf, EB_QUIET='1', EB_DUMP_DIR=o.out, EB_REPLAY_PAGE=str(seg['page']),
                    EB_DUMP_FROM=str(o.frm), EB_DUMP_EVERY=str(o.every))
         r = subprocess.run([exe, o.rom, o.srm, str(to), '-', R + '/data/codemap.bin'], env=env)
