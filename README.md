@@ -187,8 +187,8 @@ way for those PCs, and Android is on the list too.
   include the PC game; every PC ZIP has the tools (`ebpatch`, `ebtranslate`).
 
 Being built now (M7): online co-op. 0.8.0 brings network games where you
-see each other and chat; joining a friend's world, parties and internet
-games come next. Peek at [docs/ROADMAP.md](docs/ROADMAP.md) for the full
+see each other and chat; internet games and trading money and items come
+next. Peek at [docs/ROADMAP.md](docs/ROADMAP.md) for the full
 adventure map.
 
 ## On the SD card

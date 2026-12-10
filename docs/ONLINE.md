@@ -45,31 +45,28 @@ split into two parts:
 | Max players | 4 | 2-8 |
 | Visibility | LAN + direct connect | add "Internet list" if enabled |
 | Boss respawn interval | 30 min | off, 10-120 min |
-| EXP sharing | whole party | or "nearby only" |
-| Loot | shared roll | each party member gets their own drop roll |
-| Enemy scaling | +35% HP / +15% damage per extra party member | adjustable |
 | Free-text chat | on | quick-chat and emotes always available |
 | Profile mode matching | Same mode | Same mode / Same mode and seed / Any mode (see RANDOMIZER.md) |
 
 ## In the world
 - Everyone in the game is visible on the map with name tags; each player
   controls their own Ness/Paula/Jeff/Poo party.
-- **Parties**: invite players; the party leader can kick from the party, and
-  the host can kick (and ban for the session) from the game.
-- **Battles**: any party member's battle awards EXP to every party member
-  (or nearby members, per setting) and a loot roll to each.
-- **Bosses**: when a party beats a boss, the host records it. After the
+- **Host**: the host can kick (and ban for the session) from the game.
+- **Trading**: two players can trade money and items. Both see the offer
+  and both confirm before anything changes hands. Key items can't be
+  traded.
+- **Bosses**: when a player beats a boss, the host records it. After the
   respawn interval the boss appears again as a repeatable fight **without
   replaying its story event**, so cutscenes and flags are never re-run.
 - **Puzzles and map blocks** (e.g. the Pencil and Eraser obstacles, road
   blocks, doors) follow the host's flags for everyone, in sync.
-- Chat (game/party/whisper), emotes, player list with ping, party HUD.
+- Chat (game/whisper), emotes, player list with ping.
 - Chat text entry: Wii U uses the system keyboard on the GamePad touchscreen (wiiu-sdl2 supports it through SDL text input) plus an on-screen keyboard in the game's own style for TV-only, Pro Controller and Wii Remote players; PC uses the physical keyboard; Android uses its own keyboard. Quick-chat phrases are always available.
 
 ## Networking
 - **Host-authoritative**: the host's game is the source of truth for world
-  flags, boss timers, party membership and loot rolls. Clients send movement
-  and battle results; the host validates and broadcasts.
+  flags and boss timers. Clients send movement, trades and battle results;
+  the host validates and broadcasts.
 - **Transport**: UDP with a small reliable-message layer (ENet-style).
   Default port 52525, configurable.
 - **LAN**: hosts announce themselves by UDP broadcast; the LAN list fills
@@ -115,16 +112,17 @@ split into two parts:
   friends; there is no anti-cheat.
 - **NAT**: some routers (many mobile networks) cannot accept incoming
   connections. Those players can join but not host over the internet.
-- **Online changes gameplay** (shared EXP, scaling, respawns): it only applies
-  while online, but EXP and items earned online stay with the character.
+- **Online changes gameplay** (boss respawns, trading): it only applies
+  while online, but EXP, money and items earned online stay with the
+  character.
 - **Save splitting** relies on ebsrc's map of the save data; every field will
   be classified and tested before M7 ships.
 
 ## Milestones
 - M7a (0.8.0, preview): LAN host/join, see each other move, chat
-- M7b: direct connect + UPnP, parties, invite/kick
+- M7b: direct connect + UPnP, trading (money and items, not key items), kick
 - M7c: host-synced world flags, puzzles, map blocks
-- M7d: shared EXP/loot, enemy scaling, boss respawn timers
+- M7d: boss respawn timers
 - M7e: optional internet game list, polish
 
 ## What 0.8.0 does (M7a)
