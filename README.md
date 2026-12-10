@@ -125,10 +125,11 @@ way for those PCs, and Android is on the list too.
     controller on PC)
   - Game Session: the save page and slot you're playing, play time (as
     of your last save), game mode (Original or New Game+), randomizer
-    mode and seed, and **Save when closing** (off at first): Exit,
+    mode and seed, **Save when closing** (off at first): Exit,
     Restart or closing the app saves where you stand, if you are walking
-    around freely. Otherwise saving stays the game's own (phones, and the
-    end-of-game save for New Game+)
+    around freely (otherwise saving stays the game's own: phones, and the
+    end-of-game save for New Game+), and **New Game+ experience** (x1, x2,
+    x3 or x5; x2 at first)
   - Updates: checks for a new version as soon as you open it; Download
     and install, then choose **Restart now** in the window that asks
     (and see your launcher version)
@@ -145,12 +146,20 @@ way for those PCs, and Android is on the list too.
   you're on: Original game or New Game+, when it was last saved, and its
   randomizer mode.
 - **New Game+** 🌟: finish the game and keep your party's levels and stats
-  (and, if you like, your gear and money) for another adventure, with
-  tougher enemies every time around: x1.5 on the first one, then half as
-  strong again each time, up to **x32** (from NG+62; the count itself goes
-  on forever). In New Game+ your party keeps levelling **past 99, up to
-  255**; stats stop at 255 and HP and PP at 999, as the game shows them.
-  First playthroughs are exactly the original.
+  (and, if you like, your gear and money) for another adventure.
+  - After the credits, pick a slot for it. Starting that slot is a fresh
+    game: text speed, stereo or mono, window flavour, the Item Randomizer,
+    whether to keep gear and money, and names (call everyone something new
+    if you like: the party is matched by who they are, not their names).
+  - Enemies get tougher every time around: x1.5 on the first New Game+,
+    then half as strong again each time, up to **x32** (from NG+62; the
+    count itself goes on forever). Their experience and money grow just as
+    much, and the **New Game+ experience** setting adds more on top (x2 at
+    first, so a first New Game+ gives x3 the experience). The game shares a
+    battle's experience between everyone still standing, as it always has.
+  - Your party keeps levelling **past 99, up to 255**; stats stop at 255
+    and HP and PP at 999, as the game shows them.
+  - First playthroughs are exactly the original.
 - If something ever goes wrong, the game shows where instead of freezing.
 - Releases: one ZIP per platform (Wii U, Windows x64 / x86 / ARM64, Linux
   x64), each with a `rom` folder for your ROM. Windows x64 and Linux x64
@@ -190,7 +199,7 @@ SD:/wiiu/apps/earthbound-enhanced/
 | M3 Item Randomizer, chosen per save slot in the new-game setup ([docs/RANDOMIZER.md](docs/RANDOMIZER.md)) | done (0.4.24) |
 | M4 3D view, first pass (CPU) | 0.5.0 to 0.5.11: 3D views (Camera, experimental), GamePad 2D, free-look third and first person, turned characters |
 | M5 Wii U hardware engine: a real 3D engine on the graphics chip, sound on the sound chip, with a Hardware / CPU choice | done (0.6.0 to 0.6.8) |
-| M6 3D camera rebuilt on the hardware engine | done (0.7.0 to 0.7.4): GPU 3D at 60 fps, story scenes and battle swirls in 3D; New Game+ to x32 and levels to 255 in 0.7.4 |
+| M6 3D camera rebuilt on the hardware engine | done (0.7.0 to 0.7.4): GPU 3D at 60 fps, story scenes and battle swirls in 3D; New Game+ to x32 and levels to 255 in 0.7.4, its experience setting in 0.7.5 |
 | M7 Online co-op | next: designed ([docs/ONLINE.md](docs/ONLINE.md)) |
 | M8 WUP installer | planned |
 | M9 PC and Android | Windows x64 + Linux x64 playable; x86, ARM64 and Android on the way |

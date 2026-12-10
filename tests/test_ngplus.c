@@ -40,6 +40,29 @@ int main(void)
         if (scaled[i] != rom[i] && (i < EB_ENEMY_TABLE || i >= EB_ENEMY_TABLE + EB_ENEMY_COUNT * EB_ENEMY_SIZE)) outside++;
     CHECK(outside == 0, "nothing changed outside the enemy table");
     {
+        /* the experience setting: only experience, on top of the strength */
+        static uint8_t bon[3 << 20];
+        memcpy(bon, rom, info.size);
+        eb_ngplus_scale_enemies(bon, info.size, 1);
+        static uint8_t ref[3 << 20];
+        memcpy(ref, bon, info.size);
+        CHECK(eb_ngplus_exp_times(0) == 1 && eb_ngplus_exp_times(1) == 2 && eb_ngplus_exp_times(2) == 3 &&
+              eb_ngplus_exp_times(3) == 5, "experience setting: x1 x2 x3 x5");
+        eb_ngplus_bonus_exp(bon, info.size, 5);
+        unsigned bad = 0, other = 0;
+        for (size_t k = 0; k < info.size; k++) {
+            if (bon[k] == ref[k]) continue;
+            size_t o = k - EB_ENEMY_TABLE;
+            if (k < EB_ENEMY_TABLE || o / EB_ENEMY_SIZE >= EB_ENEMY_COUNT || o % EB_ENEMY_SIZE < 37 || o % EB_ENEMY_SIZE > 40) other++;
+        }
+        for (unsigned i = 1; i < EB_ENEMY_COUNT; i++) {
+            const uint8_t *a = ref + EB_ENEMY_TABLE + i * EB_ENEMY_SIZE, *b = bon + EB_ENEMY_TABLE + i * EB_ENEMY_SIZE;
+            uint32_t x0 = a[37] | a[38] << 8 | a[39] << 16 | (uint32_t)a[40] << 24, x1 = b[37] | b[38] << 8 | b[39] << 16 | (uint32_t)b[40] << 24;
+            if (x1 != x0 * 5) bad++;
+        }
+        CHECK(bad == 0 && other == 0, "experience x5 on top of NG+1: every enemy's experience, nothing else");
+    }
+    {
         /* far cycles: x32, and no stat past what the battle code can hold */
         static uint8_t far[3 << 20];
         memcpy(far, rom, info.size);

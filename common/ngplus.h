@@ -33,6 +33,13 @@ typedef struct {
  * x2, x2.5 ...) up to x32 from cycle 62 on. The stats themselves stop where
  * the battle code's numbers would run out (HP 32767, offense 6500). */
 #define EB_NGP_FACTOR10_MAX 320
+
+/* New Game+'s experience bonus, on top of the enemies' strength (an
+ * Enhanced Options setting, 0..3): x1, x2, x3 or x5. */
+int eb_ngplus_exp_times(int setting);
+/* Multiply every enemy's experience by `times` (saturating); returns how
+ * many enemies changed. */
+int eb_ngplus_bonus_exp(uint8_t *rom, size_t len, int times);
 int  eb_ngplus_factor10(int cycle);
 /* Scale enemy HP, PP, offense, defense, EXP and money in a 3 MiB headerless
  * ROM image. Bosses too. Returns the number of enemies changed. */

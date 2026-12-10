@@ -4,6 +4,22 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.7.5] - 2026-12-10
+### Added
+- **New Game+ experience** (Enhanced Options > Game Session): x1, x2, x3 or
+  x5 the battle experience in New Game+, on top of what tougher enemies
+  already give. x2 at first, so a first New Game+ gives x3 the experience
+  of the original (x1.5 for the enemies' strength, x2 from the setting).
+  The game shares a battle's experience between everyone still standing,
+  so with a full party each member gets a quarter: this keeps the first
+  levels past 99 coming in minutes rather than a slog. A change in the
+  menu counts from the next battle; first playthroughs are untouched.
+### Changed
+- README: what starting a New Game+ asks again (text speed, stereo or mono,
+  window flavour, Item Randomizer, gear, names; new names are fine), how
+  experience grows and is shared, and the new setting.
+- The replay tool builds with the files 0.7.4 added.
+
 ## [0.7.4] - 2026-12-10
 This release completes milestone M6 (the 3D camera on the hardware engine).
 Next: M7, online co-op.
