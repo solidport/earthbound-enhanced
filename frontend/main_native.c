@@ -572,15 +572,28 @@ static uint32_t fx_sig[FX_PASSES][NOVER][224];      /* what each row of each hol
 static SDL_BlendMode fx_mode[FX_PASSES];
 static int fx_ok = -1;                              /* the renderer blends that way (else: a tint) */
 static int fx_w;
+#ifdef __WIIU__
+/* launcher 3 does not give the engine SDL_ComposeCustomBlendMode: weak, and
+ * when it is missing the mode is packed as SDL packs it (SDL_render.c's
+ * SDL_COMPOSE_BLENDMODE; a custom mode is kept as it is) */
+extern __typeof__(SDL_ComposeCustomBlendMode) SDL_ComposeCustomBlendMode __attribute__((weak));
+#endif
+static SDL_BlendMode fx_blend(SDL_BlendFactor src, SDL_BlendFactor dst, SDL_BlendOperation op)
+{
+#ifdef __WIIU__
+    if (!SDL_ComposeCustomBlendMode)
+        return (SDL_BlendMode)((Uint32)op | (Uint32)src << 4 | (Uint32)dst << 8 |
+                               (Uint32)SDL_BLENDOPERATION_ADD << 16 | (Uint32)SDL_BLENDFACTOR_ZERO << 20 | (Uint32)SDL_BLENDFACTOR_ONE << 24);
+#endif
+    /* (the alpha left as it is) */
+    return SDL_ComposeCustomBlendMode(src, dst, op, SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD);
+}
 static int fx_textures(int width)
 {
     if (fx_ok >= 0 && fx_w == width) return fx_ok;
-    fx_mode[FX_SUB] = SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_REV_SUBTRACT,
-                                                 SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD);
-    fx_mode[FX_ADD] = SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD,
-                                                 SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD);
-    fx_mode[FX_HALF] = SDL_ComposeCustomBlendMode(SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_SRC_COLOR, SDL_BLENDOPERATION_ADD,
-                                                  SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD);
+    fx_mode[FX_SUB] = fx_blend(SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_REV_SUBTRACT);
+    fx_mode[FX_ADD] = fx_blend(SDL_BLENDFACTOR_ONE, SDL_BLENDFACTOR_ONE, SDL_BLENDOPERATION_ADD);
+    fx_mode[FX_HALF] = fx_blend(SDL_BLENDFACTOR_ZERO, SDL_BLENDFACTOR_SRC_COLOR, SDL_BLENDOPERATION_ADD);
     fx_ok = 1;
     for (int p = 0; p < FX_PASSES; p++)
         for (int i = 0; i < NOVER; i++) {
