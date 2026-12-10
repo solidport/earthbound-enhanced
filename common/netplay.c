@@ -161,7 +161,9 @@ static void log_line(np_t *np, uint8_t from, const char *fmt, const char *a, con
     if (np->chat_count == CHATQ) { np->chat_head = (np->chat_head + 1) % CHATQ; np->chat_count--; }
     np_chat_t *c = &np->chat[(np->chat_head + np->chat_count++) % CHATQ];
     c->from = from;
-    snprintf(c->text, sizeof c->text, fmt, a ? a : "", b ? b : "");
+    char t[sizeof c->text];                     /* (a may be a name kept in np) */
+    snprintf(t, sizeof t, fmt, a ? a : "", b ? b : "");
+    memcpy(c->text, t, sizeof t);
 }
 
 static const char *pname(np_t *np, int id)

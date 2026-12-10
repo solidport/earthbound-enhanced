@@ -1389,7 +1389,7 @@ void eb_draw_chat_log(uint16_t *buf, int width, const char *const *lines, const 
         int k = wrap_text(lines[i], 236, part, 4);
         for (int j = 0; j < k; j++) {
             if (nw == 24) { memmove(wrapped, wrapped + 1, sizeof wrapped[0] * 23); memmove(wfade, wfade + 1, sizeof wfade[0] * 23); nw--; }
-            snprintf(wrapped[nw], sizeof wrapped[nw], "%s", part[j]);
+            memcpy(wrapped[nw], part[j], sizeof wrapped[nw]);     /* both 64: wrap_text ends each line */
             wfade[nw++] = fade[i];
         }
     }
