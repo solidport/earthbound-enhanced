@@ -1,4 +1,4 @@
-/* Walking in the 3D views (frontend/walk3d.c): the left stick never turns
+/* Walking in the 3D views (frontend/walk3d.c): only the right stick moves
  * the camera, and a wobbling thumb doesn't make Ness weave. */
 #include "walk3d.h"
 
@@ -65,25 +65,41 @@ int main(void)
         CHECK(d == 4 && face == 4, "backward: south, %d", d);
     }
 
-    /* the view left between headings by the right stick: walking eases it to
-     * the nearest heading, the same whichever way the stick leans, by at
-     * most 22.5 degrees, and the way walked doesn't change on the way */
-    for (int lean = -1; lean <= 1; lean += 2) {
-        eb_walk3d_reset(&s);
-        float yaw = DEG(30);
-        int d0 = -1, changed = 0;
-        float most = 0;
-        for (int f = 0; f < 90; f++) {
-            int d = eb_walk3d(&s, &yaw, 0, rel_of(10 * lean) + jitter(4), &face);
-            if (d0 < 0) d0 = d;
-            changed += d != d0;
-            float moved = yaw - DEG(30);
-            if (moved < 0) moved = -moved;
-            if (moved > most) most = moved;
+    /* the view left between headings by the right stick: letting go eases it
+     * to the nearest heading, frame for frame the same whether Ness stands
+     * or walks either way: the left stick has no part in it */
+    {
+        float path[3][90];
+        float rels[3] = { -1.0f, rel_of(10), rel_of(-10) };
+        for (int k = 0; k < 3; k++) {
+            eb_walk3d_reset(&s);
+            float yaw = DEG(30);
+            int d0 = -1, changed = 0;
+            for (int f = 0; f < 90; f++) {
+                int d = eb_walk3d(&s, &yaw, 0, rels[k] < 0 ? -1.0f : rels[k] + jitter(4), &face);
+                path[k][f] = yaw;
+                if (k && d0 < 0) d0 = d;
+                if (k) changed += d != d0;
+            }
+            CHECK(yaw == DEG(45), "push %d: settled at %f", k, yaw / 0.0174532925f);
+            if (k) CHECK(d0 == 1 && !changed, "push %d: walked north-east throughout (%d, %d changes)", k, d0, changed);
         }
-        CHECK(yaw == DEG(45), "lean %d: settled at %f", lean, yaw / 0.0174532925f);
-        CHECK(d0 == 1 && !changed, "lean %d: walked north-east throughout (%d, %d changes)", lean, d0, changed);
-        CHECK(most <= DEG(22.5f) + 0.0001f, "lean %d: turned %f degrees", lean, most / 0.0174532925f);
+        int same = 1;
+        for (int f = 0; f < 90; f++) same &= path[0][f] == path[1][f] && path[0][f] == path[2][f];
+        CHECK(same, "the camera moved differently with the left stick");
+    }
+
+    /* a long run of anything on the left stick, the right stick left alone:
+     * the camera never moves */
+    {
+        eb_walk3d_reset(&s);
+        float yaw = DEG(270);
+        for (int f = 0; f < 20000; f++) {
+            seed = seed * 1103515245u + 12345u;
+            float r = (seed >> 16) % 5 == 0 ? -1.0f : (float)((seed >> 8) % 6283) / 1000.0f;
+            eb_walk3d(&s, &yaw, 0, r, &face);
+        }
+        CHECK(yaw == DEG(270), "camera moved to %f", yaw / 0.0174532925f);
     }
 
     /* how quickly: settled within half a second */
@@ -91,7 +107,7 @@ int main(void)
         eb_walk3d_reset(&s);
         float yaw = DEG(20);
         int frames = 0;
-        while (yaw != 0 && frames < 120) { eb_walk3d(&s, &yaw, 0, rel_of(0), &face); frames++; }
+        while (yaw != 0 && frames < 120) { eb_walk3d(&s, &yaw, 0, -1.0f, &face); frames++; }
         CHECK(frames <= 30, "settled in %d frames", frames);
     }
 

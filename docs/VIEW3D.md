@@ -76,11 +76,10 @@ where you look (frontend/walk3d.c). The game itself only walks in eight
 directions, so the push is taken to the nearest of eight ways around the
 view; near the edge between two it keeps the one it had until the push is
 clearly past (about 9 degrees), so a wobbling thumb can't make Ness weave.
-The left stick never turns the camera. Only when Ness starts walking with
-the view left between two of the eight headings (after turning it with the
-right stick) does the view ease to the nearest one, once, by at most 22.5
-degrees and the same whichever way the stick leans, so straight ahead is a
-way the game can walk. Standing still, the right stick looks anywhere. In
+Only the right stick moves the camera: while it turns, the view is free;
+let go and it eases to the nearest of the eight headings (at most 22.5
+degrees), so straight ahead is always a way the game can walk. The left
+stick and the D-pad never change the view. In
 first person Ness and the party
 members following him are not drawn; in third person, walls and people
 between the camera and Ness are left out.

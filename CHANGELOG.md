@@ -4,6 +4,14 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.8.2] - 2026-12-10
+### Changed
+- **Third and first person: only the right stick moves the camera.** The
+  left stick and the D-pad never change the view, not even when you start
+  walking. Letting go of the right stick eases the view to the nearest of
+  the game's eight walking directions (at most 22.5 degrees), so pushing
+  forward always walks straight ahead.
+
 ## [0.8.1] - 2026-12-10
 ### Fixed
 - **Third and first person: steady walking.** The left stick no longer

@@ -2005,7 +2005,7 @@ static uint16_t view3d_input(uint16_t pad)
     /* walking (no window open): the direction, relative to the view. Not in
      * a story scene where the game moves its own camera (an officer leading
      * you, say): the game takes no walking then, and Ness keeps his own way */
-    if (!walking || g_v3_scripted) { eb_walk3d(&walk, &yaw, turn != 0, -1, NULL); return pad; }
+    if (!walking || g_v3_scripted) { eb_walk3d(&walk, &yaw, turn != 0, -1, NULL); g_v3_yaw = yaw; return pad; }
     float rel = -1;                                             /* radians clockwise from straight ahead */
     if (g_settings.stick_moves) {
         for (int i = 0; i < MAX_PADS && rel < 0; i++) {
