@@ -4,6 +4,15 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.7.7] - 2026-12-10
+### Changed
+- **New Game+ experience back to 0.7.4's**: it grows with the enemies'
+  strength and nothing else (x1.5 in the first New Game+, +0.5 a cycle, up
+  to x32), as before 0.7.5. The extra doubling from 0.7.5 and 0.7.6 is
+  gone while the balance is looked at properly, with play testing and a
+  comparison with other role-playing games. Everything else stays as it
+  is (levels to 255, the README's New Game+ notes, the replay tool fix).
+
 ## [0.7.6] - 2026-12-10
 ### Changed
 - **New Game+ experience is no longer a setting**: the choice added to

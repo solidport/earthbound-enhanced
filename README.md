@@ -153,9 +153,8 @@ way for those PCs, and Android is on the list too.
   - Enemies get tougher every time around: x1.5 on the first New Game+,
     then half as strong again each time, up to **x32** (from NG+62; the
     count itself goes on forever). Their experience and money grow just as
-    much, and New Game+ doubles the experience on top of that (so a first
-    New Game+ gives x3 the experience). The game shares a battle's
-    experience between everyone still standing, as it always has.
+    much. The game shares a battle's experience between everyone still
+    standing, as it always has.
   - Your party keeps levelling **past 99, up to 255**; stats stop at 255
     and HP and PP at 999, as the game shows them.
   - First playthroughs are exactly the original.
@@ -198,7 +197,7 @@ SD:/wiiu/apps/earthbound-enhanced/
 | M3 Item Randomizer, chosen per save slot in the new-game setup ([docs/RANDOMIZER.md](docs/RANDOMIZER.md)) | done (0.4.24) |
 | M4 3D view, first pass (CPU) | 0.5.0 to 0.5.11: 3D views (Camera, experimental), GamePad 2D, free-look third and first person, turned characters |
 | M5 Wii U hardware engine: a real 3D engine on the graphics chip, sound on the sound chip, with a Hardware / CPU choice | done (0.6.0 to 0.6.8) |
-| M6 3D camera rebuilt on the hardware engine | done (0.7.0 to 0.7.4): GPU 3D at 60 fps, story scenes and battle swirls in 3D; New Game+ to x32 and levels to 255 in 0.7.4, twice the experience in 0.7.5 |
+| M6 3D camera rebuilt on the hardware engine | done (0.7.0 to 0.7.4): GPU 3D at 60 fps, story scenes and battle swirls in 3D; New Game+ to x32 and levels to 255 in 0.7.4 |
 | M7 Online co-op | next: designed ([docs/ONLINE.md](docs/ONLINE.md)) |
 | M8 WUP installer | planned |
 | M9 PC and Android | Windows x64 + Linux x64 playable; x86, ARM64 and Android on the way |

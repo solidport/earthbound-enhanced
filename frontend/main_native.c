@@ -989,8 +989,7 @@ static void apply_slot(const eb_rando_settings *r, int ngplus)
     if (ngplus) {
         int n = eb_ngplus_scale_enemies(rando_rom, orig_len, ngplus);
         int f = eb_ngplus_factor10(ngplus);
-        eb_ngplus_bonus_exp(rando_rom, orig_len, EB_NGP_EXP_BONUS);   /* twice the experience, on top */
-        eb_log("new game+: cycle %d, %d enemies x%d.%d, experience x%d more", ngplus, n, f / 10, f % 10, EB_NGP_EXP_BONUS);
+        eb_log("new game+: cycle %d, %d enemies x%d.%d", ngplus, n, f / 10, f % 10);
     }
     g_rom = rando_rom;
 }
