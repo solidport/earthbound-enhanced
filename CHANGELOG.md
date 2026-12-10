@@ -6,18 +6,16 @@ section here.
 
 ## [0.7.7] - 2026-12-10
 ### Changed
-- **New Game+ experience back to 0.7.4's**: it grows with the enemies'
+- **New Game+ experience as in 0.7.4**: it grows with the enemies'
   strength and nothing else (x1.5 in the first New Game+, +0.5 a cycle, up
-  to x32), as before 0.7.5. The extra doubling from 0.7.5 and 0.7.6 is
-  gone while the balance is looked at properly, with play testing and a
-  comparison with other role-playing games. Everything else stays as it
-  is (levels to 255, the README's New Game+ notes, the replay tool fix).
+  to x32). The extra doubling from 0.7.5 and 0.7.6 is removed. Levels to
+  255, the README's New Game+ notes and the replay tool fix stay.
 
 ## [0.7.6] - 2026-12-10
 ### Changed
 - **New Game+ experience is no longer a setting**: the choice added to
-  Enhanced Options > Game Session in 0.7.5 is gone, so players can't tune
-  the game's balance from the menu. New Game+ keeps the bonus built in:
+  Enhanced Options > Game Session in 0.7.5 is removed. New Game+ has the
+  bonus built in:
   twice the battle experience, on top of what tougher enemies give (x3 in a
   first New Game+). A `ngplus_exp` line left in settings.ini is ignored.
 
@@ -28,9 +26,8 @@ section here.
   already give. x2 at first, so a first New Game+ gives x3 the experience
   of the original (x1.5 for the enemies' strength, x2 from the setting).
   The game shares a battle's experience between everyone still standing,
-  so with a full party each member gets a quarter: this keeps the first
-  levels past 99 coming in minutes rather than a slog. A change in the
-  menu counts from the next battle; first playthroughs are untouched.
+  so with a full party each member gets a quarter. A change in the menu
+  counts from the next battle; first playthroughs are untouched.
 ### Changed
 - README: what starting a New Game+ asks again (text speed, stereo or mono,
   window flavour, Item Randomizer, gear, names; new names are fine), how
