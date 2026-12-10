@@ -24,9 +24,41 @@ void eb_walk3d_reset(eb_walk_state *s)
 {
     s->settle = -1;
     s->sector = -1;
+    s->last_dir = -1;
+    s->lock_dir = -1;
+    s->lock_sector = -1;
 }
 
+void eb_walk3d_new_heading(eb_walk_state *s)
+{
+    int dir = s->last_dir, sector = s->sector;
+    s->settle = -1;
+    s->lock_dir = dir >= 0 && sector >= 0 ? dir : -1;
+    s->lock_sector = sector;
+}
+
+static int walk(eb_walk_state *s, float *yaw, int turning, float rel, int *face);
+
 int eb_walk3d(eb_walk_state *s, float *yaw, int turning, float rel, int *face)
+{
+    int keep = s->sector;
+    int dir = walk(s, yaw, turning, rel, face);
+    if (!face) {                                 /* not walking this frame (a window, a door): the push stays as it was */
+        s->sector = keep;
+        return dir;
+    }
+    if (s->lock_dir >= 0) {
+        if (dir < 0 || turning || s->sector != s->lock_sector) s->lock_dir = -1;
+        else {
+            dir = s->lock_dir;
+            if (face && s->settle >= 0) *face = (dir - s->settle) & 7;   /* the side he shows the new view */
+        }
+    }
+    s->last_dir = dir;
+    return dir;
+}
+
+static int walk(eb_walk_state *s, float *yaw, int turning, float rel, int *face)
 {
     /* the camera: the right stick's alone. While it turns, the view is
      * free; let go and it eases to the nearest of the eight headings, then

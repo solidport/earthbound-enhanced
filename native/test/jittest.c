@@ -362,6 +362,47 @@ void hw_frame_hook(void)
         int st = g_v3_math_why | (g_v3_ready ? 0x100 : 0);
         if (st != last) { extern int g_wide_overworld; fprintf(stderr, "F%u math why %d regs %08x ready %d wide %d cam %d inidisp %02X\n", g_hw.frame, st, g_v3_math_regs, g_v3_ready, g_wide_overworld, g_wram[0x97F5 + 176] | g_wram[0x97F5 + 177] << 8, g_ppu.reg[0]); last = st; }
     }
+    if (getenv("EB_WALLMAP") && g_hw.frame == (unsigned)atoi(getenv("EB_WALLMAP"))) {
+        /* tests: the walls around the party leader after this frame's 3D view:
+         * '.' open, 's' passed by the camera, 'H' kept out of, '@' the leader */
+        extern int view3d_wall_kind(int tx, int ty);
+        extern int g_v3_leader_x, g_v3_leader_y;
+        int lx = g_v3_leader_x >> 3, ly = g_v3_leader_y >> 3;
+        for (int y = ly - 20; y <= ly + 20; y++) {
+            for (int x = lx - 30; x <= lx + 30; x++) {
+                int k = view3d_wall_kind(x, y);
+                fputc(x == lx && y == ly ? '@' : k == 3 ? 'T' : k == 2 ? 'H' : k == 1 ? 's' : '.', stderr);
+            }
+            fputc('\n', stderr);
+        }
+    }
+    if (getenv("EB_CAMBACK")) {                /* tests: "from,to" the third-person camera's distance and heading */
+        unsigned from = 0, to = 0;
+        sscanf(getenv("EB_CAMBACK"), "%u,%u", &from, &to);
+        extern float g_v3_cam_back, g_v3_yaw; extern int g_v3_leader_x, g_v3_leader_y;
+        if (g_hw.frame >= from && g_hw.frame <= to)
+            fprintf(stderr, "C%u back %.1f yaw %.0f leader %d,%d\n", g_hw.frame, g_v3_cam_back, g_v3_yaw * 57.2957795f, g_v3_leader_x, g_v3_leader_y);
+    }
+    if (getenv("EB_READYLOG")) {               /* tests: when the screen's brightness or the 3D view's state changes */
+        extern int g_v3_ready, g_v3_capture;
+        static int last = -1;
+        int st = g_ppu.reg[0] | g_v3_ready << 8 | g_v3_capture << 9 | g_v3_math_why << 10;
+        if (st != last) { fprintf(stderr, "R%u inidisp %02X ready %d capture %d math %d leader %d,%d\n", g_hw.frame, g_ppu.reg[0], g_v3_ready, g_v3_capture, g_v3_math_why,
+                                  (int16_t)(g_wram[0x97F5 + 130] | g_wram[0x97F5 + 131] << 8), (int16_t)(g_wram[0x97F5 + 134] | g_wram[0x97F5 + 135] << 8)); last = st; }
+    }
+    if (getenv("EB_PPULOG")) {                 /* tests: "from,to" the screen's registers and colours each frame */
+        unsigned from = 0, to = 0;
+        sscanf(getenv("EB_PPULOG"), "%u,%u", &from, &to);
+        if (g_hw.frame >= from && g_hw.frame <= to) {
+            extern int g_v3_ready;
+            uint32_t h = 2166136261u;
+            int same = 0;
+            for (int i = 0; i < 256; i++) { h = (h ^ g_ppu.cgram[i]) * 16777619u; same += g_ppu.cgram[i] == g_ppu.cgram[1]; }
+            fprintf(stderr, "F%u inidisp %02X tm %02X ts %02X cgwsel %02X cgadsub %02X fixed %d,%d,%d cg0 %04X cg1 %04X same-as-1 %d hash %08X ready %d math %d\n",
+                    g_hw.frame, g_ppu.reg[0], g_ppu.reg[0x2C], g_ppu.reg[0x2D], g_ppu.reg[0x30], g_ppu.reg[0x31],
+                    g_ppu.coldata[0], g_ppu.coldata[1], g_ppu.coldata[2], g_ppu.cgram[0], g_ppu.cgram[1], same, h, g_v3_ready, g_v3_math_why);
+        }
+    }
 #ifdef V3_PROFILE
     if (getenv("EB_PROF_FROM") && g_hw.frame == (unsigned)atoi(getenv("EB_PROF_FROM"))) { extern double g_v3_prof[8], g_v3_sprof[8]; memset(g_v3_prof, 0, sizeof(double) * 8); memset(g_v3_sprof, 0, sizeof(double) * 8); }
     if (getenv("EB_PROF") && g_hw.frame == (unsigned)atoi(getenv("EB_PROF"))) { extern double g_v3_prof[8]; for (int i = 0; i < 6; i++) fprintf(stderr, "prof %d %.4f ms/frame\n", i, g_v3_prof[i] * 1000.0 / g_v3_prof[7]); fprintf(stderr, "frames %.0f\n", g_v3_prof[7]);
@@ -580,6 +621,10 @@ int main(int argc, char **argv)
     if (r == 0) hw_run();
     fprintf(stderr, "stopped %s at frame %u after %.2f s\n", r == 1 ? "normally" : "on an error", g_hw.frame,
             (double)(clock() - t0) / CLOCKS_PER_SEC);
+    if (getenv("EB_CGOUT")) {                  /* tests: the colours (CGRAM) at the end */
+        FILE *cf = fopen(getenv("EB_CGOUT"), "wb");
+        if (cf) { fwrite(g_ppu.cgram, 1, sizeof g_ppu.cgram, cf); fclose(cf); }
+    }
     if (getenv("EB_WRAMOUT")) {                /* tests: work RAM and save RAM at the end, to compare runs */
         FILE *wf = fopen(getenv("EB_WRAMOUT"), "wb");
         if (wf) { fwrite(g_wram, 1, sizeof g_wram, wf); fwrite(g_sram, 1, sizeof g_sram, wf); fclose(wf); }

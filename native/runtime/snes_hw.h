@@ -78,6 +78,9 @@ extern float g_v3_yaw;
 extern float g_v3_pitch;      /* first person: look up (-) / down (+), radians */
 extern int g_v3_face;                  /* the leader's facing as seen from the camera (0 away, clockwise), -1: the game's own */
 extern int g_v3_scripted;              /* the game moves its camera itself (a story scene): the stick does not steer */
+extern int g_v3_pick_heading;          /* set by the frontend: choose a heading afresh at the next 3D frame */
+extern int g_v3_heading_picked;        /* the 3D view chose a heading (in g_v3_yaw) after a door or a while away */
+extern float g_v3_cam_back;            /* third person: how far behind Ness the camera is this frame (walls bring it in) */
 extern uint64_t (*g_v3_clock)(void);   /* set by the frontend: a fine clock, to time the 3D view */
 extern uint64_t g_v3_ticks;            /* clock ticks spent drawing the 3D view */
 extern uint64_t g_ppu_ticks;

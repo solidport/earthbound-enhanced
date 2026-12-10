@@ -111,8 +111,9 @@ way for those PCs, and Android is on the list too.
     clock)
   - Camera: Original (the game as it was), or walk around in **third person** or in
     **first person** (the **Renderer** setting picks the Wii U's **graphics chip** (GPU) or the CPU; Original is always the game's own 2D picture, scaled to the screen by the GPU), looking around freely with the right stick (up and
-    down too); buildings and trees stand up, characters turn to show the
-    side they face you, and you see far across the world, with smooth
+    down too); buildings and trees stand up (solid from every side: the
+    third person camera keeps out of them, and starts at a right angle with
+    room after a door), characters turn to show the side they face you, and you see far across the world, with smooth
     distant ground and soft shadows. Story scenes stay in the 3D view too
     (the camera looks where the game's does, even when it follows someone
     else); battles stay as they are. On Wii U the **GamePad screen** can show the same as the

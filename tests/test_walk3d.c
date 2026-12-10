@@ -17,6 +17,7 @@ static float jitter(float amount_deg)            /* -amount .. +amount degrees *
 }
 
 static float rel_of(float deg) { float r = DEG(deg); while (r < 0) r += 6.28318531f; return r; }
+static float wobble(float deg, float amount) { float r = DEG(deg) + jitter(amount); while (r < 0) r += 6.28318531f; return r; }
 
 int main(void)
 {
@@ -154,6 +155,68 @@ int main(void)
             int d = eb_walk3d(&s, &yaw, 0, (float)i * 0.785398163f, &face);
             CHECK(d == ((3 + i) & 7) && face == i, "D-pad %d: way %d face %d", i, d, face);
         }
+    }
+
+    /* a door: walking north with "up" held, the view is turned to face east
+     * on the other side (a few frames with no walking in between, the door
+     * itself): Ness keeps going north while "up" stays held, and shows the
+     * new view his left side. Let go and push "up" again: east */
+    {
+        eb_walk3d_reset(&s);
+        float yaw = 0;
+        int d = -1;
+        for (int f = 0; f < 30; f++) d = eb_walk3d(&s, &yaw, 0, wobble(0, 5), &face);
+        CHECK(d == 0, "walking north: %d", d);
+        for (int f = 0; f < 12; f++) eb_walk3d(&s, &yaw, 0, -1, NULL);       /* the door: no walking */
+        yaw = DEG(90);
+        eb_walk3d_new_heading(&s);
+        int changed = 0;
+        for (int f = 0; f < 120; f++) { d = eb_walk3d(&s, &yaw, 0, wobble(0, 5), &face); changed += d != 0; }
+        CHECK(!changed && d == 0, "kept north through the door: %d (%d changes)", d, changed);
+        CHECK(face == 6, "shows the new view his left side: %d", face);
+        CHECK(yaw == DEG(90), "view stays east: %f", yaw / 0.0174532925f);
+        d = eb_walk3d(&s, &yaw, 0, -1, &face);
+        CHECK(d == -1, "let go: %d", d);
+        d = eb_walk3d(&s, &yaw, 0, rel_of(0), &face);
+        CHECK(d == 2 && face == 0, "\"up\" again is east now: %d face %d", d, face);
+    }
+
+    /* pushing another way, or turning the view, ends it at once */
+    {
+        eb_walk3d_reset(&s);
+        float yaw = 0;
+        for (int f = 0; f < 10; f++) eb_walk3d(&s, &yaw, 0, rel_of(0), &face);
+        yaw = DEG(180);
+        eb_walk3d_new_heading(&s);
+        int d = eb_walk3d(&s, &yaw, 0, rel_of(0), &face);
+        CHECK(d == 0, "kept north: %d", d);
+        d = eb_walk3d(&s, &yaw, 0, rel_of(90), &face);
+        CHECK(d == 6, "pushed right with the view facing south: west, %d", d);
+        d = eb_walk3d(&s, &yaw, 0, rel_of(0), &face);
+        CHECK(d == 4, "and \"up\" is south now: %d", d);
+
+        eb_walk3d_reset(&s);
+        yaw = 0;
+        for (int f = 0; f < 10; f++) eb_walk3d(&s, &yaw, 0, rel_of(0), &face);
+        yaw = DEG(270);
+        eb_walk3d_new_heading(&s);
+        d = eb_walk3d(&s, &yaw, 0, rel_of(0), &face);
+        CHECK(d == 0, "kept north: %d", d);
+        yaw += 0.055f;
+        d = eb_walk3d(&s, &yaw, 1, rel_of(0), &face);
+        CHECK(d == 6, "turning the view: the push follows it (west), %d", d);
+    }
+
+    /* a new heading with nothing held: nothing kept */
+    {
+        eb_walk3d_reset(&s);
+        float yaw = 0;
+        eb_walk3d(&s, &yaw, 0, rel_of(0), &face);
+        eb_walk3d(&s, &yaw, 0, -1, &face);
+        yaw = DEG(90);
+        eb_walk3d_new_heading(&s);
+        int d = eb_walk3d(&s, &yaw, 0, rel_of(0), &face);
+        CHECK(d == 2, "not held through: \"up\" is east, %d", d);
     }
 
     if (fails) { printf("walk3d: %d failed\n", fails); return 1; }

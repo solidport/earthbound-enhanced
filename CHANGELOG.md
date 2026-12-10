@@ -4,6 +4,27 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.8.3] - 2026-12-10
+### Fixed
+- **Third person: the camera stays out of buildings.** A building, cliff
+  or row of trees behind Ness brings the camera in front of it (it eases
+  back out once there is room), so you never see the inside of a building.
+  Buildings are no longer cut open near the camera: they look solid from
+  every side. Small things between the camera and Ness (a sign, a post, a
+  lone tree) are still left out so he is never hidden.
+- **Doors, battles and loads: the camera starts at a right angle with
+  room.** After going through a door (and after a battle or loading a
+  save), third and first person face north, east, south or west: Ness's
+  own way if the camera fits there, else a quarter turn. Leaving a shop no
+  longer puts the camera inside it. Holding the stick through a door keeps
+  Ness walking the same way until you let go.
+- **First person:** the view keeps a step back from a wall right in front.
+- **Winning without a battle:** the red, blue and green flash and the
+  black moment after it show as plain colours, as in the original; walls
+  and ground are no longer left striped or with black patches for a moment
+  afterwards.
+- **Fades at doors** darken the 3D view evenly, without darker bands.
+
 ## [0.8.2] - 2026-12-10
 ### Changed
 - **Third and first person: only the right stick moves the camera.** The

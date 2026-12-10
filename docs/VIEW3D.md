@@ -46,8 +46,11 @@ scenes stay exactly as they are.
   faces show a slice of it, darker), the top of a box lower than the eye
   shows the art behind, and a per-pixel distance hides billboards behind
   walls. Art in the most common colour of the ground in front of the run
-  is left out, so a tree is not a green slab. In third person, walls
-  nearer than Ness are left out so he is never hidden.
+  is left out, so a tree is not a green slab. A run at least 4 tiles deep
+  (a building, a cliff, a row of trees, a room's wall) is one the third
+  person camera keeps out of; smaller ones (a sign, a post, a lone tree)
+  it passes, and those between it and Ness are left out so he is never
+  hidden. Buildings are never cut: they look solid from every side.
 - **On top.** Text and windows (BG3) and sprites with no entity stay where
   they are in 2D.
 - **Indoors.** Rooms sit next to each other on the map with darkness in
@@ -63,12 +66,27 @@ scenes stay exactly as they are.
 - **Haze and sky.** The ground fades by distance ahead of the camera into a
   pale haze (black in dark places), so it meets the sky in a straight line.
 - **2D frames.** Screens using window or colour-maths effects (the battle
-  swirl, some flashes) are shown in 2D for those frames.
+  swirl, some flashes) are shown in 2D for those frames, and so are frames
+  where every colour is the same (the red, blue and green flash of a win
+  with no battle, a black moment): the picture is that one colour either
+  way, and nothing of the 3D view is made from it.
+- **Fades.** A fade done with the colours themselves (at doors, after a
+  win with no battle) changes the whole map's texture at once, indoors and
+  outdoors, so it darkens evenly. Colours that only change in a row or two
+  (water, lights), or keep changing all over for more than about two thirds
+  of a second, are updated an eighth of the map each frame.
 
 ## Cameras and controls
 
-Third person (a low camera behind Ness) and first person both start facing
-Ness's way, level, and look around freely: the right stick turns the view
+Third person (a low camera behind Ness) and first person both start level,
+at a right angle (north, east, south or west) with room for the camera:
+after a door, a battle, a load or a change of view. Ness's own way first
+(for a diagonal, the nearer of the two right angles beside it), then a
+quarter turn either side, then the other way round; if none has room, the
+roomiest. Leaving a building, the camera is never inside it. A push held
+through a door keeps Ness walking the way he went until it is let go,
+pushed another way or the view is turned (frontend/walk3d.c). Both views
+look around freely: the right stick turns the view
 at any angle and tilts it up and down (first person: about 15 degrees up,
 45 down; third person a little less); `,` `.` and PgUp PgDn on a keyboard.
 Walking follows the view: the left stick or the D-pad pushes relative to
@@ -81,8 +99,13 @@ let go and it eases to the nearest of the eight headings (at most 22.5
 degrees), so straight ahead is always a way the game can walk. The left
 stick and the D-pad never change the view. In
 first person Ness and the party
-members following him are not drawn; in third person, walls and people
-between the camera and Ness are left out.
+members following him are not drawn, and the eye keeps 12 pixels from a
+wall in front. In third person the camera comes in front of a building or
+cliff behind Ness (at once; it goes back out gently), along the same line,
+so Ness stays where he is on the screen; it comes no nearer than 64 pixels,
+and with less room than that everything between it and Ness is left out,
+as before. Small things and people between the camera and Ness are left
+out.
 
 **Turned characters.** The game draws each character facing its direction
 on the map (up is north). When the camera looks another way, characters

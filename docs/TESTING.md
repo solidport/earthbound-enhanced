@@ -76,6 +76,32 @@ any battle swirl into another (`28,5,12,0` green, `0,31,31,0` red, `4,4,0,1`
 the plain one; half `1` for the bosses'). Compare the 3D pictures (EB_V3=2 or
 3, EB_V3HW=1) with Original's.
 
+### Doors, walls and fades in 3D (PC, development)
+jittest prints what the screen and the 3D view do, for a stretch of frames:
+`EB_READYLOG=1` each change of brightness, the 3D view on or off and why,
+and the party leader's place (doors show as a jump); `EB_PPULOG=from,to`
+the screen registers and a hash of the colours every frame (fades done with
+the colours, and the one-colour flash of a win with no battle, show there);
+`EB_CAMBACK=from,to` the third person camera's distance and heading;
+`EB_WALLMAP=frame` a map of the walls around the leader (`H` kept out of,
+`T` the same with walk-behind art above, `s` passed); `EB_CGOUT=file` the
+colours at the end. `EB_TURNTEST=9` says which wall stopped the camera.
+
+## 3D checklist (0.8.3)
+Third person, then first person (GPU, then Enhanced Options > CPU):
+- [ ] Walk out of a shop (the drug store in Onett): the camera is outside,
+      at a right angle with room; the screen doesn't flicker.
+- [ ] Keep holding the stick through the door: Ness keeps walking the same
+      way until you let go.
+- [ ] Walk along streets and past buildings: they are solid from every side,
+      never cut open near the camera; the camera never goes inside one.
+- [ ] Stand with Ness's back to a building: the camera comes in front of it.
+- [ ] Woods (Peaceful Rest Valley) and caves: the view stays usable.
+- [ ] Win a battle without a fight (a weak enemy at a high level): the
+      flash is plain red, blue and green, then black, then the map fades in
+      with no stripes or black patches.
+- [ ] Doors fade out evenly (no darker bands), indoors and outdoors.
+
 ## Online checklist (0.8.0)
 Two Wii Us, or a Wii U and a PC, on the same network, both on 0.8.0, each
 with a save loaded (out on the map).

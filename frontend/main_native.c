@@ -1961,20 +1961,32 @@ static uint16_t view3d_input(uint16_t pad)
     static const uint16_t dir_bits[8] = { J_UP, J_UP | J_RIGHT, J_RIGHT, J_DOWN | J_RIGHT, J_DOWN, J_DOWN | J_LEFT, J_LEFT, J_UP | J_LEFT };
     static int was_first = -1, away = 1000;
     static float yaw, pitch;
-    static eb_walk_state walk = { -1, -1 };
+    static eb_walk_state walk = { -1, -1, -1, -1, -1 };
     const float PI4 = 0.785398163f, TWO_PI = 6.28318531f;
     static const int runtime_mode[EB_VIEW_COUNT] = { 0, 2, 3 };   /* Original, Third person, First person */
     int view = g_settings.view3d >= 0 && g_settings.view3d < EB_VIEW_COUNT ? g_settings.view3d : 0;
     g_v3_mode = runtime_mode[view];
     int first = view == EB_VIEW_FIRST, free_look = view != EB_VIEW_ORIGINAL;
-    /* start facing Ness's way, level: when the view is turned on or changed,
-     * and when the map comes back after a while away (a save loaded, a door,
-     * a battle) */
+    /* start level, facing Ness's way at first: when the view is turned on
+     * or changed, and when the map comes back after a while away (a save
+     * loaded, a battle); then the 3D view turns it to a right angle with
+     * room for the camera (as it does by itself after a door) */
     away = g_v3_ready ? 0 : away + 1;
     if (free_look && (was_first != view || away > 20)) {
         yaw = (g_wram[WR_LEADER_DIR] & 7) * PI4;
         pitch = 0;
         eb_walk3d_reset(&walk);
+        g_v3_pick_heading = 1;                                  /* the 3D view picks a right angle with room for the camera */
+    }
+    /* the 3D view chose a heading (after a door, a battle, a load): take
+     * it. A push held through the door keeps Ness going the same way until
+     * it is let go, though "up" now points elsewhere (walk3d.c) */
+    if (g_v3_heading_picked) {
+        g_v3_heading_picked = 0;
+        if (free_look) {
+            yaw = g_v3_yaw;
+            eb_walk3d_new_heading(&walk);
+        }
     }
     was_first = view;
     g_v3_face = -1;

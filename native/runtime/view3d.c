@@ -47,6 +47,9 @@ uint64_t g_ppu_ticks;
 float g_v3_pitch;              /* first person: looking up (-) or down (+), radians, added to the camera's */
 int g_v3_capture;              /* this frame records layers and sprite owners */
 int g_v3_scripted;             /* the game moves its camera itself (a story scene): nobody walks by the stick */
+int g_v3_pick_heading;         /* the frontend: choose a heading afresh (the map is back after a while away) */
+int g_v3_heading_picked;       /* a heading was chosen (g_v3_yaw): the frontend takes it */
+float g_v3_cam_back;           /* third person: the camera's distance behind Ness this frame */
 int g_v3_math;                 /* this frame used windows or colour maths */
 int g_v3_math_why;             /* tests: why (1 maths, 2 colour window, 4 layer windows) */
 uint32_t g_v3_math_regs;
@@ -326,6 +329,8 @@ static int tile_blank(const uint8_t *p)
 #define WALL_MAX 96                              /* tallest wall, in pixels */
 static uint8_t wh[TW * TW];                      /* height in pixels, 0 = walkable */
 static int16_t wbot[TW * TW];                    /* bottom (south) tile row of the run */
+static uint8_t wrun[TW * TW];                    /* solid tiles in the run (its depth on the ground) */
+static uint8_t wcrown[TW * TW];                  /* walk-behind tiles above the run (a tree's crown) */
 static uint32_t wstamp[TW * TW];
 static int w_indoors;
 static int inroom_tile(int tx, int ty);
@@ -345,17 +350,20 @@ static int wall_fill(int tx, int ty, int n)
 {
     wkey[n] = tile_key(tx, ty);
     wstamp[n] = wcur;
-    wh[n] = 0; wbot[n] = (int16_t)ty;
+    wh[n] = 0; wbot[n] = (int16_t)ty; wrun[n] = 0;
     if (coll_solid(tx, ty)) {
         int b = ty, t = ty;
         while (b - ty < 16 && coll_solid(tx, b + 1)) b++;
         while (b - t < 16 && coll_solid(tx, t - 1)) t--;
+        wrun[n] = (uint8_t)(b - t + 1);
+        int t_solid = t;
         for (int k = 0; k < 8; k++) {              /* walk-behind art above (a tree's crown) */
             int c = world_collision(tx, t - 1);
             if (c < 0 || (c & 0x80) || !(c & 0x03)) break;
             t--;
         }
         int h = (b - t + 1) * 8;
+        wcrown[n] = (uint8_t)(t_solid - t);
         wh[n] = (uint8_t)(h > WALL_MAX ? WALL_MAX : h);
         wbot[n] = (int16_t)b;
     }
@@ -493,10 +501,26 @@ static int dominant(int tx, int ty, int *count)
     return best;
 }
 
+/* A wall the camera keeps out of: a building, a cliff, a row of trees, a
+ * room's wall (deep on the ground). Small things (a sign, a post, a lone
+ * tree, a hedge) are not: the camera passes them, and between it and Ness
+ * they are not drawn, as before. */
+#define HARD_RUN 4
+static inline int wall_hard(int tx, int ty)
+{
+    int bot, h = wall_at(tx, ty, &bot);
+    if (h <= 0) return 0;
+    return wrun[slot(tx, ty)] >= HARD_RUN;
+}
 int view3d_collision_at(int tx, int ty) { return world_collision(tx, ty); }
 int view3d_wall_at(int tx, int ty, int *bot)       /* for tests, after a 3D frame */
 {
     return wall_at(tx, ty, bot);
+}
+int view3d_wall_kind(int tx, int ty)               /* for tests: 0 none, 1 passed by the camera, 2 kept out of */
+{
+    int bot;
+    return wall_at(tx, ty, &bot) <= 0 ? 0 : wall_hard(tx, ty) ? (wcrown[slot(tx, ty)] ? 3 : 2) : 1;
 }
 
 static int inroom_tile(int tx, int ty)
@@ -515,6 +539,94 @@ static const camera_t cams[4] = {
     { 70.0f, 120.0f, 0.32f, 210.0f, 126.0f },       /* third person: low behind Ness, looking north */
     { 34.0f, 0.0f, 0.20f, 170.0f, 104.0f },         /* first person, eye height, facing Ness's way */
 };
+
+/* ------------------------------------------------ the camera and walls
+ * Third person: the camera keeps out of buildings (and cliffs, rows of
+ * trees, a room's walls: wall_hard). From Ness's middle back along the view
+ * to where the camera wants to be, the first such wall reaching up to near
+ * that line stops it, and the camera comes in to just before it, on the
+ * same line (Ness stays where he is on the screen, only nearer). Buildings
+ * are then never between the camera and Ness, so they are drawn whole
+ * right up to the camera (CAM_NEAR) and look solid from every side; small
+ * things in between (a sign, a lone tree) are left out, as always. With
+ * less room than CAM_MIN the camera stays at CAM_MIN in the wall, and
+ * everything between it and Ness is left out (a narrow path in the woods).
+ * First person: the eye keeps a little way from a wall in front. Walls are
+ * the boxes of wall_at (each run of solid tiles, as tall as its art). */
+#define CAM_MID    16.0f                 /* the line starts at Ness's middle */
+#define CAM_ROOM    4.0f                 /* kept clear around the camera's line, pixels */
+#define CAM_OVER   10.0f                 /* a wall this far below the line lets it pass over */
+#define CAM_NEAR    3.0f                 /* third person: nothing nearer the camera is drawn (< CAM_ROOM) */
+#define CAM_MIN    64.0f                 /* third person: the camera comes no nearer Ness than this */
+#define FP_ROOM    12.0f                 /* first person: the eye keeps this far from a wall in front */
+static int v3_hide_leader;                       /* this frame: Ness is not drawn (first person) */
+
+static int wall_near(float x, float y, float top, int hard_only)
+{
+    int x0 = ifloor((x - CAM_ROOM) * 0.125f), x1 = ifloor((x + CAM_ROOM) * 0.125f);
+    int y0 = ifloor((y - CAM_ROOM) * 0.125f), y1 = ifloor((y + CAM_ROOM) * 0.125f);
+    for (int ty = y0; ty <= y1; ty++)
+        for (int tx = x0; tx <= x1; tx++) {
+            int bot, h = wall_at(tx, ty, &bot);
+            if (h > 0 && (float)h >= top && (!hard_only || wall_hard(tx, ty))) {
+                if (g_v3_turn_test == 9) V3_DEBUG("F%u camera stopped by %d,%d (height %d, run %d) at %.0f,%.0f\n", (unsigned)g_hw.frame, tx, ty, h, wrun[slot(tx, ty)], x, y);
+                return 1;
+            }
+        }
+    return 0;
+}
+
+/* third person: how far behind (tx, ty), looking along (fx, fy), the
+ * camera can be, up to `want` (its line rising from CAM_MID to `height`) */
+static float cam_free(float tx, float ty, float fx, float fy, float want, float height)
+{
+    for (float s = 8.0f; s <= want + 0.01f; s += 4.0f) {
+        float z = CAM_MID + (height - CAM_MID) * s / want;
+        if (wall_near(tx - fx * s, ty - fy * s, z - CAM_OVER, 1)) return s - 4.0f > 0 ? s - 4.0f : 0;
+    }
+    return want;
+}
+
+/* first person: how far ahead of (x, y) the first wall taller than the eye
+ * is, up to `want` */
+static float eye_free(float x, float y, float fx, float fy, float want, float eye)
+{
+    for (float s = 0.0f; s <= want + 0.01f; s += 2.0f)
+        if (wall_near(x + fx * s, y + fy * s, eye - CAM_OVER, 0)) return s;
+    return want;
+}
+
+/* A heading to start from after a door, a battle or a load: a right angle
+ * (north, east, south or west) with room for the camera. Ness's own way
+ * first (the nearer two for a diagonal), then a quarter turn either side
+ * (the roomier first), then the other way round; else the roomiest. */
+static float pick_heading(float tx, float ty, int facing)
+{
+    const camera_t *cm = &cams[g_v3_mode];
+    int order[4], n = 0;
+    float room[8];
+    for (int d = 0; d < 8; d += 2) {
+        float yw = (float)d * 0.785398163f, fx = v3_sin(yw), fy = -v3_cos(yw);
+        room[d] = g_v3_mode == 3 ? eye_free(tx, ty, fx, fy, 48.0f, cm->height) : cam_free(tx, ty, fx, fy, cm->back, cm->height);
+    }
+    facing &= 7;
+    if (facing & 1) {                                  /* a diagonal: the two right angles beside it */
+        int a = (facing + 7) & 7, b = (facing + 1) & 7;
+        if (room[b] > room[a]) { int t = a; a = b; b = t; }
+        order[n++] = a; order[n++] = b; order[n++] = (a + 4) & 7; order[n++] = (b + 4) & 7;
+    } else {
+        int a = (facing + 2) & 7, b = (facing + 6) & 7;
+        if (room[b] > room[a]) { int t = a; a = b; b = t; }
+        order[n++] = facing; order[n++] = a; order[n++] = b; order[n++] = (facing + 4) & 7;
+    }
+    float want = g_v3_mode == 3 ? 48.0f : cm->back;
+    int best = order[0];
+    for (int i = 0; i < n; i++) {
+        if (room[order[i]] >= want - 0.5f) return (float)order[i] * 0.785398163f;
+        if (room[order[i]] > room[best]) best = order[i];
+    }
+    return (float)best * 0.785398163f;
+}
 
 /* c blended towards f: k 0..256, 256 = c unchanged */
 static inline uint16_t mix565(uint16_t c, uint16_t f, int k)
@@ -536,6 +648,7 @@ static inline int haze_k(float d, float d0, float d1)
 #define MAX_GROUPS 64
 #define GS_LEADER_X (0x97F5 + 130)                 /* GAME_STATE::leader_x_coord */
 #define GS_LEADER_Y (0x97F5 + 134)
+#define GS_LEADER_DIR (0x97F5 + 138)               /* GAME_STATE::leader_direction, 0 = up, clockwise */
 typedef struct { int bx, by, x0, y0, x1, y1; float depth, sx, sy, scale, ahead; int leader, pal, img, rx0, ry0, rx1, ry1, vehicle, remote; } group_t;   /* vehicle: 1 + its direction (GPU: drawn as a box); remote: 1 + another player's number (online) */
 
 /* What a ground row needs from the camera */
@@ -824,6 +937,7 @@ typedef struct {
     const uint16_t *pal, *src;
     group_t *gr; int ng; const int8_t *gid;
     const camera_t *cm;
+    float soft_cut;                 /* third person: small walls (not wall_hard) nearer than this are not drawn */
 } scene_in;
 
 static inline uint32_t to8888(uint16_t c)
@@ -898,9 +1012,22 @@ static void world_texture(const scene_in *in)
         row_sig[r] = h;
     }
     uint32_t landsig = in->land;
-    /* a palette change (a fade, a flash) shows at once everywhere */
+    /* a palette change (a fade, a flash) shows at once everywhere: indoors
+     * any; outdoors one of nearly every row (a fade in or out at a door, or
+     * after a win with no battle). Outdoors a row or two (water, lights)
+     * changes eighth by eighth: across the whole map each frame costs too much */
     static uint32_t last_row_sig[8], last_land;
-    int pal_changed = in->indoors && (memcmp(last_row_sig, row_sig, sizeof row_sig) != 0 || last_land != landsig);   /* (indoors, as before: outdoors eighth by eighth) */
+    int rows_changed = 0;
+    for (int r = 0; r < 8; r++) rows_changed += last_row_sig[r] != row_sig[r];
+    int pal_changed = in->indoors ? (rows_changed > 0 || last_land != landsig) : rows_changed >= 6;
+    {
+        /* outdoors, a fade lasts well under a second; colours that keep
+         * changing all over (a place's own colour cycling) go eighth by
+         * eighth after that, as before */
+        static int busy;                              /* 4 a frame with such a change, less 1 a frame without */
+        if (!in->indoors && pal_changed) { busy += 4; if (busy > 160) { busy = 160; pal_changed = 0; } }
+        else if (busy > 0) busy--;
+    }
     memcpy(last_row_sig, row_sig, sizeof row_sig); last_land = landsig;
     /* which tiles to look at: all of them when the map changed or the
      * window jumped; else the rows and columns that came into the window,
@@ -956,7 +1083,8 @@ static void world_texture(const scene_in *in)
 #define CH 16
 #define NCH (TW / CH)                          /* the window spans NCH + 1 chunks each way */
 #define RING 16                                /* chunk slots each way (> NCH + 1, a power of two) */
-typedef struct { int cx, cy, ox, oy; uint32_t stamp, gen; v3vert *v; int nface, nroof, nfloor, cap, partial; } chunk_t;   /* gen: builds so far */
+typedef struct { int cx, cy, ox, oy; uint32_t stamp, gen; v3vert *v; int nface, nroof, nfloor, cap, partial;
+                 uint16_t fo[CH * CH + 1], ro[CH * CH + 1]; } chunk_t;   /* gen: builds so far; fo, ro: where each tile's faces and roof start */
 static const uint16_t *chunk_pal;              /* colours for the ground patches */
 /* the ground under scenery that now stands up (a sign, a post box, a
  * hedge's crown) is darkened like a shadow: it reads as the object's own
@@ -992,6 +1120,7 @@ static int build_chunk(chunk_t *c, int cx, int cy)
     for (int j = 0; j < CH; j++)
         for (int i = 0; i < CH; i++) {
             int tx = cx * CH + i, ty = cy * CH + j, bot;
+            c->fo[j * CH + i] = (uint16_t)nf; c->ro[j * CH + i] = (uint16_t)nr;
             int h = wall_at(tx, ty, &bot);
             if (h <= 0) continue;
             int base = bot * 8 + 7, bt;
@@ -1075,6 +1204,7 @@ static int build_chunk(chunk_t *c, int cx, int cy)
             vtx(&cc, x1, y1, top, x1, y1 - top, 256); vtx(&d, x0, y1, top, x0, y1 - top, 256);
             quad4(&roof[nr], &a, &b, &cc, &d); nr += 6;
         }
+    c->fo[CH * CH] = (uint16_t)nf; c->ro[CH * CH] = (uint16_t)nr;
     int need = nf + nr + nl;
     if (need > c->cap) {
         if (c->v) g_v3_backend->free_later(c->v);
@@ -1268,8 +1398,55 @@ static void scene_build(const scene_in *in)
         while (j > 0 && odist[j - 1] > d) { order[j] = order[j - 1]; odist[j] = odist[j - 1]; j--; }
         order[j] = k; odist[j] = d;
     }
+    /* third person: small walls (a sign, a lone tree) between the camera
+     * and Ness are left out, as before; buildings never are (the camera
+     * keeps out of them, so they are whole). The near plane is right at the
+     * camera, so those few chunks are drawn from a copy without them. The
+     * area: up to soft_cut ahead, as wide as the view there */
+    float sx0 = in->camx, sy0 = in->camy, sx1 = sx0, sy1 = sy0;
+    if (in->soft_cut > 0) {
+        float a = in->soft_cut, w = a * 1.2f + 16.0f;
+        float px[3] = { in->camx - in->fx * 16.0f, in->camx + in->fx * a + in->rx * w, in->camx + in->fx * a - in->rx * w };
+        float py[3] = { in->camy - in->fy * 16.0f, in->camy + in->fy * a + in->ry * w, in->camy + in->fy * a - in->ry * w };
+        for (int k = 0; k < 3; k++) {
+            if (px[k] < sx0) sx0 = px[k];
+            if (px[k] > sx1) sx1 = px[k];
+            if (py[k] < sy0) sy0 = py[k];
+            if (py[k] > sy1) sy1 = py[k];
+        }
+    }
     for (int o = 0; o < nord; o++) {
         chunk_t *c = &chunks[order[o]];
+        float cx0 = (float)(c->cx * CH * 8), cy0 = (float)(c->cy * CH * 8), cx1 = cx0 + CH * 8, cy1 = cy0 + CH * 8;
+        if (in->soft_cut > 0 && cx1 > sx0 && cx0 < sx1 && cy1 > sy0 && cy0 < sy1) {
+            /* each tile's faces and roof, unless it is a small wall in the way */
+            int need = c->nface + c->nroof;
+            if (dv + need - dv0 <= vcap) {
+                v3vert *f0 = dv;
+                int dropped = 0, nd0 = s->ndraw;
+                for (int pass = 0; pass < 2; pass++) {
+                    v3vert *start = dv;
+                    for (int k = 0; k < CH * CH; k++) {
+                        const uint16_t *off = pass ? c->ro : c->fo;
+                        int b0 = off[k], b1 = off[k + 1];
+                        if (b1 <= b0) continue;
+                        int tx = c->cx * CH + (k % CH), ty = c->cy * CH + k / CH;
+                        float ax = (float)(tx * 8 + 4) - in->camx, ay = (float)(ty * 8 + 4) - in->camy;
+                        float ahead = ax * in->fx + ay * in->fy;
+                        if (ahead + 6.0f < in->soft_cut && ahead > -12.0f && !wall_hard(tx, ty)) { dropped = 1; continue; }   /* (wholly nearer) */
+                        memcpy(dv, c->v + (pass ? c->nface : 0) + b0, sizeof(v3vert) * (size_t)(b1 - b0));
+                        dv += b1 - b0;
+                    }
+                    add_draw(start, (int)(dv - start), V3T_WORLD, pass ? 0 : 1, 0, V3D_TEST_WRITE, 0, 0);
+                }
+                if (dropped) {
+                    add_draw(c->v + c->nface + c->nroof, c->nfloor, V3T_WORLD, 0, 0, V3D_TEST_WRITE, 0, 1);
+                    continue;
+                }
+                dv = f0;                                  /* nothing left out: the chunk as it is */
+                s->ndraw = nd0;
+            }
+        }
         add_draw(c->v, c->nface, V3T_WORLD, 1, 0, V3D_TEST_WRITE, 0, 0);
         add_draw(c->v + c->nface, c->nroof, V3T_WORLD, 0, 0, V3D_TEST_WRITE, 0, 0);
         add_draw(c->v + c->nface + c->nroof, c->nfloor, V3T_WORLD, 0, 0, V3D_TEST_WRITE, 0, 1);
@@ -1282,7 +1459,7 @@ static void scene_build(const scene_in *in)
     for (int g = 0; g < in->ng; g++) {
         group_t *G = &in->gr[g];
         if (G->x1 < 0) continue;
-        if (g_v3_mode == 3 && G->leader) continue;
+        if (v3_hide_leader && G->leader) continue;
         float wx = (float)(in->hofs + G->bx), wy = (float)(in->vofs + G->by);
         float px = wx - in->camx, py = wy - in->camy;
         float a = px * in->fx + py * in->fy;
@@ -1524,6 +1701,40 @@ static void overworld(int M, int lines)
         if (dx * dx + dy * dy < best) { best = dx * dx + dy * dy; lead = g; }
     }
     if (lead >= 0) gr[lead].leader = 1;
+    tframe = g_hw.frame + 1;
+    {
+        static uint32_t last_sig = 0xFFFFFFFF, last_bump;
+        uint32_t sig = ((uint32_t)wram16(WR_TILE_COMBO) | (uint32_t)g_wram[0xB4EF] << 16 | (uint32_t)bg2_on << 24)
+                     ^ ((uint32_t)chr1 * 2654435761u) ^ ((uint32_t)chr2 * 40503u);
+        if (!w_epoch) w_epoch = 0x80000000u;
+        if (sig != last_sig) w_map++;               /* another map: the GPU's walls are built again */
+        if (sig != last_sig || tframe - last_bump >= 64) { w_epoch++; last_sig = sig; last_bump = tframe; }
+    }
+    tw_x0 = ((int)tx >> 3) - TW / 2;
+    tw_y0 = ((int)ty >> 3) - TW / 2;
+    int indoors = g_wide_indoors;
+    if (indoors) build_room((int)tx >> 3, (int)ty >> 3);
+    /* the walls as they are now: the camera keeps out of them */
+    w_indoors = indoors;
+    wcur = indoors ? tframe : w_epoch;
+    int heading_fresh = 0;
+    if (g_v3_mode >= 2) {
+        /* after a door (the party somewhere else after a dark moment), or
+         * when the frontend asks (after a battle, a load): a fresh heading
+         * at a right angle, with room for the camera */
+        static uint32_t seen_frame;
+        static float seen_x, seen_y;
+        static int seen;
+        float jx = tx - seen_x, jy = ty - seen_y;
+        int door = seen && g_hw.frame - seen_frame > 1 && (jx > 64 || jx < -64 || jy > 64 || jy < -64);
+        if (door || g_v3_pick_heading) {
+            g_v3_yaw = pick_heading(tx, ty, g_wram[GS_LEADER_DIR] & 7);
+            g_v3_heading_picked = 1;
+            g_v3_pick_heading = 0;
+            heading_fresh = 1;
+        }
+        seen = 1; seen_frame = g_hw.frame; seen_x = tx; seen_y = ty;
+    }
     /* characters seen from a turned camera show the side they turn to it */
     float yaw0 = g_v3_mode >= 2 ? g_v3_yaw : 0.0f;
     int yaw8 = (int)(yaw0 / 0.785398163f + 0.5f) & 7;
@@ -1662,28 +1873,52 @@ static void overworld(int M, int lines)
     g_v3_leader_x = (int)tx; g_v3_leader_y = (int)ty; g_v3_have_leader = lead >= 0;
 
     PROF(0);
-    const camera_t *cm = &cams[g_v3_mode];
     float yaw = g_v3_mode >= 2 ? g_v3_yaw : 0.0f;
     float fx = v3_sin(yaw), fy = -v3_cos(yaw);        /* forward on the ground */
     float rx = v3_cos(yaw), ry = v3_sin(yaw);         /* right */
+    /* this frame's camera: the mode's, brought in front of any wall */
+    static camera_t cam_now;
+    cam_now = cams[g_v3_mode];
+    const camera_t *cm = &cam_now;
+    v3_hide_leader = g_v3_mode == 3;
+    float eyex = tx, eyey = ty;                       /* where the camera looks from (first person) */
+    float near3 = CAM_NEAR;                           /* third person: the near plane */
+    if (g_v3_mode == 2) {
+        /* in at once when a wall comes between, out again gently. With
+         * less room than CAM_MIN (Ness's back to a wall, a narrow path in
+         * the woods) the camera stays at CAM_MIN in the wall, and what is
+         * between it and Ness is left out, as it always was */
+        static float cam_d = -1.0f;
+        static uint32_t cam_frame;
+        float want = cams[2].back, room = cam_free(tx, ty, fx, fy, want, cams[2].height);
+        if (room < CAM_MIN) room = CAM_MIN;
+        if (cam_d < 0 || g_hw.frame - cam_frame > 2 || heading_fresh || room < cam_d) cam_d = room;
+        else if (room > cam_d) {
+            float step = (room - cam_d) * 0.12f;
+            if (step < 0.5f) step = 0.5f;
+            if (step > 4.0f) step = 4.0f;
+            cam_d = cam_d + step > room ? room : cam_d + step;
+        }
+        cam_frame = g_hw.frame;
+        cam_now.back = cam_d;
+        cam_now.height = CAM_MID + (cams[2].height - CAM_MID) * cam_d / want;   /* on the same line */
+        if (cam_free(tx, ty, fx, fy, cam_d, cam_now.height) < cam_d - 0.5f) near3 = cam_d - 6.0f;   /* in a wall */
+    } else if (g_v3_mode == 3) {
+        /* first person: the eye a step back from a wall right in front */
+        float ahead = eye_free(tx, ty, fx, fy, FP_ROOM, cams[3].height);
+        if (ahead < FP_ROOM) {
+            float back = FP_ROOM - ahead;
+            while (back > 0 && wall_near(tx - fx * back, ty - fy * back, cams[3].height - CAM_OVER, 0)) back -= 2.0f;
+            if (back > 0) { eyex = tx - fx * back; eyey = ty - fy * back; }
+        }
+    }
+    g_v3_cam_back = cm->back;
+    float soft_cut = g_v3_mode == 2 ? cm->back - 6.0f : 0.0f;   /* third person: small walls nearer are not drawn */
     float pitch = cm->pitch + (g_v3_mode >= 2 ? g_v3_pitch : 0.0f);
     float cp = v3_cos(pitch), spch = v3_sin(pitch);
-    float camx = tx - fx * cm->back, camy = ty - fy * cm->back, H = cm->height;
+    float camx = eyex - fx * cm->back, camy = eyey - fy * cm->back, H = cm->height;
     float F = cm->focal, cx = W / 2.0f, cy = cm->cy;
 
-    tframe = g_hw.frame + 1;
-    {
-        static uint32_t last_sig = 0xFFFFFFFF, last_bump;
-        uint32_t sig = ((uint32_t)wram16(WR_TILE_COMBO) | (uint32_t)g_wram[0xB4EF] << 16 | (uint32_t)bg2_on << 24)
-                     ^ ((uint32_t)chr1 * 2654435761u) ^ ((uint32_t)chr2 * 40503u);
-        if (!w_epoch) w_epoch = 0x80000000u;
-        if (sig != last_sig) w_map++;               /* another map: the GPU's walls are built again */
-        if (sig != last_sig || tframe - last_bump >= 64) { w_epoch++; last_sig = sig; last_bump = tframe; }
-    }
-    tw_x0 = ((int)tx >> 3) - TW / 2;
-    tw_y0 = ((int)ty >> 3) - TW / 2;
-    int indoors = g_wide_indoors;
-    if (indoors) build_room((int)tx >> 3, (int)ty >> 3);
     /* haze by distance ahead of the camera, so it meets the ground in a
      * straight line; the map reaches 512 pixels each way */
     const float D0 = indoors ? 300.0f : 260.0f, D1 = indoors ? 320.0f : 470.0f;
@@ -1741,8 +1976,8 @@ static void overworld(int M, int lines)
         uint16_t fog15 = dark ? 0 : c15[(31 << 10) | (26 << 5) | 21], sky15 = dark ? 0 : c15[(28 << 10) | (17 << 5) | 10];
         scene_in in = { M, W, lines, hofs, vofs, indoors, dark,
                         camx, camy, H, F, cx, cy, fx, fy, rx, ry, cp, spch,
-                        g_v3_mode == 2 ? cm->back - 6.0f : 1.0f, indoors ? 300.0f : 380.0f, indoors ? 320.0f : 490.0f,
-                        fog15, sky15, fog15, pal15, src, gr, ng, gid, cm };
+                        g_v3_mode == 2 ? near3 : 1.0f, indoors ? 300.0f : 380.0f, indoors ? 320.0f : 490.0f,
+                        fog15, sky15, fog15, pal15, src, gr, ng, gid, cm, soft_cut };
         scene_build(&in);
         for (int i = 0; i < W * lines; i++) g_v3_frame[i] = V3_SEE_THROUGH;
         for (int y = 0; y < lines; y++) {
@@ -1806,7 +2041,7 @@ static void overworld(int M, int lines)
     if (walls) {
         w_indoors = indoors;
         wcur = indoors ? tframe : w_epoch;
-        float cut = g_v3_mode == 2 ? cm->back - 6.0f : 0.0f;
+        float cut = g_v3_mode == 2 ? near3 : 0.0f;
         memset(zw, 0xFF, sizeof zw[0] * (size_t)W * (size_t)lines);
         uint16_t blank = dark ? 0 : land;
         /* per row: height change per unit ahead along the row's ray (rm),
@@ -1881,7 +2116,8 @@ static void overworld(int M, int lines)
                 }
                 if (side) { ctx3 += stx; tmx += tdx; } else { cty3 += sty; tmy += tdy; }
                 int hn = wall_at(ctx3, cty3, &bot);
-                if (a < cut) hn = 0;                   /* third person: nothing between the camera and Ness */
+                if (a < cut) hn = 0;                   /* (right at the camera) */
+                if (hn && a < soft_cut && wrun[slot(ctx3, cty3)] < HARD_RUN) hn = 0;   /* third person: small walls between the camera and Ness */
                 if (inside) { if (hn == 0) inside = 0; hcur = hn; continue; }
                 if (hn > hcur && a > 1.0f) {
                     /* a face: rows from the ground (or the lower top) up to hn */
@@ -1941,7 +2177,7 @@ static void overworld(int M, int lines)
     for (int g = 0; g < ng; g++) {
         group_t *G = &gr[g];
         if (G->x1 < 0) continue;
-        if (g_v3_mode == 3 && G->leader) continue;      /* first person: not yourself */
+        if (v3_hide_leader && G->leader) continue;      /* first person: not yourself */
         float px = (float)(hofs + G->bx) - camx, py = (float)(vofs + G->by) - camy;
         float a = px * fx + py * fy, b = px * rx + py * ry;
         float zc = a * cp + H * spch, yc = a * spch - H * cp;
@@ -2083,6 +2319,16 @@ void view3d_frame_end(int M, int lines)
     if (!g_v3_capture) return;
     if (g_ppu.reg[0x00] & 0x80) return;                         /* screen off */
     if (g_v3_math) return;                                      /* swirl, flashes: 2D this frame */
+    {
+        /* every colour the same (the flash of a win with no battle, a black
+         * moment): the picture is that one colour, as the 2D one is, and
+         * nothing is kept of it (walls and ground made in it would stay
+         * striped in red, green, blue or black for a while after) */
+        uint16_t c0 = g_ppu.cgram[0] & 0x7FFF;
+        int i = 1;
+        while (i < 256 && (g_ppu.cgram[i] & 0x7FFF) == c0) i++;
+        if (i == 256) return;
+    }
     uint64_t c0 = g_v3_clock ? g_v3_clock() : 0;
     overworld(M, lines);
     if (g_v3_clock) g_v3_ticks += g_v3_clock() - c0;
