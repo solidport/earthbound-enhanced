@@ -15,7 +15,7 @@ permissions:
 jobs:
   wiiu:
     name: Wii U launcher + engine
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     container: devkitpro/devkitppc:latest
     steps:
       - uses: actions/checkout@v4
@@ -45,7 +45,7 @@ jobs:
 
   patcher:
     name: PC game (Windows x64, Linux x64) + tools (all PCs)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -89,7 +89,7 @@ jobs:
   publish:
     name: Publish release
     needs: [wiiu, patcher]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

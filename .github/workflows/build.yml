@@ -8,7 +8,7 @@ on:
 jobs:
   wiiu:
     name: Wii U (WUHB)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     container: devkitpro/devkitppc:latest
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +33,7 @@ jobs:
 
   tools:
     name: Patcher (Windows + Linux), PC game, tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: SDL2 (for the PC game)
@@ -76,7 +76,7 @@ jobs:
   package:
     name: Tester bundle (Windows)
     needs: [wiiu, tools]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
         with: { name: ebpatch-windows, path: bundle }
