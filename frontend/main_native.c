@@ -393,8 +393,12 @@ static void menu_step(int close)
         if (raw & EB_PBIT(EB_PB_A)) pad |= J_A;
         if (raw & EB_PBIT(EB_PB_B)) pad |= J_B;
         if (raw & EB_PBIT(EB_PB_PLUS)) pad |= J_START;
+        if (raw & (EB_PBIT(EB_PB_L) | EB_PBIT(EB_PB_ZL))) pad |= J_L;   /* (the release notes: a version back) */
+        if (raw & (EB_PBIT(EB_PB_R) | EB_PBIT(EB_PB_ZR))) pad |= J_R;   /* (and on) */
         const Uint8 *k = SDL_GetKeyboardState(NULL);
         if (k[SDL_SCANCODE_X] || k[SDL_SCANCODE_RETURN]) pad |= J_A;
+        if (k[SDL_SCANCODE_Q]) pad |= J_L;
+        if (k[SDL_SCANCODE_W]) pad |= J_R;
         if (k[SDL_SCANCODE_Z] || k[SDL_SCANCODE_BACKSPACE]) pad |= J_B;
     }
     int combo = menu_combo(pad);

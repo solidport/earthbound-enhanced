@@ -4,8 +4,51 @@
 about a kid from Onett, a baseball bat, and one very strange meteorite. No
 emulator here: the game's own code is turned into real Wii U code, straight
 from your ROM, so it runs at a smooth 60 fps right on your console. It plays
-just like the original, and when you're ready for something new, Enhanced
-Mode is waiting with widescreen, an Item Randomizer and more.
+just like the original... until you open **Enhanced Options**, and then,
+well. Fuzzy pickles! 📸
+
+## You feel the power of Enhanced Mode! 🌟
+- 🧊 **EarthBound in 3D.** Step into Eagleland like never before. Walk the
+  streets of Onett in **third person**, or see it through Ness's own eyes in
+  **first person**. Houses and trees stand tall, characters turn to face
+  you, the camera swings around with the right stick, and story scenes play
+  out in 3D too. Same game, a whole new dimension. Boing!
+- 🌐 **Online with your friends (preview).** A little MMO-sized EarthBound:
+  up to **16 players** wandering the same world, over your home network or
+  the internet. Name tags over every head, a chat window with an on-screen
+  keyboard, **trading** goods and money, and a chat that cheers when someone
+  finds something rare, reaches a big level, or sees that game over screen.
+  The world keeps going while you fiddle with your menus.
+- 🌟 **New Game+.** Beat Giygas, then do it all again with your party's
+  levels and stats (and your gear and money, if you like). Enemies get
+  tougher every round, up to **x32**, and your party keeps growing **past
+  level 99, all the way to 255**.
+- 🎲 **Item Randomizer.** Gift boxes, shops and enemy drops get a good
+  shake: Shuffle, Balanced or Chaos. Key items stay put, so the story always
+  works, and every run is a brand new trip.
+- ⚡ **Hardware-powered.** The game runs as native PowerPC code, the Wii U's
+  **graphics chip** draws the 3D world at 60 fps, and its **sound chip**
+  plays the SNES's voices, echo and all. Your Wii U does a real day's work
+  (and it's happy to help).
+- 🖼️ **Picture perfect.** 1080p, **true 16:9 widescreen** (more of the world
+  on screen, in battles too), pixel filters, scanlines, an ambient side glow,
+  colour styles from Warm TV to Game Boy, and **day and night** that follows
+  your real clock. Groovy!
+- 📱 **The GamePad, your way.** Show the same as the TV (or play on the
+  GamePad alone), keep the original 2D view on it while the TV goes 3D, or
+  carry a live **town map** with Ness's marker in your hands.
+- 🕹️ **Any controller you like.** GamePad, Pro Controller, Wii Remote with a
+  Nunchuk or a Classic Controller. Remap every button, walk with the stick,
+  and feel every **SMAAAASH!!** with rumble.
+- 🎒 **Room for all your stuff.** 24 save slots, and a second page of goods
+  for everyone, even when you sell, store or hand things over. Goods hop back
+  to page 1 by themselves when there's room.
+- 💤 **Comfy extras.** Instant text, quick battle text, save when closing,
+  updates straight from the menu (with every version's **release notes**),
+  and a log that tells the story when something goes strange.
+
+Prefer the classic? Keep the Camera on Original and the extras switched
+off, and it's the adventure you remember, at a smooth 60 fps.
 
 Prefer to play on a computer? **Windows and Linux builds come with every
 release**, with the same updates and the same goodies. Just know that

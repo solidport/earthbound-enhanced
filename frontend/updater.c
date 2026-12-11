@@ -260,7 +260,7 @@ void upd_tick(void)
     if (n.state == EB_NET_FAILED) {
         char e[96];
         eb_log("updater: %s failed: %s (HTTP %ld)", st.state == UPD_CHECKING ? "check" : "download", n.error, n.http_code);
-        snprintf(e, sizeof e, "%s", st.state == UPD_CHECKING ? "Can't reach GitHub: check the internet connection" : "Download failed");
+        snprintf(e, sizeof e, "%s", st.state == UPD_CHECKING ? "Can't reach GitHub: check the connection" : "Download failed");
         if (st.state == UPD_DOWNLOADING) remove(ZIP_FILE);
         set_state(UPD_ERROR, e);
         return;

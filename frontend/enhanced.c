@@ -1088,7 +1088,16 @@ static void notes_para(const char *p, int indent, int bullet)
                 continue;
             }
         }
-        t[n++] = p[i] == '\t' ? ' ' : p[i];
+        /* the game's font has its own signs at some of these codes ('>' and
+         * '<' are quote marks, '_' a Greek letter): a menu path's " > "
+         * shows as " / ", other angle brackets as round ones */
+        char c = p[i];
+        if (c == '>' && i > 0 && p[i - 1] == ' ' && p[i + 1] == ' ') c = '/';
+        else if (c == '<') c = '(';
+        else if (c == '>') c = ')';
+        else if (c == '_') c = '-';
+        else if (c == '\t') c = ' ';
+        t[n++] = c;
     }
     t[n] = 0;
     int dash = bullet ? eb_text_width("- ") : 0;
