@@ -10,8 +10,9 @@ section here.
   on it closed Goods and played the menu sound over and over. It now shows
   in the same Goods window, empty; L or R turns back, B leaves.
 - **3D third person: trees, signs and people no longer vanish as you walk
-  past them.** Only what is between the camera and Ness, in front of him,
-  is left out; whatever is beside the road stays.
+  past them or turn the camera.** Only what would cover Ness on the screen
+  is left out; whatever is beside him stays, and so do low fences and
+  hedges in front of him.
 
 ### Changed
 - The game now also runs in the Cemu emulator (the engine's own stack is

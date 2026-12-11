@@ -165,8 +165,9 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       themselves (no letters on them) (0.9.4).
 - [ ] Third person, walking along a road with trees beside it (Twoson,
       by the river): the trees, signs and people beside the road stay as
-      you pass them; only things right between the camera and Ness are
-      left out (0.9.6).
+      you pass them, also with the camera turned (right stick) to look
+      down the road the other way or across it; only things that would
+      cover Ness are left out, and a low fence in front of him stays (0.9.6).
 
 ## Testing in the Cemu emulator (development)
 Cemu 2.6 in portable mode (a `portable` folder beside Cemu.exe): the app

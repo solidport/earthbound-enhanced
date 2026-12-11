@@ -658,14 +658,26 @@ static const camera_t cams[4] = {
 #define FP_BACK    10.0f                 /* first person: the eye at the back of Ness's head, so whoever he faces is in view */
 #define FP_NEAR     8.0f                 /* first person: nobody nearer than this to the eye is drawn */
 static int v3_hide_leader;                       /* this frame: Ness is not drawn (first person) */
-/* third person: is something at this distance ahead of the camera and this
- * far to the side (half as wide as own) in front of Ness on the screen?
- * Only those are left out; beside the view of him they stay */
+/* third person: does something at this distance ahead of the camera and
+ * this far to the side (own: half its width) cover Ness on the screen, with
+ * Ness `back` ahead? Only those are left out; beside him they stay. The
+ * width is Ness's own this frame (v3_lead_half), and a little more */
+static float v3_lead_half = 8.0f;
 static inline int in_sight(float ahead, float side, float back, float own)
 {
     if (side < 0) side = -side;
-    return side < own + 16.0f * (ahead > 0 ? ahead : 0) / (back > 1.0f ? back : 1.0f) + 4.0f;
+    return side < own + (v3_lead_half + 2.0f) * (ahead > 0 ? ahead : 0) / (back > 1.0f ? back : 1.0f);
 }
+/* ...and does a wall this tall there reach up past the line from the camera
+ * (h above the ground) to Ness's feet? Lower ones show below him on the
+ * screen (a low fence or hedge), so they stay */
+static inline int reaches_up(float top, float ahead, float back, float h)
+{
+    float far = ahead + 6.0f;                    /* the tile's far side */
+    if (far >= back) return 1;
+    return top + 2.0f > h * (1.0f - far / back);
+}
+#define TILE_HALF 5.7f                           /* half a tile's width, seen from any side */
 
 static int wall_near(float x, float y, float top, int hard_only)
 {
@@ -757,6 +769,11 @@ static inline int haze_k(float d, float d0, float d1)
 #define GS_LEADER_Y (0x97F5 + 134)
 #define GS_LEADER_DIR (0x97F5 + 138)               /* GAME_STATE::leader_direction, 0 = up, clockwise */
 typedef struct { int bx, by, x0, y0, x1, y1; float depth, sx, sy, scale, ahead; int leader, pal, img, rx0, ry0, rx1, ry1, vehicle, remote; } group_t;   /* vehicle: 1 + its direction (GPU: drawn as a box); remote: 1 + another player's number (online) */
+static inline float half_w(const group_t *G)     /* half someone's width on the screen, 4 to 16 */
+{
+    float w = (float)(G->x1 - G->x0 + 1) * 0.5f;
+    return w < 4.0f ? 4.0f : w > 16.0f ? 16.0f : w;
+}
 /* 3D: where a character stands is where its feet are in the 2D picture,
  * the bottom of its sprites, and it stands up from there. The game's own
  * point for it (bx, by) is higher up the sprite (8 pixels for most people):
@@ -1636,8 +1653,10 @@ static void scene_build(const scene_in *in)
                         int tx = c->cx * CH + (k % CH), ty = c->cy * CH + k / CH;
                         float ax = (float)(tx * 8 + 4) - in->camx, ay = (float)(ty * 8 + 4) - in->camy;
                         float ahead = ax * in->fx + ay * in->fy;
+                        int wb;
                         if (ahead + 6.0f < in->soft_cut && ahead > -12.0f && !wall_hard(tx, ty)
-                            && in_sight(ahead, ax * in->rx + ay * in->ry, in->soft_cut + 6.0f, 6.0f)) { dropped = 1; continue; }   /* (wholly nearer, in front of Ness) */
+                            && in_sight(ahead, ax * in->rx + ay * in->ry, in->soft_cut + 6.0f, TILE_HALF)
+                            && reaches_up((float)wall_at(tx, ty, &wb), ahead, in->soft_cut + 6.0f, in->H)) { dropped = 1; continue; }   /* (wholly nearer, covering Ness) */
                         memcpy(dv, c->v + (pass ? c->nface : 0) + b0, sizeof(v3vert) * (size_t)(b1 - b0));
                         dv += b1 - b0;
                     }
@@ -1669,7 +1688,7 @@ static void scene_build(const scene_in *in)
         float px = wx - in->camx, py = wy - in->camy;
         float a = px * in->fx + py * in->fy;
         if (a < 4.0f || a >= in->D1) continue;
-        if (g_v3_mode == 2 && a < in->cm->back * 0.5f && in_sight(a, px * in->rx + py * in->ry, in->cm->back, 8.0f)) continue;
+        if (g_v3_mode == 2 && a < in->cm->back * 0.5f && in_sight(a, px * in->rx + py * in->ry, in->cm->back, half_w(G))) continue;
         if (g_v3_mode == 3 && a < FP_NEAR) continue;
         if (g_v3_mode == 3 && party_follower(in->hofs + G->bx, in->vofs + G->by)) continue;
         G->depth = a;
@@ -1924,6 +1943,7 @@ static void overworld(int M, int lines)
         if (dx * dx + dy * dy < best) { best = dx * dx + dy * dy; lead = g; }
     }
     if (lead >= 0) gr[lead].leader = 1;
+    v3_lead_half = lead >= 0 ? half_w(&gr[lead]) : 8.0f;
     tframe = g_hw.frame + 1;
     {
         static uint32_t last_sig = 0xFFFFFFFF, last_bump;
@@ -2178,7 +2198,7 @@ static void overworld(int M, int lines)
         float a = px * fx + py * fy, b = px * rx + py * ry;
         float zc = a * cp + H * spch, yc = a * spch - H * cp;
         if (zc < 8.0f || a < 4.0f || a >= D1) continue;
-        if (g_v3_mode == 2 && a < cm->back * 0.5f && in_sight(a, b, cm->back, 8.0f)) continue;
+        if (g_v3_mode == 2 && a < cm->back * 0.5f && in_sight(a, b, cm->back, half_w(G))) continue;
         if (g_v3_mode == 3 && a < FP_NEAR) continue;
         float sc = F / zc, sx = cx + b * sc, sy = cy - yc * sc;
         eb_remote_tag_t *t = &g_remote_tag[G->remote - 1];
@@ -2373,7 +2393,11 @@ static void overworld(int M, int lines)
                 if (side) { ctx3 += stx; tmx += tdx; } else { cty3 += sty; tmy += tdy; }
                 int hn = wall_at(ctx3, cty3, &bot);
                 if (a < cut) hn = 0;                   /* (right at the camera) */
-                if (hn && a < soft_cut && wrun[slot(ctx3, cty3)] < HARD_RUN && in_sight(a, kx * cp * a, soft_cut + 6.0f, 6.0f)) hn = 0;   /* third person: small walls between the camera and Ness */
+                if (hn && a < soft_cut && wrun[slot(ctx3, cty3)] < HARD_RUN) {   /* third person: small walls covering Ness */
+                    float ox = (float)(ctx3 * 8 + 4) - camx, oy = (float)(cty3 * 8 + 4) - camy, oa = ox * fx + oy * fy;
+                    if (oa + 6.0f < soft_cut && in_sight(oa, ox * rx + oy * ry, soft_cut + 6.0f, TILE_HALF)
+                        && reaches_up((float)hn, oa, soft_cut + 6.0f, H)) hn = 0;
+                }
                 if (inside) { if (hn == 0) inside = 0; hcur = hn; continue; }
                 if (hn > hcur && a > 1.0f) {
                     /* a face: rows from the ground (or the lower top) up to hn */
@@ -2440,7 +2464,7 @@ static void overworld(int M, int lines)
         float zc = a * cp + H * spch, yc = a * spch - H * cp;
         if (zc < 8.0f || a >= D1) continue;
         if (g_v3_mode == 3 && a < FP_NEAR) continue;    /* first person: someone right in your face would fill the view */
-        if (g_v3_mode == 2 && a < cm->back * 0.5f && in_sight(a, b, cm->back, 8.0f)) continue;   /* third person: nobody between the camera and Ness */
+        if (g_v3_mode == 2 && a < cm->back * 0.5f && in_sight(a, b, cm->back, half_w(G))) continue;   /* third person: nobody covering Ness */
         if (g_v3_mode == 3 && party_follower(hofs + G->bx, vofs + G->by)) continue;   /* first person: the party walks behind you */
         G->depth = zc;
         G->ahead = a;

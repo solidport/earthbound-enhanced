@@ -57,9 +57,11 @@ scenes stay exactly as they are.
   is left out, so a tree is not a green slab. A run at least 4 tiles deep
   (a building, a cliff, a row of trees, a room's wall) is one the third
   person camera keeps out of; smaller ones (a sign, a post, a lone tree)
-  it passes, and those in front of Ness on the screen (nearer than him and
-  within the line from the camera to him) are left out so he is never
-  hidden; beside that line they stay. Buildings are never cut: they look solid from every side.
+  it passes, and those that would cover Ness on the screen (nearer than
+  him, in the line from the camera to him, and tall enough there to reach
+  above his feet) are left out so he is never hidden. Beside that line,
+  and below it (a low fence or hedge), they stay, whichever way the camera
+  is turned. Buildings are never cut: they look solid from every side.
 - **On top.** Text and windows (BG3) and sprites with no entity stay where
   they are in 2D. A sprite that was a character's within the last half
   second but has none this frame (a door, a load) is left out instead.
@@ -129,8 +131,10 @@ cliff behind Ness (at once; it goes back out gently), along the same line,
 so Ness stays where he is on the screen; it comes no nearer than 64 pixels,
 and with less room than that everything between it and Ness is left out,
 as before. Small things and people between the camera and Ness are left
-out: only those in the line from the camera to him (in_sight in view3d.c),
-not everything nearer than him across the whole view.
+out only where they would cover him: as wide as Ness is that frame
+(in_sight in view3d.c) and, for walls, tall enough to reach the line from
+the camera to his feet (reaches_up); not everything nearer than him across
+the whole view. The CPU picture tests each tile's middle as the GPU does.
 
 **Turned characters.** The game draws each character facing its direction
 on the map (up is north). When the camera looks another way, characters
