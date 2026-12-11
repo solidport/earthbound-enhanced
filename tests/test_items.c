@@ -69,7 +69,9 @@ int main(void)
     /* rare finds; shop goods and pizza aren't */
     static const int rare[] = { 25, 33, 48, 62, 72, 80, 99, 101, 113, 227, 219 };
     for (unsigned i = 0; i < sizeof rare / sizeof rare[0]; i++) { ei_name(r, rare[i], name, sizeof name); if (!ei_rare(r, rare[i])) printf("not rare: %s\n", name); CHECK(ei_rare(r, rare[i])); }
-    CHECK(!ei_rare(r, 95) && !ei_rare(r, 17));
+    CHECK(!ei_rare(r, 95) && !ei_rare(r, 17) && !ei_rare(r, 18));
+    /* worth $1000 or more, though some shop sells it: rare too (both Big League Bats, the Ultimate Bat) */
+    CHECK(ei_sold(r, 22) && ei_rare(r, 22) && ei_rare(r, 213) && ei_rare(r, 214) && ei_cost(r, 22) == 3080);
     int nrare = 0, ntrade = 0;
     for (int id = 1; id < 254; id++) { nrare += ei_rare(r, id); ntrade += ei_tradeable(r, id); }
     printf("%d tradeable items, %d of them rare finds\n", ntrade, nrare);
@@ -199,6 +201,23 @@ int main(void)
         CHECK(ei_bag_load(r, w4, &old) == 1 && old.shown == 0);
         CHECK(n4[EI_ITEMS] == 1 && n4[EI_ITEMS + 1] == 17 && n4[EI_ITEMS + 2] == 2 && n4[EI_ITEMS + 3] == 99 && n4[EI_ITEMS + 4] == 95);
         CHECK(old.other[0][0] == 113 && old.other[0][1] == 114 && n4[EI_EQUIP] == 2);
+        /* room on page 1 again: the bag's goods come back, oldest first,
+         * after the last good on page 1 (equipment where it was) */
+        uint16_t c0[256], c1[256];
+        ei_counts_all(w4, &old, c0);
+        int first, whose;
+        CHECK(ei_bag_backfill(w4, &old, &first, &whose) == 2 && first == 113 && whose == 1);
+        CHECK(n4[EI_ITEMS + 5] == 113 && n4[EI_ITEMS + 6] == 114 && !old.other[0][0] && n4[EI_EQUIP] == 2);
+        ei_counts_all(w4, &old, c1);
+        CHECK(!memcmp(c0, c1, sizeof c0));
+        for (int k = 0; k < 14; k++) if (!n4[EI_ITEMS + k]) n4[EI_ITEMS + k] = 95;   /* page 1 full: nothing comes back */
+        old.other[0][0] = 99;
+        CHECK(ei_bag_backfill(w4, &old, &first, &whose) == 0 && old.other[0][0] == 99);
+        n4[EI_ITEMS + 13] = 0;                                   /* one slot: one good */
+        CHECK(ei_bag_backfill(w4, &old, &first, &whose) == 1 && n4[EI_ITEMS + 13] == 99 && !old.other[0][0]);
+        ei_bag_show(w4, &old);                                   /* never while page 2 is shown */
+        CHECK(ei_bag_backfill(w4, &old, &first, &whose) == 0);
+        ei_bag_hide(w4, &old);
     }
     printf(fails ? "test_items: %d failed\n" : "test_items: all passed\n", fails);
     return fails != 0;

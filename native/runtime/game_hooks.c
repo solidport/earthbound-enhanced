@@ -51,6 +51,43 @@ static void stat_gain_x(unsigned stat)            /* the gain in X and dp $14 */
     dp16_set(0x14, g);
 }
 
+/* A call into the game's own code from a hook, as its JSR would (bank C1:
+ * the hooks that call are all there), returning to a place in the same
+ * bank. 1 if it came back as an ordinary return */
+#define CALL_BACK_TO 0xC17BABu
+static int call_c1(uint16_t target)
+{
+    push16((uint16_t)(CALL_BACK_TO - 1));
+    SHADOW_PUSH(CALL_BACK_TO);
+    rt_dispatch(0xC10000u | target);
+    SHADOW_POP();
+    return g_ret == CALL_BACK_TO;
+}
+enum { INVENTORY_GET_ITEM_NAME = 0x98DE, SELECTION_MENU = 0x196A, PAD_PRESS = 0x006D };
+
+/* a script's choice of goods is done (A: what was chosen, 0 none): the
+ * frontend may turn the page first (the list drawn again, then chosen from
+ * again), or give back another choice (a good from page 2, now on page 1) */
+static void script_selected(int cancel_ok)
+{
+    int r = cpu.A;
+    for (int guard = 0; guard < 64; guard++) {
+        int d = g_eb_goods(6, r, cancel_ok);
+        if (d >= 0) { cpu.A = (uint16_t)d; return; }
+        if (cpu.PB != 0xC1) { cpu.A = 0; return; }     /* (can't happen: the hooks are in bank C1) */
+        if (d == -1) {                                    /* the other page: the list again */
+            int w = g_eb_goods(7, 0, 0);
+            cpu.A = (uint16_t)(w & 0xFF);
+            cpu.X = (uint16_t)(w >> 8);
+            if (!call_c1(INVENTORY_GET_ITEM_NAME)) return;
+        }
+        cpu.A = (uint16_t)cancel_ok;
+        if (!call_c1(SELECTION_MENU)) return;
+        r = cpu.A;
+    }
+    cpu.A = (uint16_t)r;
+}
+
 void eb_hook(uint32_t id)
 {
     switch (id) {
@@ -97,6 +134,22 @@ void eb_hook(uint32_t id)
         break;
     case EB_HOOK_GOODS_USE:              /* A: the character, X: the slot (1-based) */
         if (g_eb_goods) cpu.X = (uint16_t)g_eb_goods(3, cpu.A, cpu.X);
+        break;
+    case EB_HOOK_SCRIPT_GOODS_SHOWN:     /* A: whose goods, X: the window */
+        if (g_eb_goods) g_eb_goods(4, cpu.A, cpu.X);
+        break;
+    case EB_HOOK_SELECT_PAD:             /* SELECTION_MENU about to check A/L: dp $26 its window, $28 cancel allowed */
+        if (g_eb_goods && g_eb_goods(5, rd16(PAD_PRESS), dp16(0x26))) {
+            /* the page is turned: no choice made, the menu returns 0 (as B) */
+            wr16(PAD_PRESS, (uint16_t)((rd16(PAD_PRESS) & ~0x0030u) | 0x8000u));
+            dp16_set(0x28, 1);
+        }
+        break;
+    case EB_HOOK_SCRIPT_SELECTED0:       /* after 1A 04 / 1A 08: A the choice */
+        if (g_eb_goods) script_selected(0);
+        break;
+    case EB_HOOK_SCRIPT_SELECTED1:       /* after 1A 09 (cancel allowed) */
+        if (g_eb_goods) script_selected(1);
         break;
     default:
         break;

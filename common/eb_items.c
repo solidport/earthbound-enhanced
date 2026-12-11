@@ -54,13 +54,26 @@ int ei_tradeable(const uint8_t *rom, int id)
     return item(rom, id) && !ei_key(rom, id) && !timed(rom, id);
 }
 
+int ei_sold(const uint8_t *rom, int id)
+{
+    for (const uint8_t *s = rom + STORE_TABLE; s < rom + STORE_END; s++) if (*s == id) return 1;
+    return 0;
+}
+
+int ei_cost(const uint8_t *rom, int id)
+{
+    const uint8_t *it = item(rom, id);
+    return it ? it[26] | it[27] << 8 : 0;
+}
+
 int ei_rare(const uint8_t *rom, int id)
 {
     static const uint8_t everyday[] = { 95, 97, 152, 155, 188, 189 };   /* pizza deliveries, junk, the odd snack */
     if (!ei_tradeable(rom, id)) return 0;
     for (unsigned i = 0; i < sizeof everyday; i++) if (everyday[i] == id) return 0;
-    for (const uint8_t *s = rom + STORE_TABLE; s < rom + STORE_END; s++) if (*s == id) return 0;
-    return 1;
+    /* sold nowhere, or worth $1000 and more (a Big League Bat, a coin, a
+     * pendant: shops far on, or a lucky drop) */
+    return !ei_sold(rom, id) || ei_cost(rom, id) >= EI_RARE_COST;
 }
 
 static const uint8_t *ch_c(const uint8_t *w, int ch) { return w + EI_PARTY_CHARS + (ch - 1) * EI_CHAR_SIZE; }
@@ -343,6 +356,27 @@ int ei_bag_make_room(const uint8_t *rom, uint8_t *w, ei_pages_t *pg, int ch, int
     return id;
 }
 
+int ei_bag_backfill(uint8_t *w, ei_pages_t *pg, int *first, int *first_ch)
+{
+    int n = 0;
+    *first = *first_ch = 0;
+    if (pg->shown) return 0;
+    int chars[4], nc = ei_party(w, chars);
+    for (int i = 0; i < nc; i++) {
+        int ch = chars[i];
+        uint8_t *hand = ch_p(w, ch) + EI_ITEMS, *bag = pg->other[ch - 1];
+        int f;
+        while (bag[0] && (f = first_free(hand)) >= 0) {
+            hand[f] = bag[0];                              /* (after the last good: no gaps, equipment stays) */
+            if (!n) { *first = bag[0]; *first_ch = ch; }
+            memmove(bag, bag + 1, EI_PAGE_SLOTS - 1);
+            bag[EI_PAGE_SLOTS - 1] = 0;
+            n++;
+        }
+    }
+    return n;
+}
+
 int ei_bag_hook(const uint8_t *rom, uint8_t *w, ei_pages_t *pg, int what, int a, int x, int *moved, int *moved_ch)
 {
     static int asked;                                   /* the character the room check asked about */
@@ -363,6 +397,8 @@ int ei_bag_hook(const uint8_t *rom, uint8_t *w, ei_pages_t *pg, int what, int a,
         *moved_ch = -(a & 0xFF);                        /* (negative: taken out of the bag) */
         return s + 1;
     }
+    case 5: return 0;                                   /* (a script's choice: the frontend turns pages) */
+    case 7: return 0;
     }
     return a;
 }

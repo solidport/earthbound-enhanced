@@ -12,7 +12,7 @@
 enum { FC_ = 0x01, FZ_ = 0x02, FV_ = 0x40, FN_ = 0x80 };   /* 65816 flags */
 enum { F_ENTRY = 1, F_SEEN = 2, F_LABEL = 4, F_BODY = 8 };
 
-#define MAX_HOOKS 32
+#define MAX_HOOKS 64
 typedef struct {
     const uint8_t *rom;
     size_t rom_len;
@@ -325,6 +325,24 @@ static void find_goods_hooks(prog_t *p, const tr_out_t *out)
     if (h != GOODS_HOOKS_HASH) { if (out->log) out->log(out->user, "goods: the game's code is not as expected, no second page"); return; }
     for (int i = 0; i < n; i++) add_hook(p, GOODS_HOOKS[i].at, GOODS_HOOKS[i].hook);
     if (out->log) out->log(out->user, "goods: second page hooks in place");
+    /* page 2 when a script asks for one of someone's goods (hooks.h): checked
+     * on their own, so without them page 2 still works in the pause menu */
+    static const struct { uint32_t at; uint8_t n; int hook; } TRADE_HOOKS[] = {
+        { 0xC15521, 3, EB_HOOK_SCRIPT_GOODS_SHOWN },  /* CC_1A_05: JSR INVENTORY_GET_ITEM_NAME */
+        { 0xC11D48, 3, EB_HOOK_SELECT_PAD },          /* SELECTION_MENU: LDA PAD_PRESS (then AND #A|L) */
+        { 0xC17BAB, 2, EB_HOOK_SCRIPT_SELECTED0 },    /* CC_1A_TREE 1A 04: STA after JSR SELECTION_MENU */
+        { 0xC17BE3, 2, EB_HOOK_SCRIPT_SELECTED0 },    /* 1A 08 */
+        { 0xC17BFA, 2, EB_HOOK_SCRIPT_SELECTED1 },    /* 1A 09 */
+    };
+    const int nt = (int)(sizeof TRADE_HOOKS / sizeof TRADE_HOOKS[0]);
+    h = 2166136261u;
+    for (int i = 0; i < nt; i++) {
+        if (p->size[TRADE_HOOKS[i].at] != TRADE_HOOKS[i].n) { if (out->log) out->log(out->user, "goods: no second page in shops and trades (code not where expected)"); return; }
+        for (int k = 0; k < TRADE_HOOKS[i].n; k++) h = (h ^ rom8(p, TRADE_HOOKS[i].at + (uint32_t)k)) * 16777619u;
+    }
+    if (h != 0x348036B2u) { if (out->log) out->log(out->user, "goods: no second page in shops and trades (code not as expected)"); return; }
+    for (int i = 0; i < nt; i++) add_hook(p, TRADE_HOOKS[i].at, TRADE_HOOKS[i].hook);
+    if (out->log) out->log(out->user, "goods: second page in shops and trades");
 }
 
 /* ------------------------------------------------------------- emitting */

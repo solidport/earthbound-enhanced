@@ -9,6 +9,7 @@
 #include <string.h>
 
 #define WR_OPEN_WINDOWS 0x88E4       /* OPEN_WINDOW_TABLE: per window id, its WINDOW_STATS entry, 0xFFFF closed */
+#define WR_WINDOW_HEAD  0x88E0       /* WINDOW_HEAD: the first open window, 0xFFFF none */
 #define WR_WINDOW_STATS 0x8650
 #define WR_FOCUS_WINDOW 0x8958       /* CURRENT_FOCUS_WINDOW */       /* WINDOW_STATS: 82 bytes each */
 #define WIN_STATS_SIZE  82
@@ -260,10 +261,83 @@ static void flip(void)
     census("after turning");
 }
 
+/* ---- a script's choice of goods (a shop's Sell, Escargo Express, giving
+ * something away): the list the script showed, whose and in which window.
+ * L or R turn its page (the game's own code draws it again); a good chosen
+ * from page 2 comes to page 1 first, so the script only ever sees page 1 */
+static int sc_char, sc_win = -1;
+static uint32_t sc_seen;               /* the frame its choice last listened (for the page tag) */
+static int sc_turn;                    /* L or R pressed in it: turn the page when the menu returns */
+static int sc_listening(void)
+{
+    return sc_win >= 0 && win_open(sc_win) && w16(WR_FOCUS_WINDOW) == (uint16_t)sc_win && g_hw.frame - sc_seen < 4;
+}
+static int script_goods(int what, int a, int x)
+{
+    switch (what) {
+    case 4:                                             /* shown: whose goods, which window */
+        sc_char = a & 0xFF; sc_win = (a & 0xFF) >= 1 && (a & 0xFF) <= 4 ? (x & 0xFF) : -1;
+        return a;
+    case 5:                                             /* a menu checks A and L: is it ours, and L or R? */
+        if (sc_win < 0 || x != sc_win || !win_open(sc_win)) return 0;
+        sc_seen = g_hw.frame;
+        if (!(a & (P_L | P_R))) return 0;
+        sc_turn = 1;
+        return 1;
+    case 6: {                                           /* chosen: a (0 none, else the 1-based place in the list) */
+        if (sc_turn) {
+            sc_turn = 0;
+            if (pages.shown) {
+                flip();
+                say("Goods page 1");
+                return -1;                              /* (page 1 drawn again, chosen from again) */
+            }
+            if (other_empty(sc_char)) {
+                say("Nothing on page 2");
+                eb_log("goods: page 2 (empty) in a script's list: page 1 stays");
+                return -2;                              /* (chosen from again, as it is) */
+            }
+            flip();
+            say("Goods page 2");
+            eb_log("goods: page 2 in a script's list (window %d)", sc_win);
+            return -1;
+        }
+        if (!pages.shown) return a;
+        if (a <= 0) { flip(); return 0; }               /* (none chosen: page 1 back as it was) */
+        uint8_t hand0[EI_PAGE_SLOTS];
+        memcpy(hand0, pages.other[sc_char - 1], EI_PAGE_SLOTS);
+        census("before a good comes from page 2 for a script");
+        int s = ei_bag_take(g_rom, g_wram, &pages, sc_char, a - 1);
+        if (s < 0) {                                    /* page 1 can't take it (all of it must stay) */
+            flip();
+            say("No room on page 1");
+            return -1;
+        }
+        char it[32], g2[32], t[64];
+        ei_name(g_rom, g_wram[EI_PARTY_CHARS + (uint32_t)(sc_char - 1) * EI_CHAR_SIZE + EI_ITEMS + s], it, sizeof it);
+        if (hand0[s]) {
+            ei_name(g_rom, hand0[s], g2, sizeof g2);
+            snprintf(t, sizeof t, "%s went to page 2", g2);
+            eb_log("goods: %s from page 2 for a script, %s went to page 2", it, g2);
+        } else {
+            snprintf(t, sizeof t, "%s now on page 1", it);
+            eb_log("goods: %s from page 2 for a script", it);
+        }
+        say(t);
+        census("after a good came from page 2 for a script");
+        return s + 1;
+    }
+    case 7:
+        return (sc_char & 0xFF) | (sc_win & 0xFF) << 8;
+    }
+    return a;
+}
+
 /* the game's code asks (game_hooks.c, ei_bag_hook) */
 static int stale;                      /* page 1 back while Goods showed page 2: its list is old */
 static int goods_hook(int what, int a, int x)
 {
+    if (what >= 4) return cur_slot >= 1 ? script_goods(what, a, x) : (what == 5 || what == 7 ? 0 : a);
     if (cur_slot < 1) return what == 3 ? x : a;
     int was = pages.shown, mv, mc;
     if (what >= 2) census(what == 2 ? "before a good is given" : "before a good is used");
@@ -328,14 +402,34 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
     /* page 2 only while Goods is open: shut, and page 1 is back (after a
      * few quiet frames, so whatever was done with a good is finished) */
     static int quiet;
-    if (pages.shown && in_game && (battle || goods_shut())) {   /* (not in game: the pages are read again on loading) */
+    if (sc_win >= 0 && !win_open(sc_win)) sc_win = -1;   /* a script's list closed */
+    int sc_open = sc_win >= 0;
+    if (pages.shown && in_game && (battle || (goods_shut() && !sc_open))) {   /* (not in game: the pages are read again on loading) */
         if (++quiet >= 4) { flip(); quiet = 0; stale = 0; }
     } else quiet = 0;
     if (!win_open(WIN_GOODS)) {
         stale = 0;
-        if (note_frames > 0 && !strncmp(note, "Goods page", 10)) note_frames = 0;   /* (Goods shut: which page no longer matters) */
+        if (note_frames > 0 && !sc_open && !strncmp(note, "Goods page", 10)) note_frames = 0;   /* (Goods shut: which page no longer matters) */
     }
     if (!in_game || battle || cur_slot < 1) return pad;
+    {   /* room on page 1 again: goods come back from page 2, once no window
+         * at all has been open for a moment (nothing being said or chosen) */
+        static int calm;
+        if (pages.shown || redraw || empty_page || w16(WR_WINDOW_HEAD) != 0xFFFF) calm = 0;
+        else if (++calm >= 20) {
+            calm = 0;
+            int first, whose, n = ei_bag_backfill(g_wram, &pages, &first, &whose);
+            if (n) {
+                char it[32], t[64];
+                ei_name(g_rom, first, it, sizeof it);
+                if (n == 1) snprintf(t, sizeof t, "%s back on page 1", it);
+                else snprintf(t, sizeof t, "%d goods back on page 1", n);
+                say(t);
+                eb_log("goods: %d back from page 2 to page 1 (first: %s)", n, it);
+                census("after goods came back");
+            }
+        }
+    }
     if (stale && in_goods() && goods_state() == 2) {                 /* (a good taken out of page 2: the list again) */
         stale = 0; redraw_to = 2; redraw = 1;
         return (uint16_t)(pad & ~(P_L | P_R | P_A | P_B));
@@ -390,7 +484,7 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
 
 int inv_has_overlay(void)
 {
-    return note_frames > 0 || (cur_slot >= 1 && in_goods());
+    return note_frames > 0 || (cur_slot >= 1 && (in_goods() || sc_listening()));
 }
 
 /* the goods window, emptied: its border and title as the game drew them,
@@ -429,16 +523,17 @@ static void draw_empty(uint16_t *buf, int width)
 
 void inv_draw(uint16_t *buf, int width)
 {
-    int show = cur_slot >= 1 && in_goods();
+    int pause = cur_slot >= 1 && in_goods(), script = !pause && cur_slot >= 1 && sc_listening();
+    int show = pause || script;
     if (!show && note_frames <= 0) return;
-    if (show && empty_page) draw_empty(buf, width);
+    if (pause && empty_page) draw_empty(buf, width);
     char t[64];
     if (note_frames > 0) snprintf(t, sizeof t, "%s", note);
     else snprintf(t, sizeof t, "Page %d of 2   L/R", empty_page ? empty_page : pages.shown + 1);
     /* on the goods window's top edge, at its right (its title, the
      * character's name, is at the left) */
     int tw = (int)strlen(t) * 6 + 6, x = 248 - tw, y = 4;
-    uint16_t ent = w16(WR_OPEN_WINDOWS + WIN_GOODS * 2);
+    uint16_t ent = w16(WR_OPEN_WINDOWS + (uint32_t)(script ? sc_win : WIN_GOODS) * 2);
     if (ent != 0xFFFF && ent < 8) {
         uint32_t st = WR_WINDOW_STATS + (uint32_t)ent * WIN_STATS_SIZE;
         int wx = w16(st + 6), wy = w16(st + 8), ww = w16(st + 10);

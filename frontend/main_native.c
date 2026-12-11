@@ -160,6 +160,7 @@ static int save_here(void);
 static void save_on_leave(const char *why);
 static void text_options(int in_game);
 static void rumble_frame(void);
+static void rumble_now(void);
 static void rumble_stop_check(int now);
 static int current_slot(void);
 static int play_time_text(int slot, char *out, size_t cap);
@@ -324,6 +325,14 @@ static int menu_combo(uint16_t snes)
     if (raw & EB_PBIT(EB_PB_RSTICK)) return 1;
     return 0;
 }
+/* Online (preview) straight away: the left stick button on any controller,
+ * unless it was given a game button in Controls */
+static int online_combo(void)
+{
+    for (int k = 0; k < 8; k++) if ((uint32_t)g_settings.bind[k] & EB_PBIT(EB_PB_LSTICK)) return 0;
+    return (all_pads_raw() & EB_PBIT(EB_PB_LSTICK)) != 0;
+}
+static int menu_at_online;            /* the next Enhanced Options opens at Online (preview) */
 
 static void audio_frame(void);
 static void present(const uint16_t *px, int width);
@@ -361,7 +370,9 @@ static void menu_begin(int kind)
         refresh_game_info();
         eb_menu_set_can_save(can_save_here(), current_slot());
         eb_menu_show_game_info(in_game);
-        eb_menu_open();
+        if (menu_at_online && in_game) { eb_log("menu: opened at Online (preview): left stick button"); eb_menu_open_online(); }
+        else eb_menu_open();
+        menu_at_online = 0;
     }
     else if (kind == MENU_NEWGAME) { eb_log("new game: asking about the randomizer"); eb_menu_open_newgame(); }
     else if (kind == MENU_GEAR) { eb_log("new game+: asking about gear and money"); eb_menu_open_gear_question(); }
@@ -401,10 +412,13 @@ static void menu_step(int close)
         }
         raw_prev = raw;
     }
+    int rumble_was = g_settings.rumble;
     if (eb_menu_update(combo ? 0 : pad, close) & EB_MENU_SAVE) {
         if (eb_settings_save(EB_SETTINGS_FILE) == 0) eb_log("menu: setting saved");
         else eb_log("menu: ERROR could not write %s", EB_SETTINGS_FILE);
     }
+    if (g_settings.rumble && !rumble_was) rumble_now();   /* switched on: a shake to show which controllers can */
+    rumble_stop_check(0);
     {   /* picture size changed: show it now, behind the menu */
         int m = g_settings.picture_size == EB_SIZE_WIDE ? EB_WIDE_MARGIN : 0;
         if (m != g_wide_margin) {
@@ -1388,8 +1402,13 @@ extern int OSDynLoad_FindExport(void *module, int is_data, const char *name, voi
 static int32_t (*vpad_motor)(int chan, const uint8_t *pattern, uint8_t length);
 static void (*wpad_motor)(int chan, int on);                 /* Wii U Pro Controller, Wii Remote */
 static int32_t (*wpad_probe)(int chan, uint32_t *ext);
+static void (*wpad_enable_motor)(int on);                     /* the controllers' motors, all at once */
+static int (*wpad_motor_enabled)(void);
 static Uint32 wpad_off_at;                                    /* when to stop the controllers' motors (ms) */
 #endif
+/* every controller that can shake: the GamePad, Pro Controllers and Wii
+ * Remotes (also with a Nunchuk or Classic Controller plugged in: the
+ * Remote has the motor), and on a computer any controller SDL can shake */
 static void rumble_now(void)
 {
     if (!g_settings.rumble) return;
@@ -1404,19 +1423,33 @@ static void rumble_now(void)
         if (OSDynLoad_Acquire && OSDynLoad_FindExport && OSDynLoad_Acquire("padscore.rpl", &m) == 0 && m) {
             OSDynLoad_FindExport(m, 0, "WPADControlMotor", (void **)&wpad_motor);
             OSDynLoad_FindExport(m, 0, "WPADProbe", (void **)&wpad_probe);
+            OSDynLoad_FindExport(m, 0, "WPADEnableMotor", (void **)&wpad_enable_motor);
+            OSDynLoad_FindExport(m, 0, "WPADIsMotorEnabled", (void **)&wpad_motor_enabled);
         }
-        eb_log("rumble: GamePad motor %s, controllers %s", vpad_motor ? "ready" : "not found",
-               wpad_motor && wpad_probe ? "ready" : "not found");
+        /* the controllers' motors are switched off as a whole until a game
+         * switches them on: without this only the GamePad ever shook */
+        int was = wpad_motor_enabled ? wpad_motor_enabled() : -1;
+        if (wpad_enable_motor) wpad_enable_motor(1);
+        eb_log("rumble: GamePad motor %s, controllers %s (their motors were %s, now %s)", vpad_motor ? "ready" : "not found",
+               wpad_motor && wpad_probe ? "ready" : "not found", was < 0 ? "unknown" : was ? "on" : "off",
+               wpad_motor_enabled ? (wpad_motor_enabled() ? "on" : "off") : "unknown");
     }
     if (vpad_motor) {
         static const uint8_t pattern[15] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xF0 };   /* 36/120 s */
         vpad_motor(0, pattern, 36);
     }
-    if (wpad_motor && wpad_probe) {                  /* Pro Controllers and Wii Remotes (with a Nunchuk or Classic Controller) */
+    if (wpad_motor) {
+        static int said;
+        char seen[64] = "";
+        int k = 0;
         for (int ch = 0; ch < 4; ch++) {
-            uint32_t ext;
-            if (wpad_probe(ch, &ext) == 0) wpad_motor(ch, 1);
+            uint32_t ext = 0;
+            int32_t r = wpad_probe ? wpad_probe(ch, &ext) : 0;
+            if (r == -1) continue;                   /* (WPAD_ERROR_NO_CONTROLLER) */
+            wpad_motor(ch, 1);                       /* (also when busy: the command waits its turn) */
+            if (k < (int)sizeof seen - 16) k += snprintf(seen + k, sizeof seen - (size_t)k, " %d:%d/%u", ch + 1, (int)r, (unsigned)ext);
         }
+        if (said < 3) { said++; eb_log("rumble: controllers shaken (channel:answer/kind):%s", k ? seen : " none connected"); }
         wpad_off_at = SDL_GetTicks() + 300;
         if (!wpad_off_at) wpad_off_at = 1;
     }
@@ -1860,6 +1893,12 @@ void hw_frame_hook(void)
     int combo = menu_combo(pad);
     if (combo && !combo_prev && !live_menu) want_menu = 1;
     combo_prev = combo;
+    {
+        static int ocombo_prev;
+        int oc = online_combo();
+        if (oc && !ocombo_prev && !live_menu && !want_menu && in_game) { want_menu = 1; menu_at_online = 1; }
+        ocombo_prev = oc;
+    }
     if (live_menu) {
         /* online, the menu sits over the running game: the world (and
          * everyone in it) goes on, the party just stands */

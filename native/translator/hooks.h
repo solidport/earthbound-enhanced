@@ -37,6 +37,17 @@ enum {
     EB_HOOK_GOODS_ROOM_ANSWER,
     EB_HOOK_GOODS_GIVE,
     EB_HOOK_GOODS_USE,
+    /* page 2 in a script's choice of goods (a shop's Sell, Escargo Express,
+     * giving something to someone): CC_1A_05's JSR INVENTORY_GET_ITEM_NAME
+     * (A: the character, X: the window); SELECTION_MENU's check for A or L
+     * (L or R turn the page: B is pressed instead and cancelling allowed, so
+     * the menu returns 0); and the STA after CC_1A_TREE's JSR SELECTION_MENU
+     * for 1A 04 and 1A 08 (cancel not allowed) and 1A 09 (allowed), A: the
+     * choice. There the list is drawn again and chosen from again as needed */
+    EB_HOOK_SCRIPT_GOODS_SHOWN,
+    EB_HOOK_SELECT_PAD,
+    EB_HOOK_SCRIPT_SELECTED0,
+    EB_HOOK_SCRIPT_SELECTED1,
     EB_HOOK_COUNT
 };
 

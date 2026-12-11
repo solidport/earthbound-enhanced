@@ -619,7 +619,9 @@ static void filter_main(void)
     page_t *p = &pages[P_MAIN];
     int n = 0;
     for (int i = 0; i < main_all.n; i++) {
-        if (!game_info_shown && main_all.items[i].kind == K_PAGE && main_all.items[i].target == P_GAMEINFO) continue;
+        /* the game's own pages (the save, the camera, online play): only while playing */
+        if (!game_info_shown && main_all.items[i].kind == K_PAGE
+            && (main_all.items[i].target == P_GAMEINFO || main_all.items[i].target == P_VIEW3D || main_all.items[i].target == P_ONLINE)) continue;
         p->items[n++] = main_all.items[i];
     }
     p->n = n;
@@ -638,7 +640,7 @@ static void build_pages(void)
         { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "How loud the music and sound effects are." },
         { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what, the left stick, and rumble." },
         { K_PAGE, "Game Session", 0, 0, 0, P_GAMEINFO, "The save you are playing: slot, play time, game mode and randomizer." },
-        { K_PAGE, "Online (preview)", 0, 0, 0, P_ONLINE, "Play alongside friends, near or far: host a game, join one, chat and trade." },
+        { K_PAGE, "Online (preview)", 0, 0, 0, P_ONLINE, "Play alongside friends: host, join, chat and trade. The left stick button opens this." },
         { K_PAGE, updates_label, 0, 0, 0, P_UPDATES, "Check for and install new versions." },
         { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Text speed, the FPS counter, log files, and About." },
         { K_ACTION, restart_label, 0, 0, 0, A_RESTART, "Back to the title screen. With an update installed, the app restarts to use it." },
@@ -867,8 +869,10 @@ static void build_pages(void)
         { K_TEXT, info_line, 0, 0, 0, 0, "" },
         { K_TEXT, "Open this menu any time with the right", 0, 0, 0, 0, "" },
         { K_TEXT, "stick button, or - and + together.", 0, 0, 0, 0, "" },
+        { K_TEXT, "In a game, the left stick button opens", 0, 0, 0, 0, "" },
+        { K_TEXT, "Online (preview) straight away.", 0, 0, 0, 0, "" },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 7 };
+    }, 9 };
 }
 
 int eb_menu_init(const uint8_t *rom, size_t size)
@@ -924,6 +928,15 @@ void eb_menu_open(void)
     on_scanning = 0;                /* the frontend stops looking for games when the menu closes */
     filter_main();
     go_page(P_MAIN);
+}
+
+void eb_menu_open_online(void)
+{
+    eb_menu_open();
+    if (!game_info_shown) return;                  /* (online play: only in a game) */
+    filter_online();
+    cursor[P_ONLINE] = 0;
+    go_page(P_ONLINE);
 }
 
 static void open_modal(int pg)

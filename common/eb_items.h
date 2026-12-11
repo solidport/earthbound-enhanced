@@ -20,7 +20,10 @@
 void ei_name(const uint8_t *rom, int id, char *out, int cap);
 int  ei_key(const uint8_t *rom, int id);        /* story and key items: never traded */
 int  ei_tradeable(const uint8_t *rom, int id);  /* not key, not one that changes over time (eggs) */
-int  ei_rare(const uint8_t *rom, int id);       /* tradeable, sold in no shop, and worth a shout */
+#define EI_RARE_COST 1000
+int  ei_rare(const uint8_t *rom, int id);       /* tradeable, and sold in no shop or worth EI_RARE_COST or more: worth a shout */
+int  ei_sold(const uint8_t *rom, int id);       /* some shop sells it */
+int  ei_cost(const uint8_t *rom, int id);       /* its price in shops ($) */
 
 /* the party in RAM: characters 1..4 in party order */
 int  ei_party(const uint8_t *wram, int chars[4]);
@@ -84,10 +87,16 @@ int  ei_bag_room(const uint8_t *rom, const uint8_t *wram, const ei_pages_t *pg, 
  * for it, the last good that can go moves from page 1 to the bag. Returns
  * that good (and *moved: whose), 0 if nothing moved */
 int  ei_bag_make_room(const uint8_t *rom, uint8_t *wram, ei_pages_t *pg, int ch, int *moved);
+/* room on page 1 again (a good used, sold, given away): goods come back
+ * from the bag, oldest first, into each one's free slots. Returns how many
+ * (and the first one, and whose) */
+int  ei_bag_backfill(uint8_t *wram, ei_pages_t *pg, int *first, int *first_ch);
 /* the game's code asks (hooks): what 0 the room check is about to ask
  * (a: the character), 1 its answer (a; returns the answer), 2 a good about
  * to be given (a: the character, x: the good), 3 a good about to be used
  * (a: the character, x: its slot, 1-based; returns the slot to use). The
- * moved good and its owner for a note, else 0 */
+ * moved good and its owner for a note, else 0. A script's choice of goods
+ * (4 shown, 5 a button, 6 chosen, 7 which list) is the frontend's: here
+ * nothing changes (5 and 7: 0, else a) */
 int  ei_bag_hook(const uint8_t *rom, uint8_t *wram, ei_pages_t *pg, int what, int a, int x, int *moved, int *moved_ch);
 #endif

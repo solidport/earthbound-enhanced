@@ -33,6 +33,13 @@ extern int g_wide_battle;
 #define ENT_DIRECTION   0x2AF6
 #define ENT_SPRITE_IDS  0x2CD6
 #define ENT_MAX         30
+#define ENT_TICK_HIGH   0x10B6                     /* ENTITY_TICK_CALLBACK_HIGH: bit 15 no ticks, bit 14 no moves */
+#define ENT_NEXT        0x0A9E                     /* ENTITY_NEXT_ENTITY_TABLE (offsets, negative: the end) */
+#define ENT_FIRST       0x0A50                     /* FIRST_ENTITY */
+#define WR_WINDOW_HEAD  0x88E0                     /* WINDOW_HEAD: 0xFFFF no window open */
+#define WR_OPEN_WINDOWS 0x88E4                     /* OPEN_WINDOW_TABLE */
+#define WIN_TEXT        0x01
+#define FROZEN          0xC000
 #define MAX_PLAYERS_HOSTED 16
 
 static inline uint16_t wram16(uint32_t a) { return (uint16_t)(g_wram[a] | g_wram[a + 1] << 8); }
@@ -736,7 +743,7 @@ static void trade_lines(void)
     eb_menu_trade_info(status, offer, with_p, tr_nwith_ids, item_p, tr_nitem_ids, money_p, tr_nmoney_vals);
 }
 
-/* ---- rare finds: goods sold in no shop, said to everyone --------------------
+/* ---- rare finds: goods sold in no shop or worth $1000 and more, said to everyone
  * Counted across the party, storage and deliveries, so moving things about
  * isn't a find; a count must go past the most there has been lately. */
 static uint16_t rare_high[256];
@@ -754,10 +761,17 @@ static void rare_tick(void)
         rare_ready = 1; rare_resync = 0;
         return;
     }
+    /* money just paid: what came with it was bought, not found (a shop's
+     * goods; one sold nowhere is still a find) */
+    static uint32_t money_was, paid_at;
+    uint32_t money = ei_money(g_wram);
+    if (money < money_was) paid_at = frames | 1;
+    money_was = money;
+    int bought = paid_at && frames - paid_at < 180;
     int found[8], nf = 0, more = 0;
     for (int id = 1; id < 256; id++) {
         if (c[id] > rare_high[id]) {
-            if (ei_rare(g_rom, id)) { if (nf < 8) found[nf++] = id; else more++; }
+            if (ei_rare(g_rom, id) && !(bought && ei_sold(g_rom, id))) { if (nf < 8) found[nf++] = id; else more++; }
             rare_high[id] = c[id];
             rare_low_since[id] = 0;
         } else if (c[id] < rare_high[id]) {                 /* used up, sold, given: forget after ten seconds */
@@ -781,6 +795,63 @@ static void rare_tick(void)
         snprintf(t, sizeof t, cheers[(frames / 7 + (unsigned)found[i]) % (sizeof cheers / sizeof cheers[0])], who, what);
         np_note(np, t);
     }
+}
+
+/* ---- what happens to the party, said to everyone ------------------------------
+ * Someone knocked out, the whole party down (game over), a level that ends
+ * in 0 (and 99), a friend joining. Watched from the party's own numbers;
+ * nothing for a while after joining or loading (that's not news). */
+static int ev_ready, ev_since;
+static uint8_t ev_down[5], ev_level[5], ev_in[5], ev_over;
+#define CH_SIZE      0x5F
+#define CH_LEVEL     5
+#define CH_STATUS    14                            /* afflictions[0]: 1 knocked out */
+#define SAY_ALL(...) do { char t_[NP_CHAT_MAX + 1]; snprintf(t_, sizeof t_, __VA_ARGS__); np_note(np, t_); } while (0)
+static void events_tick(void)
+{
+    int st = np_state(np);
+    if ((st != NP_HOSTING && st != NP_CONNECTED) || !in_game_now) { ev_ready = 0; ev_since = 0; return; }
+    int chars[4], n = ei_party(g_wram, chars);
+    uint8_t in[5] = { 0 }, down[5] = { 0 }, level[5] = { 0 };
+    int alive = 0;
+    for (int i = 0; i < n; i++) {
+        int c = chars[i];
+        const uint8_t *cs = g_wram + PARTY_CHARS + (uint32_t)(c - 1) * CH_SIZE;
+        in[c] = 1; down[c] = cs[CH_STATUS] == 1; level[c] = cs[CH_LEVEL];
+        alive += !down[c];
+    }
+    int over = n > 0 && !alive;
+    if (!ev_ready || ++ev_since < 180) {             /* (just in: how things are, no news) */
+        if (!ev_ready) ev_since = 0;
+        ev_ready = 1;
+        memcpy(ev_in, in, sizeof in); memcpy(ev_down, down, sizeof down); memcpy(ev_level, level, sizeof level);
+        ev_over = (uint8_t)over;
+        return;
+    }
+    char hero[16], who[16];
+    hero_name(hero, sizeof hero);
+    int news = 0;
+    for (int c = 1; c <= 4; c++) if (in[c] != ev_in[c] || down[c] != ev_down[c] || level[c] != ev_level[c]) news++;
+    if (news <= 3) {                                  /* (a whole new party at once: a load) */
+        if (over && !ev_over) SAY_ALL("Oh no! %s's party is down... Game over!", hero);
+        for (int c = 1; c <= 4; c++) {
+            ei_char_name(g_wram, c, who, sizeof who);
+            if (in[c] && !ev_in[c] && c != 1) SAY_ALL("%s joined %s's party! Welcome!", who, hero);
+            if (in[c] && ev_in[c] && down[c] && !ev_down[c] && !over) {
+                if (c == 1) SAY_ALL("Oh no! %s got knocked out!", who);
+                else SAY_ALL("Oh no! %s (with %s) got knocked out!", who, hero);
+            }
+            if (in[c] && ev_in[c] && level[c] > ev_level[c] && ev_level[c]) {
+                int l = level[c];
+                if (l % 10 == 0 || l == 99) {
+                    if (c == 1) SAY_ALL("%s reached level %d! Yippee!", who, l);
+                    else SAY_ALL("%s (with %s) reached level %d! Yippee!", who, hero, l);
+                }
+            }
+        }
+    }
+    memcpy(ev_in, in, sizeof in); memcpy(ev_down, down, sizeof down); memcpy(ev_level, level, sizeof level);
+    ev_over = (uint8_t)over;
 }
 
 /* ---- API ---------------------------------------------------------------- */
@@ -818,6 +889,48 @@ static void tick(int in_game)
     }
 }
 
+/* ---- the world goes on under the game's own menus (online) -------------------
+ * Opening the pause menu (or the HP and money display) freezes everyone on
+ * the map until it closes. Online the world goes on, as under Enhanced
+ * Options: everyone but your own party keeps walking. Whatever was still
+ * before the menu stays still, and while someone talks (a text window) the
+ * world waits, as in the original. */
+static uint16_t ent_was[ENT_MAX];
+static int ent_known;
+static int is_party_ent(int slot)
+{
+    for (int i = 0; i < 6; i++) if (wram16(GS_PARTY_ENTS + i * 2) == slot) return 1;
+    return 0;
+}
+static void world_live(void)
+{
+    int st = np_state(np);
+    if ((st != NP_HOSTING && st != NP_CONNECTED) || !in_game_now || g_wide_battle) { ent_known = 0; return; }
+    int lead = wram16(GS_PARTY_ENTS);
+    if (lead < 0 || lead >= ENT_MAX) { ent_known = 0; return; }
+    int lead_frozen = (wram16(ENT_TICK_HIGH + lead * 2) & FROZEN) != 0;
+    if (wram16(WR_WINDOW_HEAD) == 0xFFFF) {           /* no window: how everyone is now */
+        if (!lead_frozen) {
+            for (int s = 0; s < ENT_MAX; s++) ent_was[s] = wram16(ENT_TICK_HIGH + s * 2) & FROZEN;
+            ent_known = 1;
+        }
+        return;
+    }
+    /* a menu: windows open, the party frozen, no one talking */
+    if (!ent_known || !lead_frozen) return;
+    int talking = wram16(WR_OPEN_WINDOWS + WIN_TEXT * 2) != 0xFFFF;
+    int x = (int16_t)wram16(ENT_FIRST), guard = 0;
+    while (x >= 0 && x < ENT_MAX * 2 && guard++ < ENT_MAX) {
+        int s = x / 2;
+        if (!is_party_ent(s)) {
+            uint32_t a = ENT_TICK_HIGH + (uint32_t)x;
+            uint16_t v = wram16(a), want = talking ? (uint16_t)(v | FROZEN) : (uint16_t)((v & ~FROZEN) | ent_was[s]);
+            if (want != v) { g_wram[a] = (uint8_t)want; g_wram[a + 1] = (uint8_t)(want >> 8); }
+        }
+        x = (int16_t)wram16(ENT_NEXT + (uint32_t)x);
+    }
+}
+
 void online_frame(int in_game)
 {
     frames++;
@@ -842,6 +955,7 @@ void online_frame(int in_game)
         np_set_presence(np, &hidden);
     }
     update_remotes();
+    world_live();
 #ifdef EB_ONLINE_TEST
     {   /* development: EB_TEST_GIVE="frame:item" puts an item in the party then (a find) */
         const char *g = getenv("EB_TEST_GIVE");
@@ -850,6 +964,7 @@ void online_frame(int in_game)
     }
 #endif
     rare_tick();
+    events_tick();
     if (eb_menu_active()) { menu_lines(); trade_lines(); }   /* the menu open over the running game */
 }
 
