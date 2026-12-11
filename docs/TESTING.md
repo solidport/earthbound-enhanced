@@ -145,6 +145,8 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] Menu > Goods, L: page 2 shows only its own goods (nothing equipped,
       no key items, no teddy bears); R or L again: page 1 as it was.
 - [ ] With page 2 showing, back out of Goods: open Goods again: page 1.
+- [ ] Someone with nothing on page 2: L/R shows the same Goods window,
+      empty ("Goods page 2"); L/R again: page 1; B leaves Goods (0.9.6).
 - [ ] Page 2: Use a cookie: it is eaten (if page 1 was full, the note says
       what went to page 2 in its place). Give and Drop work.
 - [ ] Page 2: Use a weapon or armour: "can be equipped" and it is now on
@@ -161,6 +163,20 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       choice: the choice comes back (on the first member).
 - [ ] 3D view, menu open: people behind the menu windows look like
       themselves (no letters on them) (0.9.4).
+- [ ] Third person, walking along a road with trees beside it (Twoson,
+      by the river): the trees, signs and people beside the road stay as
+      you pass them; only things right between the camera and Ness are
+      left out (0.9.6).
+
+## Testing in the Cemu emulator (development)
+Cemu 2.6 in portable mode (a `portable` folder beside Cemu.exe): the app
+from the Wii U ZIP, `modules/engine.elf`, the ROM and saves go in
+`portable/sdcard/wiiu/apps/earthbound-enhanced/`; File > Load the .wuhb.
+Branches named `cemu-test*` publish their Wii U build as a draft release
+("test-build") to try before a release. The game's log also appears in
+Cemu's `log.txt` (Debug > Logging: OSConsole). Cemu runs the game slower
+than the console (about 20-30 fps), and its picture sometimes lags a
+frame behind, so judge sprites over several frames.
 - (development) `test_items` checks the bag (showing, taking out, making
   room, old files) with every good counted; `test_goods` (with `EB_ROM`)
   saving, copying and erasing. Development builds log "dev: goods census"

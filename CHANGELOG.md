@@ -4,6 +4,22 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.6] - 2026-12-11
+### Fixed
+- **An empty page 2 of goods.** Turning to someone's page 2 with nothing
+  on it closed Goods and played the menu sound over and over. It now shows
+  in the same Goods window, empty; L or R turns back, B leaves.
+- **3D third person: trees, signs and people no longer vanish as you walk
+  past them.** Only what is between the camera and Ness, in front of him,
+  is left out; whatever is beside the road stays.
+
+### Changed
+- The game now also runs in the Cemu emulator (the engine's own stack is
+  set up in a way Cemu has too). Launcher 11: code copied into place is
+  checked before it is copied another way, so in Cemu the game runs at
+  full speed; the console works as before with either launcher.
+- The log says when the 3D view finds another map or other water.
+
 ## [0.9.5] - 2026-12-11
 ### Changed
 - **Page 2 of goods is now a bag.** Page 1 is what everyone carries:
