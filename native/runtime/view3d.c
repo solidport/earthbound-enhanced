@@ -530,17 +530,19 @@ static int bare_floor(int tx, int ty)
     return 1;
 }
 /* the open floor nearest a painted figure in its column (the floor's
- * pattern goes by column): its row, or -1 */
+ * pattern goes by column): its row, or -1. The room's own floor: past the
+ * front row of the crowd is the dark outside the room, which is no floor
+ * (taken for one, the ground under the front figures showed black) */
+static int open_floor(int tx, int y)
+{
+    if (coll_solid(tx, y) || figure_tile(tx, y)) return 0;
+    if (w_indoors && !inroom_tile(tx, y)) return 0;
+    return !tile_blank(tile_pixels(tx, y));
+}
 static int figure_floor(int tx, int ty)
 {
-    for (int d = 1; d <= 8; d++) {
-        int y = ty + d;
-        if (!coll_solid(tx, y) && !figure_tile(tx, y)) return y;
-    }
-    for (int d = 1; d <= 8; d++) {
-        int y = ty - d;
-        if (!coll_solid(tx, y) && !figure_tile(tx, y)) return y;
-    }
+    for (int d = 1; d <= 8; d++) if (open_floor(tx, ty + d)) return ty + d;
+    for (int d = 1; d <= 8; d++) if (open_floor(tx, ty - d)) return ty - d;
     return -1;
 }
 

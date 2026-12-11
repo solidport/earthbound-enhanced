@@ -29,6 +29,40 @@ int main(void)
     w[EI_PARTY] = 1; w[EI_PARTY + 1] = 2; w[EI_PARTY + 2] = 7;            /* 7: someone travelling with them */
     int chars[4];
     CHECK(ei_party(w, chars) == 2 && chars[0] == 1 && chars[1] == 2);
+    {   /* who's travelling with them, and what everyone hears when someone joins */
+        uint8_t mem[EI_MEMBERS];
+        ei_members(w, mem);
+        CHECK(mem[1] && mem[2] && mem[7] && !mem[3] && !mem[0]);
+        char t[96], lead[16];
+        CHECK(ei_leader_name(w, lead, sizeof lead) && !strcmp(lead, "Ness"));
+        CHECK(!ei_join_line(w, 1, 0, t, sizeof t));                      /* Ness himself: no news */
+        CHECK(ei_join_line(w, 2, 0, t, sizeof t) && strstr(t, "Paula") && strstr(t, "Ness"));
+        /* the dog goes by the name the player gave him */
+        const char *dog = "Bingo";
+        for (int i = 0; dog[i]; i++) w[EI_GS + 36 + i] = (uint8_t)(dog[i] + 0x30);
+        CHECK(ei_join_line(w, 7, 0, t, sizeof t) && strstr(t, "Bingo") && strstr(t, "Ness"));
+        CHECK(ei_join_line(w, 7, 1, t, sizeof t) && strstr(t, "Bingo"));
+        memset(w + EI_GS + 36, 0, 6);
+        CHECK(ei_join_line(w, 7, 0, t, sizeof t) && strstr(t, "King"));
+        CHECK(ei_join_line(w, 13, 0, t, sizeof t) && strstr(t, "Flying Man"));
+        CHECK(!ei_join_line(w, 18, 0, t, sizeof t) && !ei_join_line(w, 0, 0, t, sizeof t));
+        /* every line, with the longest names (5 letters; the dog 6), fits a chat line (80) */
+        put_char(1, "Nesss", ness, ness_eq); put_char(2, "Paula", paula, paula_eq);
+        put_char(3, "Jeffy", jeff, none); put_char(4, "Poooo", jeff, none);
+        for (int i = 0; i < 6; i++) w[EI_GS + 36 + i] = (uint8_t)('W' + 0x30);
+        for (int m = 2; m <= 17; m++)
+            for (unsigned p = 0; p < 2; p++) {
+                int ok = ei_join_line(w, m, p, t, sizeof t);
+                CHECK(ok);
+                if (ok) CHECK(strlen(t) <= 80 && strstr(t, "Nesss") && !strchr(t, '%'));
+            }
+        /* while Ness is away, whoever leads */
+        w[EI_PARTY] = 3; w[EI_PARTY + 1] = 8; w[EI_PARTY + 2] = 0;
+        CHECK(ei_join_line(w, 8, 0, t, sizeof t) && strstr(t, "Tony") && strstr(t, "Jeffy"));
+        memset(w + EI_GS + 36, 0, 6);
+        put_char(1, "Ness", ness, ness_eq); put_char(3, "Jeff", jeff, none); memset(w + EI_PARTY_CHARS + 3 * EI_CHAR_SIZE, 0, 5);
+        w[EI_PARTY] = 1; w[EI_PARTY + 1] = 2; w[EI_PARTY + 2] = 7;
+    }
     int ch, slot;
     CHECK(ei_find(w, 17, &ch, &slot) && ch == 1 && slot == 0);             /* not the equipped one in slot 3 */
     CHECK(ei_free_slots(w) == 10);

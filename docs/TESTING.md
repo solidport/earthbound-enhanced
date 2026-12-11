@@ -181,8 +181,15 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       rows of them one behind another (no towers, no blocks); the floor
       shows between and under them; walking up to them, Ness still can't
       pass, and the camera isn't stopped by them.
-- [ ] Same hall with the original view and the tilted overhead view:
-      unchanged.
+- [ ] Same hall, third person, starting from the spot inside the crowd
+      (walk about near its front row): no black patches on the floor near
+      the camera.
+- [ ] Same hall with the original view: unchanged.
+- [ ] Online, hosting: someone joins the party (a Teddy bear or Super plush
+      bear bought at a department store does): the chat cheers with a line
+      for them, naming Ness. Loading a save with a full party says nothing.
+- [ ] The Online page while hosting shows the internet address again
+      (nothing about it changing).
 - [ ] Elsewhere in 3D (a town, a cliff, a building inside): walls, trees
       and rivers look as before.
 

@@ -104,6 +104,82 @@ int ei_char_name(const uint8_t *w, int ch, char *out, int cap)
     return n;
 }
 
+void ei_members(const uint8_t *w, uint8_t in[EI_MEMBERS])
+{
+    for (int m = 0; m < EI_MEMBERS; m++) in[m] = 0;
+    for (int i = 0; i < 6; i++) {
+        int m = w[EI_PARTY + i];
+        if (m >= 1 && m < EI_MEMBERS) in[m] = 1;
+    }
+}
+
+int ei_leader_name(const uint8_t *w, char *out, int cap)
+{
+    for (int i = 0; i < 6; i++) {
+        int m = w[EI_PARTY + i];
+        if (m >= 1 && m <= 4 && ei_char_name(w, m, out, cap) > 0) return 1;
+    }
+    return ei_char_name(w, 1, out, cap);
+}
+
+/* the dog's name (the player picks it; King unless changed) */
+static void pet_name(const uint8_t *w, char *out, int cap)
+{
+    int n = 0;
+    for (int i = 0; i < 6 && n < cap - 1; i++) {
+        uint8_t c = w[EI_GS + 36 + i];
+        if (!c) break;
+        out[n++] = c >= 0x50 && c < 0xB0 ? (char)(c - 0x30) : '?';
+    }
+    out[n] = 0;
+    if (!n) snprintf(out, (size_t)cap, "King");
+}
+
+int ei_join_line(const uint8_t *w, int m, unsigned pick, char *out, int cap)
+{
+    /* the four and the dog (their names are the player's own): who joined,
+     * then the leader; everyone else: the leader only */
+    static const char *const lines[EI_MEMBERS][2] = {
+        [2]  = { "%s joined %s's party! PSI power, team up!",
+                 "Ding dong! %s teamed up with %s! Look out, bad guys!" },
+        [3]  = { "%s joined %s's party! Bring on the gadgets! Beep boop!",
+                 "%s tagged along with %s! Glasses on, wrench ready!" },
+        [4]  = { "%s, prince of Dalaam, joined %s's party! How regal!",
+                 "%s joined %s's party! Mu training: complete!" },
+        [5]  = { "Pokey tagged along with %s! ...Is that a good idea?",
+                 "Pokey joined %s's party! He'll hide behind everyone. Probably." },
+        [6]  = { "Picky joined %s's party! Little guy, big heart!",
+                 "Picky's tagging along with %s! Stay close, Picky!" },
+        [7]  = { "%s the dog joined %s's party! Woof woof!",
+                 "Arf! %s trots along with %s! Good doggy!" },
+        [8]  = { "Tony joined %s's party! Best pals forever!",
+                 "Tony's here to help %s! What a true friend!" },
+        [9]  = { "Bubble Monkey joined %s's party! Pop! Chew chew!",
+                 "A Bubble Monkey swung into %s's party! Ooh ooh!" },
+        [10] = { "Dungeon Man joined %s's party! He IS the dungeon!",
+                 "Dungeon Man stomped into %s's party! Rumble rumble!" },
+        [11] = { "A Flying Man joined %s's party! Courage takes flight!",
+                 "Swoosh! A Flying Man swooped in to help %s!" },
+        [16] = { "A Teddy bear joined %s's party! Fluffy AND brave!",
+                 "%s got a Teddy bear buddy! It'll take hits for the team!" },
+        [17] = { "A Super plush bear joined %s's party! Extra fluffy!",
+                 "Squeak! A Super plush bear is guarding %s!" },
+    };
+    if (m < 2 || m >= EI_MEMBERS) return 0;
+    int k = m >= 11 && m <= 15 ? 11 : m;              /* the five Flying Men */
+    if (!lines[k][0]) return 0;
+    char who[16], lead[16];
+    if (m <= 4) ei_char_name(w, m, who, sizeof who);
+    else if (m == 7) pet_name(w, who, sizeof who);
+    else who[0] = 0;
+    if (m <= 4 && !who[0]) return 0;
+    ei_leader_name(w, lead, sizeof lead);
+    if (!lead[0]) snprintf(lead, sizeof lead, "Ness");
+    if (m <= 4 || m == 7) snprintf(out, (size_t)cap, lines[k][pick & 1], who, lead);
+    else snprintf(out, (size_t)cap, lines[k][pick & 1], lead);
+    return 1;
+}
+
 int ei_equipped(const uint8_t *w, int ch, int slot)
 {
     const uint8_t *e = ch_c(w, ch) + EI_EQUIP;

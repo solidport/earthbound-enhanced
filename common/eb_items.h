@@ -28,6 +28,17 @@ int  ei_cost(const uint8_t *rom, int id);       /* its price in shops ($) */
 /* the party in RAM: characters 1..4 in party order */
 int  ei_party(const uint8_t *wram, int chars[4]);
 int  ei_char_name(const uint8_t *wram, int ch, char *out, int cap);
+/* everyone in the party, travellers too (party_members: 1-4 the four, 5-17
+ * Pokey, Picky, King, Tony, Bubble Monkey, Dungeon Man, the Flying Men,
+ * the bears): in[m] = 1 for each member m */
+#define EI_MEMBERS 18
+void ei_members(const uint8_t *wram, uint8_t in[EI_MEMBERS]);
+/* the party leader's name: the first of the four in the party (Ness, or
+ * whoever leads while he's away) */
+int  ei_leader_name(const uint8_t *wram, char *out, int cap);
+/* what everyone online hears when member m joins (pick: any number, to
+ * vary it): 1 and the line, or 0 for no one to cheer (Ness, or unknown) */
+int  ei_join_line(const uint8_t *wram, int m, unsigned pick, char *out, int cap);
 int  ei_equipped(const uint8_t *wram, int ch, int slot);           /* slot 0..13 */
 /* an unequipped one of this item among the party: 1 and its place, or 0 */
 int  ei_find(const uint8_t *wram, int id, int *ch, int *slot);

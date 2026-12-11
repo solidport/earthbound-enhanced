@@ -887,11 +887,12 @@ static void rare_tick(void)
 
 /* ---- what happens to the party, in the chat ------------------------------------
  * Said to everyone: a game over (the whole party down), a level that ends
- * in 0 (and 99), a friend joining. Whispered to you alone: someone in your
+ * in 0 (and 99), a friend joining (the four, and everyone who travels with
+ * them: Pokey, King, the Flying Men...). Whispered to you alone: someone in your
  * party knocked out. Watched from the party's own numbers; nothing for a
  * while after joining or loading (that's not news). */
 static int ev_ready, ev_since;
-static uint8_t ev_down[5], ev_level[5], ev_in[5], ev_over;
+static uint8_t ev_down[5], ev_level[5], ev_in[5], ev_over, ev_mem[EI_MEMBERS];
 #define CH_SIZE      0x5F
 #define CH_LEVEL     5
 #define CH_STATUS    14                            /* afflictions[0]: 1 knocked out */
@@ -911,10 +912,13 @@ static void events_tick(void)
         alive += !down[c];
     }
     int over = n > 0 && !alive;
+    uint8_t mem[EI_MEMBERS];
+    ei_members(g_wram, mem);
     if (!ev_ready || ++ev_since < 180) {             /* (just in: how things are, no news) */
         if (!ev_ready) ev_since = 0;
         ev_ready = 1;
         memcpy(ev_in, in, sizeof in); memcpy(ev_down, down, sizeof down); memcpy(ev_level, level, sizeof level);
+        memcpy(ev_mem, mem, sizeof mem);
         ev_over = (uint8_t)over;
         return;
     }
@@ -922,6 +926,7 @@ static void events_tick(void)
     hero_name(hero, sizeof hero);
     int news = 0;
     for (int c = 1; c <= 4; c++) if (in[c] != ev_in[c] || down[c] != ev_down[c] || level[c] != ev_level[c]) news++;
+    for (int m = 5; m < EI_MEMBERS; m++) news += mem[m] != ev_mem[m];
     if (news <= 3) {                                  /* (a whole new party at once: a load) */
         unsigned pick = frames / 7;
         if (over && !ev_over) {
@@ -933,9 +938,12 @@ static void events_tick(void)
             };
             SAY_ALL(gameover[pick % 4], hero);
         }
+        for (int m = 2; m < EI_MEMBERS; m++) {           /* someone new in the party */
+            char t[NP_CHAT_MAX + 1];
+            if (mem[m] && !ev_mem[m] && ei_join_line(g_wram, m, pick + (unsigned)m, t, sizeof t)) np_note(np, t);
+        }
         for (int c = 1; c <= 4; c++) {
             ei_char_name(g_wram, c, who, sizeof who);
-            if (in[c] && !ev_in[c] && c != 1) SAY_ALL("%s joined %s's party! Welcome!", who, hero);
             if (in[c] && ev_in[c] && down[c] && !ev_down[c] && !over) {
                 static const char *const ko[] = {
                     "Psst... %s got knocked out! Maybe some Cup of Lifenoodles?",
@@ -955,6 +963,7 @@ static void events_tick(void)
         }
     }
     memcpy(ev_in, in, sizeof in); memcpy(ev_down, down, sizeof down); memcpy(ev_level, level, sizeof level);
+    memcpy(ev_mem, mem, sizeof mem);
     ev_over = (uint8_t)over;
 }
 

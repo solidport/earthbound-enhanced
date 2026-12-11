@@ -9,7 +9,14 @@ section here.
 - **3D view: the blue cultists in Happy Happy Village's hall no longer
   stand as tall towers.** That crowd is drawn into the room itself rather
   than as characters; each cultist now stands as its own flat figure where
-  it kneels, with the floor showing around and under it.
+  it kneels, with the floor showing around and under it (no dark patches
+  near the front of the crowd).
+
+### Added
+- **Online: the chat cheers for everyone who joins a party.** Paula, Jeff
+  and Poo, and everyone who tags along (Pokey, Picky, King by whatever name
+  you gave him, Tony, Bubble Monkey, Dungeon Man, each Flying Man, the
+  Teddy bears) get a line of their own, in proper EarthBound spirit.
 
 ### Removed
 - The warning when your internet address changes while you host, added in

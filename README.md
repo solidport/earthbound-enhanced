@@ -17,7 +17,8 @@ well. Fuzzy pickles! 📸
   up to **16 players** wandering the same world, over your home network or
   the internet. Name tags over every head, a chat window with an on-screen
   keyboard, **trading** goods and money, and a chat that cheers when someone
-  finds something rare, reaches a big level, or sees that game over screen.
+  finds something rare, reaches a big level, gets a new friend in the party
+  (Paula, King, a Flying Man...), or sees that game over screen.
   The world keeps going while you fiddle with your menus.
 - 🌟 **New Game+.** Beat Giygas, then do it all again with your party's
   levels and stats (and your gear and money, if you like). Enemies get
@@ -300,8 +301,10 @@ the host's internet address (the second one on their Online page, like
   - **Trade**: Online > Trade to swap goods and money with another player
     (both agree first; key items stay put). Find something rare (sold
     nowhere, or worth $1000 and more) and everyone hears about it! The chat
-    also tells everyone about a game over, a level ending in 0, and a friend
-    joining a party; when someone in your party is knocked out, it
+    also tells everyone about a game over, a level ending in 0, and everyone
+    who joins a party (Paula, Jeff and Poo, and those who tag along: Pokey,
+    Picky, King, Tony, Bubble Monkey, Dungeon Man, the Flying Men, even a
+    Teddy bear), each with a line of their own; when someone in your party is knocked out, it
     whispers that to you alone.
   - Up to 16 players. Everyone needs the same version. On your network
     nothing needs setting up (on PC, allow the game through the firewall

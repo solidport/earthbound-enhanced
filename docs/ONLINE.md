@@ -213,6 +213,12 @@ split into two parts:
   there has been lately, everyone gets a line about it. Pizza deliveries
   and junk are left out; a whole new inventory at once (loading a save) is
   not news.
+- **Party news** (0.9.10): the party list (game_state.party_members: the
+  four and the members who travel with them, 5-17) is watched like the
+  goods; someone new in it gets a line of their own (common/eb_items.c,
+  ei_join_line), naming the party's leader (Jeff in his own chapter) and
+  the dog by the name the player gave him. Several changes at once (a
+  load) aren't news.
 
 ## What 0.9.9 changes
 - **The PC game is on the internet game list too.** It has no network
