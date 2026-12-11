@@ -169,26 +169,35 @@ way for those PCs, and Android is on the list too.
   - Your party keeps levelling **past 99, up to 255**; stats stop at 255
     and HP and PP at 999, as the game shows them.
   - First playthroughs are exactly the original.
-- **Online (preview)** 🌐: play alongside friends on the same network.
-  - Enhanced Options > **Online (preview)** > **Host a game**, and your
-    friends pick it under **Join a game** (it shows up by itself).
+- **Online (preview)** 🌐: play alongside friends, on your network or over
+  the internet.
+  - Enhanced Options > **Online (preview)** > **Host a game**, give it a
+    name (or keep "Ness's game"), and your friends pick it under **Join a
+    game**: games on your network and on the internet show up by themselves.
   - Everyone plays their own save. You see each other walking around the
     map, in the original view and the 3D views, with a name tag over each
-    head (the name you gave your hero). A small log says who joined and left.
+    head (the name you gave your hero).
   - **Chat**: Online > Chat opens an on-screen keyboard in the game's style
     (D-pad and A to type, B to delete, + to send) with ready-made phrases
-    too. On PC, press T and type.
-  - Up to 4 players, same network for now (UDP port 52525; on PC, allow
-    the game through the firewall when asked). Everyone needs the same
-    version.
+    too. On PC, press T and type. A small see-through chat window at the
+    bottom left keeps the last lines. Pick a player on the Online page to
+    talk to them only.
+  - **Trade**: Online > Trade to swap goods and money with another player
+    (both agree first; key items stay put). Find something rare and
+    everyone hears about it!
+  - Up to 16 players. Everyone needs the same version. On your network
+    nothing needs setting up (on PC, allow the game through the firewall
+    when asked). To host for friends over the internet, forward UDP port
+    52525 on your router; joining needs nothing. The PC game lists network
+    games only for now.
 - If something ever goes wrong, the game shows where instead of freezing.
 - Releases: one ZIP per platform (Wii U, Windows x64 / x86 / ARM64, Linux
   x64), each with a `rom` folder for your ROM. Windows x64 and Linux x64
   include the PC game; every PC ZIP has the tools (`ebpatch`, `ebtranslate`).
 
-Being built now (M7): online co-op. 0.8.0 brings network games where you
-see each other and chat; internet games and trading money and items come
-next. Peek at [docs/ROADMAP.md](docs/ROADMAP.md) for the full
+Being built now (M7): online co-op. 0.9.0 brings internet games, a chat
+window, private lines, trading and rare-find news; shared world progress
+and boss rematches come next. Peek at [docs/ROADMAP.md](docs/ROADMAP.md) for the full
 adventure map.
 
 ## On the SD card
@@ -223,7 +232,7 @@ SD:/wiiu/apps/earthbound-enhanced/
 | M4 3D view, first pass (CPU) | 0.5.0 to 0.5.11: 3D views (Camera, experimental), GamePad 2D, free-look third and first person, turned characters |
 | M5 Wii U hardware engine: a real 3D engine on the graphics chip, sound on the sound chip, with a Hardware / CPU choice | done (0.6.0 to 0.6.8) |
 | M6 3D camera rebuilt on the hardware engine | done (0.7.0 to 0.7.4): GPU 3D at 60 fps, story scenes and battle swirls in 3D; New Game+ to x32 and levels to 255 in 0.7.4 |
-| M7 Online co-op | in progress: 0.8.0 network games, see each other, chat (preview) ([docs/ONLINE.md](docs/ONLINE.md)) |
+| M7 Online co-op | in progress: 0.9.0 internet games, up to 16 players, chat, trading (preview) ([docs/ONLINE.md](docs/ONLINE.md)) |
 | M8 WUP installer | planned |
 | M9 PC and Android | Windows x64 + Linux x64 playable; x86, ARM64 and Android on the way |
 

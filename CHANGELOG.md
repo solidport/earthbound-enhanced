@@ -4,6 +4,38 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.0] - 2026-12-11
+### Added
+- **Internet games.** Join a game now lists games on the internet as well
+  as on your network; pick one and join. Hosting lists your game on the
+  internet by itself (on Wii U and the launcher you have; the PC game lists
+  network games for now). To host for players outside your home, forward
+  UDP port 52525 on your router to your console or PC; joining needs
+  nothing.
+- **Name your game.** Host a game asks for a name first, "Ness's game" to
+  start with; change it or just send it. The Online page shows it, with
+  your address on your network and on the internet.
+- **Up to 16 players** in a game.
+- **Chat window.** While in a game, a small see-through window at the
+  bottom left keeps the last lines of chat, who joined and left, and more.
+  It shows more while you type. In battles it only shows for a few seconds
+  after something new.
+- **Talk to one player.** Pick a player on the Online page to say something
+  to them only; private lines are pink. (On a PC keyboard, "@Name" at the
+  start of a line does the same.)
+- **Trading.** Online > Trade: pick a player, goods and/or money, and send
+  the offer. They see it in the chat window and on their Trade page, and
+  can accept (giving back what they pick, or nothing) or say no. Nothing
+  changes hands until they accept, and nothing during a battle. Key items
+  and what you have on can't be traded, and nobody can end up carrying
+  more than the game allows.
+- **Rare finds.** Find something no shop sells (a rare drop, a great
+  piece of equipment...) and everyone in the game hears about it in the
+  chat window. Fuzzy pickles!
+
+### Changed
+- The Join list moves to the first game as soon as one turns up.
+
 ## [0.8.9] - 2026-12-11
 ### Fixed
 - **3D: rivers lie flat.** Rivers and lakes you can't cross (Peaceful Rest

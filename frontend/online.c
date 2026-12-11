@@ -8,9 +8,16 @@
 #include "snes_hw.h"
 #include "cpu65.h"
 #include "version.h"
+#include "lobby.h"
+#include "eb_items.h"
+#ifdef EB_HAVE_NET
+#include "net.h"
+#include "updater.h"
+#endif
 
 #include <SDL.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 extern int g_wide_battle;
@@ -30,31 +37,124 @@ extern int g_wide_battle;
 static inline uint16_t wram16(uint32_t a) { return (uint16_t)(g_wram[a] | g_wram[a + 1] << 8); }
 
 static np_t *np;
+static int joinable_lan, joinable_net[6], n_joinable_net;   /* the Join list: network games first, then internet ones (index into net_games) */
+static int naming;                                         /* the chat box is asking for the game's name */
+static int whisper_to = -1;                                /* the chat box is for one player (their id) */
+static int line_player[4];                                 /* the Online page's player lines: ids, -1 none */
 static int was_state = NP_OFFLINE, in_game_now, scanning, ignore_text;
 static uint32_t frames;
 
 /* the others on the map, smoothed between the 20 updates a second */
 static struct { int used; uint8_t id; float x, y; char name[NP_NAME_MAX + 1]; } rp[EB_REMOTE_MAX];
 
-/* the chat log: the last lines, each shown for a while */
-#define LOG_LINES 6
-#define LOG_SHOW  (8 * 60)
-#define LOG_FADE  60
+/* the chat history: the last lines, shown in the glass window while in a
+ * game (more of them while typing); kinds as np_chat_t's (NP_LINE_*) */
+#define LOG_LINES 24
+#define GLASS_ROWS 5
+#define GLASS_ROWS_TYPING 12
 static char log_text[LOG_LINES][NP_CHAT_MAX + NP_NAME_MAX + 32];
-static uint32_t log_at[LOG_LINES];
+static int log_kind[LOG_LINES];
 static int log_n;
+static uint32_t log_last;               /* when the newest line came (frames) */
 
-static void log_add(const char *text)
+static void log_kind_add(const char *text, int kind)
 {
     if (log_n == LOG_LINES) {
         memmove(log_text, log_text + 1, sizeof log_text[0] * (LOG_LINES - 1));
-        memmove(log_at, log_at + 1, sizeof log_at[0] * (LOG_LINES - 1));
+        memmove(log_kind, log_kind + 1, sizeof log_kind[0] * (LOG_LINES - 1));
         log_n--;
     }
     snprintf(log_text[log_n], sizeof log_text[log_n], "%s", text);
-    log_at[log_n++] = frames;
+    log_kind[log_n++] = kind;
+    log_last = frames;
     eb_log("online: %s", text);
 }
+static void log_add(const char *text) { log_kind_add(text, NP_LINE_GAME); }
+
+/* ---- the internet game list (tools/lobby) ---------------------------------- */
+#define LOBBY_CA  EB_DATA_ROOT "/cacert.pem"
+#define LOBBY_UA  "EarthBound-Enhanced/" EB_VERSION_STRING
+#define NET_GAMES 6
+static lobby_game_t net_games[NET_GAMES];
+static int n_net_games;
+enum { LJ_NONE, LJ_REGISTER, LJ_UNREGISTER, LJ_LIST };
+static int lobby_job, lobby_listing, lobby_failed;
+static uint32_t lobby_next_register, lobby_next_list;
+static char lobby_id[33], public_ip[16];
+
+#ifdef EB_HAVE_NET
+static int net_free(void)
+{
+    const upd_status_t *u = upd_status();
+    if (u && (u->state == UPD_CHECKING || u->state == UPD_DOWNLOADING)) return 0;   /* the updater's turn */
+    eb_net_info_t n;
+    eb_net_poll(&n);
+    return n.state != EB_NET_BUSY;
+}
+extern int eb_launcher_version;                    /* 0 when built in; POST came with launcher v4 */
+static void lobby_post(int job, const char *path, const char *body)
+{
+    if (eb_launcher_version && eb_launcher_version < 4) return;
+    char url[128];
+    snprintf(url, sizeof url, "%s%s", LOBBY_URL, path);
+    if (eb_net_post(url, body, strlen(body), "application/json", LOBBY_CA, LOBBY_UA) == 0) lobby_job = job;
+}
+static void lobby_tick(void)
+{
+    uint32_t now = SDL_GetTicks();
+    if (lobby_job != LJ_NONE) {
+        eb_net_info_t n;
+        eb_net_poll(&n);
+        if (n.state == EB_NET_BUSY) return;
+        int job = lobby_job;
+        lobby_job = LJ_NONE;
+        if (n.state != EB_NET_DONE || !n.data) {
+            if (!lobby_failed) eb_log("online: the internet game list didn't answer (%s)", n.error);
+            lobby_failed = 1;
+            return;
+        }
+        lobby_failed = 0;
+        if (job == LJ_REGISTER) {
+            char ip[16], id[33];
+            if (lobby_parse_register(n.data, ip, id)) {
+                if (strcmp(ip, public_ip) != 0) eb_log("online: listed on the internet; your public address is %s", ip);
+                snprintf(public_ip, sizeof public_ip, "%s", ip);
+                snprintf(lobby_id, sizeof lobby_id, "%s", id);
+            }
+        } else if (job == LJ_LIST) n_net_games = lobby_parse_list(n.data, net_games, NET_GAMES);
+        return;
+    }
+    if (!net_free()) return;
+    int st = np_state(np);
+    if (st == NP_HOSTING && (int32_t)(now - lobby_next_register) >= 0) {
+        np_player_t pl[NP_MAX_PLAYERS];
+        int players = np_players(np, pl, NP_MAX_PLAYERS);
+        char local[16] = "", body[384];
+        uint32_t me = eb_udp_local_ip();
+        if (me) eb_udp_format_ip(me, local);
+        if (lobby_register_body(body, sizeof body, lobby_id, np_game_name(np), pl[0].name, EB_VERSION_STRING,
+                                NP_PORT, players < 1 ? 1 : players, MAX_PLAYERS_HOSTED, local) < 0) return;
+        lobby_post(LJ_REGISTER, "/register", body);
+        lobby_next_register = now + 30000;
+    } else if (lobby_listing && st != NP_HOSTING && (int32_t)(now - lobby_next_list) >= 0) {
+        char url[128];
+        snprintf(url, sizeof url, "%s/list?version=%s", LOBBY_URL, EB_VERSION_STRING);
+        if (eb_net_begin(url, NULL, LOBBY_CA, LOBBY_UA) == 0) lobby_job = LJ_LIST;
+        lobby_next_list = now + 8000;
+    }
+}
+static void lobby_unlist(void)
+{
+    if (!lobby_id[0]) return;
+    char body[96];
+    lobby_unregister_body(body, sizeof body, lobby_id);
+    lobby_id[0] = 0;
+    if (lobby_job == LJ_NONE && net_free()) lobby_post(LJ_UNREGISTER, "/unregister", body);
+}
+#else   /* a build without the network helper (PC for now): network games only */
+static void lobby_tick(void) {}
+static void lobby_unlist(void) {}
+#endif
 
 /* the hero's name, from the game's own letters (ASCII + 0x30) */
 static void hero_name(char *out, int cap)
@@ -163,11 +263,19 @@ static void menu_lines(void)
             char ip[16] = "";
             uint32_t me = eb_udp_local_ip();
             if (me) eb_udp_format_ip(me, ip);
-            snprintf(status, sizeof status, "Hosting%s%s. %s", ip[0] ? " at " : "", ip, np_status(np));
-        } else snprintf(status, sizeof status, "%s", np_status(np));
+            /* the address on your network, and the one the internet sees */
+            snprintf(status, sizeof status, "%s: %s%s%s", np_game_name(np), ip[0] ? ip : "?", public_ip[0] ? " / " : "", public_ip);
+        } else snprintf(status, sizeof status, "%s: %s", np_game_name(np), np_status(np));
         np_player_t pl[NP_MAX_PLAYERS];
         int n = np_players(np, pl, NP_MAX_PLAYERS);
         for (int i = 0; i < n && nplayers < 4; i++) {
+            if (nplayers == 3 && n > 4) {                          /* the rest in one line */
+                snprintf(ply[3], sizeof ply[3], "...and %d more", n - 3);
+                line_player[3] = -1;
+                pp[nplayers++] = ply[3];
+                break;
+            }
+            line_player[nplayers] = pl[i].is_you ? -1 : pl[i].id;
             if (pl[i].is_you) snprintf(ply[nplayers], sizeof ply[nplayers], "%s (you)", pl[i].name);
             else if (pl[i].has_presence && (pl[i].presence.flags & NP_PF_BATTLE))
                 snprintf(ply[nplayers], sizeof ply[nplayers], "%s  in a battle", pl[i].name);
@@ -181,35 +289,71 @@ static void menu_lines(void)
     } else {
         state = EB_ONLINE_OFF;
         if (st == NP_FAILED) snprintf(status, sizeof status, "%s", np_status(np));
+#ifdef EB_HAVE_NET
+        else snprintf(status, sizeof status, "Play alongside others, near or far.");
+#else
         else snprintf(status, sizeof status, "Play alongside others on your network.");
+#endif
         np_lan_game_t g[6];
-        ngames = np_lan_games(np, g, 6);
+        int nlan = np_lan_games(np, g, 6);
         static int last_ngames = -1;
-        if (ngames != last_ngames) {
-            if (ngames >= 0 && scanning) eb_log("online: %d game(s) on the network", ngames);
-            last_ngames = ngames;
+        if (nlan != last_ngames) {
+            if (nlan >= 0 && scanning) eb_log("online: %d game(s) on the network", nlan);
+            last_ngames = nlan;
         }
-        for (int i = 0; i < ngames; i++) {
+        for (int i = 0; i < nlan; i++) {
             if (strcmp(g[i].version, EB_VERSION_STRING) != 0)
                 snprintf(games[i], sizeof games[i], "%s (needs %s)", g[i].game, g[i].version);
             else snprintf(games[i], sizeof games[i], "%s  %u/%u", g[i].game, g[i].players, g[i].max_players);
             gp[i] = games[i];
         }
+        ngames = nlan < 0 ? 0 : nlan;
+        joinable_lan = ngames;
+        n_joinable_net = 0;
+        /* then the internet's, leaving out any also found on the network */
+        for (int i = 0; i < n_net_games && ngames < 6; i++) {
+            int dup = 0;
+            for (int k = 0; k < nlan; k++) {
+                char lip[16];
+                eb_udp_format_ip(g[k].ip, lip);
+                if (!strcmp(lip, net_games[i].local) || !strcmp(lip, net_games[i].ip)) dup = 1;
+            }
+            if (dup) continue;
+            snprintf(games[ngames], sizeof games[ngames], "%s  %d/%d  (internet)", net_games[i].name, net_games[i].players, net_games[i].max);
+            gp[ngames] = games[ngames];
+            joinable_net[n_joinable_net++] = i;
+            ngames++;
+        }
     }
     eb_menu_online_info(state, status, pp, nplayers, gp, ngames);
 }
 
+/* hosting: first the game's name, in the chat box (Name's game to start) */
 static void hook_host(void)
+{
+    char name[16], game[40];
+    hero_name(name, sizeof name);
+    snprintf(game, sizeof game, "%s's game", name);
+    naming = 1;
+    eb_chat_open_as("Game name:", game);
+    ignore_text = 1;
+}
+static void host_named(const char *game)
 {
     char name[16];
     hero_name(name, sizeof name);
-    if (np_host(np, NP_PORT, name, "", MAX_PLAYERS_HOSTED) == 0) eb_log("online: hosting on port %d as %s", NP_PORT, name);
-    else eb_log("online: couldn't host: %s", np_status(np));
+    if (np_host(np, NP_PORT, name, game, MAX_PLAYERS_HOSTED) == 0) {
+        eb_log("online: hosting \"%s\" on port %d as %s", np_game_name(np), NP_PORT, name);
+        lobby_next_register = SDL_GetTicks();            /* on the internet's list now */
+        lobby_id[0] = 0;
+    } else eb_log("online: couldn't host: %s", np_status(np));
     menu_lines();
 }
 static void hook_scan(int on)
 {
     scanning = on;
+    lobby_listing = on;
+    if (on) lobby_next_list = SDL_GetTicks();
     if (on) {
         if (np_lan_scan(np, 0, 0) != 0) eb_log("online: couldn't look for games: %s", eb_udp_error());
         else eb_log("online: looking for games on the network");
@@ -218,26 +362,405 @@ static void hook_scan(int on)
 }
 static void hook_join(int i)
 {
+    char name[16], ip[16];
+    hero_name(name, sizeof name);
+    if (i >= joinable_lan) {                                     /* a game on the internet */
+        int k = i - joinable_lan;
+        if (k < 0 || k >= n_joinable_net) return;
+        const lobby_game_t *g = &net_games[joinable_net[k]];
+        /* the same home network as the host: its local address */
+        const char *addr = g->local[0] ? g->local : g->ip;
+        uint32_t a = lobby_ip(addr);
+        if (!a) return;
+        np_lan_stop(np);
+        scanning = 0; lobby_listing = 0;
+        if (np_join(np, a, g->port, name) == 0) eb_log("online: joining %s at %s:%u as %s", g->name, addr, g->port, name);
+        menu_lines();
+        return;
+    }
     np_lan_game_t g[6];
     int n = np_lan_games(np, g, 6);
     if (i < 0 || i >= n) return;
-    char name[16], ip[16];
-    hero_name(name, sizeof name);
     eb_udp_format_ip(g[i].ip, ip);
     np_lan_stop(np);
-    scanning = 0;
+    scanning = 0; lobby_listing = 0;
     if (np_join(np, g[i].ip, g[i].port, name) == 0) eb_log("online: joining %s at %s:%u as %s", g[i].game, ip, g[i].port, name);
     menu_lines();
 }
+static void hook_whisper(int line)
+{
+    if (line < 0 || line > 3 || line_player[line] < 0 || !online_can_chat()) return;
+    np_player_t pl[NP_MAX_PLAYERS];
+    int n = np_players(np, pl, NP_MAX_PLAYERS);
+    for (int i = 0; i < n; i++) if (pl[i].id == line_player[line]) {
+        char prompt[24];
+        snprintf(prompt, sizeof prompt, "To %s:", pl[i].name);
+        whisper_to = pl[i].id;
+        eb_chat_open_as(prompt, "");
+        ignore_text = 1;
+        return;
+    }
+}
 static void hook_leave(void)
 {
+    lobby_unlist();
     np_leave(np);
     log_add("You left the game.");
     menu_lines();
 }
 static void hook_chat(void) { online_open_chat(); }
 
-static const eb_online_hooks hooks = { hook_host, hook_scan, hook_join, hook_leave, hook_chat };
+static void hook_trade(int action, int with, int item, int money);
+static const eb_online_hooks hooks = { hook_host, hook_scan, hook_join, hook_leave, hook_chat, hook_whisper, hook_trade };
+
+
+/* ---- trading --------------------------------------------------------------
+ * One player offers goods and/or money; the other accepts, giving back what
+ * they picked (or nothing). The one who offered checks and does their side
+ * first, then tells the other to do theirs. Only goods that can be traded
+ * (no key items, nothing equipped) and money up to what the game lets you
+ * carry. Nothing changes during a battle: it waits until it's over. */
+enum { TR_OFFER = 1, TR_ACCEPT, TR_DONE, TR_CANCEL };
+enum { WHY_NO, WHY_GONE, WHY_ROOM, WHY_RICH, WHY_LEFT };
+typedef struct { int on, peer; uint32_t tid; int item; uint32_t money; } offer_t;
+static offer_t tr_out;                 /* what I offered, waiting for them */
+static offer_t tr_in;                  /* their offer to me */
+static struct { int on, peer; uint32_t tid; int give, get; uint32_t give_m, get_m; uint32_t at; } tr_wait;  /* I accepted: waiting for them to finish */
+static struct { int on, peer; uint32_t tid; int item; uint32_t money; } tr_back;   /* their accept, done when not in a battle */
+static int tr_done_pending;            /* my side of an accepted offer, done when not in a battle */
+static uint32_t tr_seq;
+static int tr_with_ids[NP_MAX_PLAYERS], tr_nwith_ids;          /* the Trade page's lists, as last shown */
+static uint8_t tr_item_ids[EB_TRADE_LIST];
+static int tr_nitem_ids;
+static uint32_t tr_money_vals[12];
+static int tr_nmoney_vals;
+static int rare_resync;                /* the party's goods changed by a trade: don't call them finds */
+
+static void put32(uint8_t *b, uint32_t v) { b[0] = (uint8_t)v; b[1] = (uint8_t)(v >> 8); b[2] = (uint8_t)(v >> 16); b[3] = (uint8_t)(v >> 24); }
+static uint32_t get32(const uint8_t *b) { return (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24; }
+
+static const char *player_name(int id)
+{
+    static char name[NP_NAME_MAX + 1];
+    np_player_t pl[NP_MAX_PLAYERS];
+    int n = np_players(np, pl, NP_MAX_PLAYERS);
+    for (int i = 0; i < n; i++) if (pl[i].id == id) { snprintf(name, sizeof name, "%s", pl[i].name); return name; }
+    return "someone";
+}
+/* "a Magic truffle and $120", "$50", "nothing" */
+static void describe(char *out, size_t cap, int item, uint32_t money)
+{
+    char name[32] = "";
+    if (item) ei_name(g_rom, item, name, sizeof name);
+    const char *a = !item ? "" : strchr("AEIOUaeiou", name[0]) ? "an " : "a ";
+    if (item && money) snprintf(out, cap, "%s%s and $%u", a, name, (unsigned)money);
+    else if (item) snprintf(out, cap, "%s%s", a, name);
+    else if (money) snprintf(out, cap, "$%u", (unsigned)money);
+    else snprintf(out, cap, "nothing");
+}
+/* the same, short, for a menu line: "Magic truffle + $120" */
+static void describe_short(char *out, size_t cap, int item, uint32_t money)
+{
+    char name[32] = "";
+    if (item) ei_name(g_rom, item, name, sizeof name);
+    if (item && money) snprintf(out, cap, "%s + $%u", name, (unsigned)money);
+    else if (item) snprintf(out, cap, "%s", name);
+    else snprintf(out, cap, "$%u", (unsigned)money);
+}
+static void tr_send(int peer, int kind, uint32_t tid, int item, uint32_t money)
+{
+    uint8_t b[10];
+    b[0] = (uint8_t)kind;
+    put32(b + 1, tid);
+    b[5] = (uint8_t)item;
+    put32(b + 6, money);
+    np_trade_send(np, peer, b, 10);
+}
+/* can I give this and take that? 0 or a WHY_ */
+static int can_swap(int give, uint32_t give_m, int get, uint32_t get_m)
+{
+    int ch, slot;
+    if (give && (!ei_tradeable(g_rom, give) || !ei_find(g_wram, give, &ch, &slot))) return WHY_GONE;
+    if (give_m > ei_money(g_wram)) return WHY_GONE;
+    if (get && ei_free_slots(g_wram) + (give ? 1 : 0) < 1) return WHY_ROOM;
+    if (ei_money(g_wram) - give_m + get_m > EI_MONEY_MAX) return WHY_RICH;
+    return 0;
+}
+static void do_swap(int give, uint32_t give_m, int get, uint32_t get_m)
+{
+    int ch, slot;
+    if (give && ei_find(g_wram, give, &ch, &slot)) ei_remove(g_wram, ch, slot);
+    if (get) ei_add(g_wram, get);
+    uint32_t m = ei_money(g_wram);
+    m = (give_m > m ? 0 : m - give_m) + get_m;
+    ei_set_money(g_wram, m > EI_MONEY_MAX ? EI_MONEY_MAX : m);
+    rare_resync = 1;
+}
+static const char *why_text(int why)
+{
+    switch (why) {
+    case WHY_GONE: return "the goods or money aren't there any more";
+    case WHY_ROOM: return "no room for more goods";
+    case WHY_RICH: return "that's more money than anyone can carry";
+    case WHY_LEFT: return "they left";
+    default: return "they said no";
+    }
+}
+static char tr_msg[64];                /* the latest of these, on the Trade page for a while */
+static uint32_t tr_msg_at;
+/* a line in the chat window, and a short one for the Trade page (or none) */
+static void tr_line(const char *t, const char *page_line)
+{
+    if (t) log_kind_add(t, NP_LINE_WHISPER);
+    if (page_line) {
+        snprintf(tr_msg, sizeof tr_msg, "%s", page_line);
+        tr_msg_at = SDL_GetTicks() | 1;
+    }
+}
+static void tr_say(const char *t) { tr_line(t, t); }
+static void trade_note(const char *page_line, const char *fmt, const char *a, const char *b, const char *c)
+{
+    char t[NP_CHAT_MAX + NP_NAME_MAX + 32];
+    snprintf(t, sizeof t, fmt, a, b, c);
+    tr_line(t, page_line);
+}
+
+/* the one who offered: their accept came, do my side now (or after a battle) */
+static void finish_offer(void)
+{
+    int peer = tr_back.peer;
+    tr_back.on = 0;
+    if (!tr_out.on || tr_out.peer != peer || tr_out.tid != tr_back.tid) return;
+    int why = can_swap(tr_out.item, tr_out.money, tr_back.item, tr_back.money);
+    char gave[64], got[64];
+    describe(gave, sizeof gave, tr_out.item, tr_out.money);
+    describe(got, sizeof got, tr_back.item, tr_back.money);
+    if (why) {
+        tr_send(peer, TR_CANCEL, tr_out.tid, why, 0);
+        trade_note("The trade is off.", "The trade with %s is off: %s.%s", player_name(peer), why_text(why), "");
+    } else {
+        do_swap(tr_out.item, tr_out.money, tr_back.item, tr_back.money);
+        tr_send(peer, TR_DONE, tr_out.tid, 0, 0);
+        trade_note("Trade done!", "Traded with %s: you gave %s and got %s.", player_name(peer), gave, got);
+    }
+    tr_out.on = 0;
+}
+/* the one who accepted: the other side is done, do mine */
+static void finish_accept(void)
+{
+    tr_done_pending = 0;
+    char gave[64], got[64];
+    describe(gave, sizeof gave, tr_wait.give, tr_wait.give_m);
+    describe(got, sizeof got, tr_wait.get, tr_wait.get_m);
+    do_swap(tr_wait.give, tr_wait.give_m, tr_wait.get, tr_wait.get_m);
+    trade_note("Trade done!", "Traded with %s: you gave %s and got %s.", player_name(tr_wait.peer), gave, got);
+    tr_wait.on = 0;
+}
+
+static void trade_tick(void)
+{
+    int st = np_state(np);
+    if (st != NP_HOSTING && st != NP_CONNECTED) {
+        tr_out.on = tr_in.on = tr_wait.on = tr_back.on = tr_done_pending = 0;
+        return;
+    }
+    int from, len;
+    uint8_t b[NP_TRADE_MAX];
+    while (np_trade_next(np, &from, b, &len)) {
+        if (len < 10) continue;
+        int kind = b[0], item = b[5];
+        uint32_t tid = get32(b + 1), money = get32(b + 6);
+        if (item && !ei_tradeable(g_rom, item)) item = 0;            /* (never a key item, whatever comes in) */
+        if (money > EI_MONEY_MAX) money = EI_MONEY_MAX;
+        char what[64];
+        switch (kind) {
+        case TR_OFFER:
+            if (tr_in.on && tr_in.peer != from) tr_send(tr_in.peer, TR_CANCEL, tr_in.tid, WHY_NO, 0);   /* one offer at a time */
+            tr_in = (offer_t){ 1, from, tid, item, money };
+            describe(what, sizeof what, item, money);
+            trade_note(NULL, "%s offers you %s. See Online, Trade.%s", player_name(from), what, "");
+            break;
+        case TR_ACCEPT:
+            if (tr_out.on && tr_out.peer == from && tr_out.tid == tid) {
+                tr_back.on = 1; tr_back.peer = from; tr_back.tid = tid; tr_back.item = item; tr_back.money = money;
+            }
+            break;
+        case TR_DONE:
+            if (tr_wait.on && tr_wait.peer == from && tr_wait.tid == tid) tr_done_pending = 1;
+            break;
+        case TR_CANCEL:
+            if (tr_out.on && tr_out.peer == from && tr_out.tid == tid) {
+                tr_out.on = 0;
+                trade_note("They didn't take your offer.", "%s didn't take your offer: %s.%s", player_name(from), why_text(item), "");
+            }
+            if (tr_wait.on && tr_wait.peer == from && tr_wait.tid == tid) {
+                tr_wait.on = 0;
+                trade_note("The trade is off.", "The trade with %s is off: %s.%s", player_name(from), why_text(item), "");
+            }
+            if (tr_in.on && tr_in.peer == from && tr_in.tid == tid) tr_in.on = 0;   /* they took it back */
+            break;
+        default: break;
+        }
+    }
+    /* someone left: their offers go */
+    np_player_t pl[NP_MAX_PLAYERS];
+    int n = np_players(np, pl, NP_MAX_PLAYERS), here[NP_MAX_PLAYERS] = { 0 };
+    for (int i = 0; i < n; i++) if (pl[i].id < NP_MAX_PLAYERS) here[pl[i].id] = 1;
+    if (tr_in.on && !here[tr_in.peer]) tr_in.on = 0;
+    if (tr_out.on && !here[tr_out.peer]) tr_out.on = 0;
+    if (tr_wait.on && !here[tr_wait.peer] && !tr_done_pending) { tr_wait.on = 0; trade_note("The trade is off: they left.", "The trade with %s is off: %s.%s", "them", why_text(WHY_LEFT), ""); }
+    /* the waiting halves, outside battles */
+    if (!g_wide_battle && in_game_now) {
+        if (tr_back.on) finish_offer();
+        if (tr_done_pending) finish_accept();
+    }
+    if (tr_wait.on && !tr_done_pending && SDL_GetTicks() - tr_wait.at > 120000) {   /* never heard back */
+        tr_wait.on = 0;
+        trade_note("The trade is off: no answer.", "The trade with %s is off: %s.%s", player_name(tr_wait.peer), "no answer", "");
+    }
+}
+
+static void hook_trade(int action, int with, int item, int money)
+{
+    int st = np_state(np);
+    if ((st != NP_HOSTING && st != NP_CONNECTED) || !in_game_now) return;
+    int give = item > 0 && item < tr_nitem_ids ? tr_item_ids[item] : 0;
+    uint32_t give_m = money > 0 && money < tr_nmoney_vals ? tr_money_vals[money] : 0;
+    char what[64], got[64];
+    if (action == EB_TRADE_SEND) {
+        if (with < 0 || with >= tr_nwith_ids) return;
+        int peer = tr_with_ids[with];
+        if (!give && !give_m) { tr_say("Pick goods or money first."); return; }
+        if (can_swap(give, give_m, 0, 0)) { tr_say("You don't have that any more."); return; }
+        if (tr_out.on && tr_out.peer != peer) tr_send(tr_out.peer, TR_CANCEL, tr_out.tid, WHY_NO, 0);   /* the old offer goes */
+        tr_out = (offer_t){ 1, peer, ++tr_seq ^ (uint32_t)SDL_GetTicks() << 8, give, give_m };
+        tr_send(peer, TR_OFFER, tr_out.tid, give, give_m);
+        describe(what, sizeof what, give, give_m);
+        trade_note("Offer sent.", "You offered %s %s.%s", player_name(peer), what, "");
+    } else if (action == EB_TRADE_ACCEPT) {
+        if (!tr_in.on) return;
+        int why = can_swap(give, give_m, tr_in.item, tr_in.money);
+        if (why) {
+            char t[96];
+            snprintf(t, sizeof t, "Can't accept: %s.", why == WHY_GONE ? "you don't have what you picked" : why == WHY_ROOM ? "no room" : "too much money");
+            tr_say(t);
+            return;
+        }
+        tr_send(tr_in.peer, TR_ACCEPT, tr_in.tid, give, give_m);
+        tr_wait.on = 1; tr_wait.peer = tr_in.peer; tr_wait.tid = tr_in.tid;
+        tr_wait.give = give; tr_wait.give_m = give_m; tr_wait.get = tr_in.item; tr_wait.get_m = tr_in.money;
+        tr_wait.at = SDL_GetTicks();
+        describe(what, sizeof what, give, give_m);
+        describe(got, sizeof got, tr_in.item, tr_in.money);
+        trade_note("Accepted! Just a moment...", "You accepted %s for %s...%s", got, what, "");
+        tr_in.on = 0;
+    } else if (action == EB_TRADE_DECLINE) {
+        if (!tr_in.on) return;
+        tr_send(tr_in.peer, TR_CANCEL, tr_in.tid, WHY_NO, 0);
+        trade_note("You said no.", "You said no to %s's offer.%s%s", player_name(tr_in.peer), "", "");
+        tr_in.on = 0;
+    }
+}
+
+/* the Trade page's lines */
+static void trade_lines(void)
+{
+    static char with_s[NP_MAX_PLAYERS][NP_NAME_MAX + 1], item_s[EB_TRADE_LIST][32], money_s[12][20], status[64], offer[64];
+    const char *with_p[NP_MAX_PLAYERS], *item_p[EB_TRADE_LIST], *money_p[12];
+    np_player_t pl[NP_MAX_PLAYERS];
+    int n = np_players(np, pl, NP_MAX_PLAYERS);
+    tr_nwith_ids = 0;
+    for (int i = 0; i < n; i++) if (!pl[i].is_you) {
+        snprintf(with_s[tr_nwith_ids], sizeof with_s[0], "%s", pl[i].name);
+        with_p[tr_nwith_ids] = with_s[tr_nwith_ids];
+        tr_with_ids[tr_nwith_ids++] = pl[i].id;
+    }
+    uint8_t ids[EB_TRADE_LIST];
+    int ng = in_game_now ? ei_goods(g_rom, g_wram, ids, EB_TRADE_LIST - 1) : 0;
+    tr_nitem_ids = 0;
+    snprintf(item_s[0], sizeof item_s[0], "Nothing");
+    item_p[0] = item_s[0]; tr_item_ids[tr_nitem_ids++] = 0;
+    for (int i = 0; i < ng; i++) {
+        ei_name(g_rom, ids[i], item_s[tr_nitem_ids], sizeof item_s[0]);
+        item_p[tr_nitem_ids] = item_s[tr_nitem_ids];
+        tr_item_ids[tr_nitem_ids++] = ids[i];
+    }
+    static const uint32_t steps[] = { 0, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000 };
+    uint32_t have = in_game_now ? ei_money(g_wram) : 0;
+    tr_nmoney_vals = 0;
+    for (unsigned i = 0; i < sizeof steps / sizeof steps[0] && steps[i] <= have; i++) {
+        tr_money_vals[tr_nmoney_vals] = steps[i];
+        snprintf(money_s[tr_nmoney_vals], sizeof money_s[0], i ? "$%u" : "None", (unsigned)steps[i]);
+        money_p[tr_nmoney_vals] = money_s[tr_nmoney_vals];
+        tr_nmoney_vals++;
+    }
+    if (have && have != tr_money_vals[tr_nmoney_vals - 1]) {
+        tr_money_vals[tr_nmoney_vals] = have;
+        snprintf(money_s[tr_nmoney_vals], sizeof money_s[0], "All: $%u", (unsigned)have);
+        money_p[tr_nmoney_vals] = money_s[tr_nmoney_vals];
+        tr_nmoney_vals++;
+    }
+    char what[64];
+    if (tr_msg_at && SDL_GetTicks() - tr_msg_at < 6000) snprintf(status, sizeof status, "%s", tr_msg);
+    else if (tr_wait.on) snprintf(status, sizeof status, "Waiting for %s to finish...", player_name(tr_wait.peer));
+    else if (tr_out.on) {
+        describe_short(what, sizeof what, tr_out.item, tr_out.money);
+        snprintf(status, sizeof status, "To %s: %s", player_name(tr_out.peer), what);
+    } else snprintf(status, sizeof status, "Pick what to give, then send it.");
+    offer[0] = 0;
+    if (tr_in.on) {
+        describe_short(what, sizeof what, tr_in.item, tr_in.money);
+        snprintf(offer, sizeof offer, "%s offers: %s", player_name(tr_in.peer), what);
+    }
+    eb_menu_trade_info(status, offer, with_p, tr_nwith_ids, item_p, tr_nitem_ids, money_p, tr_nmoney_vals);
+}
+
+/* ---- rare finds: goods sold in no shop, said to everyone --------------------
+ * Counted across the party, storage and deliveries, so moving things about
+ * isn't a find; a count must go past the most there has been lately. */
+static uint16_t rare_high[256];
+static uint32_t rare_low_since[256];
+static int rare_ready;
+static void rare_tick(void)
+{
+    int st = np_state(np);
+    if ((st != NP_HOSTING && st != NP_CONNECTED) || !in_game_now) { rare_ready = 0; return; }
+    uint16_t c[256];
+    ei_counts(g_wram, c);
+    if (!rare_ready || rare_resync) {
+        memcpy(rare_high, c, sizeof c);
+        memset(rare_low_since, 0, sizeof rare_low_since);
+        rare_ready = 1; rare_resync = 0;
+        return;
+    }
+    int found[8], nf = 0, more = 0;
+    for (int id = 1; id < 256; id++) {
+        if (c[id] > rare_high[id]) {
+            if (ei_rare(g_rom, id)) { if (nf < 8) found[nf++] = id; else more++; }
+            rare_high[id] = c[id];
+            rare_low_since[id] = 0;
+        } else if (c[id] < rare_high[id]) {                 /* used up, sold, given: forget after ten seconds */
+            if (!rare_low_since[id]) rare_low_since[id] = frames | 1;
+            else if (frames - rare_low_since[id] > 600) { rare_high[id] = c[id]; rare_low_since[id] = 0; }
+        } else rare_low_since[id] = 0;
+    }
+    if (nf > 2 || more) return;                              /* a whole new inventory at once: a load, not a find */
+    static const char *const cheers[] = {
+        "%s found %s! Fuzzy pickles!",
+        "Boing! %s got %s!",
+        "%s picked up %s. Ding!",
+        "Whoa, %s found %s! Yippee!",
+        "%s got %s! Zoom, zoom!",
+        "Look! %s found %s! Ding ding!",
+    };
+    for (int i = 0; i < nf; i++) {
+        char who[16], what[64], t[NP_CHAT_MAX + 1];
+        hero_name(who, sizeof who);
+        describe(what, sizeof what, found[i], 0);
+        snprintf(t, sizeof t, cheers[(frames / 7 + (unsigned)found[i]) % (sizeof cheers / sizeof cheers[0])], who, what);
+        np_note(np, t);
+    }
+}
 
 /* ---- API ---------------------------------------------------------------- */
 void online_init(const char *version)
@@ -254,13 +777,16 @@ static void tick(int in_game)
     int st = np_state(np);
     /* back at the title screen: you can't stay in a game without a save */
     if (!in_game && (st == NP_HOSTING || st == NP_CONNECTING || st == NP_CONNECTED)) {
+        lobby_unlist();
         np_leave(np);
         log_add("You left the online game.");
     }
-    if (scanning && !eb_menu_active()) { np_lan_stop(np); scanning = 0; }
+    if (scanning && !eb_menu_active()) { np_lan_stop(np); scanning = 0; lobby_listing = 0; }
     np_tick(np, SDL_GetTicks());
+    lobby_tick();
     np_chat_t c;
-    while (np_chat_next(np, &c)) log_add(c.text);
+    while (np_chat_next(np, &c)) log_kind_add(c.text, c.kind);
+    trade_tick();
     st = np_state(np);
     if (st != was_state) {
         if (st == NP_FAILED) log_add(np_status(np));
@@ -295,24 +821,70 @@ void online_frame(int in_game)
         np_set_presence(np, &hidden);
     }
     update_remotes();
+#ifdef EB_ONLINE_TEST
+    {   /* development: EB_TEST_GIVE="frame:item" puts an item in the party then (a find) */
+        const char *g = getenv("EB_TEST_GIVE");
+        static int given;
+        if (g && !given && frames >= (uint32_t)atoi(g) && strchr(g, ':')) { given = 1; ei_add(g_wram, atoi(strchr(g, ':') + 1)); }
+    }
+#endif
+    rare_tick();
 }
 
 void online_paused(int in_game)
 {
     tick(in_game);
-    if (np) menu_lines();
+    if (np) { menu_lines(); trade_lines(); }
 }
 
 int online_chat_open(void) { return eb_chat_active(); }
 
+/* a line from the chat box: the game's name when hosting; to one player
+ * when picked on the Online page (or typed "@Name ..." on a keyboard);
+ * anything else to everyone */
+static int name_is(const char *s, const char *name, size_t n)
+{
+    for (size_t i = 0; i < n; i++) {
+        int a = (unsigned char)s[i], b = (unsigned char)name[i];
+        if (a >= 'a' && a <= 'z') a -= 32;
+        if (b >= 'a' && b <= 'z') b -= 32;
+        if (a != b) return 0;
+    }
+    return 1;
+}
 static void send_line(void)
 {
-    if (np_chat(np, eb_chat_line()) != 0) log_add("Couldn't send that: not in a game.");
+    const char *line = eb_chat_line();
+    if (naming) { naming = 0; host_named(line); return; }
+    if (whisper_to >= 0) {
+        int to = whisper_to;
+        whisper_to = -1;
+        if (np_whisper(np, to, line) != 0) log_add("Couldn't send that: they may have left.");
+        return;
+    }
+    if (line[0] == '@') {
+        np_player_t pl[NP_MAX_PLAYERS];
+        int n = np_players(np, pl, NP_MAX_PLAYERS), best = -1;
+        size_t bestlen = 0;
+        for (int i = 0; i < n; i++) {
+            size_t L = strlen(pl[i].name);
+            if (!pl[i].is_you && L > bestlen && name_is(line + 1, pl[i].name, L) && (line[1 + L] == ' ' || line[1 + L] == 0)) { best = i; bestlen = L; }
+        }
+        if (best < 0) { log_add("No one by that name here. (@Name and your message)"); return; }
+        const char *msg = line + 1 + bestlen;
+        while (*msg == ' ') msg++;
+        if (!*msg || np_whisper(np, pl[best].id, msg) != 0) log_add("Couldn't send that.");
+        return;
+    }
+    if (np_chat(np, line) != 0) log_add("Couldn't send that: not in a game.");
 }
 
 void online_chat_input(uint16_t menu_pad)
 {
-    if (eb_chat_active() && eb_chat_update(menu_pad) == 1) send_line();
+    if (!eb_chat_active()) return;
+    int r = eb_chat_update(menu_pad);
+    if (r == 1) send_line();
+    else if (r == -1) naming = 0, whisper_to = -1;          /* hosting or the private line called off */
 }
 
 void online_text(const char *utf8)
@@ -323,7 +895,9 @@ void online_text(const char *utf8)
 int online_key(int eb_key)
 {
     if (!eb_chat_active()) return 0;
-    if (eb_chat_key(eb_key) == 1) send_line();
+    int r = eb_chat_key(eb_key);
+    if (r == 1) send_line();
+    else if (r == -1) naming = 0, whisper_to = -1;
     return 1;
 }
 
@@ -335,13 +909,13 @@ int online_can_chat(void)
 
 void online_open_chat(void)
 {
-    if (online_can_chat()) { eb_chat_open(); ignore_text = 1; }
+    if (online_can_chat()) { naming = 0; whisper_to = -1; eb_chat_open(); ignore_text = 1; }
 }
 
 int online_has_overlay(void)
 {
     if (eb_chat_active()) return 1;
-    for (int i = 0; i < log_n; i++) if (frames - log_at[i] < LOG_SHOW + LOG_FADE) return 1;
+    if (online_can_chat() && log_n && (!g_wide_battle || frames - log_last < 8 * 60)) return 1;   /* the glass chat window */
     for (int i = 0; i < g_nremote; i++) if (g_remote_tag[i].drawn) return 1;
     return 0;
 }
@@ -355,21 +929,24 @@ void online_draw(uint16_t *buf, int width, int showing_3d)
                 int x = g_remote_tag[i].x - (width == 256 ? g_wide_margin : 0) + (width > 256 && !g_wide_margin ? (width - 256) / 2 : 0);
                 eb_draw_name_tag(buf, width, x, g_remote_tag[i].y, rp[i].name);
             }
-    /* the chat log: recent lines (all of them while typing) */
-    const char *lines[LOG_LINES];
-    int fade[LOG_LINES], n = 0;
-    for (int i = 0; i < log_n; i++) {
-        uint32_t age = frames - log_at[i];
-        int f = eb_chat_active() || age < LOG_SHOW ? 256 : age < LOG_SHOW + LOG_FADE ? (int)(256 * (LOG_SHOW + LOG_FADE - age) / LOG_FADE) : 0;
-        if (!f) continue;
-        lines[n] = log_text[i];
-        fade[n++] = f;
+    /* the glass chat window, bottom left, while in a game (more lines while
+     * typing, above the keyboard) */
+    /* (in battles, where the game's own windows sit low, only for a while after a new line) */
+    int glass = online_can_chat() && (!g_wide_battle || frames - log_last < 8 * 60);
+    if ((glass || eb_chat_active()) && log_n && !naming) {
+        const char *lines[LOG_LINES];
+        for (int i = 0; i < log_n; i++) lines[i] = log_text[i];
+        if (eb_chat_active()) {
+            int fade[LOG_LINES];
+            for (int i = 0; i < log_n; i++) fade[i] = 256;
+            eb_draw_chat_log(buf, width, lines + (log_n > GLASS_ROWS_TYPING ? log_n - GLASS_ROWS_TYPING : 0), fade,
+                             log_n > GLASS_ROWS_TYPING ? GLASS_ROWS_TYPING : log_n, EB_SCR_H - 124);
+        } else eb_draw_chat_glass(buf, width, lines, log_kind, log_n, GLASS_ROWS);
     }
-    if (n) eb_draw_chat_log(buf, width, lines, fade, n, eb_chat_active() ? EB_SCR_H - 124 : EB_SCR_H - 8);
     eb_chat_draw(buf, width);
 }
 
 void online_shutdown(void)
 {
-    if (np) np_leave(np);
+    if (np) { lobby_unlist(); np_leave(np); }
 }

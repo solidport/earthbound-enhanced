@@ -140,16 +140,25 @@ typedef struct {
     void (*join)(int game);          /* one of the listed games */
     void (*leave)(void);
     void (*chat)(void);              /* open the chat box (the menu closes) */
+    void (*whisper)(int player);     /* one of the player lines: say something to them only (the menu closes) */
+    void (*trade)(int action, int with, int item, int money);   /* EB_TRADE_*, with the Trade page's picks */
 } eb_online_hooks;
+enum { EB_TRADE_SEND, EB_TRADE_ACCEPT, EB_TRADE_DECLINE };
 void eb_menu_set_online(const eb_online_hooks *h);
 /* state: EB_ONLINE_*; status: one line; players: up to 4 lines; games: up to 6 */
 void eb_menu_online_info(int state, const char *status, const char *const *players, int nplayers,
                          const char *const *games, int ngames);
+/* the Trade page: who to trade with, what you could give (items, money
+ * amounts; "Nothing" first in both), and someone's offer to you, if any */
+#define EB_TRADE_LIST 60
+void eb_menu_trade_info(const char *status, const char *offer, const char *const *with, int nwith,
+                        const char *const *items, int nitems, const char *const *money, int nmoney);
 
 /* ---- Chat box: a line typed with an on-screen keyboard (D-pad and A), a
  * real keyboard, or picked from quick phrases. */
 enum { EB_KEY_RETURN = 1, EB_KEY_BACKSPACE, EB_KEY_ESCAPE };
 void eb_chat_open(void);
+void eb_chat_open_as(const char *prompt, const char *initial);   /* another label ("Game name:"), a line already typed */
 void eb_chat_close(void);
 int  eb_chat_active(void);
 /* One frame (pad: EBM_* bits). Returns 1 when a line is ready to send
@@ -163,6 +172,9 @@ void eb_chat_draw(uint16_t *buf, int width);
 void eb_draw_chat_log(uint16_t *buf, int width, const char *const *lines, const int *fade, int n, int bottom);
 /* a player's name over their head: centred on cx, ending at bottom */
 void eb_draw_name_tag(uint16_t *buf, int width, int cx, int bottom, const char *name);
+/* the glass chat window, bottom left: the last `rows` lines; kinds: 0 said
+ * to all, 1 the game's own, 2 said to one player, 3 news */
+void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, const int *kinds, int n, int rows);
 
 extern const char *const eb_size_names[EB_SIZE_COUNT];
 extern const char *const eb_smooth_names[EB_SMOOTH_COUNT];

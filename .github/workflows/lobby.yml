@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['tools/lobby/**']
+    paths: ['tools/lobby/**', 'common/lobby.*', 'tests/test_lobby.c']
 jobs:
   deploy:
     runs-on: ubuntu-24.04
@@ -34,3 +34,14 @@ jobs:
           ID=$(sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p' r.json)
           curl -sf -X POST "$U/unregister" -H 'content-type: application/json' -d "{\"id\":\"$ID\"}" && echo
           curl -sf "$U/list?version=check" | grep -q '"games":\[\]' && echo "removed again"
+      - name: Check the game's own requests and reading of the list
+        run: |
+          U=https://eb-lobby.solidport.workers.dev
+          cc -Wall -Icommon tests/test_lobby.c common/lobby.c -o test_lobby
+          ./test_lobby body > body.json && cat body.json
+          curl -sf -X POST "$U/register" -H 'content-type: application/json' --data-binary @body.json | tee r.json && echo
+          curl -sf "$U/list?version=0.0.0-check" > list.json && cat list.json && echo
+          EB_LOBBY_LIST=list.json ./test_lobby | tee out.txt
+          grep -q 'live list: 1 game(s); Check "quotes" {game} by Ness at .*:52525 1/16' out.txt
+          ID=$(sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p' r.json)
+          curl -sf -X POST "$U/unregister" -H 'content-type: application/json' -d "{\"id\":\"$ID\"}" && echo

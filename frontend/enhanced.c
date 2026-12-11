@@ -1,5 +1,6 @@
 /* Enhanced Options: settings file and the in-game options menu. */
 #include "enhanced.h"
+#define NP_TRADE_PLAYERS 16
 #include "version.h"
 #include "updater.h"
 #include "selfupdate.h"
@@ -318,10 +319,10 @@ void eb_dim(uint16_t *px, size_t n)
 
 /* ----------------------------------------------------------------- menu */
 enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
-enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGGEAR, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_COUNT };
+enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGGEAR, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_COUNT };
 enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE, A_RESTART, A_EXIT,
        A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_GEAR_YES, A_GEAR_NO, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER, A_UPD_NOW, A_GPU_TEST, A_SND_TEST,
-       A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5 };
+       A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5, A_ON_PLAYER0, A_ON_PLAYER3 = A_ON_PLAYER0 + 3, A_TR_SEND, A_TR_ACCEPT, A_TR_DECLINE };
 
 typedef struct {
     int kind;
@@ -359,7 +360,12 @@ static const eb_online_hooks *on_hooks;
 static int on_state = EB_ONLINE_UNAVAILABLE, on_nplayers, on_ngames, on_scanning;
 static char on_status[64] = "Online play is not available.";
 static char on_player[4][48], on_game[6][48];
-static char on_lan_status[64] = "Looking for games on your network...";
+static char on_lan_status[64] = "Looking for games...";
+/* the Trade page */
+static char tr_status[64] = "", tr_offer[64] = "";
+static char tr_with_s[NP_TRADE_PLAYERS][20], tr_item_s[EB_TRADE_LIST][32], tr_money_s[12][20];
+static const char *tr_with_n[NP_TRADE_PLAYERS], *tr_item_n[EB_TRADE_LIST], *tr_money_n[12];
+static int tr_with, tr_item, tr_money, tr_nwith, tr_has_offer;
 static char ngp_label[3][48];
 static const char installed_line[] = "Installed version: " EB_VERSION_STRING;
 
@@ -508,15 +514,13 @@ static int hide_view3d(const item_t *it)
 static void filter_display(void) { filter_page(P_DISPLAY, &display_all, hide_display); }
 static void filter_view3d(void) { filter_page(P_VIEW3D, &view3d_all, hide_view3d); }
 /* Online: what applies to being in a game or not */
-static page_t online_all, lan_all;
+static page_t online_all, lan_all, trade_all;
 static int hide_online(const item_t *it)
 {
-    if (it->kind == K_TEXT && it->label != on_status) {      /* the player lines */
-        if (on_state != EB_ONLINE_IN_GAME) return 1;
-        for (int i = 0; i < 4; i++) if (it->label == on_player[i]) return i >= on_nplayers;
-        return 0;
-    }
+    if (it->kind == K_ACTION && it->target >= A_ON_PLAYER0 && it->target <= A_ON_PLAYER3)   /* the player lines */
+        return on_state != EB_ONLINE_IN_GAME || it->target - A_ON_PLAYER0 >= on_nplayers;
     if (it->kind == K_ACTION && (it->target == A_ON_CHAT || it->target == A_ON_LEAVE)) return on_state != EB_ONLINE_IN_GAME;
+    if (it->kind == K_PAGE && it->target == P_TRADE) return on_state != EB_ONLINE_IN_GAME || !tr_nwith;
     if ((it->kind == K_ACTION && it->target == A_ON_HOST) || (it->kind == K_PAGE && it->target == P_ONLINE_LAN))
         return on_state != EB_ONLINE_OFF;
     return 0;
@@ -526,8 +530,26 @@ static int hide_lan(const item_t *it)
     if (it->kind == K_ACTION && it->target >= A_ON_JOIN0 && it->target <= A_ON_JOIN5) return it->target - A_ON_JOIN0 >= on_ngames;
     return 0;
 }
+static void go_page(int pg);
+static int hide_trade(const item_t *it)
+{
+    if (it->kind == K_TEXT && it->label == tr_offer) return !tr_has_offer;
+    if (it->kind == K_ACTION && (it->target == A_TR_ACCEPT || it->target == A_TR_DECLINE)) return !tr_has_offer;
+    return 0;
+}
+static void filter_trade(void)
+{
+    if (page == P_TRADE && (on_state != EB_ONLINE_IN_GAME || !tr_nwith)) { go_page(P_ONLINE); return; }   /* they left */
+    filter_page(P_TRADE, &trade_all, hide_trade);
+}
 static void filter_online(void) { filter_page(P_ONLINE, &online_all, hide_online); }
-static void filter_lan(void) { filter_page(P_ONLINE_LAN, &lan_all, hide_lan); }
+static void filter_lan(void)
+{
+    static int had_games;
+    filter_page(P_ONLINE_LAN, &lan_all, hide_lan);
+    if (on_ngames && !had_games) cursor[P_ONLINE_LAN] = 1;    /* the first game found: the cursor goes to it */
+    had_games = on_ngames;
+}
 static void lan_scan(int on)
 {
     if (on == on_scanning) return;
@@ -546,7 +568,41 @@ void eb_menu_online_info(int state, const char *status, const char *const *playe
     on_ngames = ngames < 0 ? 0 : ngames > 6 ? 6 : ngames;
     for (int i = 0; i < on_ngames; i++) snprintf(on_game[i], sizeof on_game[i], "%s", games[i]);
     snprintf(on_lan_status, sizeof on_lan_status, "%s",
-             on_ngames ? "Pick a game to join." : "Looking for games on your network...");
+             on_ngames ? "Pick a game to join." : "Looking for games...");
+}
+
+static int fill_list(char (*store)[20], const char **ptrs, int cap, const char *const *src, int n)
+{
+    if (n < 1 || !src) { snprintf(store[0], 20, "Nothing"); ptrs[0] = store[0]; return 1; }
+    if (n > cap) n = cap;
+    for (int i = 0; i < n; i++) { snprintf(store[i], 20, "%s", src[i]); ptrs[i] = store[i]; }
+    return n;
+}
+void eb_menu_trade_info(const char *status, const char *offer, const char *const *with, int nwith,
+                        const char *const *items, int nitems, const char *const *money, int nmoney)
+{
+    snprintf(tr_status, sizeof tr_status, "%s", status ? status : "");
+    tr_has_offer = offer && offer[0];
+    snprintf(tr_offer, sizeof tr_offer, "%s", tr_has_offer ? offer : "");
+    tr_nwith = nwith < 0 ? 0 : nwith;
+    int nw = fill_list(tr_with_s, tr_with_n, NP_TRADE_PLAYERS, with, nwith);
+    int nm = fill_list(tr_money_s, tr_money_n, 12, money, nmoney);
+    int ni = nitems < 1 ? 1 : nitems > EB_TRADE_LIST ? EB_TRADE_LIST : nitems;
+    for (int i = 0; i < ni; i++) {
+        snprintf(tr_item_s[i], sizeof tr_item_s[i], "%s", items && i < nitems ? items[i] : "Nothing");
+        tr_item_n[i] = tr_item_s[i];
+    }
+    if (!editing || page != P_TRADE) {                 /* (not while one is being changed) */
+        if (tr_with >= nw) tr_with = nw - 1;
+        if (tr_item >= ni) tr_item = ni - 1;
+        if (tr_money >= nm) tr_money = nm - 1;
+    }
+    for (int i = 0; i < trade_all.n; i++) {
+        item_t *it = &trade_all.items[i];
+        if (it->value == &tr_with) it->count = nw;
+        if (it->value == &tr_item) it->count = ni;
+        if (it->value == &tr_money) it->count = nm;
+    }
 }
 
 static void filter_main(void)
@@ -573,7 +629,7 @@ static void build_pages(void)
         { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "How loud the music and sound effects are." },
         { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what, the left stick, and rumble." },
         { K_PAGE, "Game Session", 0, 0, 0, P_GAMEINFO, "The save you are playing: slot, play time, game mode and randomizer." },
-        { K_PAGE, "Online (preview)", 0, 0, 0, P_ONLINE, "Play alongside friends on your network: host a game, join one, chat." },
+        { K_PAGE, "Online (preview)", 0, 0, 0, P_ONLINE, "Play alongside friends, near or far: host a game, join one, chat and trade." },
         { K_PAGE, updates_label, 0, 0, 0, P_UPDATES, "Check for and install new versions." },
         { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Text speed, the FPS counter, log files, and About." },
         { K_ACTION, restart_label, 0, 0, 0, A_RESTART, "Back to the title screen. With an update installed, the app restarts to use it." },
@@ -584,16 +640,17 @@ static void build_pages(void)
     p = &online_all;
     *p = (page_t){ "Online (preview)", {
         { K_TEXT, on_status, 0, 0, 0, 0, "" },
-        { K_ACTION, "Chat", 0, 0, 0, A_ON_CHAT, "Say something to everyone in the game." },
-        { K_TEXT, on_player[0], 0, 0, 0, 0, "" },
-        { K_TEXT, on_player[1], 0, 0, 0, 0, "" },
-        { K_TEXT, on_player[2], 0, 0, 0, 0, "" },
-        { K_TEXT, on_player[3], 0, 0, 0, 0, "" },
-        { K_ACTION, "Host a game", 0, 0, 0, A_ON_HOST, "Players on your network can join you. Everyone plays their own save." },
-        { K_PAGE, "Join a game", 0, 0, 0, P_ONLINE_LAN, "Games hosted on your network." },
+        { K_ACTION, "Chat", 0, 0, 0, A_ON_CHAT, "Say something to everyone. To talk to one player only, pick them below." },
+        { K_PAGE, "Trade", 0, 0, 0, P_TRADE, "Give goods or money to another player, and take theirs." },
+        { K_ACTION, on_player[0], 0, 0, 0, A_ON_PLAYER0 + 0, "Say something to this player only." },
+        { K_ACTION, on_player[1], 0, 0, 0, A_ON_PLAYER0 + 1, "Say something to this player only." },
+        { K_ACTION, on_player[2], 0, 0, 0, A_ON_PLAYER0 + 2, "Say something to this player only." },
+        { K_ACTION, on_player[3], 0, 0, 0, A_ON_PLAYER0 + 3, "Say something to this player only." },
+        { K_ACTION, "Host a game", 0, 0, 0, A_ON_HOST, "Name your game, and others can join it. Everyone plays their own save." },
+        { K_PAGE, "Join a game", 0, 0, 0, P_ONLINE_LAN, "Games on your network and over the internet." },
         { K_ACTION, "Leave the game", 0, 0, 0, A_ON_LEAVE, "Stop playing online. Your game carries on as it is." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 10 };
+    }, 11 };
     pages[P_ONLINE] = online_all;
 
     p = &lan_all;
@@ -608,6 +665,20 @@ static void build_pages(void)
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 8 };
     pages[P_ONLINE_LAN] = lan_all;
+
+    p = &trade_all;
+    *p = (page_t){ "Trade", {
+        { K_TEXT, tr_status, 0, 0, 0, 0, "" },
+        { K_TEXT, tr_offer, 0, 0, 0, 0, "" },
+        { K_ACTION, "Accept their offer", 0, 0, 0, A_TR_ACCEPT, "Take what they offer. You give what you pick below, if anything." },
+        { K_ACTION, "Say no", 0, 0, 0, A_TR_DECLINE, "Turn their offer down." },
+        { K_CHOICE, "With", &tr_with, 1, tr_with_n, 0, "Who to trade with." },
+        { K_CHOICE, "Give", &tr_item, 1, tr_item_n, 0, "Goods you can give. Key items and what you have on stay with you." },
+        { K_CHOICE, "Money", &tr_money, 1, tr_money_n, 0, "Money you can give, from what you carry." },
+        { K_ACTION, "Send the offer", 0, 0, 0, A_TR_SEND, "Offer this to them. Nothing changes hands until they accept." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
+    }, 9 };
+    pages[P_TRADE] = trade_all;
 
     p = &pages[P_VIEW3D];
     *p = (page_t){ "Camera (experimental)", {
@@ -959,6 +1030,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
     if (page == P_ONLINE_LAN && on_state != EB_ONLINE_OFF) { lan_scan(0); go_page(P_ONLINE); }   /* joined (or can't) */
     if (page == P_ONLINE) filter_online();
     if (page == P_ONLINE_LAN) filter_lan();
+    if (page == P_TRADE) filter_trade();
     page_t *p = &pages[page];
     int *cur = &cursor[page];
     if (unselectable(&p->items[*cur])) *cur = first_selectable(page);   /* e.g. the update was just installed */
@@ -975,8 +1047,10 @@ int eb_menu_update(uint16_t pad, int close_pressed)
             result |= EB_MENU_CHANGED;
         } else if (press & EBM_A) {
             editing = 0;
-            saved_timer = 90;
-            result |= EB_MENU_SAVE;
+            if (page != P_TRADE) {                         /* (the Trade page's picks aren't settings) */
+                saved_timer = 90;
+                result |= EB_MENU_SAVE;
+            }
         } else if (press & (EBM_B | EBM_START)) {
             if (*it->value != edit_old) result |= EB_MENU_CHANGED;
             *it->value = edit_old;
@@ -995,6 +1069,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
         case K_PAGE:
             if (it->target == P_ONLINE) filter_online();
             if (it->target == P_ONLINE_LAN) { filter_lan(); lan_scan(1); }
+            if (it->target == P_TRADE) filter_page(P_TRADE, &trade_all, hide_trade);
             go_page(it->target);
             if (it->target == P_UPDATES) auto_check();
             break;
@@ -1041,11 +1116,19 @@ int eb_menu_update(uint16_t pad, int close_pressed)
                 else snprintf(snd_line, sizeof snd_line, "Not available here.");
             } else if (it->target == A_ON_HOST) {
                 if (on_hooks && on_hooks->host) on_hooks->host();
+                active = 0;                                 /* the game's name is typed in the chat box */
             } else if (it->target == A_ON_LEAVE) {
                 if (on_hooks && on_hooks->leave) on_hooks->leave();
             } else if (it->target == A_ON_CHAT) {
                 if (on_hooks && on_hooks->chat) on_hooks->chat();
                 active = 0;
+            } else if (it->target == A_TR_SEND || it->target == A_TR_ACCEPT || it->target == A_TR_DECLINE) {
+                int a = it->target == A_TR_SEND ? EB_TRADE_SEND : it->target == A_TR_ACCEPT ? EB_TRADE_ACCEPT : EB_TRADE_DECLINE;
+                if (on_hooks && on_hooks->trade) on_hooks->trade(a, tr_with, tr_item, tr_money);
+                if (a != EB_TRADE_SEND) { tr_item = 0; tr_money = 0; }
+            } else if (it->target >= A_ON_PLAYER0 && it->target <= A_ON_PLAYER3) {
+                if (on_hooks && on_hooks->whisper) on_hooks->whisper(it->target - A_ON_PLAYER0);
+                if (eb_chat_active()) active = 0;           /* typing to them (not to yourself or "...more") */
             } else if (it->target >= A_ON_JOIN0 && it->target <= A_ON_JOIN5) {
                 if (on_hooks && on_hooks->join) on_hooks->join(it->target - A_ON_JOIN0);   /* (before the list goes) */
                 lan_scan(0);
@@ -1133,6 +1216,7 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
     if (page == P_VIEW3D) filter_view3d();
     if (page == P_ONLINE) filter_online();
     if (page == P_ONLINE_LAN) filter_lan();
+    if (page == P_TRADE) filter_trade();
     int keep = 256 - anim * 18;                 /* fade the game to ~44% */
     for (int i = 0; i < EB_SCR_W * EB_SCR_H; i++) out[i] = dim565(game[i], keep);
 
@@ -1208,9 +1292,9 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
     fill(out, x + 8, sy, w - 16, 1, C_DIM);
     const char *hint;
     if (capturing) hint = "Press the new button (waits 5 seconds)";
-    else if (editing) hint = "D-pad: Change    A: Save    B: Cancel";
+    else if (editing) hint = page == P_TRADE ? "D-pad: Change    A: Pick    B: Cancel" : "D-pad: Change    A: Save    B: Cancel";
     else if (cur->kind == K_BIND) hint = "A: Change button     B: Back";
-    else if (cur->kind == K_CHOICE) hint = "A: Edit     B: Back";
+    else if (cur->kind == K_CHOICE) hint = page == P_TRADE ? "A: Change     B: Back" : "A: Edit     B: Back";
     else hint = page == P_MAIN ? "A: Choose     B: Close" : "A: Choose     B: Back";
     eb_draw_text(out, x + 12, sy + 3, hint, editing ? C_GREY : C_DIM);
 }
@@ -1231,16 +1315,18 @@ static const char *const phrases[10] = {
 #define CHAT_MAX 80
 static int chat_on, chat_row, chat_col, chat_phrases, chat_pick, chat_held;
 static uint16_t chat_prev;
-static char chat_buf[CHAT_MAX + 1], chat_out[CHAT_MAX + 1];
+static char chat_buf[CHAT_MAX + 1], chat_out[CHAT_MAX + 1], chat_prompt[24] = "Say:";
 
-void eb_chat_open(void)
+void eb_chat_open_as(const char *prompt, const char *initial)
 {
     chat_on = 1;
     chat_row = chat_col = 0;
     chat_phrases = chat_pick = 0;
-    chat_buf[0] = 0;
+    snprintf(chat_prompt, sizeof chat_prompt, "%s", prompt ? prompt : "Say:");
+    snprintf(chat_buf, sizeof chat_buf, "%s", initial ? initial : "");
     chat_prev = 0xFFFF;                         /* buttons still held from opening do nothing */
 }
+void eb_chat_open(void) { eb_chat_open_as("Say:", ""); }
 void eb_chat_close(void) { chat_on = 0; }
 int  eb_chat_active(void) { return chat_on; }
 const char *eb_chat_line(void) { return chat_out; }
@@ -1346,10 +1432,11 @@ void eb_chat_draw(uint16_t *buf, int width)
     char shown[CHAT_MAX + 8];
     snprintf(shown, sizeof shown, "%s_", chat_buf);
     const char *t = shown;
-    int room = w - 20 - eb_text_width("Say: ");
+    int pw = eb_text_width(chat_prompt) + eb_text_width(" ");
+    int room = w - 20 - pw;
     while (*t && eb_text_width(t) > room) t++;
-    eb_draw_text(buf, x + 10, y + 7, "Say:", C_GOLD);
-    eb_draw_text(buf, x + 10 + eb_text_width("Say: "), y + 7, t, C_WHITE);
+    eb_draw_text(buf, x + 10, y + 7, chat_prompt, C_GOLD);
+    eb_draw_text(buf, x + 10 + pw, y + 7, t, C_WHITE);
     if (chat_phrases) {
         for (int i = 0; i < 10; i++) {
             int px = x + 12 + (i & 1) * 116, py = y + 26 + (i / 2) * 15;
@@ -1404,6 +1491,51 @@ void eb_draw_chat_log(uint16_t *buf, int width, const char *const *lines, const 
             for (int q = x - 3; q < x + tw + 3; q++)
                 if ((unsigned)q < (unsigned)width && (unsigned)j < EB_SCR_H) buf[j * width + q] = dim565(buf[j * width + q], 256 - f * 170 / 256);
         eb_draw_text(buf, x, y, wrapped[i], dim565(C_WHITE, f));
+    }
+    draw_w = EB_SCR_W;
+}
+
+/* The glass chat window: a small see-through panel at the bottom left with
+ * the latest lines, newest at the bottom, coloured by kind (EB_GLASS_*). */
+void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, const int *kinds, int n, int rows)
+{
+    const int pw = 168;
+    char wrapped[24][64];
+    int wkind[24], nw = 0;
+    if (rows > 24) rows = 24;
+    /* from the newest line back, only as many as fit (each frame: keep it cheap) */
+    int first = n;
+    for (int got = 0; first > 0 && got < rows; ) {
+        char part[4][64];
+        got += wrap_text(lines[--first], pw - 10, part, 4);
+    }
+    for (int i = first; i < n; i++) {
+        char part[4][64];
+        int k = wrap_text(lines[i], pw - 10, part, 4);
+        for (int j = 0; j < k; j++) {
+            if (nw == 24) { memmove(wrapped, wrapped + 1, sizeof wrapped[0] * 23); memmove(wkind, wkind + 1, sizeof wkind[0] * 23); nw--; }
+            memcpy(wrapped[nw], part[j], sizeof wrapped[nw]);
+            wkind[nw++] = kinds[i];
+        }
+    }
+    if (rows > nw) rows = nw;
+    if (rows <= 0) return;
+    draw_w = width;
+    int x = (width - EB_SCR_W) / 2 + 4, h = rows * 11 + 6, y = EB_SCR_H - h - 4;
+    /* the glass: what is behind, darker and a little blue, with a light rim */
+    for (int j = y; j < y + h; j++)
+        for (int q = x; q < x + pw; q++) {
+            if ((unsigned)q >= (unsigned)width || (unsigned)j >= EB_SCR_H) continue;
+            uint16_t p = dim565(buf[j * width + q], 120);
+            int b = (p & 31) + 4; if (b > 31) b = 31;
+            p = (uint16_t)((p & ~31) | b);
+            if (j == y || j == y + h - 1 || q == x || q == x + pw - 1) p = dim565(0xFFFF, 150);
+            buf[j * width + q] = p;
+        }
+    static const uint16_t colours[4] = { C_WHITE, C_GREY, RGB(248, 160, 208) /* to one player */, C_GOLD /* news */ };
+    for (int i = 0; i < rows; i++) {
+        int w = nw - rows + i;
+        eb_draw_text(buf, x + 5, y + 3 + i * 11, wrapped[w], colours[wkind[w] & 3]);
     }
     draw_w = EB_SCR_W;
 }

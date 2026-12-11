@@ -6,6 +6,9 @@
  *                               Q=L W=R U D L R arrows, E=Start), "-" none
  *   EB_SHOTS="from,every,dir"  write presented frame n (n>=from, every N) as PPM
  *   EB_FRAMES=n                 quit after n presented frames
+ *   (E and T also send one key-down event each step: Enter sends a chat
+ *   line, T opens the chat box)
+ *   EB_TEXT="n=text|n=text"     typed text (SDL_TEXTINPUT) at presented frame n
  */
 #include <SDL.h>
 #include <stdio.h>
@@ -22,6 +25,7 @@ static uint16_t shot[340 * 224];
 typedef struct { int frames; char k[16]; } step_t;
 static step_t steps[4096];
 static int nsteps, ready, f1_step = -1, f1_sent = -1;   /* 'M': press F1 (Enhanced Options) once */
+static int down_step = -1, down_sent = -1, down_key;      /* 'E' / 'T': one key-down event */
 
 static void parse(void)
 {
@@ -56,7 +60,8 @@ static void set_keys(unsigned n)
                 case 'D': keys[SDL_SCANCODE_DOWN] = 1; break;
                 case 'L': keys[SDL_SCANCODE_LEFT] = 1; break;
                 case 'R': keys[SDL_SCANCODE_RIGHT] = 1; break;
-                case 'E': keys[SDL_SCANCODE_RETURN] = 1; break;
+                case 'E': keys[SDL_SCANCODE_RETURN] = 1; down_step = i; down_key = SDL_SCANCODE_RETURN; break;
+                case 'T': keys[SDL_SCANCODE_T] = 1; down_step = i; down_key = SDL_SCANCODE_T; break;
                 case 'S': keys[SDL_SCANCODE_S] = 1; break;
                 case '<': keys[SDL_SCANCODE_COMMA] = 1; break;
                 case '[': keys[SDL_SCANCODE_PAGEUP] = 1; break;
@@ -148,6 +153,31 @@ int SDL_PollEvent(SDL_Event *e)
         f1_sent = f1_step;
         memset(e, 0, sizeof *e); e->type = SDL_KEYDOWN; e->key.keysym.scancode = SDL_SCANCODE_F1;
         return 1;
+    }
+    if (down_step >= 0 && down_step != down_sent && e) {
+        down_sent = down_step;
+        memset(e, 0, sizeof *e); e->type = SDL_KEYDOWN; e->key.keysym.scancode = (SDL_Scancode)down_key;
+        e->key.keysym.sym = down_key == SDL_SCANCODE_RETURN ? SDLK_RETURN : SDLK_t;
+        return 1;
+    }
+    static unsigned text_done;                             /* EB_TEXT entries already typed */
+    const char *tx = getenv("EB_TEXT");
+    if (tx && e) {
+        unsigned idx = 0;
+        for (const char *q = tx; *q; idx++) {
+            unsigned at = (unsigned)atoi(q);
+            const char *eq = strchr(q, '='), *end = strchr(q, '|');
+            if (!eq) break;
+            if (!end) end = q + strlen(q);
+            if (idx >= text_done && presents >= at) {
+                text_done = idx + 1;
+                memset(e, 0, sizeof *e); e->type = SDL_TEXTINPUT;
+                size_t n = (size_t)(end - eq - 1) < sizeof e->text.text - 1 ? (size_t)(end - eq - 1) : sizeof e->text.text - 1;
+                memcpy(e->text.text, eq + 1, n);
+                return 1;
+            }
+            q = *end ? end + 1 : end;
+        }
     }
     static int sent;
     if (presents >= quit_at && e && !sent) { sent = 1; memset(e, 0, sizeof *e); e->type = SDL_QUIT; return 1; }

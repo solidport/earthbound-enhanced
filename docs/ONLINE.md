@@ -91,8 +91,8 @@ split into two parts:
 
 ### Ports
 - LAN: no router changes. On PC, allow the game when Windows Firewall asks.
-- Internet, hosting: UDP 52525 is tried automatically through UPnP and hole
-  punching; if your router blocks both, forward UDP 52525 to the host.
+- Internet, hosting: forward UDP 52525 on your router to the host (UPnP and
+  hole punching are planned, so most hosts won't need to).
 - Internet, joining: nothing to open.
 - Some connections (many mobile networks) cannot host over the internet (they can join).
 
@@ -120,10 +120,12 @@ split into two parts:
 
 ## Milestones
 - M7a (0.8.0, preview): LAN host/join, see each other move, chat
-- M7b: direct connect + UPnP, up to 16 players, trading (money and items, not key items), kick
-- M7c: host-synced world flags, puzzles, map blocks
-- M7d: boss respawn timers
-- M7e: optional internet game list, polish
+- M7b (0.9.0, preview): internet game list, game names, up to 16 players,
+  chat window and private lines, trading (money and items, not key items),
+  rare-find news
+- M7c: direct connect by address, UPnP / hole punching, kick
+- M7d: host-synced world flags, puzzles, map blocks
+- M7e: boss respawn timers, polish
 
 ## What 0.8.0 does (M7a)
 - **Menu**: Enhanced Options > Online (preview): Host a game, Join a game
@@ -156,3 +158,46 @@ split into two parts:
 - Up to 4 players (the protocol allows 8).
 - Not yet: party members following each leader, the system keyboard on the
   GamePad, direct connect by address, and everything from M7b on.
+
+## What 0.9.0 does (M7b)
+- **Internet game list** (tools/lobby: a Cloudflare Worker). A host sends
+  its game's name, its hero's name, the version, the port, the player count
+  and its address on its network every 30 seconds; a game not heard from
+  for 75 seconds drops off. The reply tells the host its public address,
+  shown on the Online page beside its network address. The Join page asks
+  for the list every 8 seconds while open (games of the same version only)
+  and shows it after the network games, leaving out any found both ways;
+  players behind the same public address as a host get its network address
+  and connect to that. The list only finds games: play goes straight
+  between players, as before. Requests go through the launcher's network
+  thread (common/net.c; POST needs launcher 4 or later) and never while
+  the updater is using it. Not in the PC game yet (no network library
+  there): it lists network games. Text in and out: common/lobby.c.
+- **Game names**: Host a game opens the chat box with "Name's game" (the
+  hero's name) to send as it is or change; the name goes out with the
+  handshake and the network announcements.
+- **16 players**: the host relays positions, chat and the rest to up to 15
+  others (protocol 3).
+- **Chat window**: the last 24 lines (chat white, game news grey, private
+  lines pink, finds gold), the newest 5 at the bottom left of the picture
+  over a dimmed, slightly blue panel; 12 while typing. In battles it shows
+  for 8 seconds after a new line, as the game's windows sit low there.
+- **Private lines**: the Online page's player lines open the chat box
+  addressed to that player; the host passes the line to them only. Both
+  sides see it in pink.
+- **Trading** (frontend/online.c, common/eb_items.c): offers, accepts,
+  "done" and "off" messages go through the reliable channel between two
+  players. The one who offered checks again and does their side first,
+  then the other does theirs; while either is in a battle it waits. Goods
+  are found in the party's inventories (unequipped ones only) and moved the
+  way the game's own routines do (later goods move up, equipment slot
+  numbers follow); money stays within the game's $99,999. Never traded:
+  items the game won't let you give, key and story items (letters, keys,
+  tickets, story goods), and items that change over time (eggs, chicks).
+- **Rare-find news**: every frame the party's goods are counted (all four
+  characters, Escargo Express storage and deliveries, so moving things
+  about isn't a find). When the count of a tradeable item that no shop
+  sells (the shop table, so a randomizer's shops count) goes past the most
+  there has been lately, everyone gets a line about it. Pizza deliveries
+  and junk are left out; a whole new inventory at once (loading a save) is
+  not news.

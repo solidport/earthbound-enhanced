@@ -141,6 +141,37 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       with no stripes or black patches.
 - [ ] Doors fade out evenly (no darker bands), indoors and outdoors.
 
+## Online checklist (0.9.0)
+Two Wii Us (or a Wii U and a PC), both on 0.9.0, each with a save loaded.
+- [ ] Host a game: the name box offers "<hero>'s game"; send it or change it.
+      The Online page shows the name, then your network address and, a few
+      seconds later on Wii U, your internet address.
+- [ ] Join a game on the other: the game appears (network games first, then
+      "(internet)" ones); the cursor moves onto it; join.
+- [ ] Internet: with UDP 52525 forwarded to the host, a friend elsewhere sees
+      the game in their Join list and can join.
+- [ ] The chat window at the bottom left shows who joined and the chat;
+      more lines while typing; in a battle it goes after a few seconds.
+- [ ] On the Online page pick the other player: "To <name>:" box; the line
+      arrives pink on their side only.
+- [ ] Online > Trade: pick goods (and/or money), Send the offer. The other
+      sees "<name> offers: ..." on their Trade page and in the chat window;
+      Accept (try giving something back too). Both Goods screens and both
+      wallets change once; nothing changes on Say no.
+- [ ] Key items and equipped goods are not in the Give list.
+- [ ] Find a rare item (or get one from a present): everyone sees a gold
+      line about it. Buying from a shop or moving goods to Escargo Express
+      says nothing.
+
+### Online 0.9.0 (PC, development)
+`test_lobby` checks the game list's request and reply text; the lobby
+workflow sends a real one to the live list and reads it back with the same
+code. `test_items` checks goods and money in a made-up party (and, with
+`EB_ROM`, which items are key, tradeable or rare). Headless PC games:
+`EB_TEXT="frame=text|..."` types into the chat box and `T`/`E` in
+`EB_KEYS` open and send it; building with `EB_CFLAGS=-DEB_ONLINE_TEST` adds
+`EB_TEST_GIVE="frame:item"`, which puts an item in the party (a find).
+
 ## Online checklist (0.8.0)
 Two Wii Us, or a Wii U and a PC, on the same network, both on 0.8.0, each
 with a save loaded (out on the map).

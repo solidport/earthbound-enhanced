@@ -1,0 +1,166 @@
+#include "eb_items.h"
+#include <string.h>
+#include <stdio.h>
+
+#define ITEM_TABLE  0x155000    /* D55000: 254 items of 39 bytes */
+#define ITEM_SIZE   39
+#define ITEM_COUNT  254
+#define STORE_TABLE 0x1576B2    /* D576B2: 66 shops x 7 items */
+#define STORE_END   0x157880
+#define TIMED_TABLE 0x15F4BB    /* D5F4BB: items that turn into others (egg, chick, chicken) */
+
+enum { T_KEY = 59, T_KEYLIKE = 58, T_MISC = 56, T_SPECIAL = 53 };
+#define F_CANNOT_GIVE 0x20
+
+static const uint8_t *item(const uint8_t *rom, int id)
+{
+    return id > 0 && id < ITEM_COUNT ? rom + ITEM_TABLE + id * ITEM_SIZE : NULL;
+}
+
+void ei_name(const uint8_t *rom, int id, char *out, int cap)
+{
+    const uint8_t *it = item(rom, id);
+    int n = 0;
+    for (int i = 0; it && i < 25 && n < cap - 1; i++) {
+        uint8_t c = it[i];
+        if (!c) break;
+        out[n++] = c >= 0x50 && c < 0xB0 ? (char)(c - 0x30) : '?';
+    }
+    while (n && out[n - 1] == ' ') n--;
+    out[n] = 0;
+    if (!n && cap > 1) snprintf(out, (size_t)cap, "?");
+}
+
+int ei_key(const uint8_t *rom, int id)
+{
+    const uint8_t *it = item(rom, id);
+    if (!it) return 1;
+    int type = it[25], cost = it[26] | it[27] << 8, flags = it[28];
+    if (flags & F_CANNOT_GIVE) return 1;
+    if (type == T_KEY || type == T_KEYLIKE || type == 0) return 1;       /* letters, keys, tickets, the bicycle, badges */
+    if (cost == 0 && (type == T_MISC || type == T_SPECIAL)) return 1;     /* story goods: bubble gum, King banana, Sound Stone... */
+    return 0;
+}
+
+static int timed(const uint8_t *rom, int id)
+{
+    for (const uint8_t *t = rom + TIMED_TABLE; t[0]; t += 5)
+        if (t[0] == id || t[3] == id) return 1;
+    return 0;
+}
+
+int ei_tradeable(const uint8_t *rom, int id)
+{
+    return item(rom, id) && !ei_key(rom, id) && !timed(rom, id);
+}
+
+int ei_rare(const uint8_t *rom, int id)
+{
+    static const uint8_t everyday[] = { 95, 97, 152, 155, 188, 189 };   /* pizza deliveries, junk, the odd snack */
+    if (!ei_tradeable(rom, id)) return 0;
+    for (unsigned i = 0; i < sizeof everyday; i++) if (everyday[i] == id) return 0;
+    for (const uint8_t *s = rom + STORE_TABLE; s < rom + STORE_END; s++) if (*s == id) return 0;
+    return 1;
+}
+
+static const uint8_t *ch_c(const uint8_t *w, int ch) { return w + EI_PARTY_CHARS + (ch - 1) * EI_CHAR_SIZE; }
+static uint8_t *ch_p(uint8_t *w, int ch) { return w + EI_PARTY_CHARS + (ch - 1) * EI_CHAR_SIZE; }
+
+int ei_party(const uint8_t *w, int chars[4])
+{
+    int n = 0;
+    for (int i = 0; i < 6 && n < 4; i++) {
+        int c = w[EI_PARTY + i];
+        if (c < 1 || c > 4) continue;
+        int dup = 0;
+        for (int k = 0; k < n; k++) dup |= chars[k] == c;
+        if (!dup) chars[n++] = c;
+    }
+    return n;
+}
+
+int ei_char_name(const uint8_t *w, int ch, char *out, int cap)
+{
+    int n = 0;
+    for (int i = 0; i < 5 && n < cap - 1; i++) {
+        uint8_t c = ch_c(w, ch)[i];
+        if (!c) break;
+        out[n++] = c >= 0x50 && c < 0xB0 ? (char)(c - 0x30) : '?';
+    }
+    out[n] = 0;
+    return n;
+}
+
+int ei_equipped(const uint8_t *w, int ch, int slot)
+{
+    const uint8_t *e = ch_c(w, ch) + EI_EQUIP;
+    for (int k = 0; k < 4; k++) if (e[k] == slot + 1) return 1;
+    return 0;
+}
+
+int ei_find(const uint8_t *w, int id, int *ch, int *slot)
+{
+    int chars[4], n = ei_party(w, chars);
+    for (int i = 0; i < n; i++)
+        for (int s = 13; s >= 0; s--)                       /* the last one: the newest */
+            if (ch_c(w, chars[i])[EI_ITEMS + s] == id && !ei_equipped(w, chars[i], s)) { *ch = chars[i]; *slot = s; return 1; }
+    return 0;
+}
+
+void ei_remove(uint8_t *w, int ch, int slot)
+{
+    uint8_t *c = ch_p(w, ch), *items = c + EI_ITEMS, *e = c + EI_EQUIP;
+    for (int k = 0; k < 4; k++) {
+        if (e[k] == slot + 1) e[k] = 0;                     /* (never for trades: only unequipped goods go) */
+        else if (e[k] > slot + 1) e[k]--;
+    }
+    memmove(items + slot, items + slot + 1, (size_t)(13 - slot));
+    items[13] = 0;
+}
+
+int ei_add(uint8_t *w, int id)
+{
+    int chars[4], n = ei_party(w, chars);
+    for (int i = 0; i < n; i++) {
+        uint8_t *items = ch_p(w, chars[i]) + EI_ITEMS;
+        for (int s = 0; s < 14; s++) if (!items[s]) { items[s] = (uint8_t)id; return chars[i]; }
+    }
+    return 0;
+}
+
+int ei_free_slots(const uint8_t *w)
+{
+    int chars[4], n = ei_party(w, chars), f = 0;
+    for (int i = 0; i < n; i++) for (int s = 0; s < 14; s++) f += !ch_c(w, chars[i])[EI_ITEMS + s];
+    return f;
+}
+
+void ei_counts(const uint8_t *w, uint16_t counts[256])
+{
+    memset(counts, 0, 256 * sizeof counts[0]);
+    for (int ch = 1; ch <= 4; ch++) for (int s = 0; s < 14; s++) counts[ch_c(w, ch)[EI_ITEMS + s]]++;
+    for (int i = 0; i < 36; i++) counts[w[EI_ESCARGO + i]]++;
+    for (int i = 0; i < 3; i++) counts[w[EI_DELIVERY + i]]++;
+    counts[0] = 0;
+}
+
+uint32_t ei_money(const uint8_t *w)
+{
+    return (uint32_t)w[EI_MONEY] | (uint32_t)w[EI_MONEY + 1] << 8 | (uint32_t)w[EI_MONEY + 2] << 16 | (uint32_t)w[EI_MONEY + 3] << 24;
+}
+
+void ei_set_money(uint8_t *w, uint32_t m)
+{
+    for (int i = 0; i < 4; i++) w[EI_MONEY + i] = (uint8_t)(m >> (8 * i));
+}
+
+int ei_goods(const uint8_t *rom, const uint8_t *w, uint8_t *ids, int max)
+{
+    int chars[4], n = ei_party(w, chars), k = 0;
+    for (int i = 0; i < n; i++)
+        for (int s = 0; s < 14 && k < max; s++) {
+            int id = ch_c(w, chars[i])[EI_ITEMS + s];
+            if (id && !ei_equipped(w, chars[i], s) && ei_tradeable(rom, id)) ids[k++] = (uint8_t)id;
+        }
+    return k;
+}
