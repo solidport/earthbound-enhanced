@@ -92,9 +92,16 @@ static int net_free(void)
     return n.state != EB_NET_BUSY;
 }
 extern int eb_launcher_version;                    /* 0 when built in; POST came with launcher v4 */
+#ifdef __WIIU__
+/* (weak: the engine still loads on launcher 3, which hasn't got it) */
+extern __typeof__(eb_net_post) eb_net_post __attribute__((weak));
+#endif
 static void lobby_post(int job, const char *path, const char *body)
 {
     if (eb_launcher_version && eb_launcher_version < 4) return;
+#ifdef __WIIU__
+    if (!eb_net_post) return;
+#endif
     char url[128];
     snprintf(url, sizeof url, "%s%s", LOBBY_URL, path);
     if (eb_net_post(url, body, strlen(body), "application/json", LOBBY_CA, LOBBY_UA) == 0) lobby_job = job;
