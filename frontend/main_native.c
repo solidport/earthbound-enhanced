@@ -58,6 +58,8 @@ extern int g_wide_battle;              /* widescreen.c: a battle on screen */
  * (1920x1080, 1280x720 or 854x480), so a 1080p TV gets a true 1080p picture.
  * On PC it follows the window (and the desktop when full screen). */
 static int out_w = 1280, out_h = 720;
+static SDL_Rect tv_dst = { 0, 0, 1280, 720 };   /* where the TV picture was drawn, and how wide it was (for the mouse) */
+static int tv_pic_w = 256;
 static int sharp_factor = 3;
 static int perf_reset;
 static Uint64 hw_ticks[4];          /* GPU frames: drawing, the overlay, the GamePad, the flip */
@@ -108,6 +110,11 @@ static int gp_pic_w = 256;                  /* the GamePad's picture: its width 
 static SDL_Rect gp_dst = { 107, 0, 640, 480 };
 static void touched(float fx, float fy);
 static void kbd_poll(int *want_menu);
+static void mouse_poll(void);
+static int pointer_shown(void);
+static void pointer_draw(uint16_t *buf, int width);
+#else
+static void sdl_mouse(const SDL_Event *e);
 #endif
 static int drc_w;
 static uint16_t frame_buf[256 * 224];   /* game picture plus overlays */
@@ -462,12 +469,15 @@ static void open_menu_kind(int kind)
                 break;
 #ifdef __WIIU__
             case SDL_FINGERDOWN: touched(e.tfinger.x, e.tfinger.y); break;
+#else
+            case SDL_MOUSEMOTION: case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEWHEEL: sdl_mouse(&e); break;
 #endif
             default: break;
             }
         }
 #ifdef __WIIU__
         kbd_poll(&close);
+        mouse_poll();
 #endif
         if (quit_requested) break;
         online_paused(in_game);
@@ -829,6 +839,7 @@ static int present_hw3d(const uint16_t *px, int width)
     SDL_GetRendererOutputSize(ren, &out_w, &out_h);
 #endif
     SDL_Rect dst = picture_rect(width);
+    tv_dst = dst; tv_pic_w = width;
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
     SDL_Rect src = { 0, 0, g_v3_scene.width * drawn_scale, g_v3_scene.height * drawn_scale };   /* the texture may be a little wider */
@@ -988,6 +999,7 @@ static void present(const uint16_t *px, int width)
     SDL_GetRendererOutputSize(ren, &out_w, &out_h);
 #endif
     SDL_Rect dst = picture_rect(wide ? EB_WIDE_W : 256);
+    tv_dst = dst; tv_pic_w = wide ? EB_WIDE_W : 256;
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
 
@@ -1098,6 +1110,13 @@ static void present_game(const uint16_t *center)
             if (toast) eb_draw_toast(frame_buf, 256, toast_msg);
             center = frame_buf;
         }
+#ifdef __WIIU__
+        if (pointer_shown()) {                                     /* a USB mouse's pointer */
+            if (center != frame_buf) memcpy(frame_buf, center, sizeof frame_buf);
+            pointer_draw(frame_buf, 256);
+            center = frame_buf;
+        }
+#endif
         present(center, 256);
         return;
     }
@@ -1111,6 +1130,9 @@ static void present_game(const uint16_t *center)
     if (g_settings.show_fps && !eb_menu_active()) eb_draw_fps(wide_buf, EB_WIDE_W, fps_now);
     if (panel) eb_draw_panel(wide_buf, EB_WIDE_W, SLOT_PANEL_Y, slot_info1, slot_info2, slot_info3, slot_info4, 0);
     if (toast) eb_draw_toast(wide_buf, EB_WIDE_W, toast_msg);
+#ifdef __WIIU__
+    if (pointer_shown()) pointer_draw(wide_buf, EB_WIDE_W);
+#endif
     present(wide_buf, EB_WIDE_W);
 }
 
@@ -1618,6 +1640,183 @@ static void touched(float fx, float fy)
     int px = (tx - gp_dst.x) * gp_pic_w / gp_dst.w, py = ty * 224 / 480;
     if (eb_menu_active()) eb_menu_touch(px - (gp_pic_w == EB_WIDE_W ? EB_WIDE_MARGIN : 0), py);
     else if (online_chat_open()) online_touch(px, py, gp_pic_w);
+    else online_glass_tap(px, py);                       /* the chat window: the box opens */
+}
+#endif
+
+/* ---- the mouse: the computer's, or a USB one in the Wii U (nsyshid, found
+ * at run time). Over the Enhanced Options the option under the pointer
+ * gets the cursor, the left button chooses it (as a tap on the GamePad
+ * does), the right one goes back, the wheel goes up and down. Over the chat
+ * box the left button presses its keys, the wheel turns the phrases'
+ * pages; a click on the chat window opens the box. */
+static int ptr_x = 128, ptr_y = 112;       /* in the 256-wide game picture (a wide one's sides: below 0, past 255) */
+static Uint32 ptr_moved_at;
+static int pic_margin(int pic_w) { return pic_w == EB_WIDE_W ? EB_WIDE_MARGIN : 0; }
+static void pointer_move(int x, int y)
+{
+    int m = pic_margin(tv_pic_w);
+    if (x < -m) x = -m;
+    if (x > 255 + m) x = 255 + m;
+    if (y < 0) y = 0;
+    if (y > 223) y = 223;
+    if (x == ptr_x && y == ptr_y) return;
+    ptr_x = x; ptr_y = y;
+    ptr_moved_at = SDL_GetTicks();
+    if (eb_menu_active()) eb_menu_hover(x, y);
+}
+static void pointer_button(int right)
+{
+    int m = pic_margin(tv_pic_w);
+    if (eb_menu_active()) { if (right) eb_menu_back_press(); else eb_menu_touch(ptr_x, ptr_y); return; }
+    if (right) return;
+    if (online_chat_open()) online_touch(ptr_x + m, ptr_y, tv_pic_w);
+    else online_glass_tap(ptr_x + m, ptr_y);
+}
+static void pointer_wheel(int dy)
+{
+    if (eb_menu_active()) eb_menu_wheel(dy);
+    else if (online_chat_open()) eb_chat_wheel(dy);
+}
+#ifndef __WIIU__
+/* the computer's mouse, from where it is in the window */
+static void sdl_mouse(const SDL_Event *e)
+{
+    int mx, my;
+    if (e->type == SDL_MOUSEMOTION) { mx = e->motion.x; my = e->motion.y; }
+    else if (e->type == SDL_MOUSEBUTTONDOWN) { mx = e->button.x; my = e->button.y; }
+    else if (e->type == SDL_MOUSEWHEEL) { pointer_wheel(e->wheel.y); return; }
+    else return;
+    int ww = 0, wh = 0;
+    SDL_GetWindowSize(win, &ww, &wh);
+    if (ww <= 0 || wh <= 0 || tv_dst.w <= 0 || tv_dst.h <= 0) return;
+    int rx = mx * out_w / ww, ry = my * out_h / wh;           /* (the window may count in points, the picture in pixels) */
+    int px = (rx - tv_dst.x) * tv_pic_w / tv_dst.w, py = (ry - tv_dst.y) * 224 / tv_dst.h;
+    pointer_move(px - pic_margin(tv_pic_w), py);
+    if (e->type == SDL_MOUSEBUTTONDOWN && (e->button.button == SDL_BUTTON_LEFT || e->button.button == SDL_BUTTON_RIGHT))
+        pointer_button(e->button.button == SDL_BUTTON_RIGHT);
+}
+#else
+typedef struct { uint32_t handle, inst; uint16_t vid, pid; uint8_t iface, sub_class, protocol, pad_; uint16_t rx_size, tx_size; } hid_device_t;   /* HIDDevice */
+typedef struct hid_client hid_client_t;
+typedef int32_t (*hid_attach_fn)(hid_client_t *, hid_device_t *, int32_t attach);
+struct hid_client { hid_client_t *next; hid_attach_fn attach; };                                            /* HIDClient */
+typedef void (*hid_done_fn)(uint32_t handle, int32_t error, uint8_t *buf, uint32_t n, void *ctx);
+static int32_t (*hid_setup)(void);
+static int32_t (*hid_add_client)(hid_client_t *, hid_attach_fn);
+static int32_t (*hid_set_protocol)(uint32_t, uint8_t, uint8_t, hid_done_fn, void *);
+static int32_t (*hid_read)(uint32_t, uint8_t *, uint32_t, hid_done_fn, void *);
+static hid_client_t hid_client;
+static volatile uint32_t mouse_handle;     /* the USB mouse in use (0: none plugged in) */
+static uint8_t *mouse_buf;                 /* (64-byte aligned, as the system wants) */
+static uint32_t mouse_size;
+static volatile int32_t mouse_dx, mouse_dy, mouse_wheel;
+static volatile uint32_t mouse_presses;    /* buttons pressed since the game last looked */
+static uint8_t mouse_buttons;
+/* from the system's thread: each report adds up until the game's next frame */
+static void mouse_read_done(uint32_t handle, int32_t error, uint8_t *b, uint32_t n, void *ctx)
+{
+    (void)ctx;
+    if (handle != mouse_handle || error < 0) return;        /* (unplugged) */
+    if (n >= 3) {
+        __atomic_fetch_add(&mouse_dx, (int8_t)b[1], __ATOMIC_RELAXED);
+        __atomic_fetch_add(&mouse_dy, (int8_t)b[2], __ATOMIC_RELAXED);
+        if (n >= 4) __atomic_fetch_add(&mouse_wheel, (int8_t)b[3], __ATOMIC_RELAXED);
+        __atomic_fetch_or(&mouse_presses, (uint32_t)(b[0] & ~mouse_buttons), __ATOMIC_RELAXED);
+        mouse_buttons = b[0];
+    }
+    hid_read(handle, mouse_buf, mouse_size, mouse_read_done, NULL);
+}
+static void mouse_protocol_done(uint32_t handle, int32_t error, uint8_t *b, uint32_t n, void *ctx)
+{
+    (void)error; (void)b; (void)n; (void)ctx;
+    if (handle == mouse_handle) hid_read(handle, mouse_buf, mouse_size, mouse_read_done, NULL);
+}
+/* a USB device plugged in or out: a mouse (the boot kind, which every mouse
+ * speaks: buttons, then how far it moved) is taken; the rest left alone */
+static int32_t mouse_attach(hid_client_t *c, hid_device_t *d, int32_t attach)
+{
+    (void)c;
+    if (!attach) {
+        if (d->handle == mouse_handle) mouse_handle = 0;
+        return 0;
+    }
+    if (mouse_handle || d->sub_class != 1 || d->protocol != 2 || !mouse_buf) return 0;
+    mouse_size = d->rx_size && d->rx_size <= 64 ? d->rx_size : 64;
+    mouse_buttons = 0;
+    mouse_handle = d->handle;
+    hid_set_protocol(d->handle, d->iface, 0, mouse_protocol_done, NULL);   /* the boot reports */
+    return 1;
+}
+static void mouse_init(void)
+{
+    static int done;
+    if (done) return;
+    done = 1;
+    void *m = NULL;
+    if (!OSDynLoad_Acquire || !OSDynLoad_FindExport || OSDynLoad_Acquire("nsyshid.rpl", &m) != 0 || !m
+        || OSDynLoad_FindExport(m, 0, "HIDSetup", (void **)&hid_setup) != 0 || !hid_setup
+        || OSDynLoad_FindExport(m, 0, "HIDAddClient", (void **)&hid_add_client) != 0 || !hid_add_client
+        || OSDynLoad_FindExport(m, 0, "HIDSetProtocol", (void **)&hid_set_protocol) != 0 || !hid_set_protocol
+        || OSDynLoad_FindExport(m, 0, "HIDRead", (void **)&hid_read) != 0 || !hid_read) {
+        eb_log("mouse: no USB library");
+        return;
+    }
+    static uint8_t *raw;
+    if (!raw) raw = malloc(64 + 64);
+    if (!raw) return;
+    mouse_buf = (uint8_t *)(((uintptr_t)raw + 63) & ~(uintptr_t)63);
+    int32_t r = hid_setup();
+    int32_t a = hid_add_client(&hid_client, mouse_attach);
+    eb_log("mouse: a USB mouse can point in the menus (%d, %d)", (int)r, (int)a);
+}
+/* what the USB mouse did since the last look */
+static void mouse_poll(void)
+{
+    mouse_init();
+    static uint32_t was;
+    if (mouse_handle != was) { eb_log("mouse: %s", mouse_handle ? "plugged in" : "unplugged"); was = mouse_handle; }
+    if (!mouse_handle) return;
+    int32_t dx = __atomic_exchange_n(&mouse_dx, 0, __ATOMIC_RELAXED);
+    int32_t dy = __atomic_exchange_n(&mouse_dy, 0, __ATOMIC_RELAXED);
+    int32_t wh = __atomic_exchange_n(&mouse_wheel, 0, __ATOMIC_RELAXED);
+    uint32_t pr = __atomic_exchange_n(&mouse_presses, 0, __ATOMIC_RELAXED);
+    static int fx, fy;                         /* quarter pixels, so slow moves still count */
+    if (dx || dy) {
+        if (dx > 6 || dx < -6) dx *= 2;        /* (faster moves go further) */
+        if (dy > 6 || dy < -6) dy *= 2;
+        fx += dx; fy += dy;
+        int sx = fx / 4, sy = fy / 4;
+        fx -= sx * 4; fy -= sy * 4;
+        pointer_move(ptr_x + sx, ptr_y + sy);
+        ptr_moved_at = SDL_GetTicks();
+    }
+    if (wh) pointer_wheel(wh);
+    if (pr & 1) pointer_button(0);
+    if (pr & 2) pointer_button(1);
+}
+/* the pointer, drawn over the picture: only with a USB mouse plugged in,
+ * and while a menu or the chat box is open, or a moment after it moved */
+static int pointer_shown(void)
+{
+    if (!mouse_handle) return 0;
+    return eb_menu_active() || online_chat_open() || SDL_GetTicks() - ptr_moved_at < 3000;
+}
+static void pointer_draw(uint16_t *buf, int width)
+{
+    static const char *const arrow[] = {
+        "X", "XX", "X.X", "X..X", "X...X", "X....X", "X.....X", "X......X", "X....XXXX", "X..X..X", "X.X X..X", "XX  X..X", "     X..X", "     XXX",
+    };
+    int x0 = ptr_x + pic_margin(width);
+    for (int r = 0; r < (int)(sizeof arrow / sizeof arrow[0]); r++) {
+        int y = ptr_y + r;
+        if (y < 0 || y >= 224) continue;
+        for (int c = 0; arrow[r][c]; c++) {
+            int x = x0 + c;
+            if (x < 0 || x >= width || arrow[r][c] == ' ') continue;
+            buf[y * width + x] = arrow[r][c] == 'X' ? 0x0000 : 0xFFFF;
+        }
+    }
 }
 #endif
 
@@ -2033,12 +2232,15 @@ void hw_frame_hook(void)
             break;
 #ifdef __WIIU__
         case SDL_FINGERDOWN: touched(e.tfinger.x, e.tfinger.y); break;
+#else
+        case SDL_MOUSEMOTION: case SDL_MOUSEBUTTONDOWN: case SDL_MOUSEWHEEL: sdl_mouse(&e); break;
 #endif
         default: break;
         }
     }
 #ifdef __WIIU__
     kbd_poll(&want_menu);
+    mouse_poll();
 #endif
     if (quit_requested) longjmp(exit_jmp, 1);
 

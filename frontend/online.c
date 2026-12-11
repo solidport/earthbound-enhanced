@@ -109,6 +109,14 @@ static int lobby_job, lobby_listing, lobby_failed;
 static uint32_t lobby_next_register, lobby_next_list;
 static char lobby_id[33], public_ip[16];
 static int joined_far;                     /* the last join was over the internet (by the list or an address) */
+static char joined_addr[24];               /* the host's address, as joined (Game Session) */
+static void note_joined(uint32_t ip, uint16_t port)
+{
+    char a[16];
+    eb_udp_format_ip(ip, a);
+    if (port && port != NP_PORT) snprintf(joined_addr, sizeof joined_addr, "%s:%u", a, (unsigned)port);
+    else snprintf(joined_addr, sizeof joined_addr, "%s", a);
+}
 
 #ifdef EB_HAVE_LOBBY
 static int net_free(void)
@@ -321,12 +329,20 @@ static void menu_lines(void)
         snprintf(status, sizeof status, "Not available: %s.", eb_udp_error());
     } else if (st == NP_HOSTING || st == NP_CONNECTING || st == NP_CONNECTED) {
         state = EB_ONLINE_IN_GAME;
+        if (st != NP_HOSTING) {                                   /* Game Session: the game, and where its host is */
+            char addr[48];
+            snprintf(addr, sizeof addr, "Host's address: %s", joined_addr[0] ? joined_addr : "?");
+            eb_menu_set_online_session(np_game_name(np), addr);
+        }
         if (st == NP_HOSTING) {
             char ip[16] = "";
             uint32_t me = local_ip();
             if (me) eb_udp_format_ip(me, ip);
             /* the address on your network, and the one the internet sees */
             snprintf(status, sizeof status, "%s: %s%s%s", np_game_name(np), ip[0] ? ip : "?", public_ip[0] ? " / " : "", public_ip);
+            char addr[48];
+            snprintf(addr, sizeof addr, "Address: %s%s%s", ip[0] ? ip : "?", public_ip[0] ? " / " : "", public_ip);
+            eb_menu_set_online_session(np_game_name(np), addr);
         } else if (np_game_name(np)[0]) snprintf(status, sizeof status, "%s: %s", np_game_name(np), np_status(np));
         else snprintf(status, sizeof status, "%s", np_status(np));   /* (the name comes when the host answers) */
         np_player_t pl[NP_MAX_PLAYERS];
@@ -394,6 +410,7 @@ static void menu_lines(void)
             ngames++;
         }
     }
+    if (state != EB_ONLINE_IN_GAME) eb_menu_set_online_session("", "");
     eb_menu_online_info(state, status, pp, nplayers, gp, ngames);
 }
 
@@ -451,6 +468,7 @@ static void hook_join(int i)
         np_lan_stop(np);
         scanning = 0; lobby_listing = 0;
         joined_far = !g->local[0];
+        note_joined(a, g->port);
         if (np_join(np, a, g->port, name) == 0) eb_log("online: joining %s at %s:%u as %s", g->name, addr, g->port, name);
         menu_lines();
         return;
@@ -462,6 +480,7 @@ static void hook_join(int i)
     np_lan_stop(np);
     scanning = 0; lobby_listing = 0;
     joined_far = 0;
+    note_joined(g[i].ip, g[i].port);
     if (np_join(np, g[i].ip, g[i].port, name) == 0) eb_log("online: joining %s at %s:%u as %s", g[i].game, ip, g[i].port, name);
     menu_lines();
 }
@@ -516,6 +535,7 @@ static void join_typed(const char *text)
     np_lan_stop(np);
     scanning = 0; lobby_listing = 0;
     joined_far = !private_ip(ip);
+    note_joined(ip, (uint16_t)port);
     if (np_join(np, ip, (uint16_t)port, name) == 0) eb_log("online: joining %s:%lu by its address as %s", a, port, name);
 }
 int online_take_menu_request(void)
@@ -1485,6 +1505,15 @@ static int glass_shown(void)
     case EB_CHATWIN_NEW: return recent;
     default: return !g_wide_battle || recent;
     }
+}
+/* a tap or a click on the chat window (x, y in that picture): the chat box
+ * opens, to type */
+int online_glass_tap(int x, int y)
+{
+    if (eb_chat_active() || eb_menu_active() || !online_can_chat() || naming || !log_n || !glass_shown()) return 0;
+    if (!eb_chat_glass_hit(x, y)) return 0;
+    online_open_chat();
+    return 1;
 }
 int online_has_overlay(void)
 {

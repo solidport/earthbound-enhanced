@@ -107,6 +107,8 @@ enum { EB_REQ_NONE, EB_REQ_RESTART, EB_REQ_EXIT };
 int  eb_menu_take_request(void);
 /* "Game Session" page: five lines about the save being played */
 void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3, const char *l4, const char *l5);
+/* Game Session while online: the game's name and its address ("" none) */
+void eb_menu_set_online_session(const char *game, const char *address);
 void eb_menu_show_game_info(int show);   /* "Game Session" in the menu: only while playing */
 /* Questions asked in the game's own new-game setup, as a modal window (no
  * way out except answering). Run them like the menu: eb_menu_update and
@@ -176,8 +178,16 @@ typedef struct {
 void eb_menu_trade(const eb_trade_info *t);
 /* the GamePad's touch screen: a tap at x, y of the menu's picture (256 x 224) */
 void eb_menu_touch(int x, int y);
+/* a mouse (x, y as for eb_menu_touch): the option under it gets the cursor;
+ * the wheel (up > 0); the right button (back) */
+void eb_menu_hover(int x, int y);
+void eb_menu_wheel(int dy);
+void eb_menu_back_press(void);
 /* a tap on the chat box drawn in a picture `width` wide: as eb_chat_update */
 int  eb_chat_touch(int x, int y, int width);
+void eb_chat_wheel(int dy);                 /* the mouse wheel: the phrases' pages */
+/* the chat window (eb_draw_chat_glass) was last drawn over x, y (in that picture) */
+int  eb_chat_glass_hit(int x, int y);
 
 /* ---- Chat box: a line typed with an on-screen keyboard (D-pad and A), a
  * real keyboard, or picked from quick phrases. */

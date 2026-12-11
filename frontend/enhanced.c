@@ -376,6 +376,7 @@ static int can_save, save_slot;
 static int confirm_action, request, can_relaunch;
 /* "Game Session" page and the questions asked in the game's own new-game setup */
 static char game_line1[48] = "", game_line2[48] = "", game_line3[48] = "", game_line4[48] = "", game_line5[48] = "";
+static char gs_online_game[48] = "", gs_online_addr[48] = "";   /* Game Session, while online */
 static int modal, ng_mode = -1, ng_gear = -1, ngp_slot = -1;
 /* Online pages: lines from the frontend */
 static const eb_online_hooks *on_hooks;
@@ -429,6 +430,12 @@ void eb_menu_set_can_save(int yes, int slot)
 {
     can_save = yes;
     save_slot = slot;
+}
+
+void eb_menu_set_online_session(const char *game, const char *address)
+{
+    snprintf(gs_online_game, sizeof gs_online_game, "%s%s", game && game[0] ? "Online: " : "", game ? game : "");
+    snprintf(gs_online_addr, sizeof gs_online_addr, "%s", address ? address : "");
 }
 
 void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3, const char *l4, const char *l5)
@@ -568,6 +575,14 @@ static void filter_trade(void)
     filter_page(P_TRADE, &trade_all, hide_trade);
 }
 static void filter_online(void) { filter_page(P_ONLINE, &online_all, hide_online); }
+/* Game Session: the online lines only while in an online game */
+static page_t gameinfo_all;
+static int hide_gameinfo(const item_t *it)
+{
+    if (it->kind == K_TEXT && (it->label == gs_online_game || it->label == gs_online_addr)) return !it->label[0] || on_state != EB_ONLINE_IN_GAME;
+    return 0;
+}
+static void filter_gameinfo(void) { filter_page(P_GAMEINFO, &gameinfo_all, hide_gameinfo); }
 static void filter_lan(void)
 {
     static int had_games;
@@ -662,9 +677,9 @@ static void build_pages(void)
         { K_PAGE, "Camera (experimental)", 0, 0, 0, P_VIEW3D, "Original, or walk around in 3D (still being worked on), and what the GamePad shows." },
         { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "How loud the music and sound effects are." },
         { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what, the left stick, and rumble." },
-        { K_PAGE, "Game Session", 0, 0, 0, P_GAMEINFO, "The save you are playing: slot, play time, game mode and randomizer." },
+        { K_PAGE, "Game Session", 0, 0, 0, P_GAMEINFO, "The save you are playing: slot, play time, game mode, randomizer, online game." },
         { K_PAGE, updates_label, 0, 0, 0, P_UPDATES, "Check for and install new versions." },
-        { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Text speed, the FPS counter, log files, and About." },
+        { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Text speed, the FPS counter, saving when closing, logs, and About." },
         { K_ACTION, restart_label, 0, 0, 0, A_RESTART, "Back to the title screen. With an update installed, the app restarts to use it." },
         { K_ACTION, exit_label, 0, 0, 0, A_EXIT, "Close EarthBound Enhanced and go back to the Wii U Menu." },
     }, 11 };
@@ -680,7 +695,7 @@ static void build_pages(void)
         { K_ACTION, on_player[2], 0, 0, 0, A_ON_PLAYER0 + 2, "Say something to this player only." },
         { K_ACTION, on_player[3], 0, 0, 0, A_ON_PLAYER0 + 3, "Say something to this player only." },
         { K_ACTION, "Host a game", 0, 0, 0, A_ON_HOST, "Name your game, and others can join it. Everyone plays their own save." },
-        { K_CHOICE, "Open router port", &s->upnp, 2, onoff_names, 0, "When you host, your router lets friends on the internet in (UPnP)." },
+        { K_CHOICE, "UPnP", &s->upnp, 2, onoff_names, 0, "Automatic port forwarding if your router supports it." },
         { K_PAGE, "Join a game", 0, 0, 0, P_ONLINE_LAN, "Games on your network and over the internet." },
         { K_CHOICE, "Chat window", &s->chat_window, EB_CHATWIN_COUNT, chatwin_names, 0, "The chat lines in the bottom-left corner.", chatwin_help },
         { K_CHOICE, "Trade news", &s->trade_news, 2, onoff_names, 0, "Your trades cheered in the chat for everyone (both players need it on)." },
@@ -810,6 +825,8 @@ static void build_pages(void)
     p = &pages[P_ADVANCED];
     *p = (page_t){ "Advanced", {
         { K_PAGE, "Interface", 0, 0, 0, P_INTERFACE, "How fast text and battle messages go, and the FPS counter." },
+        { K_CHOICE, "Save when closing", &s->save_on_exit, 2, onoff_names, 0,
+          "Exit, Restart or closing the app saves where you stand, while walking around." },
 #if EB_MENU_WIIU
         { K_CHOICE, "Save logs to SD card", &s->save_logs, 2, onoff_names, 0, "Keeps a record of what happened in the logs folder (under 4 MB), for bug reports." },
 #else
@@ -822,9 +839,9 @@ static void build_pages(void)
         { K_PAGE, "About", 0, 0, 0, P_ABOUT, "The version, and how to open this menu." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
 #if EB_MENU_WIIU
-    }, 6 };
+    }, 7 };
 #else
-    }, 4 };
+    }, 5 };
 #endif
 
     p = &pages[P_GAMEINFO];
@@ -834,10 +851,11 @@ static void build_pages(void)
         { K_TEXT, game_line3, 0, 0, 0, 0, "" },
         { K_TEXT, game_line4, 0, 0, 0, 0, "" },
         { K_TEXT, game_line5, 0, 0, 0, 0, "" },
-        { K_CHOICE, "Save when closing", &s->save_on_exit, 2, onoff_names, 0,
-          "Exit, Restart or closing the app saves where you stand, while walking around." },
+        { K_TEXT, gs_online_game, 0, 0, 0, 0, "" },
+        { K_TEXT, gs_online_addr, 0, 0, 0, 0, "" },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Play time is as of your last save." },
-    }, 7 };
+    }, 8 };
+    gameinfo_all = pages[P_GAMEINFO];
 
     p = &pages[P_NEWGAME];
     *p = (page_t){ "Item Randomizer", {
@@ -1313,6 +1331,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
     if (page == P_VIEW3D) filter_view3d();
     if (page == P_ONLINE_LAN && on_state != EB_ONLINE_OFF) { lan_scan(0); go_page(P_ONLINE); }   /* joined (or can't) */
     if (page == P_ONLINE) filter_online();
+    if (page == P_GAMEINFO) filter_gameinfo();
     if (page == P_ONLINE_LAN) filter_lan();
     if (page == P_TRADE) filter_trade();
     page_t *p = &pages[page];
@@ -1361,6 +1380,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
             editing = 1; edit_old = *it->value; break;
         case K_PAGE:
             if (it->target == P_ONLINE) filter_online();
+            if (it->target == P_GAMEINFO) filter_gameinfo();
             if (it->target == P_ONLINE_LAN) { filter_lan(); lan_scan(1); }
             if (it->target == P_TRADE) filter_page(P_TRADE, &trade_all, hide_trade);
             go_page(it->target);
@@ -1487,9 +1507,10 @@ static int wrap_text(const char *t, int width, char lines[][64], int max)
 }
 
 /* For tests: the options whose explanation does not fit the frame */
+static int phrases_check(void (*report)(const char *page, const char *label, const char *text));
 int eb_menu_check_help(void (*report)(const char *page, const char *label, const char *text))
 {
-    int bad = 0;
+    int bad = phrases_check(report);
     for (int pg = 0; pg < P_COUNT; pg++)
         for (int i = 0; i < pages[pg].n; i++) {
             const item_t *it = &pages[pg].items[i];
@@ -1573,12 +1594,39 @@ void eb_menu_touch(int tx, int ty)
     touch_press = editing ? EBM_A : EBM_B;
 }
 
+/* a mouse: the option under the pointer gets the cursor (it only moved) */
+void eb_menu_hover(int tx, int ty)
+{
+    if (!active || capturing || editing || page == P_NOTES) return;
+    const page_t *p = &pages[page];
+    int x, w, row, y, h, fy, fh;
+    menu_layout(p, 8, &x, &w, &row, &y, &h, &fy, &fh);
+    if (!(tx >= x && tx < x + w && ty >= y + 25 && ty < y + 25 + p->n * row)) return;
+    int i = (ty - (y + 25)) / row;
+    if (i >= 0 && i < p->n && !unselectable(&p->items[i])) cursor[page] = i;
+}
+/* the mouse wheel (up > 0): up and down the options, or a value while it
+ * is being changed; the release notes scroll */
+void eb_menu_wheel(int dy)
+{
+    if (!active || capturing || !dy) return;
+    if (editing) touch_press = dy > 0 ? EBM_RIGHT : EBM_LEFT;
+    else touch_press = dy > 0 ? EBM_UP : EBM_DOWN;
+}
+/* the right mouse button: back (or keep the value being changed) */
+void eb_menu_back_press(void)
+{
+    if (!active || capturing) return;
+    touch_press = EBM_B;
+}
+
 void eb_menu_draw(uint16_t *out, const uint16_t *game)
 {
     refresh_update_lines();
     if (page == P_DISPLAY) filter_display();
     if (page == P_VIEW3D) filter_view3d();
     if (page == P_ONLINE) filter_online();
+    if (page == P_GAMEINFO) filter_gameinfo();
     if (page == P_ONLINE_LAN) filter_lan();
     if (page == P_TRADE) filter_trade();
     int keep = 256 - anim * 18;                 /* fade the game to ~44% */
@@ -1667,12 +1715,35 @@ static const char *const kb_rows[6] = {
 };
 enum { KB_ROWS = 6, KB_COLS = 13, KB_ACTIONS = 4 };
 static const char *const kb_action_names[KB_ACTIONS] = { "Space", "Delete", "Phrases", "Send" };
-static const char *const phrases[10] = {
+/* pages of 10 (two columns of five): Up and Down go on to the next page,
+ * L and R (or the mouse wheel) turn a page */
+#define PHRASE_PAGE 10
+static const char *const phrases[] = {
     "Hi!", "Follow me!", "Wait for me!", "Over here!", "Ready?",
     "Let's go!", "Thanks!", "Okay!", "Be right back.", "Good game!",
+    /* meeting up */
+    "Where are you?", "On my way!", "Meet me here!", "Stay there!", "Meet in Onett!",
+    "Meet in Twoson!", "Meet in Threed!", "Meet in Fourside!", "Meet in Summers!", "Let's team up!",
+    /* trading */
+    "Want to trade?", "Let's trade!", "What do you need?", "I can give money.", "Got any food?",
+    "Come closer!", "Check my offer!", "Deal!", "No thanks.", "Nice trade!",
+    /* out adventuring */
+    "Help!", "Need healing!", "In a battle!", "Watch out!", "Nice one!",
+    "Level up!", "Saving my game.", "Sorry!", "Ha ha!", "See you later!",
 };
+#define PHRASES ((int)(sizeof phrases / sizeof phrases[0]))
+#define PHRASE_PAGES (PHRASES / PHRASE_PAGE)
 #define CHAT_MAX 80
 static int chat_on, chat_row, chat_col, chat_phrases, chat_pick, chat_held;
+static void chat_phrase_page(int d) { chat_pick = (chat_pick + d * PHRASE_PAGE + PHRASES) % PHRASES; }
+/* tests: every phrase inside its cell */
+static int phrases_check(void (*report)(const char *page, const char *label, const char *text))
+{
+    int bad = 0;
+    for (int i = 0; i < PHRASES; i++)
+        if (eb_text_width(phrases[i]) > 104) { bad++; if (report) report("Chat phrases", phrases[i], phrases[i]); }
+    return bad;
+}
 /* the cursor was just moved (arrows, D-pad, stick): Enter on a keyboard then
  * presses the button under it (Space, Delete, Phrases, Send), as A does;
  * on the letters, or after typing, Enter sends */
@@ -1762,9 +1833,11 @@ int eb_chat_update(uint16_t pad)
     if (press & (EBM_UP | EBM_DOWN | EBM_LEFT | EBM_RIGHT)) chat_nav = 1;
 
     if (chat_phrases) {
-        if (press & EBM_UP) chat_pick = (chat_pick + 8) % 10;
-        if (press & EBM_DOWN) chat_pick = (chat_pick + 2) % 10;
+        if (press & EBM_UP) chat_pick = (chat_pick + PHRASES - 2) % PHRASES;   /* (on into the page before) */
+        if (press & EBM_DOWN) chat_pick = (chat_pick + 2) % PHRASES;
         if (press & (EBM_LEFT | EBM_RIGHT)) chat_pick ^= 1;
+        if (press & EBM_L) chat_phrase_page(-1);
+        if (press & EBM_R) chat_phrase_page(1);
         if (press & EBM_A) return chat_send(phrases[chat_pick]) ? 1 : 0;
         if (press & EBM_B) chat_phrases = 0;
         return 0;
@@ -1798,16 +1871,24 @@ int eb_chat_update(uint16_t pad)
 enum { CHAT_BW = 248, CHAT_BH = 120 };
 static void chat_box_at(int width, int *x, int *y) { *x = (width - CHAT_BW) / 2; *y = EB_SCR_H - CHAT_BH - 2; }
 
+/* the mouse wheel over the chat box: the phrases' pages */
+void eb_chat_wheel(int dy)
+{
+    if (chat_on && chat_phrases && dy) chat_phrase_page(dy > 0 ? -1 : 1);
+}
+
 int eb_chat_touch(int tx, int ty, int width)
 {
     if (!chat_on) return 0;
     int x, y;
     chat_box_at(width, &x, &y);
     if (chat_phrases) {
-        for (int i = 0; i < 10; i++) {
+        int first = chat_pick / PHRASE_PAGE * PHRASE_PAGE;
+        for (int i = 0; i < PHRASE_PAGE; i++) {
             int px = x + 12 + (i & 1) * 116, py = y + 26 + (i / 2) * 15;
-            if (tx >= px - 4 && tx < px + 108 && ty >= py - 2 && ty < py + 13) { chat_pick = i; return chat_send(phrases[i]) ? 1 : 0; }
+            if (tx >= px - 4 && tx < px + 108 && ty >= py - 2 && ty < py + 13) { chat_pick = first + i; return chat_send(phrases[first + i]) ? 1 : 0; }
         }
+        if (tx >= x + CHAT_BW - 76 && tx < x + CHAT_BW && ty >= y + CHAT_BH - 20 && ty < y + CHAT_BH) { chat_phrase_page(1); return 0; }   /* the page number: the next page */
         if (!(tx >= x && tx < x + CHAT_BW && ty >= y && ty < y + CHAT_BH)) chat_phrases = 0;   /* outside: back to the letters */
         return 0;
     }
@@ -1836,12 +1917,16 @@ static void chat_box_draw(uint16_t *buf, int width, int x, int y, int w, int h, 
     eb_draw_text(buf, x + 10 + pw, y + 7, t, C_WHITE);
     if (cursor_on) fill(buf, x + 11 + pw + eb_text_width(t), y + 7, 1, 11, C_WHITE);   /* the cursor: a thin line, blinking */
     if (chat_phrases) {
-        for (int i = 0; i < 10; i++) {
+        int first = chat_pick / PHRASE_PAGE * PHRASE_PAGE;
+        for (int i = 0; i < PHRASE_PAGE; i++) {
             int px = x + 12 + (i & 1) * 116, py = y + 26 + (i / 2) * 15;
-            if (i == chat_pick) fill(buf, px - 4, py - 2, 112, 14, C_SEL);
-            eb_draw_text(buf, px, py, phrases[i], i == chat_pick ? C_GOLD : C_WHITE);
+            if (first + i == chat_pick) fill(buf, px - 4, py - 2, 112, 14, C_SEL);
+            eb_draw_text(buf, px, py, phrases[first + i], first + i == chat_pick ? C_GOLD : C_WHITE);
         }
-        eb_draw_text(buf, x + 12, y + h - 17, "A: send it    B: back to the letters", C_GREY);
+        char pg[24];
+        snprintf(pg, sizeof pg, "L/R: %d of %d", first / PHRASE_PAGE + 1, PHRASE_PAGES);
+        eb_draw_text(buf, x + 12, y + h - 17, "A: send it    B: letters", C_GREY);
+        eb_draw_text(buf, x + w - 12 - eb_text_width(pg), y + h - 17, pg, C_GREY);
         draw_w = EB_SCR_W;
         return;
     }
@@ -1982,6 +2067,11 @@ void eb_draw_tag(uint16_t *buf, int width, int x, int y, const char *text)
     }
     tiny_text(buf, width, x + 3, y + 1, text, C_WHITE, RGB(8, 8, 24));
 }
+static int glass_x, glass_y, glass_w, glass_h;    /* where the chat window was last drawn */
+int eb_chat_glass_hit(int x, int y)
+{
+    return glass_w && x >= glass_x && x < glass_x + glass_w && y >= glass_y && y < glass_y + glass_h;
+}
 void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, const int *kinds, int n, int rows,
                         int x, int bottom)
 {
@@ -2007,6 +2097,7 @@ void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, cons
     if (rows > nw) rows = nw;
     if (rows <= 0) return;
     int h = rows * TINY_H + 4, y = bottom - h;
+    glass_x = x; glass_y = y; glass_w = PW; glass_h = h;   /* (for a tap or a click on it) */
     /* the glass: half the picture behind, half a deep blue; over the
      * GPU's 3D view (V3_SEE_THROUGH there) the graphics chip blends it */
     const uint16_t navy = RGB(16, 24, 56);

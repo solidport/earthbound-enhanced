@@ -55,6 +55,28 @@ static void test_chat(void)
     press(EBM_A);
     press(EBM_DOWN);
     CHECK(press(EBM_A) == 1 && !strcmp(eb_chat_line(), "Wait for me!"), "phrase: %s", eb_chat_line());
+    /* more pages of phrases: R turns a page, Down from the last row goes on */
+    eb_chat_open();
+    eb_chat_update(0);
+    presses(EBM_DOWN, 6);
+    presses(EBM_RIGHT, 2);
+    press(EBM_A);
+    press(EBM_R);
+    CHECK(press(EBM_A) == 1 && !strcmp(eb_chat_line(), "Where are you?"), "next page: %s", eb_chat_line());
+    eb_chat_open();
+    eb_chat_update(0);
+    presses(EBM_DOWN, 6);
+    presses(EBM_RIGHT, 2);
+    press(EBM_A);
+    presses(EBM_DOWN, 10);                          /* five rows down: the third page */
+    CHECK(press(EBM_A) == 1 && !strcmp(eb_chat_line(), "Want to trade?"), "down into the pages: %s", eb_chat_line());
+    eb_chat_open();
+    eb_chat_update(0);
+    presses(EBM_DOWN, 6);
+    presses(EBM_RIGHT, 2);
+    press(EBM_A);
+    press(EBM_UP);                                  /* up from the top: the last page's last row */
+    CHECK(press(EBM_A) == 1 && !strcmp(eb_chat_line(), "Ha ha!"), "up into the last page: %s", eb_chat_line());
 
     /* a real keyboard: other characters dropped, Backspace, Return */
     eb_chat_open();
