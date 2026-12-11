@@ -658,6 +658,14 @@ static const camera_t cams[4] = {
 #define FP_BACK    10.0f                 /* first person: the eye at the back of Ness's head, so whoever he faces is in view */
 #define FP_NEAR     8.0f                 /* first person: nobody nearer than this to the eye is drawn */
 static int v3_hide_leader;                       /* this frame: Ness is not drawn (first person) */
+/* third person: is something at this distance ahead of the camera and this
+ * far to the side (half as wide as own) in front of Ness on the screen?
+ * Only those are left out; beside the view of him they stay */
+static inline int in_sight(float ahead, float side, float back, float own)
+{
+    if (side < 0) side = -side;
+    return side < own + 16.0f * (ahead > 0 ? ahead : 0) / (back > 1.0f ? back : 1.0f) + 4.0f;
+}
 
 static int wall_near(float x, float y, float top, int hard_only)
 {
@@ -1628,7 +1636,8 @@ static void scene_build(const scene_in *in)
                         int tx = c->cx * CH + (k % CH), ty = c->cy * CH + k / CH;
                         float ax = (float)(tx * 8 + 4) - in->camx, ay = (float)(ty * 8 + 4) - in->camy;
                         float ahead = ax * in->fx + ay * in->fy;
-                        if (ahead + 6.0f < in->soft_cut && ahead > -12.0f && !wall_hard(tx, ty)) { dropped = 1; continue; }   /* (wholly nearer) */
+                        if (ahead + 6.0f < in->soft_cut && ahead > -12.0f && !wall_hard(tx, ty)
+                            && in_sight(ahead, ax * in->rx + ay * in->ry, in->soft_cut + 6.0f, 6.0f)) { dropped = 1; continue; }   /* (wholly nearer, in front of Ness) */
                         memcpy(dv, c->v + (pass ? c->nface : 0) + b0, sizeof(v3vert) * (size_t)(b1 - b0));
                         dv += b1 - b0;
                     }
@@ -1660,7 +1669,7 @@ static void scene_build(const scene_in *in)
         float px = wx - in->camx, py = wy - in->camy;
         float a = px * in->fx + py * in->fy;
         if (a < 4.0f || a >= in->D1) continue;
-        if (g_v3_mode == 2 && a < in->cm->back * 0.5f) continue;
+        if (g_v3_mode == 2 && a < in->cm->back * 0.5f && in_sight(a, px * in->rx + py * in->ry, in->cm->back, 8.0f)) continue;
         if (g_v3_mode == 3 && a < FP_NEAR) continue;
         if (g_v3_mode == 3 && party_follower(in->hofs + G->bx, in->vofs + G->by)) continue;
         G->depth = a;
@@ -2169,7 +2178,7 @@ static void overworld(int M, int lines)
         float a = px * fx + py * fy, b = px * rx + py * ry;
         float zc = a * cp + H * spch, yc = a * spch - H * cp;
         if (zc < 8.0f || a < 4.0f || a >= D1) continue;
-        if (g_v3_mode == 2 && a < cm->back * 0.5f) continue;
+        if (g_v3_mode == 2 && a < cm->back * 0.5f && in_sight(a, b, cm->back, 8.0f)) continue;
         if (g_v3_mode == 3 && a < FP_NEAR) continue;
         float sc = F / zc, sx = cx + b * sc, sy = cy - yc * sc;
         eb_remote_tag_t *t = &g_remote_tag[G->remote - 1];
@@ -2364,7 +2373,7 @@ static void overworld(int M, int lines)
                 if (side) { ctx3 += stx; tmx += tdx; } else { cty3 += sty; tmy += tdy; }
                 int hn = wall_at(ctx3, cty3, &bot);
                 if (a < cut) hn = 0;                   /* (right at the camera) */
-                if (hn && a < soft_cut && wrun[slot(ctx3, cty3)] < HARD_RUN) hn = 0;   /* third person: small walls between the camera and Ness */
+                if (hn && a < soft_cut && wrun[slot(ctx3, cty3)] < HARD_RUN && in_sight(a, kx * cp * a, soft_cut + 6.0f, 6.0f)) hn = 0;   /* third person: small walls between the camera and Ness */
                 if (inside) { if (hn == 0) inside = 0; hcur = hn; continue; }
                 if (hn > hcur && a > 1.0f) {
                     /* a face: rows from the ground (or the lower top) up to hn */
@@ -2431,7 +2440,7 @@ static void overworld(int M, int lines)
         float zc = a * cp + H * spch, yc = a * spch - H * cp;
         if (zc < 8.0f || a >= D1) continue;
         if (g_v3_mode == 3 && a < FP_NEAR) continue;    /* first person: someone right in your face would fill the view */
-        if (g_v3_mode == 2 && a < cm->back * 0.5f) continue;   /* third person: nobody between the camera and Ness */
+        if (g_v3_mode == 2 && a < cm->back * 0.5f && in_sight(a, b, cm->back, 8.0f)) continue;   /* third person: nobody between the camera and Ness */
         if (g_v3_mode == 3 && party_follower(hofs + G->bx, vofs + G->by)) continue;   /* first person: the party walks behind you */
         G->depth = zc;
         G->ahead = a;
