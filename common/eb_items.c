@@ -164,3 +164,56 @@ int ei_goods(const uint8_t *rom, const uint8_t *w, uint8_t *ids, int max)
         }
     return k;
 }
+
+int ei_pinned(const uint8_t *rom, const uint8_t *w, int ch, int slot)
+{
+    int id = ch_c(w, ch)[EI_ITEMS + slot];
+    if (!id) return 0;
+    if (ei_equipped(w, ch, slot)) return 1;
+    const uint8_t *it = item(rom, id);
+    if (!it || it[25] == 4) return 1;               /* teddy bears: they fight beside the party */
+    return !ei_tradeable(rom, id);                   /* key and story items, eggs and chicks */
+}
+
+int ei_flip(const uint8_t *rom, uint8_t *w, ei_pages_t *pg)
+{
+    /* first: does everything fit? */
+    for (int ch = 1; ch <= 4; ch++) {
+        int pinned = 0, other = 0;
+        for (int s = 0; s < EI_PAGE_SLOTS; s++) {
+            if (ch_c(w, ch)[EI_ITEMS + s] && ei_pinned(rom, w, ch, s)) pinned++;
+            if (pg->other[ch - 1][s]) other++;
+        }
+        if (pinned + other > EI_PAGE_SLOTS) return ch;
+    }
+    for (int ch = 1; ch <= 4; ch++) {
+        uint8_t *c = ch_p(w, ch), *items = c + EI_ITEMS, *e = c + EI_EQUIP;
+        uint8_t shown[EI_PAGE_SLOTS], away[EI_PAGE_SLOTS], where[EI_PAGE_SLOTS];   /* where: old slot -> new slot + 1 */
+        int ns = 0, na = 0;
+        memset(shown, 0, sizeof shown); memset(away, 0, sizeof away); memset(where, 0, sizeof where);
+        for (int s = 0; s < EI_PAGE_SLOTS; s++)         /* the pinned stay, first, in their order */
+            if (items[s] && ei_pinned(rom, w, ch, s)) { where[s] = (uint8_t)(ns + 1); shown[ns++] = items[s]; }
+        for (int s = 0; s < EI_PAGE_SLOTS; s++)
+            if (items[s] && !ei_pinned(rom, w, ch, s)) away[na++] = items[s];
+        for (int s = 0; s < EI_PAGE_SLOTS && pg->other[ch - 1][s]; s++) shown[ns++] = pg->other[ch - 1][s];
+        for (int k = 0; k < 4; k++) if (e[k] >= 1 && e[k] <= EI_PAGE_SLOTS) e[k] = where[e[k] - 1];   /* (equipped: always pinned) */
+        memcpy(items, shown, EI_PAGE_SLOTS);
+        memcpy(pg->other[ch - 1], away, EI_PAGE_SLOTS);
+    }
+    pg->shown ^= 1;
+    return 0;
+}
+
+int ei_other_count(const ei_pages_t *pg)
+{
+    int n = 0;
+    for (int ch = 0; ch < 4; ch++) for (int s = 0; s < EI_PAGE_SLOTS; s++) n += pg->other[ch][s] != 0;
+    return n;
+}
+
+void ei_counts_all(const uint8_t *w, const ei_pages_t *pg, uint16_t counts[256])
+{
+    ei_counts(w, counts);
+    if (pg) for (int ch = 0; ch < 4; ch++) for (int s = 0; s < EI_PAGE_SLOTS; s++) counts[pg->other[ch][s]]++;
+    counts[0] = 0;
+}

@@ -4,6 +4,22 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.3] - 2026-12-11
+### Added
+- **Twice the goods.** Every character now has a second page of goods.
+  Open the menu's Goods and press L or R to turn the page (on the menu's
+  commands too); a tag on the goods window says which page you're on.
+  - What's equipped, key and story items, teddy bears, and goods that
+    change by themselves (an egg) stay on both pages, listed first. So
+    the story always finds what it looks for, and equipping, using,
+    giving and shops work as ever on the page you're on: to equip
+    something from page 2, turn to page 2 and equip it.
+  - The second page is kept with each save: it is written when you save
+    (calling Dad), copied and erased with the slot on the file screen,
+    and a game you load always comes back exactly as you saved it.
+  - If someone's goods won't all fit beside what stays put, the page
+    doesn't turn and the tag says whose.
+
 ## [0.9.2] - 2026-12-11
 ### Fixed
 - **3D: the darkness around rooms stays dark.** In some interiors (the

@@ -166,6 +166,11 @@ way for those PCs, and Android is on the list too.
   - Your party keeps levelling **past 99, up to 255**; stats stop at 255
     and HP and PP at 999, as the game shows them.
   - First playthroughs are exactly the original.
+- **Twice the goods** 🎒: everyone gets a second page of goods. In the
+  menu's Goods (or on its commands), press **L** or **R** to turn the
+  page. What's equipped, key items and teddy bears stay with you on both
+  pages, so equipping, using, giving and every story moment work on
+  either page. The second page is kept with your save.
 - **Online (preview)** 🌐: play alongside friends, on your network or over
   the internet.
   - Enhanced Options > **Online (preview)** > **Host a game**, give it a

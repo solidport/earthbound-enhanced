@@ -88,7 +88,7 @@ if(EB_WIIU)
         DEPENDS data/codemap.bin cmake/embed_codemap.cmake)
     add_library(eb_engine_obj OBJECT ${EB_RT_SOURCES}
                 frontend/main_native.c frontend/enhanced.c frontend/looks.c frontend/townmap.c frontend/log.c frontend/updater.c frontend/gpu_wiiu.c frontend/hwsnd_wiiu.c
-                frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c frontend/online.c frontend/walk3d.c frontend/splash.c native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
+                frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c frontend/online.c frontend/inventory.c frontend/walk3d.c frontend/splash.c native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
                 native/translator/recomp65.c native/translator/recomp_spc.c native/translator/optables.c
                 native/translator/sbuf.c native/translator/mc.c native/translator/mc_ppc.c
                 ${CMAKE_BINARY_DIR}/codemap_data.c
@@ -197,6 +197,10 @@ else()
     add_executable(test_items tests/test_items.c)
     target_link_libraries(test_items PRIVATE ebcommon)
     add_test(NAME items COMMAND test_items)
+    add_executable(test_goods tests/test_goods.c frontend/inventory.c)
+    target_include_directories(test_goods PRIVATE frontend native/runtime native/translator)
+    target_link_libraries(test_goods PRIVATE ebcommon)
+    add_test(NAME goods COMMAND test_goods WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
     # walking in the 3D views: the left stick never turns the camera
     add_executable(test_walk3d tests/test_walk3d.c frontend/walk3d.c)
     target_include_directories(test_walk3d PRIVATE frontend)
@@ -238,7 +242,7 @@ else()
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_codemap.cmake
             DEPENDS data/codemap.bin cmake/embed_codemap.cmake)
         add_executable(earthbound-enhanced WIN32 ${EB_RT_SOURCES}
-            frontend/main_native.c frontend/enhanced.c frontend/looks.c frontend/townmap.c frontend/log.c frontend/updater.c frontend/gpu_wiiu.c frontend/hwsnd_wiiu.c frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c frontend/online.c frontend/walk3d.c frontend/splash.c
+            frontend/main_native.c frontend/enhanced.c frontend/looks.c frontend/townmap.c frontend/log.c frontend/updater.c frontend/gpu_wiiu.c frontend/hwsnd_wiiu.c frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c frontend/online.c frontend/inventory.c frontend/walk3d.c frontend/splash.c
             native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
             ${EB_TRANSLATOR_SOURCES} native/translator/mc.c native/translator/mc_x64.c
             ${CMAKE_BINARY_DIR}/codemap_data.c)

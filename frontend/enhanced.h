@@ -179,6 +179,8 @@ void eb_draw_name_tag(uint16_t *buf, int width, int cx, int bottom, const char *
 /* the online chat window: the newest `rows` lines (NP_LINE_* kinds) in the
  * game's small font on half see-through glass, its bottom-left corner at
  * (x, bottom) */
+/* a short line in the game's small font on a dark tag, at (x, y) */
+void eb_draw_tag(uint16_t *buf, int width, int x, int y, const char *text);
 void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, const int *kinds, int n, int rows,
                         int x, int bottom);
 

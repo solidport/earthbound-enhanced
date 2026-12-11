@@ -31,6 +31,7 @@
 #include "remote.h"
 #ifdef JT_RANDO
 #include "randomizer.h"
+#include "eb_items.h"
 #include "ngplus.h"
 #endif
 
@@ -103,9 +104,10 @@ static uint64_t fnv(const void *p, size_t n, uint64_t h)
 }
 
 typedef struct { unsigned frame; uint16_t pad; int margin; int kind; int page; char arg[160]; } replay_ev;
-enum { EV_PAD, EV_PAGE, EV_RANDO, EV_SPLASH };
+enum { EV_PAD, EV_PAGE, EV_RANDO, EV_SPLASH, EV_GOODS_PAGES, EV_GOODS_FLIP };
 /* the frontend's splash after the logos is not shown here; a player's skip
  * of it ("frame splash") takes the game on to the title, as in their game */
+static ei_pages_t jt_goods;              /* the second page of goods (replays) */
 static unsigned splash_skips[8];
 static int nsplash_skips;
 static int jt_splash(int logos_skipped)
@@ -589,6 +591,15 @@ void hw_frame_hook(void)
             replay_ev *e = &rev[irev++];
             if (e->kind == EV_PAGE) { ev_page(e->page, e->arg); continue; }
             if (e->kind == EV_RANDO) { ev_rando(e->arg); continue; }
+            if (e->kind == EV_GOODS_PAGES) {           /* the second page of goods, as the session started with */
+                static const char hx[] = "0123456789ABCDEF";
+                uint8_t *b = (uint8_t *)&jt_goods;
+                memset(&jt_goods, 0, sizeof jt_goods);
+                for (size_t i = 0; i < sizeof jt_goods && e->arg[2 * i] && e->arg[2 * i + 1]; i++)
+                    b[i] = (uint8_t)((strchr(hx, e->arg[2 * i]) - hx) << 4 | (strchr(hx, e->arg[2 * i + 1]) - hx));
+                continue;
+            }
+            if (e->kind == EV_GOODS_FLIP) { int who = ei_flip(g_rom, g_wram, &jt_goods); if (!getenv("EB_QUIET") || who) fprintf(stderr, "replay: goods page flip at %u%s\n", g_hw.frame, who ? " REFUSED" : ""); continue; }
             rpad = e->pad;
             if (e->margin >= 0) g_wide_margin = e->margin;
         }
@@ -694,6 +705,8 @@ int main(int argc, char **argv)
             memset(&e, 0, sizeof e);
             if (sscanf(line, "%u page %d %159s", &fr, &pg, a1) == 3) { e.kind = EV_PAGE; e.page = pg; snprintf(e.arg, sizeof e.arg, "%s", a1); }
             else if (sscanf(line, "%u rando %159s", &fr, a1) == 2) { e.kind = EV_RANDO; snprintf(e.arg, sizeof e.arg, "%s", a1); }
+            else if (sscanf(line, "%u goodspages %159s", &fr, a1) == 2) { e.kind = EV_GOODS_PAGES; snprintf(e.arg, sizeof e.arg, "%s", a1); }
+            else if (sscanf(line, "%u goodsfli%1[p]", &fr, a1) == 2) { e.kind = EV_GOODS_FLIP; }
             else if (sscanf(line, "%u splas%1[h]", &fr, a1) == 2) {
                 if (nsplash_skips < 8) splash_skips[nsplash_skips++] = fr;
                 g_eb_logos_done = jt_splash;

@@ -53,3 +53,28 @@ proves both translators agree byte for byte.
 3. Claude generates `native-gen/` from your ROM into your project folder.
 4. In the project folder: `./build_wiiu_native.sh` -> `earthbound-enhanced.wuhb`
    and `modules/` (engine.elf, game.elf).
+
+## The second page of goods (0.9.3)
+common/eb_items.c (ei_flip) and frontend/inventory.c. The game keeps 14
+goods per character (char_struct items at +35, equipment at +49 as 1-based
+slot numbers). The second page lives outside the game's memory: flipping
+swaps it with the 14 slots for all four characters. Goods that must stay
+where the game sees them are pinned: equipped (their equipment numbers are
+moved with them), not tradeable (key, story and timed goods: eb_items'
+ei_tradeable) and teddy bears (item type 4, which UPDATE_PARTY_TEDDY_BEARS
+looks for). Pinned goods come first on both pages; the rest swap. The game's
+own code never sees a gap or a missing key item.
+- Where: the pause menu with the commands or the goods list in focus
+  (OPEN_WINDOW_TABLE at 7E88E4, CURRENT_FOCUS_WINDOW at 7E8958), never with
+  an item's menu, Equip, PSI, a text window or a battle.
+- Redrawing: after a flip in the goods list the frontend presses B (the
+  list closes) and, ten frames later, A (Goods opens again), the game's own
+  way of building the list. Logged as inputs, so replays match.
+- Saving: every frame the save RAM is compared with the last; a change to
+  the slot being played is the game saving, and the second page as it is
+  then is written next to the save (saves/goods-page<p>-slot<s>.bin) when
+  the save file is. On the file screen a slot that changes to a copy of
+  another gets that one's file; an erased slot loses it. Loading a save
+  (the game entered from the file screen) reads it again, so a page turned
+  and not saved is never kept. "replay: goods pages" and "replay: goods
+  page flip" lines let tools/native/replay.py play a session back.

@@ -41,6 +41,10 @@ def parse(log, segment):
         if m: cur['events'].append((int(m.group(1)), 'splash', None)); continue
         m = re.search(r'replay: randomizer (\S+) \(frame (\d+)\)', line)
         if m: cur['events'].append((int(m.group(2)), 'rando', m.group(1))); continue
+        m = re.search(r'replay: goods pages ([0-9A-F]+) \(frame (\d+)\)', line)
+        if m: cur['events'].append((int(m.group(2)), 'goodspages', m.group(1))); continue
+        m = re.search(r'replay: goods page flip \(frame (\d+)\)', line)
+        if m: cur['events'].append((int(m.group(1)), 'goodsflip', None)); continue
     if not segs: sys.exit('no "replay: start" in the log (needs 0.4.24 or later)')
     seg = segs[segment]
     seg['events'].sort(key=lambda e: e[0])       # stable: log order within a frame
@@ -49,7 +53,7 @@ def parse(log, segment):
 def build(tmp):
     inc = ['-I' + R + d for d in ('/native/runtime', '/common', '/native/translator', '/native/test')]
     rt = [R + '/native/runtime/' + f for f in ('snes_hw.c', 'ppu_render.c', 'widescreen.c', 'view3d.c', 'spc.c', 'dsp.c', 'dsp_hw.c', 'game_hooks.c', 'remote.c', 'jit_rt.c', 'jit_spc_rt.c', 'jit_spc.c')]
-    rt += [R + '/common/' + f for f in ('rominfo.c', 'sha1.c', 'randomizer.c', 'ngplus.c', 'levels.c')]
+    rt += [R + '/common/' + f for f in ('rominfo.c', 'sha1.c', 'randomizer.c', 'ngplus.c', 'levels.c', 'eb_items.c')]
     rt += [R + '/native/translator/' + f for f in ('recomp65.c', 'recomp_spc.c', 'optables.c', 'sbuf.c', 'mc.c', 'mc_x64.c')]
     exe = os.path.join(tmp, 'jittest')
     subprocess.check_call(['cc', '-O2', '-w', *inc, '-DJIT', '-DJT_RANDO', '-DEB_ENGINE_MODULE', *rt,
@@ -83,6 +87,8 @@ def main():
                 elif kind == 'page': f.write(f'{fr} page {v} {os.path.join(logdir, f"replay-page{v}.srm")}\n')
                 elif kind == 'rando': f.write(f'{fr} rando {v}\n')
                 elif kind == 'splash': f.write(f'{fr} splash\n')
+                elif kind == 'goodspages': f.write(f'{fr} goodspages {v}\n')
+                elif kind == 'goodsflip': f.write(f'{fr} goodsflip\n')
         env = dict(os.environ, EB_REPLAY=evf, EB_QUIET='1', EB_DUMP_DIR=o.out, EB_REPLAY_PAGE=str(seg['page']),
                    EB_DUMP_FROM=str(o.frm), EB_DUMP_EVERY=str(o.every))
         r = subprocess.run([exe, o.rom, o.srm, str(to), '-', R + '/data/codemap.bin'], env=env)

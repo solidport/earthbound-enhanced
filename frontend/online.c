@@ -10,6 +10,7 @@
 #include "version.h"
 #include "lobby.h"
 #include "eb_items.h"
+#include "inventory.h"
 #ifdef EB_HAVE_NET
 #include "net.h"
 #include "updater.h"
@@ -746,7 +747,7 @@ static void rare_tick(void)
     int st = np_state(np);
     if ((st != NP_HOSTING && st != NP_CONNECTED) || !in_game_now) { rare_ready = 0; return; }
     uint16_t c[256];
-    ei_counts(g_wram, c);
+    ei_counts_all(g_wram, inv_pages(), c);        /* (the second page of goods too: flipping isn't finding) */
     if (!rare_ready || rare_resync) {
         memcpy(rare_high, c, sizeof c);
         memset(rare_low_since, 0, sizeof rare_low_since);

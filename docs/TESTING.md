@@ -141,6 +141,25 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       with no stripes or black patches.
 - [ ] Doors fade out evenly (no darker bands), indoors and outdoors.
 
+## Second page of goods (0.9.3)
+- [ ] Menu > Goods, L: the list turns to page 2 (equipped goods, key items
+      and teddy bears still there, first); the tag says "Goods page 2".
+      R or L again: page 1 back as it was.
+- [ ] On page 2, Equip: equip something that's on page 2; turn back to
+      page 1: it's still equipped and listed.
+- [ ] Use, Give and Drop on page 2 work; a shop buys and sells from the
+      page shown.
+- [ ] Save (call Dad) on page 2, Restart, load: page 2 is shown with the
+      same goods, and page 1 holds the rest. Turn pages without saving,
+      Restart, load: as at the save.
+- [ ] File screen: copy the slot, load the copy: the same two pages. Erase
+      a slot, start a new game there: page 2 is empty.
+- [ ] With several party members: L/R in a member's goods; the character
+      choice comes back with the turned page.
+- (development) `test_goods` (with `EB_ROM`) checks saving, copying and
+  erasing; `test_items` the turning itself. Replays carry the turns
+  ("replay: goods page flip").
+
 ## Online checklist (0.9.0)
 Two Wii Us (or a Wii U and a PC), both on 0.9.0, each with a save loaded.
 - [ ] Host a game: the name box offers "<hero>'s game"; send it or change it.

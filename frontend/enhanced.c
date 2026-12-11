@@ -1577,6 +1577,20 @@ static int tiny_wrap(const char *s, int cols, char out[][48], int max)
     }
     return n;
 }
+void eb_draw_tag(uint16_t *buf, int width, int x, int y, const char *text)
+{
+    int w = (int)strlen(text) * TINY_W + 6, h = TINY_H + 2;
+    for (int j = y; j < y + h; j++) {
+        if ((unsigned)j >= EB_SCR_H) continue;
+        for (int q = x; q < x + w; q++) {
+            if ((unsigned)q >= (unsigned)width) continue;
+            if ((j == y || j == y + h - 1) && (q == x || q == x + w - 1)) continue;
+            uint16_t *p = &buf[j * width + q];
+            *p = *p == V3_SEE_THROUGH || *p == V3_GLASS ? V3_GLASS : (uint16_t)(((*p & 0xF7DE) >> 1) + ((RGB(16, 24, 56) & 0xF7DE) >> 1));
+        }
+    }
+    tiny_text(buf, width, x + 3, y + 1, text, C_WHITE, RGB(8, 8, 24));
+}
 void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, const int *kinds, int n, int rows,
                         int x, int bottom)
 {

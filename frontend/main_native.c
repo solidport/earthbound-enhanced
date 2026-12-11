@@ -30,6 +30,8 @@ extern uint8_t g_wram[0x20000];          /* the game's RAM (cpu65.h, included fu
 #include "version.h"
 #include "splash.h"
 #include "online.h"
+#include "inventory.h"
+extern int g_wide_battle;              /* widescreen.c: a battle on screen */
 #include "walk3d.h"
 
 #include <SDL.h>
@@ -215,6 +217,7 @@ static void sram_flush(void)
     rename(tmp, sram_path);
     memcpy(sram_copy, g_sram, sizeof g_sram);
     eb_log("save: written");
+    inv_flush();                                  /* the second page of goods that goes with it */
 }
 
 /* ----------------------------------------------------------------- input */
@@ -1030,10 +1033,11 @@ static void present_game(const uint16_t *center)
     if (g_settings.picture_size != EB_SIZE_WIDE || !tex_wide || g_wide_margin != EB_WIDE_MARGIN || wide_wait) {
         if (g_v3_ready && center == g_frame && g_wide_margin == 0) { center = g_v3_frame; drc_px = g_frame; drc_w = 256; }
         drc_town_map();
-        if ((g_settings.show_fps || toast || panel || online_has_overlay()) && !eb_menu_active()) {
+        if ((g_settings.show_fps || toast || panel || online_has_overlay() || inv_has_overlay()) && !eb_menu_active()) {
             int showing_3d = center == g_v3_frame;
             if (center != frame_buf) memcpy(frame_buf, center, sizeof frame_buf);
             online_draw(frame_buf, 256, showing_3d);
+            inv_draw(frame_buf, 256);
             if (panel) eb_draw_panel(frame_buf, 256, SLOT_PANEL_Y, slot_info1, slot_info2, slot_info3, slot_info4, 0);
             if (g_settings.show_fps) eb_draw_fps(frame_buf, 256, fps_now);
             if (toast) eb_draw_toast(frame_buf, 256, toast_msg);
@@ -1048,7 +1052,7 @@ static void present_game(const uint16_t *center)
     if (center != g_frame && center != held_frame && center != g_v3_frame)
         for (int y = 0; y < 224; y++)
             memcpy(&wide_buf[y * EB_WIDE_W + EB_WIDE_MARGIN], &center[y * 256], 256 * 2);
-    if (!eb_menu_active()) online_draw(wide_buf, EB_WIDE_W, wide_src == g_v3_frame);
+    if (!eb_menu_active()) { online_draw(wide_buf, EB_WIDE_W, wide_src == g_v3_frame); inv_draw(wide_buf, EB_WIDE_W); }
     if (g_settings.show_fps && !eb_menu_active()) eb_draw_fps(wide_buf, EB_WIDE_W, fps_now);
     if (panel) eb_draw_panel(wide_buf, EB_WIDE_W, SLOT_PANEL_Y, slot_info1, slot_info2, slot_info3, slot_info4, 0);
     if (toast) eb_draw_toast(wide_buf, EB_WIDE_W, toast_msg);
@@ -1798,6 +1802,7 @@ static uint16_t saves_frame(uint16_t pad)
     int key = (slot >= 1 && slot <= 3) ? cur_page * 4 + slot : 0;
     if (key != slot_key) {
         slot_key = key;
+        inv_slot(cur_page, key ? slot : 0, key && slot_in_use(slot));
         eb_slot_meta m;
         saves_get(cur_page, key ? slot : 0, &m);
         apply_slot(&m.rando, m.ngplus);
@@ -1891,6 +1896,8 @@ void hw_frame_hook(void)
     }
     pad = saves_frame(pad);
     pad = view3d_input(pad);
+    inv_watch(cur_page, in_game);
+    pad = inv_pad(pad, in_game, g_wide_battle);
     /* with the frame number, so tools/native/replay.py can play a session
      * back exactly (the game is deterministic given its inputs) */
     if (pad != last) { eb_log("input: %04X (frame %u)", pad, g_hw.frame); last = pad; }

@@ -73,6 +73,41 @@ int main(void)
     int nrare = 0, ntrade = 0;
     for (int id = 1; id < 254; id++) { nrare += ei_rare(r, id); ntrade += ei_tradeable(r, id); }
     printf("%d tradeable items, %d of them rare finds\n", ntrade, nrare);
+
+    /* the second page: Ness has a key item (Franklin badge, 1), an equipped
+     * bat (17, slot 3), a teddy bear (2) and goods; page 2 has three goods */
+    {
+        static uint8_t w2[0x20000];
+        uint8_t *c = w2 + EI_PARTY_CHARS;
+        uint8_t inv[14] = { 99, 1, 17, 95, 2, 101, 0 };
+        memcpy(c + EI_ITEMS, inv, 14);
+        c[EI_EQUIP] = 3;                           /* the bat, slot 3 */
+        w2[EI_PARTY] = 1;
+        ei_pages_t pg;
+        memset(&pg, 0, sizeof pg);
+        pg.other[0][0] = 113; pg.other[0][1] = 114; pg.other[0][2] = 227;
+        uint16_t before[256], after[256];
+        ei_counts_all(w2, &pg, before);
+        CHECK(ei_flip(r, w2, &pg) == 0);
+        const uint8_t *it = c + EI_ITEMS;
+        /* pinned first (badge, bat, bear), then page 2's goods */
+        CHECK(it[0] == 1 && it[1] == 17 && it[2] == 2 && it[3] == 113 && it[4] == 114 && it[5] == 227 && it[6] == 0);
+        CHECK(c[EI_EQUIP] == 2);                   /* the bat moved to slot 2, still equipped */
+        CHECK(pg.other[0][0] == 99 && pg.other[0][1] == 95 && pg.other[0][2] == 101 && pg.other[0][3] == 0);
+        CHECK(pg.shown == 1);
+        ei_counts_all(w2, &pg, after);
+        CHECK(!memcmp(before, after, sizeof before));   /* nothing lost, nothing made */
+        CHECK(ei_flip(r, w2, &pg) == 0);           /* and back */
+        CHECK(it[0] == 1 && it[1] == 17 && it[2] == 2 && it[3] == 99 && it[4] == 95 && it[5] == 101 && it[6] == 0);
+        CHECK(c[EI_EQUIP] == 2 && pg.shown == 0);
+        CHECK(pg.other[0][0] == 113 && pg.other[0][2] == 227);
+        /* a page that would not fit beside the pinned: nothing changes */
+        for (int k = 0; k < 14; k++) pg.other[0][k] = 99;
+        uint8_t keep[14]; memcpy(keep, it, 14);
+        CHECK(ei_flip(r, w2, &pg) == 1);
+        CHECK(!memcmp(keep, it, 14) && pg.shown == 0);
+        CHECK(ei_other_count(&pg) == 14);
+    }
     printf(fails ? "test_items: %d failed\n" : "test_items: all passed\n", fails);
     return fails != 0;
 }
