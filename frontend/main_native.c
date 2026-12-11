@@ -2156,6 +2156,8 @@ static void view3d_look_input(float *turn, float *tilt)
  * and tilts it up and down, at any angle. Walking follows the view: the left
  * stick or the D-pad pushes relative to where you look, and never turns the
  * camera (frontend/walk3d.c). */
+static void v3_note(const char *line) { eb_log("%s", line); }
+
 static uint16_t view3d_input(uint16_t pad)
 {
     static const uint16_t dir_bits[8] = { J_UP, J_UP | J_RIGHT, J_RIGHT, J_DOWN | J_RIGHT, J_DOWN, J_DOWN | J_LEFT, J_LEFT, J_UP | J_LEFT };
@@ -2192,6 +2194,7 @@ static uint16_t view3d_input(uint16_t pad)
     g_v3_face = -1;
     g_v3_smooth = g_settings.v3_smooth;
     g_v3_shadows = g_settings.v3_shadows;
+    g_v3_note = v3_note;
     /* the graphics chip draws the 3D world, unless the player chose the CPU
      * or it cannot be used (then the CPU, as before) */
     g_v3_backend = (view != EB_VIEW_ORIGINAL && g_settings.renderer == 1 && !gpu_failed) ? gpu_v3_backend(ren) : NULL;

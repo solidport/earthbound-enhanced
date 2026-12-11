@@ -350,6 +350,7 @@ static uint32_t liquid_sig;
 static uint32_t liquid_epoch = 0xFFFFFFFFu;
 static const uint8_t *decoded(uint16_t e1, uint16_t e2);
 static int world_collision(int tx, int ty);
+void (*g_v3_note)(const char *line);       /* the frontend's log (set by it), for what the 3D view decides */
 static void liquid_scan(int cx, int cy)
 {
     static uint16_t count[1024], sample[1024];
@@ -396,7 +397,16 @@ static void liquid_scan(int cx, int cy)
         }
     uint32_t sig = 2166136261u;
     for (int t = 0; t < 1024; t++) if (liquid[t]) sig = (sig ^ (uint32_t)t) * 16777619u;
+    uint32_t was = liquid_sig;
     liquid_sig = liquid_any ? sig : 0;
+    if (g_v3_note && liquid_sig != was) {
+        char line[160];
+        int n = 0, k = snprintf(line, sizeof line, "3d: water tiles now at tile %d,%d:", cx, cy);
+        for (int t = 0; t < 1024 && k < (int)sizeof line - 6; t++)
+            if (liquid[t]) { k += snprintf(line + k, sizeof line - (size_t)k, " %03X", t); n++; }
+        if (!n) snprintf(line + k, sizeof line - (size_t)k, " none");
+        g_v3_note(line);
+    }
 }
 static int tile_liquid(int tx, int ty)
 {
@@ -1911,7 +1921,14 @@ static void overworld(int M, int lines)
         uint32_t sig = ((uint32_t)wram16(WR_TILE_COMBO) | (uint32_t)g_wram[0xB4EF] << 16 | (uint32_t)bg2_on << 24)
                      ^ ((uint32_t)chr1 * 2654435761u) ^ ((uint32_t)chr2 * 40503u);
         if (!w_epoch) w_epoch = 0x80000000u;
-        if (sig != last_sig) w_map++;               /* another map: the GPU's walls are built again */
+        if (sig != last_sig) {                      /* another map: the GPU's walls are built again */
+            w_map++;
+            if (g_v3_note) {
+                char line[96];
+                snprintf(line, sizeof line, "3d: map %u (tile set %04X) at tile %d,%d", (unsigned)w_map, wram16(WR_TILE_COMBO), (int)tx >> 3, (int)ty >> 3);
+                g_v3_note(line);
+            }
+        }
         if (sig != last_sig || tframe - last_bump >= 64) { w_epoch++; last_sig = sig; last_bump = tframe; }
         if (!g_wide_indoors && w_epoch != liquid_epoch) {   /* (every 64 frames, or another map) */
             liquid_epoch = w_epoch;

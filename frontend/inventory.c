@@ -27,6 +27,10 @@ static int sram_known;
 static int redraw;                     /* frames into closing and opening Goods again */
 static int redraw_to;                  /* where the player was: see goods_state */
 static int note_frames;
+/* an empty page: the game won't open Goods on someone with no goods, so an
+ * empty page is shown by covering the list with the same window, empty */
+static int empty_page;                 /* 0 none, else the page shown empty (1 or 2) */
+static int empty_from_who;             /* opened from the choice of whose (page 2 shown): B goes back there */
 static char note[64];
 
 static uint16_t w16(uint32_t a) { return (uint16_t)(g_wram[a] | g_wram[a + 1] << 8); }
@@ -217,6 +221,12 @@ static int list_char(void)
 /* the page L/R would turn to holds nothing for ch (0: for anyone in the
  * party). The game won't open Goods on someone with no goods, so it isn't
  * turned to */
+static int other_empty_shown(int ch)
+{
+    const uint8_t *it = g_wram + EI_PARTY_CHARS + (uint32_t)(ch - 1) * EI_CHAR_SIZE + EI_ITEMS;
+    for (int s2 = 0; s2 < EI_PAGE_SLOTS; s2++) if (it[s2]) return 0;
+    return 1;
+}
 static int other_empty(int ch)
 {
     int chars[4], n = ch ? 1 : ei_party(g_wram, chars);
@@ -302,6 +312,7 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
         static int settle, presses, last;
         int f = redraw++, st = goods_state();
         if (f < 2) { settle = 0; presses = 0; last = -9; return P_B; }
+        if (f == 2) { settle = 0; presses = 0; last = -9; }      /* (started here: no B) */
         if (redraw > 200 || win_open(WIN_TEXT)) { redraw = 0; return 0; }      /* (gave up: the player carries on) */
         if (f < 6) return 0;
         if (st == redraw_to && presses > 0) { redraw = 0; return 0; }           /* back where they were */
@@ -326,16 +337,44 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
         stale = 0; redraw_to = 2; redraw = 1;
         return (uint16_t)(pad & ~(P_L | P_R | P_A | P_B));
     }
-    if (!in_goods()) return pad;
+    if (!in_goods()) { empty_page = 0; return pad; }
+    if (empty_page) {
+        /* the empty page: L or R turn back, B leaves it as it leaves a list */
+        uint16_t out = 0;
+        if (pressed & (P_L | P_R)) {
+            eb_log("goods: page %d (empty) closed: L/R", empty_page);
+            empty_page = 0;
+            note_frames = 0;
+            if (empty_from_who) {                     /* page 1 of the same one's goods: turn, then open their list */
+                flip();
+                say(pages.shown ? "Goods page 2" : "Goods page 1");
+                redraw_to = 2; redraw = 2;            /* (from 2: no B first, the choice is still open) */
+            }
+        } else if (pressed & P_B) {
+            eb_log("goods: page %d (empty) closed: B", empty_page);
+            empty_page = 0;
+            if (!empty_from_who) out = P_B;           /* back out of the list, as from any page */
+        }
+        return out;
+    }
+    /* page 2 shown, choosing whose: someone with nothing there gets the empty page */
+    if (pages.shown && (pressed & P_A) && goods_state() == 1) {
+        int ch = list_char();
+        if (ch && other_empty_shown(ch)) {
+            empty_page = 2; empty_from_who = 1;
+            say("Goods page 2");
+            eb_log("goods: page 2 (empty) shown");
+            return (uint16_t)(pad & ~(P_A | P_L | P_R));
+        }
+    }
     if (pressed & (P_L | P_R)) {
         int st = goods_state(), ch = st == 2 ? list_char() : 0;
         char t[48];
         if (other_empty(ch)) {
-            char name[8];
-            if (ch) { ei_char_name(g_wram, ch, name, sizeof name); snprintf(t, sizeof t, "%s's page %d is empty", name, pages.shown ? 1 : 2); }
-            else snprintf(t, sizeof t, "Page %d is empty", pages.shown ? 1 : 2);
+            empty_page = pages.shown ? 1 : 2; empty_from_who = 0;
+            snprintf(t, sizeof t, "Goods page %d", empty_page);
             say(t);
-            eb_log("goods: not turned: %s", t);
+            eb_log("goods: page %d (empty) shown", empty_page);
         } else {
             flip();
             snprintf(t, sizeof t, pages.shown ? "Goods page 2" : "Goods page 1");
@@ -351,13 +390,47 @@ int inv_has_overlay(void)
     return note_frames > 0 || (cur_slot >= 1 && in_goods());
 }
 
+/* the goods window, emptied: its border and title as the game drew them,
+ * the inside in its own background colour */
+static void draw_empty(uint16_t *buf, int width)
+{
+    uint16_t ent = w16(WR_OPEN_WINDOWS + WIN_GOODS * 2);
+    if (ent >= 8) return;
+    uint32_t st = WR_WINDOW_STATS + (uint32_t)ent * WIN_STATS_SIZE;
+    int off = (width - 256) / 2;
+    int x0 = w16(st + 6) * 8 + 8 + off, y0 = w16(st + 8) * 8 + 8;
+    int x1 = (w16(st + 6) + w16(st + 10)) * 8 - 8 + off, y1 = (w16(st + 8) + w16(st + 12)) * 8 - 8;
+    if (x0 < 0) x0 = 0;
+    if (x1 > width) x1 = width;
+    if (y1 > 224) y1 = 224;
+    if (x1 <= x0 || y1 <= y0) return;
+    /* the background: the colour most of the inside has */
+    static uint16_t col[64];
+    static int cnt[64];
+    int nc = 0;
+    for (int y = y0; y < y1; y += 2)
+        for (int x = x0; x < x1; x += 2) {
+            uint16_t c = buf[y * width + x];
+            int k = 0;
+            while (k < nc && col[k] != c) k++;
+            if (k == nc) { if (nc == 64) continue; col[nc] = c; cnt[nc++] = 0; }
+            cnt[k]++;
+        }
+    int best = 0;
+    for (int k = 1; k < nc; k++) if (cnt[k] > cnt[best]) best = k;
+    if (!nc) return;
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++) buf[y * width + x] = col[best];
+}
+
 void inv_draw(uint16_t *buf, int width)
 {
     int show = cur_slot >= 1 && in_goods();
     if (!show && note_frames <= 0) return;
+    if (show && empty_page) draw_empty(buf, width);
     char t[64];
     if (note_frames > 0) snprintf(t, sizeof t, "%s", note);
-    else snprintf(t, sizeof t, "Page %d of 2   L/R", pages.shown + 1);
+    else snprintf(t, sizeof t, "Page %d of 2   L/R", empty_page ? empty_page : pages.shown + 1);
     /* on the goods window's top edge, at its right (its title, the
      * character's name, is at the left) */
     int tw = (int)strlen(t) * 6 + 6, x = 248 - tw, y = 4;

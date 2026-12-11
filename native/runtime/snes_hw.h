@@ -74,6 +74,7 @@ extern int g_ppu_tint;
 const uint16_t *ppu_conv(int bright);
 /* 3D view (view3d.c) */
 extern int g_v3_mode, g_v3_capture, g_v3_math, g_v3_ready, g_v3_smooth, g_v3_shadows;
+extern void (*g_v3_note)(const char *line);   /* view3d.c: a line for the log (the frontend sets it) */
 extern float g_v3_yaw;
 extern float g_v3_pitch;      /* first person: look up (-) / down (+), radians */
 extern int g_v3_face;                  /* the leader's facing as seen from the camera (0 away, clockwise), -1: the game's own */
