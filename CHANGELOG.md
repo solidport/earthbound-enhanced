@@ -4,6 +4,18 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.13] - 2026-12-12
+### Added
+- **Online: hosting opens your router's door by itself.** When you host,
+  the game asks your router to let friends on the internet in (UPnP), and
+  closes it again when you stop. The chat says how it went: "Your router
+  opened the door" means friends can join, no router settings needed. If
+  UPnP is off on your router, set the port up by hand as before (the
+  README shows how). Online > Open router port turns it off.
+- **Online: key items make the news.** Get the Franklin badge ("Lightning,
+  you're grounded!"), the Sound Stone, the Pencil eraser or any other key
+  item, and the chat tells everyone, each in EarthBound style.
+
 ## [0.9.12] - 2026-12-12
 ### Added
 - **Online: boss rematches!** While you're in an online game, a boss your

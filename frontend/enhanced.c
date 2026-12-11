@@ -104,6 +104,7 @@ void eb_settings_defaults(eb_settings *s)
     s->v3_shadows = 1;
     s->renderer = 1;
     s->trade_news = 1;
+    s->upnp = 1;
 #ifdef __WIIU__
     s->sound_engine = 1;            /* the DSP: no crackle, and the processor's time back for the game */
 #endif
@@ -143,6 +144,7 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "save_on_exit", offsetof(eb_settings, save_on_exit), 2 },
     { "chat_window",  offsetof(eb_settings, chat_window),  EB_CHATWIN_COUNT },
     { "trade_news",   offsetof(eb_settings, trade_news),   2 },
+    { "upnp",         offsetof(eb_settings, upnp),         2 },
 };
 #define NKEYS (int)(sizeof keys / sizeof keys[0])
 
@@ -357,7 +359,7 @@ typedef struct {
 
 typedef struct {
     const char *title;
-    item_t items[13];
+    item_t items[14];
     int n;
 } page_t;
 
@@ -682,8 +684,9 @@ static void build_pages(void)
         { K_ACTION, "Leave the game", 0, 0, 0, A_ON_LEAVE, "Stop playing online. Your game carries on as it is." },
         { K_CHOICE, "Chat window", &s->chat_window, EB_CHATWIN_COUNT, chatwin_names, 0, "The chat lines in the bottom-left corner.", chatwin_help },
         { K_CHOICE, "Trade news", &s->trade_news, 2, onoff_names, 0, "Your trades cheered in the chat for everyone (both players need it on)." },
+        { K_CHOICE, "Open router port", &s->upnp, 2, onoff_names, 0, "When you host, ask your router to let friends on the internet in (UPnP)." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 13 };
+    }, 14 };
     pages[P_ONLINE] = online_all;
 
     p = &lan_all;

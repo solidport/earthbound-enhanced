@@ -156,9 +156,15 @@ way for those PCs, and Android is on the list too.
 ## Playing online over the internet 🌐
 Friends on the same Wi-Fi or network as you need nothing at all: host, and
 your game shows up for them under **Join a game**. For friends somewhere
-else, the one who hosts lets them in through their router, once.
+else, the one who hosts lets them in through their router.
 
-**Hosting (the one whose router lets everyone in)**
+**Most routers do it by themselves**: when you host, the game asks your
+router to open the door (UPnP). The chat tells you how it went: "Your
+router opened the door" means you're done, friends can join. (Online >
+**Open router port** turns this off.) If your router has UPnP switched
+off, or says no, set it up by hand, once:
+
+**Hosting by hand (the one whose router lets everyone in)**
 1. Load your save, open Enhanced Options > **Online (preview)** (or press the
    **left stick button** while you play) and choose **Host a game**. Name it,
    or keep "Ness's game".
@@ -315,6 +321,9 @@ the host's internet address (the second one on their Online page, like
     joins a party (Paula, Jeff and Poo, and those who tag along: Pokey,
     Picky, King, Tony, Bubble Monkey, Dungeon Man, the Flying Men, even a
     Teddy bear), each with a line of their own.
+  - **Key items** 🗝️: get the Franklin badge, the Sound Stone, the Pencil
+    eraser or any other key item, and the chat tells everyone, each in
+    EarthBound style.
   - **The GamePad's touch screen** works in Enhanced Options (tap an option;
     tap the arrows to change a value) and on the chat keyboard.
   - **Boss rematches** 👊: while you're online, a boss you've beaten is
@@ -326,8 +335,9 @@ the host's internet address (the second one on their Online page, like
     are all up for it; each keeps its own clock, saved with your game.
   - Up to 16 players. Everyone needs the same version. On your network
     nothing needs setting up (on PC, allow the game through the firewall
-    when asked). To host for friends over the internet, forward UDP port
-    52525 on your router (step by step:
+    when asked). To host for friends over the internet, the game asks your
+    router to open UDP port 52525 by itself (UPnP); if your router won't,
+    forward it by hand (step by step:
     [Playing online over the internet](#playing-online-over-the-internet-)
     below); joining needs nothing.
 - If something ever goes wrong, the game shows where instead of freezing.

@@ -175,6 +175,18 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       store's walls), camera turned all the way round: he is never hidden
       by the building's wall (0.9.6).
 
+## 0.9.13 checklist
+- [ ] Host with a UPnP router: the chat says "Your router opened the door";
+      the router's UPnP list shows UDP 52525 to the console, "EarthBound
+      Enhanced"; a friend outside joins with nothing set up. Leave the game:
+      the entry is gone.
+- [ ] UPnP off on the router (or Online > Open router port Off): "didn't open
+      the door by itself" (or nothing, when off); network games still work.
+- [ ] Port 52525 already forwarded by hand to the console: hosting says the
+      door is open and leaves the rule alone when you stop.
+- [ ] Online, get a key item (a shop's For Sale sign, or one from the
+      story): everyone sees a line for it once. Loading a save says nothing.
+
 ## 0.9.12 checklist
 - [ ] Online (hosting is enough), a save with a Your Sanctuary guardian
       beaten (the Titanic Ant at Giant Step's end): a figure with "Rematch!"

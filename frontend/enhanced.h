@@ -51,6 +51,7 @@ typedef struct {
     int save_on_exit;   /* Exit / Restart / closing the app saves the game where you stand, 0/1 (off at first) */
     int chat_window;    /* online: EB_CHATWIN_* */
     int trade_news;     /* online: the chat tells everyone about your trades, 0/1 (on at first) */
+    int upnp;           /* online: hosting asks the router to open the game's port (UPnP), 0/1 (on at first) */
     char join_address[64]; /* online: the last address typed in Join by address ("" none) */
 } eb_settings;
 enum { EB_CHATWIN_SHOWN, EB_CHATWIN_NEW, EB_CHATWIN_HIDDEN, EB_CHATWIN_COUNT };

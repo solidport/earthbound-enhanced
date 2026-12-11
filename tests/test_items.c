@@ -110,6 +110,21 @@ int main(void)
     char name[32];
     ei_name(r, 99, name, sizeof name);
     CHECK(!strcmp(name, "Magic truffle"));
+    {   /* key item news: the Franklin badge has its own line; every key item's line fits a chat line */
+        char t[96];
+        CHECK(ei_key_news(r, 1) && ei_key_line(r, 1, "Ness", 0, t, sizeof t) && !strcmp(t, "Ness got the Franklin badge! Lightning, you're grounded!"));
+        CHECK(!ei_key_news(r, 173) && !ei_key_line(r, 173, "Ness", 0, t, sizeof t));   /* Temporary goods */
+        CHECK(!ei_key_news(r, 99));                                                    /* a Magic truffle: not a key item */
+        int n = 0;
+        for (int id = 1; id < 254; id++)
+            for (unsigned p = 0; p < 4; p++) {
+                if (!ei_key_line(r, id, "Nesss", p, t, sizeof t)) continue;
+                n++;
+                CHECK(strlen(t) <= 80 && strstr(t, "Nesss") && !strchr(t, '%'));
+                if (strlen(t) > 80) printf("too long: %s\n", t);
+            }
+        CHECK(n > 100);
+    }
     ei_name(r, 17, name, sizeof name);
     printf("item 17: %s\n", name);
     /* enemies by the name the game uses for them, and PSI moves */

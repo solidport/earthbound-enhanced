@@ -574,3 +574,45 @@ int ei_bag_hook(const uint8_t *rom, uint8_t *w, ei_pages_t *pg, int what, int a,
     }
     return a;
 }
+
+int ei_key_news(const uint8_t *rom, int id)
+{
+    char name[32];
+    if (id <= 0 || id >= 254 || !ei_key(rom, id) || timed(rom, id)) return 0;
+    ei_name(rom, id, name, sizeof name);
+    if (!name[0] || !strcmp(name, "Temporary goods")) return 0;     /* (the game's stand-in while it swaps goods) */
+    return 1;
+}
+
+int ei_key_line(const uint8_t *rom, int id, const char *who, unsigned pick, char *out, int cap)
+{
+    /* a few with lines of their own, by name (the same in every USA ROM) */
+    static const struct { const char *item, *line; } own[] = {
+        { "Franklin badge",     "%s got the Franklin badge! Lightning, you're grounded!" },
+        { "Sound Stone",        "%s got the Sound Stone! Your Sanctuary, here we come! Ding!" },
+        { "Pencil eraser",      "%s got the Pencil eraser! Pencil statues, tremble!" },
+        { "Eraser eraser",      "%s got the Eraser eraser! An eraser statue's worst nightmare!" },
+        { "Bicycle",            "%s got the Bicycle! Ring ring, coming through!" },
+        { "Town map",           "%s got the Town map! No more getting lost. Probably." },
+        { "Insignificant item", "%s got the Insignificant item. ...It seems insignificant." },
+        { "Shyness book",       "%s got the Shyness book! Be brave, little book!" },
+        { "Hawk eye",           "%s got the Hawk eye! Nothing escapes those eyes!" },
+        { "Diamond",            "%s got the Diamond! Shiny shiny! Don't drop it!" },
+    };
+    static const char *const any[] = {
+        "Ooh! %s got the %s! That looks important!",
+        "%s now has the %s. Better not lose it!",
+        "Ta-da! %s got the %s! The adventure rolls on!",
+        "%s got the %s! Something big is coming...",
+    };
+    char name[32];
+    if (cap < 1) return 0;
+    out[0] = 0;
+    if (!ei_key_news(rom, id) || !who || !who[0]) return 0;
+    ei_name(rom, id, name, sizeof name);
+    for (unsigned i = 0; i < sizeof own / sizeof own[0]; i++)
+        if (!strcmp(name, own[i].item)) { snprintf(out, (size_t)cap, own[i].line, who); return 1; }
+    snprintf(out, (size_t)cap, any[pick % (sizeof any / sizeof any[0])], who, name);
+    return 1;
+}
+

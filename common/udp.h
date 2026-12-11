@@ -38,6 +38,18 @@ uint32_t eb_udp_local_ip(void);
  * on success, -1 if not found (error text in eb_udp_error()). */
 int  eb_udp_resolve(const char *name, uint32_t *ip);
 
+/* TCP, for short plain requests on the home network (the router, UPnP):
+ * everything non-blocking, polled once a frame. eb_tcp_open starts
+ * connecting (a handle, or -1); eb_tcp_ready says 1 once connected, 0 not
+ * yet, -1 if it failed; eb_tcp_send returns the bytes taken (0 if none
+ * fit just now) or -1; eb_tcp_recv returns the bytes read, 0 if nothing
+ * waits yet, -1 once the other side has closed, -2 on an error. */
+int  eb_tcp_open(uint32_t ip, uint16_t port);
+int  eb_tcp_ready(int h);
+int  eb_tcp_send(int h, const void *buf, int len);
+int  eb_tcp_recv(int h, void *buf, int max);
+void eb_tcp_close(int h);
+
 /* "a.b.c.d" -> address. Returns 0 on success, -1 if it isn't a dotted quad. */
 int  eb_udp_parse_ip(const char *s, uint32_t *ip);
 /* address -> "a.b.c.d" (out must hold 16 bytes) */

@@ -12,6 +12,7 @@
 #include "eb_items.h"
 #include "inventory.h"
 #include "rematch.h"
+#include "upnp.h"
 #ifdef EB_HAVE_LOBBY
 #include "net.h"
 #include "updater.h"
@@ -413,6 +414,7 @@ static void host_named(const char *game)
     hero_name(name, sizeof name);
     if (np_host(np, NP_PORT, name, game, MAX_PLAYERS_HOSTED) == 0) {
         eb_log("online: hosting \"%s\" on port %d as %s", np_game_name(np), NP_PORT, name);
+        if (g_settings.upnp) eb_upnp_open(NP_PORT, local_ip(), SDL_GetTicks());   /* the router: let the internet in */
         lobby_next_register = SDL_GetTicks();            /* on the internet's list now */
         lobby_id[0] = 0;
         public_ip[0] = 0;
@@ -1017,6 +1019,8 @@ static void rare_tick(void)
     if ((st != NP_HOSTING && st != NP_CONNECTED) || !in_game_now) { rare_ready = 0; return; }
     uint16_t c[256];
     ei_counts_all(g_wram, inv_pages(), c);        /* (the second page of goods too: flipping isn't finding) */
+    static uint8_t key_said[256];                     /* key items cheered this time online: once each */
+    if (!rare_ready) memset(key_said, 0, sizeof key_said);
     if (!rare_ready || rare_resync) {
         memcpy(rare_high, c, sizeof c);
         memset(rare_low_since, 0, sizeof rare_low_since);
@@ -1030,10 +1034,11 @@ static void rare_tick(void)
     if (money < money_was) paid_at = frames | 1;
     money_was = money;
     int bought = paid_at && frames - paid_at < 180;
-    int found[8], nf = 0, more = 0;
+    int found[8], nf = 0, more = 0, keys[4], nk = 0;
     for (int id = 1; id < 256; id++) {
         if (c[id] > rare_high[id]) {
             if (ei_rare(g_rom, id) && !(bought && ei_sold(g_rom, id))) { if (nf < 8) found[nf++] = id; else more++; }
+            else if (ei_key_news(g_rom, id) && !key_said[id]) { if (nk < 4) keys[nk++] = id; else more++; }
             rare_high[id] = c[id];
             rare_low_since[id] = 0;
         } else if (c[id] < rare_high[id]) {                 /* used up, sold, given: forget after ten seconds */
@@ -1041,7 +1046,13 @@ static void rare_tick(void)
             else if (frames - rare_low_since[id] > 600) { rare_high[id] = c[id]; rare_low_since[id] = 0; }
         } else rare_low_since[id] = 0;
     }
-    if (nf > 2 || more) return;                              /* a whole new inventory at once: a load, not a find */
+    if (nf + nk > 2 || more) return;                         /* a whole new inventory at once: a load, not a find */
+    for (int i = 0; i < nk; i++) {                           /* a key item: the story moves on */
+        char who[16], t[NP_CHAT_MAX + 1];
+        hero_name(who, sizeof who);
+        key_said[keys[i]] = 1;
+        if (ei_key_line(g_rom, keys[i], who, frames / 7 + (unsigned)keys[i], t, sizeof t)) np_note(np, t);
+    }
     static const char *const cheers[] = {
         "%s found %s! Fuzzy pickles!",
         "Boing! %s got %s!",
@@ -1176,6 +1187,20 @@ void online_init(const char *version)
     if (!eb_udp_available()) eb_log("online: not available (%s)", eb_udp_error());
 }
 
+/* what the router said about opening the door (UPnP), once, in the chat */
+static void upnp_news(void)
+{
+    static int said = EB_UPNP_OFF;
+    int st = eb_upnp_state();
+    if (st == said) return;
+    said = st;
+    if (st == EB_UPNP_OFF || st == EB_UPNP_LOOKING) return;
+    eb_log("online: %s", eb_upnp_note());
+    if (st == EB_UPNP_OPEN) log_add("Your router opened the door: friends on the internet can join!");
+    else if (strstr(eb_upnp_note(), "another device")) log_add("Your router sends port 52525 to another device. Players on your network can still join.");
+    else log_add("Your router didn't open the door by itself. Players on your network can still join.");
+}
+
 static void tick(int in_game)
 {
     if (!np) return;
@@ -1189,6 +1214,8 @@ static void tick(int in_game)
     }
     if (scanning && !eb_menu_active()) { np_lan_stop(np); scanning = 0; lobby_listing = 0; }
     np_tick(np, SDL_GetTicks());
+    eb_upnp_tick(SDL_GetTicks());
+    upnp_news();
     lobby_tick();
     np_chat_t c;
     while (np_chat_next(np, &c)) log_kind_add(c.text, c.kind);
@@ -1202,6 +1229,7 @@ static void tick(int in_game)
         }
         if (st == NP_HOSTING && was_state != NP_HOSTING) log_add("You are hosting. Others can join from Online.");
         if (st == NP_OFFLINE || st == NP_FAILED) eb_chat_close();
+        if (was_state == NP_HOSTING && st != NP_HOSTING) eb_upnp_close(SDL_GetTicks());   /* the router's door shut again */
         was_state = st;
     }
 }
@@ -1479,4 +1507,5 @@ void online_draw(uint16_t *buf, int width, int showing_3d)
 void online_shutdown(void)
 {
     if (np) { lobby_unlist(); np_leave(np); }
+    eb_upnp_close(SDL_GetTicks());                       /* (best effort: the router's lease ends it within the hour anyway) */
 }

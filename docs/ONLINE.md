@@ -285,3 +285,23 @@ split into two parts:
   save, written when the game saves (saves/rematch-page<P>-slot<S>.bin,
   "EBR1", then a time for each boss), copied and erased with it on the
   file screen (inventory.c tells: inv_save_news).
+
+## What 0.9.13 changes
+- **UPnP** (common/upnp.c): when hosting (and Online > Open router port is
+  on), an SSDP M-SEARCH to 239.255.255.250:1900 (InternetGatewayDevice:1
+  and :2, WANIPConnection:1, three times a second apart) finds the router;
+  its description (plain HTTP on the home network) gives the control URL of
+  its WANIPConnection (or WANPPPConnection) service; AddPortMapping asks it
+  to send UDP 52525 to this device, for an hour, renewed every half hour
+  while hosting (routers that only keep mappings for good, error 725, get
+  one with no end). A mapping already there (error 718) is checked with
+  GetSpecificPortMappingEntry: if it already comes to this device it is
+  left as it is (and not removed later). GetExternalIPAddress is asked for
+  the log. When hosting stops, DeletePortMapping removes the one the game
+  made. Everything is polled once a frame over non-blocking sockets
+  (common/udp.c now has TCP too: nsysnet's connect, send, recv and select
+  on Wii U); nothing blocks. The chat says how it went.
+- **Key item news** (common/eb_items.c, ei_key_line): a key item new in the
+  party's goods (as the rare finds are watched) gets a line for everyone,
+  a few with lines of their own; once each while online, and nothing when
+  a whole inventory appears at once (a load).

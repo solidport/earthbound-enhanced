@@ -51,6 +51,11 @@ int  ei_leader_name(const uint8_t *wram, char *out, int cap);
 /* what everyone online hears when member m joins (pick: any number, to
  * vary it): 1 and the line, or 0 for no one to cheer (Ness, or unknown) */
 int  ei_join_line(const uint8_t *wram, int m, unsigned pick, char *out, int cap);
+/* a key item someone got (who: the hero's name): worth telling everyone?
+ * (story and key items, not the placeholder the game swaps in), and the
+ * line for it (pick: any number, to vary it); 0 if not news */
+int  ei_key_news(const uint8_t *rom, int id);
+int  ei_key_line(const uint8_t *rom, int id, const char *who, unsigned pick, char *out, int cap);
 int  ei_equipped(const uint8_t *wram, int ch, int slot);           /* slot 0..13 */
 /* an unequipped one of this item among the party: 1 and its place, or 0 */
 int  ei_find(const uint8_t *wram, int id, int *ch, int *slot);
