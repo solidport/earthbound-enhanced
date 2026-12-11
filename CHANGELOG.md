@@ -21,7 +21,8 @@ section here.
   set up in a way Cemu has too). Launcher 11: code copied into place is
   checked before it is copied another way, so in Cemu the game runs at
   full speed; the console works as before with either launcher.
-- The log says when the 3D view finds another map or other water.
+- The log says when the 3D view finds another map or other water, and when
+  the third-person camera comes in for a wall or is in one.
 
 ## [0.9.5] - 2026-12-11
 ### Changed
