@@ -681,6 +681,7 @@ static inline int reaches_up(float top, float far, float h)
 }
 #define TILE_HALF 5.7f                           /* half a tile's width, seen from any side */
 
+static int stop_tx, stop_ty, stop_h, stop_run;     /* the log: the wall that last stopped the camera */
 static int wall_near(float x, float y, float top, int hard_only)
 {
     int x0 = ifloor((x - CAM_ROOM) * 0.125f), x1 = ifloor((x + CAM_ROOM) * 0.125f);
@@ -690,6 +691,7 @@ static int wall_near(float x, float y, float top, int hard_only)
             if (w_indoors && !inroom_tile(tx, ty)) return 1;   /* indoors: the camera stays in the room */
             int bot, h = wall_at(tx, ty, &bot);
             if (h > 0 && (float)h >= top && (!hard_only || wall_hard(tx, ty))) {
+                stop_tx = tx; stop_ty = ty; stop_h = h; stop_run = wrun[slot(tx, ty)];
                 if (g_v3_turn_test == 9) V3_DEBUG("F%u camera stopped by %d,%d (height %d, run %d) at %.0f,%.0f\n", (unsigned)g_hw.frame, tx, ty, h, wrun[slot(tx, ty)], x, y);
                 return 1;
             }
@@ -2173,6 +2175,18 @@ static void overworld(int M, int lines)
         cam_now.back = cam_d;
         cam_now.height = CAM_MID + (cams[2].height - CAM_MID) * cam_d / want;   /* on the same line */
         if (cam_free(tx, ty, fx, fy, cam_d, cam_now.height) < cam_d - 0.5f) near3 = cam_d - 6.0f;   /* in a wall */
+        {   /* the log: when the camera comes in for a wall, or is in one */
+            static int last_state = -1;
+            int state = near3 > CAM_NEAR ? 2 : cam_d < want - 0.5f ? 1 : 0;
+            if (state != last_state && g_v3_note) {
+                char line[160];
+                snprintf(line, sizeof line, "3d: camera %s: %.0f behind (room %.0f), heading %.0f, wall tile %d,%d (height %d, run %d), Ness at %.0f,%.0f",
+                         state == 2 ? "in a wall" : state == 1 ? "in front of a wall" : "free", cam_d, room, yaw * 57.2958f,
+                         stop_tx, stop_ty, stop_h, stop_run, tx, ty);
+                g_v3_note(line);
+            }
+            last_state = state;
+        }
     } else if (g_v3_mode == 3) {
         /* first person: the eye at the back of Ness's head, and a step
          * further back from a wall right in front; never inside a wall
