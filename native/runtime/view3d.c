@@ -409,28 +409,46 @@ static void liquid_scan(int cx, int cy)
         }
     }
     /* its edges and its other tiles: solid tiles at least half in the
-     * water's own colours (the ripples along a bank), or mostly in its
-     * shades: the colours of the same colour group that are bluish and
-     * close to a water colour (lighter water, and the copies a shimmering
-     * river cycles through), not a roof's or an outline's */
+     * water's own colours (its colour, and the copies of it a shimmering
+     * river cycles through), or mostly in its shades with some of its
+     * colour too: the bluish colours of the same group close to a water
+     * colour, or to such a shade (lighter water, ripples along a bank,
+     * glints). A roof or a white wall has none of the water's own colour */
+    char near[160];
+    int nk = 0, nn = 0;
+    near[0] = 0;
     if (liquid_any) {
-        uint8_t ext[256];
-        memcpy(ext, wcol, sizeof ext);
+        uint8_t core[256], ext[256], prev[256];
+        memcpy(core, wcol, sizeof core);
         for (int c = 0; c < 256; c++)
             if (wcol[c])
                 for (int k = 1; k < 16; k++) {             /* (colour 0 of a group: see-through) */
                     int i = (c & 0xF0) | k;
-                    uint16_t a = g_ppu.cgram[i], w = g_ppu.cgram[c];
-                    int dr = (a & 31) - (w & 31), dg = ((a >> 5) & 31) - ((w >> 5) & 31), db = ((a >> 10) & 31) - ((w >> 10) & 31);
-                    int d = (dr < 0 ? -dr : dr) + (dg < 0 ? -dg : dg) + (db < 0 ? -db : db);
-                    if (bluish(a) && d <= 16) ext[i] = 1;
+                    if ((g_ppu.cgram[i] & 0x7FFF) == (g_ppu.cgram[c] & 0x7FFF)) core[i] = 1;
                 }
+        memcpy(ext, core, sizeof ext);
+        for (int round = 0; round < 2; round++) {
+            memcpy(prev, ext, sizeof prev);
+            for (int c = 0; c < 256; c++)
+                if (prev[c])
+                    for (int k = 1; k < 16; k++) {
+                        int i = (c & 0xF0) | k;
+                        uint16_t a = g_ppu.cgram[i], w = g_ppu.cgram[c];
+                        int dr = (a & 31) - (w & 31), dg = ((a >> 5) & 31) - ((w >> 5) & 31), db = ((a >> 10) & 31) - ((w >> 10) & 31);
+                        int d = (dr < 0 ? -dr : dr) + (dg < 0 ? -dg : dg) + (db < 0 ? -db : db);
+                        if (bluish(a) && d <= 16) ext[i] = 1;
+                    }
+        }
         for (int t = 0; t < 1024; t++) {
             if (liquid[t] || !count[t]) continue;
             const uint8_t *px = decoded(sample[t], 0);
             int n = 0, m = 0;
-            for (int k = 0; k < 64; k++) { n += wcol[px[k]]; m += ext[px[k]]; }
-            if (n >= 32 || m >= 40) liquid[t] = 1;
+            for (int k = 0; k < 64; k++) { n += core[px[k]]; m += ext[px[k]]; }
+            if (n >= 32 || (m >= 40 && n >= 8)) liquid[t] = 1;
+            else if (m >= 24 && count[t] >= 3 && nn < 8 && nk < (int)sizeof near - 20) {   /* (the log: what nearly was) */
+                nk += snprintf(near + nk, sizeof near - (size_t)nk, " %03X:%d/%d", t, n, m);
+                nn++;
+            }
         }
     }
     uint32_t sig = 2166136261u;
@@ -449,6 +467,10 @@ static void liquid_scan(int cx, int cy)
         char l2[240];
         snprintf(l2, sizeof l2, "3d: solid tiles seen most (tile:count,one colour/64,r.g.b):%s", why[0] ? why : " none");
         g_v3_note(l2);
+        if (near[0]) {
+            snprintf(l2, sizeof l2, "3d: nearly water, left standing (tile:water colour/shades of 64):%s", near);
+            g_v3_note(l2);
+        }
     }
 }
 static int tile_liquid(int tx, int ty)
