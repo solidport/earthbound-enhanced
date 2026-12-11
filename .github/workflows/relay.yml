@@ -51,14 +51,16 @@ jobs:
           host.send(new Uint8Array([1, 0, 2, 5, 6, 2, 0, 1, 9]));      // to player 1, and to a player 2 who isn't there
           const back = new Uint8Array(await p.next());
           if (back.join() !== "0,2,5,6") throw new Error("player got " + back.join());
-          const r404 = await fetch("http://eb-relay.solidport.workers.dev/join/ZZZZZ9", { headers: { upgrade: "websocket" } });
-          if (r404.status !== 404) throw new Error("unknown room: " + r404.status);
           p.close(); const left = await host.next(); if (left !== "left 1") throw new Error("host not told of leaving: " + left);
           host.close();
           console.log("relay works both ways");
           process.exit(0);
           JS
           timeout 60 node check.mjs
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Upgrade: websocket' -H 'Connection: Upgrade' \
+                 -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' \
+                 http://eb-relay.solidport.workers.dev/join/ZZZZZ9)
+          echo "a room no one has: $code"; test "$code" = 404
       - name: The game's own client, a whole game through it
         run: |
           cc -Wall -Icommon tests/test_relay.c common/relay.c common/netplay.c common/udp.c -o test_relay
