@@ -59,3 +59,7 @@ jobs:
           grep -q "\"id\":\"$ID\"" r2.json && echo "same game updated"
           curl -sf -X POST "$U/unregister" -H 'content-type: application/json' -d "{\"id\":\"$ID\"}" && echo
           curl -sf "$U/list?version=check2" | grep -q '"games":\[\]' && echo "removed again"
+      - name: Plain HTTP answers too (no TLS for the list)
+        run: |
+          curl -s -o /dev/null -w 'http: %{http_code} %{redirect_url}\n' http://eb-lobby.solidport.workers.dev/ip
+          curl -s http://eb-lobby.solidport.workers.dev/ip; echo
