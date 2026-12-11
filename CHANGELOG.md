@@ -33,10 +33,20 @@ section here.
   Classic Controller) shake on SMAAAASH!! hits, as the GamePad does.
   Switching Rumble on in Controls gives a short shake to show it works.
 - **Camera (experimental)** and **Online (preview)** appear in Enhanced
-  Options only while you're in a game.
+  Options only while you're in a game, and Online (preview) is now second,
+  right under Back to the game.
 - **3D view drawn by the GPU: faster.** The 2D picture's map layers, which
   the 3D view covers, are no longer drawn when nothing shows them (the
   GamePad on the town map, or on the frames it doesn't show).
+
+### Fixed
+- **Rivers standing up as purple towers in 3D**, with the water below the
+  ground (on the way to Peaceful Rest Valley, for one). The 3D view now
+  knows a river by all of its shades, including the ones a shimmering
+  river cycles through, looks further around for it, and keeps what it
+  found while you stay on the map, so a battle starting or a fade no
+  longer stands the river up again.
+- The Updates page's "Can't reach GitHub" line fits its window.
 
 ## [0.9.6] - 2026-12-11
 ### Fixed

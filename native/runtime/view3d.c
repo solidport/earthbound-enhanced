@@ -343,22 +343,39 @@ static int person_in_room(float wx, float wy);
  * glint or two at most) repeated over a wide stretch of solid ground. Once
  * per map epoch, outdoors, the solid tiles around the camera are counted by
  * tile; a tile found 48 times or more whose picture is near enough one
- * colour is taken as water, and solid tiles drawn with it lie flat. */
+ * colour is taken as water, and solid tiles drawn with it lie flat. So are
+ * the river's other tiles: mostly that colour, or mostly the water's other
+ * shades (the bluish colours in the same colour group: lighter water,
+ * ripples, glints). What is found stays found while the map does: a look
+ * taken while the picture fades (a battle starting, a door) sees grey and
+ * finds nothing, and must not stand the river up again. */
+#define LQ_R 64                                     /* how far the scan looks, in tiles each way */
 static uint8_t liquid[1024];
+static uint8_t lq_col[256];                         /* the water's own colours (palette entries), this map */
 static int liquid_any;
 static uint32_t liquid_sig;
 static uint32_t liquid_epoch = 0xFFFFFFFFu;
+static uint32_t liquid_map = 0xFFFFFFFFu;
 static const uint8_t *decoded(uint16_t e1, uint16_t e2);
 static int world_collision(int tx, int ty);
 void (*g_v3_note)(const char *line);       /* the frontend's log (set by it), for what the 3D view decides */
+static int bluish(uint16_t c)                       /* water is blue or purple: more blue than green, not much redder than blue */
+{
+    int r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
+    return b > g + 2 && r <= b + 3;
+}
 static void liquid_scan(int cx, int cy)
 {
     static uint16_t count[1024], sample[1024];
     memset(count, 0, sizeof count);
-    memset(liquid, 0, sizeof liquid);
-    liquid_any = 0;
-    for (int ty = cy - 48; ty < cy + 48; ty++)
-        for (int tx = cx - 48; tx < cx + 48; tx++) {
+    if (liquid_map != w_map) {                      /* another map: what was found there is forgotten */
+        memset(liquid, 0, sizeof liquid);
+        memset(lq_col, 0, sizeof lq_col);
+        liquid_any = 0;
+        liquid_map = w_map;
+    }
+    for (int ty = cy - LQ_R; ty < cy + LQ_R; ty++)
+        for (int tx = cx - LQ_R; tx < cx + LQ_R; tx++) {
             int c = world_collision(tx, ty), ok;
             if (c < 0 || !(c & 0x80) || (c & 0x08)) continue;
             uint16_t e = world_entry(0, tx, ty, &ok);
@@ -367,8 +384,7 @@ static void liquid_scan(int cx, int cy)
             if (count[t] < 0xFFFF) count[t]++;
             sample[t] = e;
         }
-    uint8_t wcol[256];                             /* the water's colours */
-    memset(wcol, 0, sizeof wcol);
+    uint8_t *wcol = lq_col;                        /* the water's colours */
     char why[200];                                 /* the log: the commonest solid tiles, and what they look like */
     int wk = 0, wn = 0;
     why[0] = 0;
@@ -386,22 +402,37 @@ static void liquid_scan(int cx, int cy)
          * redder than blue (a plain beige or grey wall is not water) */
         uint16_t c = g_ppu.cgram[bc & 0xFF];
         int r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
-        if (best >= 56 && b > g + 2 && r <= b + 3) { liquid[t] = 1; liquid_any = 1; wcol[bc] = 1; }
+        if (best >= 56 && bluish(c)) { liquid[t] = 1; liquid_any = 1; wcol[bc] = 1; }
         if (wn < 8 && wk < (int)sizeof why - 40) {
             wk += snprintf(why + wk, sizeof why - (size_t)wk, " %03X:%dx,%d/64,%d.%d.%d", t, count[t], best, r, g, b);
             wn++;
         }
     }
-    /* its edges: solid tiles mostly in the water's own colour (the ripples
-     * along a bank), with the colour's other shades of a wave at most */
-    if (liquid_any)
+    /* its edges and its other tiles: solid tiles at least half in the
+     * water's own colours (the ripples along a bank), or mostly in its
+     * shades: the colours of the same colour group that are bluish and
+     * close to a water colour (lighter water, and the copies a shimmering
+     * river cycles through), not a roof's or an outline's */
+    if (liquid_any) {
+        uint8_t ext[256];
+        memcpy(ext, wcol, sizeof ext);
+        for (int c = 0; c < 256; c++)
+            if (wcol[c])
+                for (int k = 1; k < 16; k++) {             /* (colour 0 of a group: see-through) */
+                    int i = (c & 0xF0) | k;
+                    uint16_t a = g_ppu.cgram[i], w = g_ppu.cgram[c];
+                    int dr = (a & 31) - (w & 31), dg = ((a >> 5) & 31) - ((w >> 5) & 31), db = ((a >> 10) & 31) - ((w >> 10) & 31);
+                    int d = (dr < 0 ? -dr : dr) + (dg < 0 ? -dg : dg) + (db < 0 ? -db : db);
+                    if (bluish(a) && d <= 16) ext[i] = 1;
+                }
         for (int t = 0; t < 1024; t++) {
-            if (liquid[t] || count[t] < 3) continue;
+            if (liquid[t] || !count[t]) continue;
             const uint8_t *px = decoded(sample[t], 0);
-            int n = 0;
-            for (int k = 0; k < 64; k++) n += wcol[px[k]];
-            if (n >= 32) liquid[t] = 1;
+            int n = 0, m = 0;
+            for (int k = 0; k < 64; k++) { n += wcol[px[k]]; m += ext[px[k]]; }
+            if (n >= 32 || m >= 40) liquid[t] = 1;
         }
+    }
     uint32_t sig = 2166136261u;
     for (int t = 0; t < 1024; t++) if (liquid[t]) sig = (sig ^ (uint32_t)t) * 16777619u;
     uint32_t was = liquid_sig;
@@ -1976,7 +2007,10 @@ static void overworld(int M, int lines)
             }
         }
         if (sig != last_sig || tframe - last_bump >= 64) { w_epoch++; last_sig = sig; last_bump = tframe; }
-        if (!g_wide_indoors && w_epoch != liquid_epoch) {   /* (every 64 frames, or another map) */
+        static uint32_t map_since, map_seen;
+        if (map_seen != w_map) { map_seen = w_map; map_since = tframe; }
+        int fading_in = !liquid_any && tframe - map_since < 240 && (tframe & 15) == 0;   /* (a new map's picture may still be fading in) */
+        if (!g_wide_indoors && (w_epoch != liquid_epoch || fading_in)) {   /* (every 64 frames, or another map) */
             liquid_epoch = w_epoch;
             liquid_scan((int)tx >> 3, (int)ty >> 3);
         }
