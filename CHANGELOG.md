@@ -15,11 +15,11 @@ section here.
   page 2.
 - **The left stick button opens Online (preview) straight away** while
   you're playing (unless you gave it a game button in Controls).
-- **More news in the chat (Online).** Everyone hears when someone in your
-  party is knocked out, when your whole party is down (game over), when
-  someone reaches a level ending in 0 (and 99), and when a friend joins your
-  party. Rare finds now also cover goods worth $1000 or more, like the Big
-  League Bat (unless you just bought them).
+- **More news in the chat (Online).** Everyone hears when you get a game
+  over, when someone reaches a level ending in 0 (and 99), and when a friend
+  joins your party. When someone in your party is knocked out, the chat
+  whispers it to you alone. Rare finds now also cover goods worth $1000 or
+  more, like the Big League Bat (unless you just bought them).
 
 ### Changed
 - **Online, the game's own menus don't stop the world.** With the menu (or

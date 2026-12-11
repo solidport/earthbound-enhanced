@@ -797,16 +797,18 @@ static void rare_tick(void)
     }
 }
 
-/* ---- what happens to the party, said to everyone ------------------------------
- * Someone knocked out, the whole party down (game over), a level that ends
- * in 0 (and 99), a friend joining. Watched from the party's own numbers;
- * nothing for a while after joining or loading (that's not news). */
+/* ---- what happens to the party, in the chat ------------------------------------
+ * Said to everyone: a game over (the whole party down), a level that ends
+ * in 0 (and 99), a friend joining. Whispered to you alone: someone in your
+ * party knocked out. Watched from the party's own numbers; nothing for a
+ * while after joining or loading (that's not news). */
 static int ev_ready, ev_since;
 static uint8_t ev_down[5], ev_level[5], ev_in[5], ev_over;
 #define CH_SIZE      0x5F
 #define CH_LEVEL     5
 #define CH_STATUS    14                            /* afflictions[0]: 1 knocked out */
 #define SAY_ALL(...) do { char t_[NP_CHAT_MAX + 1]; snprintf(t_, sizeof t_, __VA_ARGS__); np_note(np, t_); } while (0)
+#define WHISPER(...) do { char t_[NP_CHAT_MAX + 1]; snprintf(t_, sizeof t_, __VA_ARGS__); log_kind_add(t_, NP_LINE_WHISPER); } while (0)
 static void events_tick(void)
 {
     int st = np_state(np);
@@ -833,13 +835,27 @@ static void events_tick(void)
     int news = 0;
     for (int c = 1; c <= 4; c++) if (in[c] != ev_in[c] || down[c] != ev_down[c] || level[c] != ev_level[c]) news++;
     if (news <= 3) {                                  /* (a whole new party at once: a load) */
-        if (over && !ev_over) SAY_ALL("Oh no! %s's party is down... Game over!", hero);
+        unsigned pick = frames / 7;
+        if (over && !ev_over) {
+            static const char *const gameover[] = {
+                "Oh no! %s's party got beaten... Game over! Dad says take a break!",
+                "Uh-oh! %s saw the Game Over screen. Fuzzy pickles...",
+                "Game over for %s! Time to call Dad and try again!",
+                "%s's adventure hit a snag... Game over! Don't give up!",
+            };
+            SAY_ALL(gameover[pick % 4], hero);
+        }
         for (int c = 1; c <= 4; c++) {
             ei_char_name(g_wram, c, who, sizeof who);
             if (in[c] && !ev_in[c] && c != 1) SAY_ALL("%s joined %s's party! Welcome!", who, hero);
             if (in[c] && ev_in[c] && down[c] && !ev_down[c] && !over) {
-                if (c == 1) SAY_ALL("Oh no! %s got knocked out!", who);
-                else SAY_ALL("Oh no! %s (with %s) got knocked out!", who, hero);
+                static const char *const ko[] = {
+                    "Psst... %s got knocked out! Maybe some Cup of Lifenoodles?",
+                    "Psst... %s is down! A hospital visit might help.",
+                    "Psst... %s took a nap in battle. Not the good kind!",
+                };
+                if (c == 1) WHISPER("Psst... you got knocked out! Your friends fight on!");
+                else WHISPER(ko[(pick + (unsigned)c) % 3], who);
             }
             if (in[c] && ev_in[c] && level[c] > ev_level[c] && ev_level[c]) {
                 int l = level[c];

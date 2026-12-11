@@ -197,9 +197,9 @@ way for those PCs, and Android is on the list too.
   - **Trade**: Online > Trade to swap goods and money with another player
     (both agree first; key items stay put). Find something rare (sold
     nowhere, or worth $1000 and more) and everyone hears about it! The chat
-    also tells everyone when someone is knocked out, when a whole party is
-    down, when someone reaches a level ending in 0, and when a friend joins
-    a party.
+    also tells everyone about a game over, a level ending in 0, and a friend
+    joining a party; when someone in your party is knocked out, it
+    whispers that to you alone.
   - Up to 16 players. Everyone needs the same version. On your network
     nothing needs setting up (on PC, allow the game through the firewall
     when asked). To host for friends over the internet, forward UDP port

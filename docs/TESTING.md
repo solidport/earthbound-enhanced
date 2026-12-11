@@ -192,8 +192,9 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       The log says "their motors were ... now on".
 - [ ] Online: open the game's menu (A): people and enemies on the map keep
       walking; Talk to someone: the world waits while they talk.
-- [ ] Online chat: a party member knocked out, a game over, level 10/20...,
-      Big League Bat found (not when bought).
+- [ ] Online chat: a party member knocked out (a whisper to you only), a
+      game over (to everyone), level 10/20..., Big League Bat found (not
+      when bought).
 - [ ] GPU 3D view: GamePad on the town map: the perf line's 2D picture is
       much faster; GamePad "Same as TV" or "Original 2D": its 2D picture
       still has the whole map; a battle's swirl still shows the map; the
