@@ -1,5 +1,6 @@
-/* A second page of goods (common/eb_items.h, "a second page"): L and R in
- * the pause menu's Goods flip to it and back; the page is kept with each
+/* A second page of goods, a bag (common/eb_items.h, "page 2 as a bag"): L
+ * and R in the pause menu's Goods show it and page 1 again; goods spill
+ * into it when page 1 is full (the game's hooks); it is kept with each
  * save, written when the game saves. */
 #ifndef EB_INVENTORY_H
 #define EB_INVENTORY_H
@@ -15,9 +16,10 @@ void inv_watch(int page, int in_game);
 void inv_flush(void);
 /* the save page is about to change (another SRAM): nothing saved meanwhile */
 void inv_page_switch(void);
-/* the buttons for this frame: L/R in Goods flip; afterwards the menu is
- * redrawn by closing and opening Goods (the game's own way). Returns the
- * buttons for the game. pressed: newly pressed this frame */
+/* the buttons for this frame: L/R in Goods turn the page; afterwards the
+ * menu is redrawn by closing and opening Goods (the game's own way); Goods
+ * shut, page 1 is back. Also hooks the game's goods code (g_eb_goods).
+ * Returns the buttons for the game */
 uint16_t inv_pad(uint16_t pad, int in_game, int battle);
 int  inv_has_overlay(void);
 void inv_draw(uint16_t *buf, int width);

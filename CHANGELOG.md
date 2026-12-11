@@ -4,6 +4,23 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.5] - 2026-12-11
+### Changed
+- **Page 2 of goods is now a bag.** Page 1 is what everyone carries:
+  everything equipped, key items and teddy bears are only ever there, and
+  no good is on both pages any more.
+  - **Page 1 fills first.** When someone's page 1 is full and they get
+    something new (a present, a shop, a reward), the last good of theirs
+    that can go moves to page 2 and the new one comes in; a note says what
+    moved. When both pages are full, it's "no room" as before.
+  - **Looking in page 2:** in Goods, L or R. You can use, give and drop
+    goods from page 2. Using one brings it to page 1 first (swapping places
+    with something if page 1 is full), so to equip something from page 2,
+    use it, then equip it.
+  - **Page 2 only shows inside Goods.** Leave Goods and page 1 is back, so
+    battles, shops and the story always see page 1.
+  - Saves from 0.9.3 and 0.9.4 change over by themselves when loaded.
+
 ## [0.9.4] - 2026-12-11
 ### Fixed
 - **Turning a goods page with several in the party.** Pressing L or R in

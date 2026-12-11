@@ -45,6 +45,8 @@ def parse(log, segment):
         if m: cur['events'].append((int(m.group(2)), 'goodspages', m.group(1))); continue
         m = re.search(r'replay: goods page flip \(frame (\d+)\)', line)
         if m: cur['events'].append((int(m.group(1)), 'goodsflip', None)); continue
+        m = re.search(r'replay: goods back to page 1, as saved by 0\.9\.[34] \(frame (\d+)\)', line)
+        if m: cur['events'].append((int(m.group(1)), 'goodsold', None)); continue
     if not segs: sys.exit('no "replay: start" in the log (needs 0.4.24 or later)')
     seg = segs[segment]
     seg['events'].sort(key=lambda e: e[0])       # stable: log order within a frame
@@ -89,6 +91,7 @@ def main():
                 elif kind == 'splash': f.write(f'{fr} splash\n')
                 elif kind == 'goodspages': f.write(f'{fr} goodspages {v}\n')
                 elif kind == 'goodsflip': f.write(f'{fr} goodsflip\n')
+                elif kind == 'goodsold': f.write(f'{fr} goodsold\n')
         env = dict(os.environ, EB_REPLAY=evf, EB_QUIET='1', EB_DUMP_DIR=o.out, EB_REPLAY_PAGE=str(seg['page']),
                    EB_DUMP_FROM=str(o.frm), EB_DUMP_EVERY=str(o.every))
         r = subprocess.run([exe, o.rom, o.srm, str(to), '-', R + '/data/codemap.bin'], env=env)

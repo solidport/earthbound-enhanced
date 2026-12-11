@@ -296,6 +296,37 @@ static void find_logos_done(prog_t *p, const tr_out_t *out)
     add_hook(p, a, EB_HOOK_LOGOS_DONE);
 }
 
+/* The second page of goods (a bag the game itself never sees): hooks where
+ * the game checks for room in someone's goods, gives a good, and uses one
+ * from the pause menu (hooks.h). Each place is checked against the bytes
+ * the USA ROM has there; if any differs, no hooks (goods then never spill
+ * into the bag, and the frontend keeps page 2 closed). */
+static const struct { uint32_t at; uint8_t n; int hook; } GOODS_HOOKS[] = {
+    { 0xC14D05, 4, EB_HOOK_GOODS_ROOM_ASK },      /* CC_1D_03: JSL FIND_INVENTORY_SPACE2 */
+    { 0xC14D09, 3, EB_HOOK_GOODS_ROOM_ANSWER },   /* the CMP after it */
+    { 0xC14C6E, 4, EB_HOOK_GOODS_GIVE },          /* CC_1D_00: JSL GIVE_ITEM_TO_CHARACTER */
+    { 0xC156A9, 4, EB_HOOK_GOODS_GIVE },          /* CC_1D_0E: the same */
+    { 0xC1AF74, 2, EB_HOOK_GOODS_USE },           /* OVERWORLD_USE_ITEM: REP at its start */
+};
+#define GOODS_HOOKS_HASH 0x0CC5A4A5u               /* FNV-1a of those instructions' bytes, in order */
+
+static void find_goods_hooks(prog_t *p, const tr_out_t *out)
+{
+    const int n = (int)(sizeof GOODS_HOOKS / sizeof GOODS_HOOKS[0]);
+    uint32_t h = 2166136261u;
+    if (p->rom_len != 0x300000) { if (out->log) out->log(out->user, "goods: not the 3 MiB USA ROM, no second page"); return; }
+    for (int i = 0; i < n; i++) {
+        if (p->size[GOODS_HOOKS[i].at] != GOODS_HOOKS[i].n) {
+            if (out->log) out->log(out->user, "goods: the game's code is not where expected, no second page");
+            return;
+        }
+        for (int k = 0; k < GOODS_HOOKS[i].n; k++) h = (h ^ rom8(p, GOODS_HOOKS[i].at + (uint32_t)k)) * 16777619u;
+    }
+    if (h != GOODS_HOOKS_HASH) { if (out->log) out->log(out->user, "goods: the game's code is not as expected, no second page"); return; }
+    for (int i = 0; i < n; i++) add_hook(p, GOODS_HOOKS[i].at, GOODS_HOOKS[i].hook);
+    if (out->log) out->log(out->user, "goods: second page hooks in place");
+}
+
 /* ------------------------------------------------------------- emitting */
 static const char *mode_ea(const char *mode, uint32_t o, char *b, size_t n)
 {
@@ -596,6 +627,7 @@ int tr_translate_65816(const uint8_t *rom, size_t rom_len, const uint8_t *codema
     find_hooks(&p, oam ? canon(oam) : 0, out);
     change_levels(&p, out);
     find_logos_done(&p, out);
+    find_goods_hooks(&p, out);
 
     int nent = 0, unknown = 0;
     for (uint32_t a = 0; a < SPACE; a++) if (p.fl[a] & F_ENTRY) nent++;
@@ -749,6 +781,7 @@ int tr_build_65816_mc(const uint8_t *rom, size_t rom_len, const uint8_t *codemap
     find_hooks(&p, oam ? canon(oam) : 0, out);
     change_levels(&p, out);
     find_logos_done(&p, out);
+    find_goods_hooks(&p, out);
     for (uint32_t a = 0; a < SPACE; a++) {
         if (!(p.fl[a] & F_ENTRY)) continue;
         if (gen_function(&p, a, NULL, out, be, helper) < 0) goto done;

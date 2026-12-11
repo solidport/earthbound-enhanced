@@ -141,28 +141,31 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       with no stripes or black patches.
 - [ ] Doors fade out evenly (no darker bands), indoors and outdoors.
 
-## Second page of goods (0.9.3)
-- [ ] Menu > Goods, L: the list turns to page 2 (equipped goods, key items
-      and teddy bears still there, first); the tag says "Goods page 2".
-      R or L again: page 1 back as it was.
-- [ ] On page 2, Equip: equip something that's on page 2; turn back to
-      page 1: it's still equipped and listed.
-- [ ] Use, Give and Drop on page 2 work; a shop buys and sells from the
-      page shown.
-- [ ] Save (call Dad) on page 2, Restart, load: page 2 is shown with the
-      same goods, and page 1 holds the rest. Turn pages without saving,
-      Restart, load: as at the save.
-- [ ] File screen: copy the slot, load the copy: the same two pages. Erase
-      a slot, start a new game there: page 2 is empty.
+## Second page of goods (0.9.5: a bag)
+- [ ] Menu > Goods, L: page 2 shows only its own goods (nothing equipped,
+      no key items, no teddy bears); R or L again: page 1 as it was.
+- [ ] With page 2 showing, back out of Goods: open Goods again: page 1.
+- [ ] Page 2: Use a cookie: it is eaten (if page 1 was full, the note says
+      what went to page 2 in its place). Give and Drop work.
+- [ ] Page 2: Use a weapon or armour: "can be equipped" and it is now on
+      page 1; Equip it from the menu's Equip.
+- [ ] With someone's page 1 full, get something (a present, a shop): it
+      arrives, and the note says which good went to page 2. A shop's
+      "Equip it now?" equips the new one.
+- [ ] Both pages full: "no room", as before.
+- [ ] Save (call Dad), Restart, load: both pages as saved. A save from
+      0.9.4 that was left on page 2 loads with everything in place.
+- [ ] File screen: copy the slot, load the copy: the same two pages.
 - [ ] With several party members: L/R in a member's goods list: the same
-      member's list comes back on the turned page (0.9.4). L/R at the
-      "Who?" choice: the choice comes back (on the first member),
-      and the next list opened is the turned page.
+      member's list comes back on the turned page. L/R at the "Who?"
+      choice: the choice comes back (on the first member).
 - [ ] 3D view, menu open: people behind the menu windows look like
       themselves (no letters on them) (0.9.4).
-- (development) `test_goods` (with `EB_ROM`) checks saving, copying and
-  erasing; `test_items` the turning itself. Replays carry the turns
-  ("replay: goods page flip").
+- (development) `test_items` checks the bag (showing, taking out, making
+  room, old files) with every good counted; `test_goods` (with `EB_ROM`)
+  saving, copying and erasing. Development builds log "dev: goods census"
+  lines, the count of every good, at each step. Replays carry the turns and
+  run the same hooks.
 
 ## Online checklist (0.9.0)
 Two Wii Us (or a Wii U and a PC), both on 0.9.0, each with a save loaded.

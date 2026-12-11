@@ -13,6 +13,11 @@ int g_eb_max_level = 99;
  * the splash, which then counts as skipping the logos: on to the title. */
 int (*g_eb_logos_done)(int skipped);
 
+/* The second page of goods (common/eb_items.h, ei_bag_hook): the frontend's
+ * (and the tests') answer; what 0..3 as there, the register it returns
+ * replaces the one named below. None: the game as it was. */
+int (*g_eb_goods)(int what, int a, int x);
+
 enum { PARTY_CHARACTERS = 0x99CE, CHAR_SIZE = 0x5F, MAX_HP = 10, MAX_PP = 12, BASE_STATS = 28 };
 
 static uint16_t dp16(unsigned o) { return rd16((uint16_t)(cpu.D + o)); }
@@ -80,6 +85,18 @@ void eb_hook(uint32_t id)
     }
     case EB_HOOK_LOGOS_DONE:             /* LOGO_SCREEN returns A: 0 the logos ran, 1 skipped */
         if (g_eb_logos_done && g_eb_logos_done(cpu.A != 0)) cpu.A = 1;
+        break;
+    case EB_HOOK_GOODS_ROOM_ASK:         /* A: whose goods (0xFF anyone) */
+        if (g_eb_goods) g_eb_goods(0, cpu.A, 0);
+        break;
+    case EB_HOOK_GOODS_ROOM_ANSWER:      /* A: the character with room, 0 none */
+        if (g_eb_goods) cpu.A = (uint16_t)g_eb_goods(1, cpu.A, 0);
+        break;
+    case EB_HOOK_GOODS_GIVE:             /* A: to whom (0xFF anyone), X: the good */
+        if (g_eb_goods) g_eb_goods(2, cpu.A, cpu.X);
+        break;
+    case EB_HOOK_GOODS_USE:              /* A: the character, X: the slot (1-based) */
+        if (g_eb_goods) cpu.X = (uint16_t)g_eb_goods(3, cpu.A, cpu.X);
         break;
     default:
         break;

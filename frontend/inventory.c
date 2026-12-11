@@ -27,7 +27,7 @@ static int sram_known;
 static int redraw;                     /* frames into closing and opening Goods again */
 static int redraw_to;                  /* where the player was: see goods_state */
 static int note_frames;
-static char note[48];
+static char note[64];
 
 static uint16_t w16(uint32_t a) { return (uint16_t)(g_wram[a] | g_wram[a + 1] << 8); }
 static int win_open(int id) { return w16(WR_OPEN_WINDOWS + (uint32_t)id * 2) != 0xFFFF; }
@@ -39,31 +39,34 @@ static void path(int page, int slot, char *out, size_t cap)
 
 const ei_pages_t *inv_pages(void) { return &pages; }
 
+static void log_pages(void)
+{   /* for replays: what the bag held at the start */
+    char hex[2 * EI_PAGES_FILE + 1];
+    const uint8_t *b = (const uint8_t *)&pages;
+    for (size_t i = 0; i < EI_PAGES_FILE; i++) snprintf(hex + 2 * i, 3, "%02X", b[i]);
+    eb_log("replay: goods pages %s (frame %u)", hex, g_hw.frame);
+}
+
 void inv_slot(int page, int slot, int in_use)
 {
     memset(&pages, 0, sizeof pages);
     cur_page = page; cur_slot = slot;
-    if (!in_use || page < 1 || page > 8 || slot < 1 || slot > 3) return;   /* a new game: an empty second page */
+    if (!in_use || page < 1 || page > 8 || slot < 1 || slot > 3) { log_pages(); return; }   /* a new game: an empty second page */
     char p[256];
     path(page, slot, p, sizeof p);
     FILE *f = fopen(p, "rb");
     if (!f) return;
-    uint8_t buf[4 + sizeof pages];
+    uint8_t buf[4 + EI_PAGES_FILE];
     size_t got = fread(buf, 1, sizeof buf, f);
     fclose(f);
     if (got == sizeof buf && !memcmp(buf, "EBG1", 4)) {
-        memcpy(&pages, buf + 4, sizeof pages);
+        memcpy(&pages, buf + 4, EI_PAGES_FILE);
         for (int c = 0; c < 4; c++) for (int s = 0; s < EI_PAGE_SLOTS; s++)
             if (pages.other[c][s] >= 254) pages.other[c][s] = 0;              /* (not an item) */
         pages.shown &= 1;
-        eb_log("goods: page %d of the second-page goods shown, %d goods on the other", pages.shown + 1, ei_other_count(&pages));
+        eb_log("goods: %d goods on page 2%s", ei_other_count(&pages), pages.shown ? " (saved by 0.9.3 or 0.9.4 with page 2 shown)" : "");
     } else eb_log("goods: %s is not a goods page file; starting empty", p);
-    {   /* for replays: what the other page held at the start */
-        char hex[2 * sizeof pages + 1];
-        const uint8_t *b = (const uint8_t *)&pages;
-        for (size_t i = 0; i < sizeof pages; i++) snprintf(hex + 2 * i, 3, "%02X", b[i]);
-        eb_log("replay: goods pages %s (frame %u)", hex, g_hw.frame);
-    }
+    log_pages();
 }
 
 static int write_file(int page, int slot, const ei_pages_t *pg)
@@ -71,9 +74,9 @@ static int write_file(int page, int slot, const ei_pages_t *pg)
     char p[256], tmp[260];
     path(page, slot, p, sizeof p);
     snprintf(tmp, sizeof tmp, "%s.tmp", p);
-    uint8_t buf[4 + sizeof *pg];
+    uint8_t buf[4 + EI_PAGES_FILE];
     memcpy(buf, "EBG1", 4);
-    memcpy(buf + 4, pg, sizeof *pg);
+    memcpy(buf + 4, pg, EI_PAGES_FILE);
     FILE *f = fopen(tmp, "wb");
     if (!f) { eb_log("goods: ERROR cannot write %s", tmp); return -1; }
     size_t w = fwrite(buf, 1, sizeof buf, f);
@@ -95,8 +98,11 @@ void inv_page_switch(void) { sram_known = 0; }
 void inv_watch(int page, int in_game)
 {
     static int was_in_game;
-    if (in_game && !was_in_game && cur_slot >= 1 && cur_slot <= 3 && page == cur_page)
+    if (in_game && !was_in_game && cur_slot >= 1 && cur_slot <= 3 && page == cur_page) {
         inv_slot(page, cur_slot, slot_used(g_sram, cur_slot));   /* a save loaded (again, after Restart too): its own pages */
+        if (ei_bag_load(g_rom, g_wram, &pages))                  /* (kept by 0.9.3 or 0.9.4 with page 2 shown) */
+            eb_log("replay: goods back to page 1, as saved by 0.9.4 (frame %u)", g_hw.frame);
+    }
     was_in_game = in_game;
     static int watch_page = -1;
     if (!sram_known || page != watch_page) {                  /* (another save page: its own SRAM, not a save) */
@@ -113,6 +119,7 @@ void inv_watch(int page, int in_game)
             /* the game saved: the second page as it is now goes with it */
             pending[page][sl] = 1;
             pending_pages[page][sl] = pages;
+            if (pages.shown) eb_log("goods: ERROR the game saved with page 2 shown");
         } else if (!slot_used(g_sram, sl)) {
             pending[page][sl] = 2;                                         /* erased */
         } else {
@@ -125,8 +132,8 @@ void inv_watch(int page, int in_game)
                     char p[256];
                     path(page, from, p, sizeof p);
                     FILE *f = fopen(p, "rb");
-                    uint8_t buf[4 + sizeof pg];
-                    if (f) { if (fread(buf, 1, sizeof buf, f) == sizeof buf && !memcmp(buf, "EBG1", 4)) memcpy(&pg, buf + 4, sizeof pg); fclose(f); }
+                    uint8_t buf[4 + EI_PAGES_FILE];
+                    if (f) { if (fread(buf, 1, sizeof buf, f) == sizeof buf && !memcmp(buf, "EBG1", 4)) memcpy(&pg, buf + 4, EI_PAGES_FILE); fclose(f); }
                     pending[page][sl] = 1;
                     pending_pages[page][sl] = pg;
                     break;
@@ -173,27 +180,92 @@ static int goods_state(void)
     return w16(WR_WINDOW_STATS + e * WIN_STATS_SIZE + 14) >= 4 ? 2 : 1;
 }
 
-/* the pause menu, choosing a command or browsing goods (the window in
- * focus is one of those two): where L and R flip. Not with an item's own
- * menu, Equip, PSI or anything else open over it, whose lists would no
- * longer match */
-static int pause_goods(int *goods_list)
+/* the pause menu's Goods, in focus (the list, or the choice of whose):
+ * where L and R turn the page. Not with an item's own menu or a message
+ * open over it, whose lists would no longer match */
+static int in_goods(void)
 {
-    if (!win_open(WIN_COMMAND) || win_open(WIN_TEXT) || win_open(WIN_GOODS_MENU)) return 0;
-    uint16_t focus = w16(WR_FOCUS_WINDOW);
-    int list = win_open(WIN_GOODS);
-    if (list ? focus != WIN_GOODS : focus != WIN_COMMAND) return 0;
-    *goods_list = list;
-    return 1;
+    if (!win_open(WIN_COMMAND) || !win_open(WIN_GOODS) || win_open(WIN_TEXT) || win_open(WIN_GOODS_MENU)) return 0;
+    return w16(WR_FOCUS_WINDOW) == WIN_GOODS;
 }
 
-static void say(const char *t) { snprintf(note, sizeof note, "%s", t); note_frames = 120; }
+/* Goods shut and nothing going on (the commands only, or no menu): page 1
+ * goes back in hand */
+static int goods_shut(void)
+{
+    if (win_open(WIN_GOODS) || win_open(WIN_TEXT) || win_open(WIN_GOODS_MENU)) return 0;
+    return !win_open(WIN_COMMAND) || w16(WR_FOCUS_WINDOW) == WIN_COMMAND;
+}
+
+static void say(const char *t) { snprintf(note, sizeof note, "%s", t); note_frames = 150; }
+
+#ifdef EB_DEV_TESTS
+/* development builds: every good there is, counted (page 1, page 2,
+ * Escargo Express, deliveries), so a test sees none made or lost */
+static void census(const char *why)
+{
+    uint16_t c[256];
+    ei_counts_all(g_wram, &pages, c);
+    uint32_t h = 2166136261u, n = 0;
+    for (int i = 1; i < 256; i++) { n += c[i]; h = (h ^ c[i]) * 16777619u; }
+    eb_log("dev: goods census %s: %u goods, %08X (page %d)", why, (unsigned)n, (unsigned)h, pages.shown + 1);
+}
+#else
+#define census(w) ((void)0)
+#endif
+
+static void flip(void)
+{
+    census("before turning");
+    if (pages.shown) ei_bag_hide(g_wram, &pages); else ei_bag_show(g_wram, &pages);
+    eb_log("replay: goods page flip (frame %u)", g_hw.frame);
+    census("after turning");
+}
+
+/* the game's code asks (game_hooks.c, ei_bag_hook) */
+static int stale;                      /* page 1 back while Goods showed page 2: its list is old */
+static int goods_hook(int what, int a, int x)
+{
+    if (cur_slot < 1) return what == 3 ? x : a;
+    int was = pages.shown, mv, mc;
+    if (what >= 2) census(what == 2 ? "before a good is given" : "before a good is used");
+    uint8_t hand0[EI_PAGE_SLOTS] = { 0 };               /* page 1, held aside while page 2 shows */
+    if (what == 3 && pages.shown && (a & 0xFF) >= 1 && (a & 0xFF) <= 4) memcpy(hand0, pages.other[(a & 0xFF) - 1], EI_PAGE_SLOTS);
+    int r = ei_bag_hook(g_rom, g_wram, &pages, what, a, x, &mv, &mc);
+    if (what >= 2) census("after the bag's part");
+#ifdef EB_DEV_TESTS
+    if (what == 1) eb_log("dev: room check: the game said %d, now %d", a, r);
+#endif
+    if (was && !pages.shown) stale = 1;
+    if (mv && mc > 0) {
+        char name[8], it[32], t[64];
+        ei_char_name(g_wram, mc, name, sizeof name);
+        ei_name(g_rom, mv, it, sizeof it);
+        snprintf(t, sizeof t, "%s: %s to page 2", name, it);
+        say(t);
+        eb_log("goods: %s's %s went to page 2 (page 1 full)", name, it);
+    } else if (mv) {                                    /* taken out of page 2 to be used */
+        char it[32], t[64];
+        ei_name(g_rom, mv, it, sizeof it);
+        eb_log("goods: %s taken from page 2 to page 1", it);
+        int gone = r >= 1 && r <= EI_PAGE_SLOTS ? hand0[r - 1] : 0;   /* page 1 was full: what went to page 2 instead */
+        if (gone) {
+            char g2[32];
+            ei_name(g_rom, gone, g2, sizeof g2);
+            snprintf(t, sizeof t, "%s went to page 2", g2);
+            eb_log("goods: %s went to page 2 to make room", g2);
+        } else snprintf(t, sizeof t, "%s now on page 1", it);
+        say(t);
+    }
+    return r;
+}
 
 uint16_t inv_pad(uint16_t pad, int in_game, int battle)
 {
     static uint16_t prev;
     uint16_t pressed = (uint16_t)(pad & ~prev);
     prev = pad;
+    g_eb_goods = goods_hook;
     if (note_frames > 0) note_frames--;
     if (redraw) {
         /* Goods again, so the list shows the other page: B closes it, then A
@@ -214,38 +286,37 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
         } else if (settle > 60) redraw = 0;                                      /* somewhere else: leave it */
         return 0;
     }
-    int list;
-    if (!in_game || battle || cur_slot < 1 || !pause_goods(&list)) return pad;
+    /* page 2 only while Goods is open: shut, and page 1 is back (after a
+     * few quiet frames, so whatever was done with a good is finished) */
+    static int quiet;
+    if (pages.shown && in_game && (battle || goods_shut())) {   /* (not in game: the pages are read again on loading) */
+        if (++quiet >= 4) { flip(); quiet = 0; stale = 0; }
+    } else quiet = 0;
+    if (!win_open(WIN_GOODS)) stale = 0;
+    if (!in_game || battle || cur_slot < 1) return pad;
+    if (stale && in_goods() && goods_state() == 2) {                 /* (a good taken out of page 2: the list again) */
+        stale = 0; redraw_to = 2; redraw = 1;
+        return (uint16_t)(pad & ~(P_L | P_R | P_A | P_B));
+    }
+    if (!in_goods()) return pad;
     if (pressed & (P_L | P_R)) {
-        int who = ei_flip(g_rom, g_wram, &pages);
-        if (who) {
-            char name[8];
-            ei_char_name(g_wram, who, name, sizeof name);
-            char t[48];
-            snprintf(t, sizeof t, "%s's goods won't all fit there", name);
-            say(t);
-            eb_log("goods: no page flip: %s would have too many", name);
-        } else {
-            char t[48];
-            snprintf(t, sizeof t, "Goods page %d", pages.shown + 1);
-            say(t);
-            eb_log("replay: goods page flip (frame %u)", g_hw.frame);
-            if (list) { redraw_to = goods_state(); if (redraw_to < 1) redraw_to = 2; redraw = 1; }
-        }
+        flip();
+        char t[48];
+        snprintf(t, sizeof t, pages.shown ? "Goods page 2" : "Goods page 1");
+        say(t);
+        redraw_to = goods_state(); if (redraw_to < 1) redraw_to = 2; redraw = 1;
     }
     return (uint16_t)(pad & ~(P_L | P_R));      /* (L would choose an item, as A does) */
 }
 
 int inv_has_overlay(void)
 {
-    int list;
-    return note_frames > 0 || (cur_slot >= 1 && pause_goods(&list) && list);
+    return note_frames > 0 || (cur_slot >= 1 && in_goods());
 }
 
 void inv_draw(uint16_t *buf, int width)
 {
-    int list = 0;
-    int show = cur_slot >= 1 && pause_goods(&list) && list;
+    int show = cur_slot >= 1 && in_goods();
     if (!show && note_frames <= 0) return;
     char t[64];
     if (note_frames > 0) snprintf(t, sizeof t, "%s", note);

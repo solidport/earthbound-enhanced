@@ -166,11 +166,14 @@ way for those PCs, and Android is on the list too.
   - Your party keeps levelling **past 99, up to 255**; stats stop at 255
     and HP and PP at 999, as the game shows them.
   - First playthroughs are exactly the original.
-- **Twice the goods** 🎒: everyone gets a second page of goods. In the
-  menu's Goods (or on its commands), press **L** or **R** to turn the
-  page. What's equipped, key items and teddy bears stay with you on both
-  pages, so equipping, using, giving and every story moment work on
-  either page. The second page is kept with your save.
+- **Twice the goods** 🎒: everyone gets a second page of goods, a bag for
+  what doesn't fit. Page 1 fills up first; when it's full, new goods still
+  come in and something else moves to page 2 to make room. In the menu's
+  Goods, press **L** or **R** to look in page 2: you can use, give or drop
+  goods from there. Using one brings it to page 1 first, so to equip
+  something from page 2, use it, then equip it. What's equipped, key items
+  and teddy bears always stay on page 1, and nothing is ever on both
+  pages. Page 2 is kept with your save.
 - **Online (preview)** 🌐: play alongside friends, on your network or over
   the internet.
   - Enhanced Options > **Online (preview)** > **Host a game**, give it a

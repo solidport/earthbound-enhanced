@@ -54,19 +54,31 @@ proves both translators agree byte for byte.
 4. In the project folder: `./build_wiiu_native.sh` -> `earthbound-enhanced.wuhb`
    and `modules/` (engine.elf, game.elf).
 
-## The second page of goods (0.9.3)
-common/eb_items.c (ei_flip) and frontend/inventory.c. The game keeps 14
+## The second page of goods (0.9.3; a bag from 0.9.5)
+common/eb_items.c (ei_bag_*) and frontend/inventory.c. The game keeps 14
 goods per character (char_struct items at +35, equipment at +49 as 1-based
-slot numbers). The second page lives outside the game's memory: flipping
-swaps it with the 14 slots for all four characters. Goods that must stay
-where the game sees them are pinned: equipped (their equipment numbers are
-moved with them), not tradeable (key, story and timed goods: eb_items'
-ei_tradeable) and teddy bears (item type 4, which UPDATE_PARTY_TEDDY_BEARS
-looks for). Pinned goods come first on both pages; the rest swap. The game's
-own code never sees a gap or a missing key item.
-- Where: the pause menu with the commands or the goods list in focus
+slot numbers). Page 1 is those 14 slots, as the game always has them:
+everything equipped, key, story and timed goods (eb_items' ei_tradeable)
+and teddy bears (item type 4, which UPDATE_PARTY_TEDDY_BEARS looks for).
+Page 2 lives outside the game's memory and holds only goods that may go
+(not ei_pinned). It is shown only while the pause menu's Goods is open:
+then the 14 slots hold page 2 alone, page 1 is held aside and the
+equipment numbers are set to none (and kept); so no good is ever listed
+twice and the game never sees equipment it cannot find. When Goods shuts
+(the commands or no menu, no message, for four frames) page 1 is back.
+- Hooks (hooks.h, recomp65.c find_goods_hooks; ei_bag_hook): CC_1D_03 (is
+  there room?) answers yes when page 1 is full but page 2 has room and a
+  good that may go; CC_1D_00 and CC_1D_0E, before giving a good to someone
+  whose page 1 is full, move their last good that may go to page 2 (the new
+  good then lands in page 1 as ever, so CC_1D_0E's slot and a shop's "equip
+  it now" are right); OVERWORLD_USE_ITEM, with page 2 shown, first brings
+  the good to page 1 (a free slot, or swapping places with page 1's last
+  good that may go) and changes the slot it is given. Nothing happens while
+  page 2 is shown, except the last. Each place is checked against the USA
+  ROM's bytes when the game is built.
+- Where: the pause menu's Goods (the list, or the choice of whose) in focus
   (OPEN_WINDOW_TABLE at 7E88E4, CURRENT_FOCUS_WINDOW at 7E8958), never with
-  an item's menu, Equip, PSI, a text window or a battle.
+  an item's menu, a text window or a battle.
 - Redrawing: after a flip the frontend presses B (the list closes), then A
   until the menu is back where the player was: the commands, the "Who?"
   choice, or the list (window 0x28's text end tells "Who?" from "Which?").
@@ -81,5 +93,8 @@ own code never sees a gap or a missing key item.
   the save file is. On the file screen a slot that changes to a copy of
   another gets that one's file; an erased slot loses it. Loading a save
   (the game entered from the file screen) reads it again, so a page turned
-  and not saved is never kept. "replay: goods pages" and "replay: goods
-  page flip" lines let tools/native/replay.py play a session back.
+  and not saved is never kept. A file kept by 0.9.3 or 0.9.4 with page 2
+  shown (pinned goods on both) is turned back to page 1 the old way when
+  its save is loaded. "replay: goods pages", "replay: goods page flip" and
+  "replay: goods back to page 1" lines let tools/native/replay.py play a
+  session back; the hooks run in the test player too.

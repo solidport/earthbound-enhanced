@@ -108,6 +108,98 @@ int main(void)
         CHECK(!memcmp(keep, it, 14) && pg.shown == 0);
         CHECK(ei_other_count(&pg) == 14);
     }
+    /* page 2 as a bag (0.9.5): Ness carries a key item, an equipped bat in
+     * slot 3, a teddy bear and goods; Paula a full page 1; the bag holds
+     * three goods for Ness, one for Paula */
+    {
+        static uint8_t w3[0x20000];
+        uint8_t *ness = w3 + EI_PARTY_CHARS, *paula = ness + EI_CHAR_SIZE;
+        uint8_t inv[14] = { 99, 1, 17, 95, 2, 101, 0 };
+        memcpy(ness + EI_ITEMS, inv, 14);
+        ness[EI_EQUIP] = 3;
+        for (int k = 0; k < 14; k++) paula[EI_ITEMS + k] = (uint8_t)(k < 13 ? 99 : 1);   /* 13 cookies (99), a badge */
+        paula[EI_EQUIP + 1] = 0;
+        w3[EI_PARTY] = 1; w3[EI_PARTY + 1] = 2; w3[EI_GS + 175] = 2;
+        ei_pages_t pg;
+        memset(&pg, 0, sizeof pg);
+        pg.other[0][0] = 113; pg.other[0][1] = 17; pg.other[0][2] = 227;
+        pg.other[1][0] = 114;
+        uint16_t before[256], after[256];
+        ei_counts_all(w3, &pg, before);
+        uint8_t hand0[14]; memcpy(hand0, ness + EI_ITEMS, 14);
+        ei_bag_show(w3, &pg);
+        const uint8_t *it = ness + EI_ITEMS;
+        /* the bag alone: none of page 1 (no badge, no equipped bat, no bear) */
+        CHECK(pg.shown == 1 && it[0] == 113 && it[1] == 17 && it[2] == 227 && it[3] == 0);
+        CHECK(ness[EI_EQUIP] == 0 && pg.eq[0][0] == 3);
+        CHECK(paula[EI_ITEMS] == 114 && paula[EI_ITEMS + 1] == 0);
+        ei_counts_all(w3, &pg, after);
+        CHECK(!memcmp(before, after, sizeof before));
+        ei_bag_hide(w3, &pg);
+        CHECK(pg.shown == 0 && !memcmp(it, hand0, 14) && ness[EI_EQUIP] == 3);
+        CHECK(pg.other[0][0] == 113 && pg.other[0][1] == 17 && pg.other[0][2] == 227);
+        /* used up in the bag (Paula's 114): the bag closes up */
+        ei_bag_show(w3, &pg);
+        paula[EI_ITEMS] = 0;
+        ei_bag_hide(w3, &pg);
+        CHECK(pg.other[1][0] == 0);
+        pg.other[1][0] = 114;
+        ei_counts_all(w3, &pg, before);
+        /* taking the second bat out of the bag (Use, equip): into Ness's
+         * first free slot, page 1 shown, the bag closes up */
+        ei_bag_show(w3, &pg);
+        CHECK(ei_bag_take(r, w3, &pg, 1, 1) == 6);
+        CHECK(pg.shown == 0 && it[6] == 17 && ness[EI_EQUIP] == 3);
+        CHECK(pg.other[0][0] == 113 && pg.other[0][1] == 227 && pg.other[0][2] == 0);
+        ei_counts_all(w3, &pg, after);
+        CHECK(!memcmp(before, after, sizeof before));
+        /* Paula's page 1 is full: her 114 swaps with her last cookie */
+        ei_bag_show(w3, &pg);
+        CHECK(ei_bag_take(r, w3, &pg, 2, 0) == 12);
+        CHECK(paula[EI_ITEMS + 12] == 114 && paula[EI_ITEMS + 13] == 1 && pg.other[1][0] == 99);
+        ei_counts_all(w3, &pg, after);
+        CHECK(!memcmp(before, after, sizeof before));
+        /* overflow: Paula is full, Ness is not: anyone -> nothing moves */
+        int who;
+        CHECK(ei_bag_make_room(r, w3, &pg, 0xFF, &who) == 0 && who == 0);
+        /* Paula herself: her last cookie (slot 12, the 114 now) goes in the bag */
+        CHECK(ei_bag_room(r, w3, &pg, 2) == 2);
+        CHECK(ei_bag_make_room(r, w3, &pg, 2, &who) == 114 && who == 2);
+        CHECK(paula[EI_ITEMS + 12] == 1 && paula[EI_ITEMS + 13] == 0);   /* the badge moved up: a slot free */
+        CHECK(pg.other[1][0] == 99 && pg.other[1][1] == 114);
+        /* everyone full: the first with room in the bag */
+        paula[EI_ITEMS + 13] = 99;
+        for (int k = 0; k < 14; k++) if (!ness[EI_ITEMS + k]) ness[EI_ITEMS + k] = 95;
+        ei_counts_all(w3, &pg, before);
+        CHECK(ei_bag_room(r, w3, &pg, 0xFF) == 1);
+        int id = ei_bag_make_room(r, w3, &pg, 0xFF, &who);
+        CHECK(id == 95 && who == 1 && ness[EI_ITEMS + 13] == 0 && ness[EI_EQUIP] == 3);
+        ei_counts_all(w3, &pg, after);
+        CHECK(!memcmp(before, after, sizeof before));
+        /* a full bag and page 1: no room */
+        for (int k = 0; k < 14; k++) pg.other[1][k] = 99;
+        CHECK(ei_bag_room(r, w3, &pg, 2) == 0);
+        CHECK(ei_bag_make_room(r, w3, &pg, 2, &who) == 0 && who == 0);
+        /* the hooks: never while the bag is shown */
+        int mv, mc;
+        ei_bag_show(w3, &pg);
+        CHECK(ei_bag_hook(r, w3, &pg, 0, 2, 0, &mv, &mc) == 2 && ei_bag_hook(r, w3, &pg, 1, 0, 0, &mv, &mc) == 0);
+        CHECK(ei_bag_hook(r, w3, &pg, 2, 2, 99, &mv, &mc) == 2 && mv == 0);
+        ei_bag_hide(w3, &pg);
+        /* a 0.9.4 file shown on page 2 (pinned on both): back to page 1 */
+        ei_pages_t old;
+        memset(&old, 0, sizeof old);
+        static uint8_t w4[0x20000];
+        uint8_t *n4 = w4 + EI_PARTY_CHARS;
+        uint8_t v[14] = { 1, 17, 2, 113, 114, 0 };          /* page 2 shown: pinned, then page 2's goods */
+        memcpy(n4 + EI_ITEMS, v, 14);
+        n4[EI_EQUIP] = 2;
+        old.other[0][0] = 99; old.other[0][1] = 95; old.shown = 1;
+        w4[EI_PARTY] = 1;
+        CHECK(ei_bag_load(r, w4, &old) == 1 && old.shown == 0);
+        CHECK(n4[EI_ITEMS] == 1 && n4[EI_ITEMS + 1] == 17 && n4[EI_ITEMS + 2] == 2 && n4[EI_ITEMS + 3] == 99 && n4[EI_ITEMS + 4] == 95);
+        CHECK(old.other[0][0] == 113 && old.other[0][1] == 114 && n4[EI_EQUIP] == 2);
+    }
     printf(fails ? "test_items: %d failed\n" : "test_items: all passed\n", fails);
     return fails != 0;
 }

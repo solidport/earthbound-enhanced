@@ -28,6 +28,15 @@ enum {
     /* LOGO_SCREEN's end (PLD; RTL), after the HALKEN logo: A is 0 when the
      * logos ran their course, 1 when a button skipped them (to the title) */
     EB_HOOK_LOGOS_DONE,
+    /* the second page of goods as a bag (common/eb_items.h, ei_bag_hook):
+     * CC_1D_03 (is there room?) before its JSL FIND_INVENTORY_SPACE2 (A: the
+     * character) and after it (A: the answer); CC_1D_00 and CC_1D_0E before
+     * their JSL GIVE_ITEM_TO_CHARACTER (A: the character, X: the good);
+     * OVERWORLD_USE_ITEM's start (A: the character, X: the slot) */
+    EB_HOOK_GOODS_ROOM_ASK,
+    EB_HOOK_GOODS_ROOM_ANSWER,
+    EB_HOOK_GOODS_GIVE,
+    EB_HOOK_GOODS_USE,
     EB_HOOK_COUNT
 };
 

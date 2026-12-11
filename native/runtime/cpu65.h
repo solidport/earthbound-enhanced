@@ -302,6 +302,7 @@ void eb_hook_oam_xhigh(void);       /* widescreen.c */
 void eb_hook(uint32_t id);          /* game_hooks.c: the translator's other hooks (hooks.h) */
 extern int g_eb_max_level;          /* game_hooks.c: 99, or 255 in New Game+ (common/levels.h) */
 extern int (*g_eb_logos_done)(int skipped);   /* game_hooks.c: the frontend's splash after the game's logos */
+extern int (*g_eb_goods)(int what, int a, int x);   /* game_hooks.c: the second page of goods (eb_items.h, ei_bag_hook) */
 void rt_wait_interrupt(void);               /* WAI */
 void rt_stop(uint32_t at);                  /* STP / BRK / COP */
 

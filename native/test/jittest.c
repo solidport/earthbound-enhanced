@@ -104,10 +104,16 @@ static uint64_t fnv(const void *p, size_t n, uint64_t h)
 }
 
 typedef struct { unsigned frame; uint16_t pad; int margin; int kind; int page; char arg[160]; } replay_ev;
-enum { EV_PAD, EV_PAGE, EV_RANDO, EV_SPLASH, EV_GOODS_PAGES, EV_GOODS_FLIP };
+enum { EV_PAD, EV_PAGE, EV_RANDO, EV_SPLASH, EV_GOODS_PAGES, EV_GOODS_FLIP, EV_GOODS_OLD };
 /* the frontend's splash after the logos is not shown here; a player's skip
  * of it ("frame splash") takes the game on to the title, as in their game */
 static ei_pages_t jt_goods;              /* the second page of goods (replays) */
+static int jt_goods_hook(int what, int a, int x)
+{
+    int mv, mc, r = ei_bag_hook(g_rom, g_wram, &jt_goods, what, a, x, &mv, &mc);
+    if (mv && (!getenv("EB_QUIET") || getenv("EB_GOODS_LOG"))) fprintf(stderr, "replay: goods %s %d (char %d) at %u\n", mc < 0 ? "taken from the bag" : "into the bag", mv, mc < 0 ? -mc : mc, g_hw.frame);
+    return r;
+}
 static unsigned splash_skips[8];
 static int nsplash_skips;
 static int jt_splash(int logos_skipped)
@@ -595,11 +601,16 @@ void hw_frame_hook(void)
                 static const char hx[] = "0123456789ABCDEF";
                 uint8_t *b = (uint8_t *)&jt_goods;
                 memset(&jt_goods, 0, sizeof jt_goods);
-                for (size_t i = 0; i < sizeof jt_goods && e->arg[2 * i] && e->arg[2 * i + 1]; i++)
+                for (size_t i = 0; i < EI_PAGES_FILE && e->arg[2 * i] && e->arg[2 * i + 1]; i++)
                     b[i] = (uint8_t)((strchr(hx, e->arg[2 * i]) - hx) << 4 | (strchr(hx, e->arg[2 * i + 1]) - hx));
                 continue;
             }
-            if (e->kind == EV_GOODS_FLIP) { int who = ei_flip(g_rom, g_wram, &jt_goods); if (!getenv("EB_QUIET") || who) fprintf(stderr, "replay: goods page flip at %u%s\n", g_hw.frame, who ? " REFUSED" : ""); continue; }
+            if (e->kind == EV_GOODS_OLD) { ei_bag_load(g_rom, g_wram, &jt_goods); continue; }   /* (a 0.9.3/0.9.4 file shown on page 2) */
+            if (e->kind == EV_GOODS_FLIP) {
+                if (jt_goods.shown) ei_bag_hide(g_wram, &jt_goods); else ei_bag_show(g_wram, &jt_goods);
+                if (!getenv("EB_QUIET")) fprintf(stderr, "replay: goods page flip at %u (page %d)\n", g_hw.frame, jt_goods.shown + 1);
+                continue;
+            }
             rpad = e->pad;
             if (e->margin >= 0) g_wide_margin = e->margin;
         }
@@ -717,6 +728,7 @@ int main(int argc, char **argv)
             else if (sscanf(line, "%u rando %159s", &fr, a1) == 2) { e.kind = EV_RANDO; snprintf(e.arg, sizeof e.arg, "%s", a1); }
             else if (sscanf(line, "%u goodspages %159s", &fr, a1) == 2) { e.kind = EV_GOODS_PAGES; snprintf(e.arg, sizeof e.arg, "%s", a1); }
             else if (sscanf(line, "%u goodsfli%1[p]", &fr, a1) == 2) { e.kind = EV_GOODS_FLIP; }
+            else if (sscanf(line, "%u goodsol%1[d]", &fr, a1) == 2) { e.kind = EV_GOODS_OLD; }
             else if (sscanf(line, "%u splas%1[h]", &fr, a1) == 2) {
                 if (nsplash_skips < 8) splash_skips[nsplash_skips++] = fr;
                 g_eb_logos_done = jt_splash;
@@ -757,6 +769,7 @@ int main(int argc, char **argv)
 #ifdef JIT
     if (argc < 6 || build_jit(rom + info.offset, info.size, argv[5]) != 0) return 1;
 #endif
+    g_eb_goods = jt_goods_hook;               /* the second page of goods, as the frontend has it */
     if (getenv("EB_V3")) g_v3_mode = atoi(getenv("EB_V3"));
     if (getenv("EB_V3HW")) { extern const v3backend *v3soft_init(void); g_v3_backend = v3soft_init(); g_v3_hw = 1; }
     if (getenv("EB_V3SMOOTH")) g_v3_smooth = atoi(getenv("EB_V3SMOOTH"));

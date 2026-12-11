@@ -40,17 +40,18 @@ int  ei_goods(const uint8_t *rom, const uint8_t *wram, uint8_t *ids, int max);
 
 /* ---- a second page of goods ----------------------------------------------
  * Each of the four characters keeps a second page of goods outside the
- * game's memory. Flipping swaps the goods shown (the game's own 14 slots)
- * with that page, for all four at once. Some goods never leave the page
- * the game sees ("pinned"): what is equipped, key and story items, teddy
- * bears (party members of a sort), and goods that change with time (an egg
- * becoming a chick); they show on both pages, first. So every story check,
- * equipping, using and giving works as ever on the page being shown. */
+ * game's memory (from 0.9.5 a bag: see below). Some goods never leave the
+ * page the game sees ("pinned"): what is equipped, key and story items,
+ * teddy bears (party members of a sort), and goods that change with time
+ * (an egg becoming a chick). ei_flip is how 0.9.3 and 0.9.4 turned pages
+ * (the pinned shown on both, first); it is kept to read their files. */
 #define EI_PAGE_SLOTS 14
 typedef struct {
     uint8_t other[4][EI_PAGE_SLOTS];   /* the page not shown, per character (1..4 at [0..3]); compact */
     uint8_t shown;                     /* 0: page 1 is shown, 1: page 2 */
+    uint8_t eq[4][4];                  /* while page 2 is shown: each one's equipment (never in files) */
 } ei_pages_t;
+#define EI_PAGES_FILE (4 * EI_PAGE_SLOTS + 1)   /* the part of ei_pages_t in files and replay lines */
 int  ei_pinned(const uint8_t *rom, const uint8_t *wram, int ch, int slot);
 /* flips to the other page: 0, or the character (1..4) whose goods would not
  * fit (then nothing changed) */
@@ -59,4 +60,34 @@ int  ei_flip(const uint8_t *rom, uint8_t *wram, ei_pages_t *pg);
 int  ei_other_count(const ei_pages_t *pg);
 /* counts as ei_counts, plus the other page */
 void ei_counts_all(const uint8_t *wram, const ei_pages_t *pg, uint16_t counts[256]);
+
+/* ---- page 2 as a bag (from 0.9.5) -----------------------------------------
+ * Page 1 is what everyone carries: the game's own 14 slots, with everything
+ * equipped, key items and teddy bears. Page 2 holds only goods that can go
+ * (ei_pinned: no), and is shown only while the pause menu's Goods is open;
+ * then the game's slots hold page 2 alone (other: page 1, eq: the
+ * equipment, set to none meanwhile). No good is ever on both. */
+void ei_bag_show(uint8_t *wram, ei_pages_t *pg);           /* page 1 -> page 2 shown */
+void ei_bag_hide(uint8_t *wram, ei_pages_t *pg);           /* page 2 -> page 1 shown */
+/* a pages file as 0.9.3 and 0.9.4 kept it, with page 2 shown (pinned goods
+ * on both): back to page 1, the old way. Returns 1 if anything changed */
+int  ei_bag_load(const uint8_t *rom, uint8_t *wram, ei_pages_t *pg);
+/* page 2 shown: its good at slot (0-based) goes to page 1, and page 1 is
+ * shown. Into a free slot, else it swaps places with the last good that can
+ * go in the bag. Returns its slot on page 1 (0-based), -1 if impossible
+ * (then nothing changed) */
+int  ei_bag_take(const uint8_t *rom, uint8_t *wram, ei_pages_t *pg, int ch, int slot);
+/* page 1 full: who (ch, or 0xFF anyone in the party, in order) could still
+ * take a good by putting one of theirs in the bag. 0: nobody */
+int  ei_bag_room(const uint8_t *rom, const uint8_t *wram, const ei_pages_t *pg, int ch);
+/* a good is about to be given to ch (or 0xFF anyone): if page 1 has no room
+ * for it, the last good that can go moves from page 1 to the bag. Returns
+ * that good (and *moved: whose), 0 if nothing moved */
+int  ei_bag_make_room(const uint8_t *rom, uint8_t *wram, ei_pages_t *pg, int ch, int *moved);
+/* the game's code asks (hooks): what 0 the room check is about to ask
+ * (a: the character), 1 its answer (a; returns the answer), 2 a good about
+ * to be given (a: the character, x: the good), 3 a good about to be used
+ * (a: the character, x: its slot, 1-based; returns the slot to use). The
+ * moved good and its owner for a note, else 0 */
+int  ei_bag_hook(const uint8_t *rom, uint8_t *wram, ei_pages_t *pg, int what, int a, int x, int *moved, int *moved_ch);
 #endif

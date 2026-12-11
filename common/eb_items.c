@@ -217,3 +217,152 @@ void ei_counts_all(const uint8_t *w, const ei_pages_t *pg, uint16_t counts[256])
     if (pg) for (int ch = 0; ch < 4; ch++) for (int s = 0; s < EI_PAGE_SLOTS; s++) counts[pg->other[ch][s]]++;
     counts[0] = 0;
 }
+
+/* ---- page 2 as a bag -------------------------------------------------- */
+void ei_bag_show(uint8_t *w, ei_pages_t *pg)
+{
+    if (pg->shown) return;
+    for (int ch = 1; ch <= 4; ch++) {
+        uint8_t *c = ch_p(w, ch), *items = c + EI_ITEMS, *e = c + EI_EQUIP;
+        uint8_t hand[EI_PAGE_SLOTS], bag[EI_PAGE_SLOTS];
+        int n = 0;
+        memcpy(hand, items, EI_PAGE_SLOTS);
+        memset(bag, 0, sizeof bag);
+        for (int s = 0; s < EI_PAGE_SLOTS; s++) if (pg->other[ch - 1][s]) bag[n++] = pg->other[ch - 1][s];
+        memcpy(items, bag, EI_PAGE_SLOTS);
+        memcpy(pg->other[ch - 1], hand, EI_PAGE_SLOTS);
+        memcpy(pg->eq[ch - 1], e, 4);
+        memset(e, 0, 4);
+    }
+    pg->shown = 1;
+}
+
+void ei_bag_hide(uint8_t *w, ei_pages_t *pg)
+{
+    if (!pg->shown) return;
+    for (int ch = 1; ch <= 4; ch++) {
+        uint8_t *c = ch_p(w, ch), *items = c + EI_ITEMS, *e = c + EI_EQUIP;
+        uint8_t bag[EI_PAGE_SLOTS];
+        int n = 0;
+        memset(bag, 0, sizeof bag);
+        for (int s = 0; s < EI_PAGE_SLOTS; s++) if (items[s]) bag[n++] = items[s];
+        memcpy(items, pg->other[ch - 1], EI_PAGE_SLOTS);
+        memcpy(e, pg->eq[ch - 1], 4);
+        memcpy(pg->other[ch - 1], bag, EI_PAGE_SLOTS);
+        memset(pg->eq[ch - 1], 0, 4);
+    }
+    pg->shown = 0;
+}
+
+int ei_bag_load(const uint8_t *rom, uint8_t *w, ei_pages_t *pg)
+{
+    memset(pg->eq, 0, sizeof pg->eq);
+    if (!pg->shown) return 0;
+    if (ei_flip(rom, w, pg) == 0) return 1;           /* (the old flip: the pinned stay, the rest swap) */
+    pg->shown = 0;                                     /* (can't be: it fitted when it was saved) */
+    return 0;
+}
+
+/* page 1: the last good that can go in the bag, -1 none */
+static int last_movable(const uint8_t *rom, const uint8_t *w, int ch)
+{
+    for (int s = EI_PAGE_SLOTS - 1; s >= 0; s--)
+        if (ch_c(w, ch)[EI_ITEMS + s] && !ei_pinned(rom, w, ch, s)) return s;
+    return -1;
+}
+static int first_free(const uint8_t *row)
+{
+    for (int s = 0; s < EI_PAGE_SLOTS; s++) if (!row[s]) return s;
+    return -1;
+}
+
+int ei_bag_take(const uint8_t *rom, uint8_t *w, ei_pages_t *pg, int ch, int slot)
+{
+    if (!pg->shown || ch < 1 || ch > 4 || slot < 0 || slot >= EI_PAGE_SLOTS) return -1;
+    const uint8_t *view = ch_c(w, ch) + EI_ITEMS;
+    int id = view[slot];
+    if (!id) return -1;
+    int p = 0;                                          /* its place in the bag, once put away (compact) */
+    for (int s = 0; s < slot; s++) p += view[s] != 0;
+    ei_bag_hide(w, pg);
+    uint8_t *hand = ch_p(w, ch) + EI_ITEMS, *bag = pg->other[ch - 1];
+    int f = first_free(hand);
+    if (f >= 0) {
+        hand[f] = (uint8_t)id;
+        memmove(bag + p, bag + p + 1, (size_t)(EI_PAGE_SLOTS - 1 - p));
+        bag[EI_PAGE_SLOTS - 1] = 0;
+        return f;
+    }
+    int k = last_movable(rom, w, ch);
+    if (k < 0) {                                        /* all of page 1 must stay: put back as it was */
+        ei_bag_show(w, pg);
+        return -1;
+    }
+    bag[p] = hand[k];                                   /* (k is not equipped: no equipment moves) */
+    hand[k] = (uint8_t)id;
+    return k;
+}
+
+static int bag_free(const ei_pages_t *pg, int ch)
+{
+    return first_free(pg->other[ch - 1]) >= 0;
+}
+
+int ei_bag_room(const uint8_t *rom, const uint8_t *w, const ei_pages_t *pg, int ch)
+{
+    if (pg->shown) return 0;
+    if (ch == 0xFF) {
+        int n = w[EI_GS + 175];
+        for (int i = 0; i < n && i < 6; i++) {
+            int c = w[EI_PARTY + i];
+            if (c >= 1 && c <= 4 && bag_free(pg, c) && last_movable(rom, w, c) >= 0) return c;
+        }
+        return 0;
+    }
+    return ch >= 1 && ch <= 4 && bag_free(pg, ch) && last_movable(rom, w, ch) >= 0 ? ch : 0;
+}
+
+int ei_bag_make_room(const uint8_t *rom, uint8_t *w, ei_pages_t *pg, int ch, int *moved)
+{
+    *moved = 0;
+    if (pg->shown) return 0;
+    if (ch == 0xFF) {                                   /* anyone: page 1 first, everyone's */
+        int n = w[EI_GS + 175];
+        for (int i = 0; i < n && i < 6; i++) {
+            int c = w[EI_PARTY + i];
+            if (c >= 1 && c <= 4 && first_free(ch_c(w, c) + EI_ITEMS) >= 0) return 0;
+            if (c > 4) return 0;                        /* (a guest: the game's own way) */
+        }
+    } else if (ch < 1 || ch > 4 || first_free(ch_c(w, ch) + EI_ITEMS) >= 0) return 0;
+    int c = ei_bag_room(rom, w, pg, ch);
+    if (!c) return 0;
+    int k = last_movable(rom, w, c), id = ch_c(w, c)[EI_ITEMS + k];
+    ei_remove(w, c, k);                                 /* (the ones after it move up, equipment with them) */
+    pg->other[c - 1][first_free(pg->other[c - 1])] = (uint8_t)id;
+    *moved = c;
+    return id;
+}
+
+int ei_bag_hook(const uint8_t *rom, uint8_t *w, ei_pages_t *pg, int what, int a, int x, int *moved, int *moved_ch)
+{
+    static int asked;                                   /* the character the room check asked about */
+    *moved = *moved_ch = 0;
+    switch (what) {
+    case 0: asked = a & 0xFF; return a;
+    case 1:
+        if (a || pg->shown) return a;
+        return ei_bag_room(rom, w, pg, asked);
+    case 2:
+        *moved = ei_bag_make_room(rom, w, pg, a & 0xFF, moved_ch);
+        return a;
+    case 3: {
+        if (!pg->shown) return x;
+        int s = ei_bag_take(rom, w, pg, a & 0xFF, (x & 0xFF) - 1);
+        if (s < 0) return x;
+        *moved = ch_c(w, a & 0xFF)[EI_ITEMS + s];
+        *moved_ch = -(a & 0xFF);                        /* (negative: taken out of the bag) */
+        return s + 1;
+    }
+    }
+    return a;
+}
