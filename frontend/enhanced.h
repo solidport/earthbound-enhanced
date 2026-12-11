@@ -94,6 +94,7 @@ void eb_menu_open(void);
 void eb_menu_open_online(void);         /* the menu at Online (preview): the left stick button, in a game */
 void eb_menu_set_info(const char *line);   /* shown on the About page */
 int  eb_menu_active(void);
+void eb_menu_close(void);          /* shut it from outside (the game's setup questions stay) */
 /* One frame of menu input. Returns EB_MENU_CHANGED when a setting's value
  * changed (preview it), EB_MENU_SAVE when the player confirmed it with A. */
 #define EB_MENU_CHANGED 1

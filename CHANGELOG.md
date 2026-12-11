@@ -16,6 +16,10 @@ section here.
   the Krakens. When you last beat each one is kept with your save (bosses
   beaten before this version are ready for a rematch right away).
 
+### Changed
+- **Online: once you've joined a game, the menu closes by itself** and
+  you're straight back in, playing.
+
 ### Fixed
 - **Chat with a keyboard: only Esc closes the chat box.** Enter on an
   empty line no longer closes it. Move onto Space, Delete, Phrases or Send

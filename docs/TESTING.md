@@ -194,6 +194,8 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       back 24 hours later (log: "rematch: boss N beaten").
 - [ ] Third person view: the figure stands there too.
 - [ ] Its "Rematch!" tag hides while a text window is open.
+- [ ] Join a game (from the list, or by address): once "You joined the
+      game." shows, the menu is gone and you're in the game.
 - [ ] Keyboard chat (PC, or a USB keyboard on Wii U): Enter on an empty
       line: the box stays; arrows onto Phrases, Enter: the phrases, Enter
       again sends the one picked; arrows onto Space then type "hi", Enter:

@@ -1196,7 +1196,10 @@ static void tick(int in_game)
     st = np_state(np);
     if (st != was_state) {
         if (st == NP_FAILED) log_add(np_status(np));
-        if (st == NP_CONNECTED) log_add("You joined the game.");
+        if (st == NP_CONNECTED) {
+            log_add("You joined the game.");
+            eb_menu_close();                                 /* joined: straight back into the game */
+        }
         if (st == NP_HOSTING && was_state != NP_HOSTING) log_add("You are hosting. Others can join from Online.");
         if (st == NP_OFFLINE || st == NP_FAILED) eb_chat_close();
         was_state = st;

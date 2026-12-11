@@ -990,6 +990,9 @@ void eb_menu_open_ngplus(const char *s1, const char *s2, const char *s3)
 int  eb_menu_ngplus_slot(void) { return ngp_slot; }
 
 int eb_menu_active(void) { return active; }
+/* closed from outside (joined an online game: straight back to it); not
+ * while the game's own setup asks something */
+void eb_menu_close(void) { if (!modal) active = 0; }
 
 static void back(void)
 {
