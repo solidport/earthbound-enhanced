@@ -11,6 +11,11 @@ from your ROM, so it runs at a smooth 60 fps right on your console. It plays
 just like the original... until you open **Enhanced Options**, and then,
 well. Fuzzy pickles! 📸
 
+> **Not a ROM hack.** EarthBound Enhanced is a native port: it doesn't
+> patch or change your ROM, and it's its own independent project, not to be
+> confused with ROM hacks, mods or other fan projects with similar names.
+> The project's name may change in the future.
+
 ## You feel the power of Enhanced Mode! 🌟
 - 🧊 **EarthBound in 3D.** Step into Eagleland like never before. Walk the
   streets of Onett in **third person**, or see it through Ness's own eyes in

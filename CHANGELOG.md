@@ -4,7 +4,7 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
-## [0.9.16] - unreleased
+## [0.9.16] - 2026-12-12
 ### Added
 - **Host Network Options.** Host a game now first asks how friends reach
   you: **Relay** (On to start with) and **UPnP (less secure)**, then the
