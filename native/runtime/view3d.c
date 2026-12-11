@@ -2247,7 +2247,11 @@ static void overworld(int M, int lines)
         static int was_dark;
         static uint32_t dark_map;
         int black = 0, n = 0;
-        for (int i = 0; i < W * lines; i += 7, n++) black += src[i] == 0;
+        if (g_ppu_map_skipped)                       /* (the map only on every eighth line: those) */
+            for (int r = 7; r < lines; r += 8)
+                for (int x = r % 7; x < W; x += 7, n++) black += src[(size_t)r * W + x] == 0;
+        else
+            for (int i = 0; i < W * lines; i += 7, n++) black += src[i] == 0;
         int now = black * 4 > n || (was_dark && dark_map == w_map && black * 20 > n);
         if (!dark) dark = now;
         was_dark = now; dark_map = w_map;

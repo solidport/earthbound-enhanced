@@ -46,6 +46,9 @@ void hw_run(void);                 /* runs the game; leaves via longjmp */
 void hw_hdma_init(void);
 void hw_hdma_line(unsigned line);
 void ppu_render_line(int y);
+extern int g_ppu_skip_map;           /* the frontend: the map layers may be left out of this frame's 2D picture */
+extern int g_ppu_map_skipped;        /* lines of this frame drawn without them */
+void ppu_redraw_full(void);          /* this frame's whole 2D picture, if anything was left out */
 void hw_apu_enter_ipl(void);
 size_t hw_audio_read(int16_t *out, size_t max_frames);   /* 32 kHz stereo */
 

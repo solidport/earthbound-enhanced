@@ -23,6 +23,18 @@ uint16_t g_frame[256 * 224];
 uint16_t g_frame_wide[PPU_WIDE_MAX * 224];
 int g_wide_margin;
 
+/* The 3D view drawn by the graphics chip covers the map layers (BG1, BG2):
+ * when nothing will show this frame's 2D picture (the GamePad shows the
+ * town map, or skips this frame), the frontend says so and they are left
+ * out of it, on lines without colour maths or windows over them, except
+ * every eighth line (the 3D view tells a dark place by those). Should the
+ * 2D picture be needed after all (the 3D view not drawn: a battle swirl, a
+ * flash), the whole frame is drawn again first: ppu_redraw_full. */
+extern int g_v3_hw;
+int g_ppu_skip_map;
+int g_ppu_map_skipped;                 /* lines of this frame without the map layers */
+static int skip_frame, redrawing;
+
 #define LB (256 + 2 * PPU_WIDE_MARGIN_MAX)      /* line buffer width */
 
 #define R(r) (g_ppu.reg[(r) & 0x3F])
@@ -374,10 +386,34 @@ static const uint16_t *conv_for(int bright)
     return conv_tab[set][bright];
 }
 
+/* the whole 2D picture of this frame again, map layers and all (lines 1 to
+ * 223, the HDMA tables played again for them), when some were left out */
+void ppu_redraw_full(void)
+{
+    if (!g_ppu_map_skipped || redrawing) return;
+    int cap = g_v3_capture;
+    g_v3_capture = 0;                                  /* (the 3D view's records stay as they are) */
+    redrawing = 1;
+    hw_hdma_init();
+    for (unsigned y = 0; y <= 224; y++) {
+        hw_hdma_line(y);
+        if (y >= 1 && y < 224) ppu_render_line((int)y);
+    }
+    redrawing = 0;
+    g_v3_capture = cap;
+    g_ppu_map_skipped = 0;
+    int m = g_wide_margin < 0 ? 0 : g_wide_margin > PPU_WIDE_MARGIN_MAX ? PPU_WIDE_MARGIN_MAX : g_wide_margin;
+    if (m) wide_clip_frame(m, 223);
+}
+
 void ppu_render_line(int y)
 {
     if (y < 1 || y > 224) return;
-    if (y == 1) { wide_frame_start(); view3d_frame_start(); remote_frame_start(); }
+    if (y == 1 && !redrawing) {
+        wide_frame_start(); view3d_frame_start(); remote_frame_start();
+        skip_frame = g_ppu_skip_map && g_v3_capture && g_v3_hw;
+        g_ppu_map_skipped = 0;
+    }
     if (!expand_ready) build_expand();
     M = g_wide_margin;
     if (M < 0) M = 0;
@@ -393,8 +429,11 @@ void ppu_render_line(int y)
     /* Line 224 often holds leftovers from the tile maps (EarthBound never
      * clears that row); TVs hid it in the overscan, the GamePad shows it. */
     if (y == 224) inidisp |= 0x80;
-    if (y == 224 && M) wide_clip_frame(M, 223);       /* lines 1-223 are drawn */
-    if (y == 224) view3d_frame_end(M, 223);
+    if (y == 224 && M && !g_ppu_map_skipped) wide_clip_frame(M, 223);   /* lines 1-223 are drawn (map left out: when drawn again) */
+    if (y == 224) {
+        view3d_frame_end(M, 223);
+        if (g_ppu_map_skipped && !g_v3_ready) ppu_redraw_full();      /* the 2D picture after all */
+    }
     if (inidisp & 0x80) {
         if (g_v3_capture && y < 224) {
             memset(g_v3_layer + (size_t)(y - 1) * (size_t)W, 5, (size_t)W);
@@ -414,12 +453,17 @@ void ppu_render_line(int y)
 
     build_ranks(mode, R(0x05) & 8);
     build_windows();
+    /* the map layers left out (see g_ppu_skip_map): not on a line with
+     * colour maths or a window over them, whose picture the 3D view uses */
+    int skip_map = skip_frame && !redrawing && mode == 1 && (y & 7) && !(cgadsub & 0x3F) && !(cgwsel & 0xC0)
+                   && !((R(0x2E) & 3) && (win_used[0] || win_used[1]));
+    if (skip_map) g_ppu_map_skipped++;
     int nbg = 0;
     for (int bg = 0; bg < 4; bg++) {
         int bpp = bpp_for_mode[mode][bg];
         if (!bpp) break;
         nbg = bg + 1;
-        if (layers & (1 << bg)) render_bg_line(bg, bpp, mode, y);
+        if ((layers & (1 << bg)) && !(skip_map && bg < 2)) render_bg_line(bg, bpp, mode, y);
         else { memset(bg_col[bg], 0, (size_t)W); memset(bg_pri[bg], 0, (size_t)W); }
     }
     if (layers & 0x10) render_sprites(y);

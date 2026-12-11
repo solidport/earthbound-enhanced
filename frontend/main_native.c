@@ -365,6 +365,8 @@ static int live_menu;            /* the menu open over a running game (online: t
 static void menu_begin(int kind)
 {
     menu_before = g_settings;
+    ppu_redraw_full();                           /* the menu sits over the 2D picture: all of it */
+    g_ppu_skip_map = 0;
     if (kind == MENU_OPTIONS) {
         eb_log("menu: Enhanced Options opened%s", live_menu ? " (the game goes on: online)" : "");
         refresh_game_info();
@@ -898,18 +900,28 @@ static void present(const uint16_t *px, int width)
     pc_pace();
 #endif
     rumble_stop_check(0);
+    int next_2d = 0;                                 /* the next frame's 2D picture will be shown */
     if (ren_drc) {
         int flat = (g_settings.gamepad_view || hw3d_frame) && drc_px;   /* "Original 2D" while the TV shows 3D (always when the GPU draws it), or the town map */
         Uint64 d0 = SDL_GetPerformanceCounter();
         /* while the TV shows the 3D view, the GamePad's 2D picture is sent
          * every other frame (30 a second): about 1.5 ms a frame for the game */
         static unsigned drc_n;
-        if (!hw3d_frame || (++drc_n & 1))
-        present_drc(flat ? drc_px : px, flat ? drc_w : width);
+        const uint16_t *dp = flat ? drc_px : px;
+        int is_2d = dp == g_frame || dp == g_frame_wide;
+        if (!hw3d_frame || (++drc_n & 1)) {
+            if (is_2d) ppu_redraw_full();            /* (left out of it: drawn now) */
+            present_drc(dp, flat ? drc_w : width);
+        }
+        next_2d = is_2d && (!hw3d_frame || !(drc_n & 1));
         if (hw3d_frame) hw_ticks[2] += SDL_GetPerformanceCounter() - d0;
     }
+    /* the map layers can be left out of the next 2D picture while the TV
+     * shows the 3D view and nothing else shows it (ppu_render.c) */
+    g_ppu_skip_map = hw3d_frame && !next_2d && !eb_menu_active();
     if (hw3d_frame) {
         if (present_hw3d(px, width)) return;
+        ppu_redraw_full();
         px = width == EB_WIDE_W ? g_frame_wide : g_frame;            /* not drawn: the 2D picture this once */
     }
     int wide = width == EB_WIDE_W && tex_wide;
