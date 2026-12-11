@@ -1192,6 +1192,8 @@ static void upnp_news(void)
 {
     static int said = EB_UPNP_OFF;
     int st = eb_upnp_state();
+    int closed = eb_upnp_closed();
+    if (closed) eb_log("online: UPnP: %s", closed > 0 ? "the router closed port 52525 again" : "the router didn't confirm closing port 52525 (its lease ends within the hour)");
     if (st == said) return;
     said = st;
     if (st == EB_UPNP_OFF || st == EB_UPNP_LOOKING) return;

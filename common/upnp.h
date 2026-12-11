@@ -35,6 +35,9 @@ int  eb_upnp_state(void);
  * internet address when it told it (0 not known) */
 const char *eb_upnp_note(void);
 uint32_t eb_upnp_external_ip(void);
+/* after eb_upnp_close: 1 the router took the mapping down, -1 it didn't
+ * say so, 0 nothing (yet); cleared once read */
+int eb_upnp_closed(void);
 /* tests: send the SSDP question here instead of 239.255.255.250:1900 */
 void eb_upnp_ssdp_to(uint32_t ip, uint16_t port);
 

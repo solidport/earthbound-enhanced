@@ -289,16 +289,21 @@ split into two parts:
 ## What 0.9.13 changes
 - **UPnP** (common/upnp.c): when hosting (and Online > Open router port is
   on), an SSDP M-SEARCH to 239.255.255.250:1900 (InternetGatewayDevice:1
-  and :2, WANIPConnection:1, three times a second apart) finds the router;
+  and :2, WANIPConnection:1, three times a second apart), also sent
+  straight to the usual router addresses (x.x.x.1 and x.x.x.254 on the
+  console's network), finds the router;
   its description (plain HTTP on the home network) gives the control URL of
   its WANIPConnection (or WANPPPConnection) service; AddPortMapping asks it
   to send UDP 52525 to this device, for an hour, renewed every half hour
   while hosting (routers that only keep mappings for good, error 725, get
   one with no end). A mapping already there (error 718) is checked with
-  GetSpecificPortMappingEntry: if it already comes to this device it is
-  left as it is (and not removed later). GetExternalIPAddress is asked for
-  the log. When hosting stops, DeletePortMapping removes the one the game
-  made. Everything is polled once a frame over non-blocking sockets
+  GetSpecificPortMappingEntry: if it comes to this device and has the
+  game's own description (one left behind when the app closed while
+  hosting), it is removed and made again, once, so it is renewed and
+  removed as usual; one set up by hand for this device is left as it is
+  (and not removed later). GetExternalIPAddress is asked for the log. When
+  hosting stops, DeletePortMapping removes the one the game made, and the
+  log says whether the router confirmed it. Everything is polled once a frame over non-blocking sockets
   (common/udp.c now has TCP too: nsysnet's connect, send, recv and select
   on Wii U); nothing blocks. The chat says how it went.
 - **Key item news** (common/eb_items.c, ei_key_line): a key item new in the

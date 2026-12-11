@@ -16,6 +16,10 @@ section here.
   you're grounded!"), the Sound Stone, the Pencil eraser or any other key
   item, and the chat tells everyone, each in EarthBound style.
 
+### Changed
+- **Online: Leave the game is now near the bottom of the page**, just
+  above Back, so it's harder to choose by mistake.
+
 ## [0.9.12] - 2026-12-12
 ### Added
 - **Online: boss rematches!** While you're in an online game, a boss your

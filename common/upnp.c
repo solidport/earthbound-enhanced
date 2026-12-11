@@ -200,7 +200,7 @@ int eb_upnp_value(const char *resp, int n, const char *tag, char *out, int cap)
 }
 
 /* ---- the conversation with the router ------------------------------------ */
-enum { ST_IDLE, ST_SSDP, ST_DESC, ST_ADD, ST_ENTRY, ST_EXT, ST_DEL };
+enum { ST_IDLE, ST_SSDP, ST_DESC, ST_ADD, ST_ENTRY, ST_EXT, ST_DEL, ST_REDO };
 #define SSDP_ASK_MS   900          /* the question again (UDP can be lost) */
 #define SSDP_WAIT_MS  3200
 #define HTTP_WAIT_MS  4000
@@ -221,6 +221,8 @@ static struct {
     char resp[16384]; int resp_n;
     unsigned lease;
     int owned;                     /* the mapping is ours (we made it): ours to remove */
+    int redone;                    /* an old mapping of ours was taken down to make it afresh */
+    int closed;                    /* hosting stopped: 1 the router took it down, -1 it didn't say (0 not yet) */
     uint32_t renew_at;
     uint32_t ext_ip;
     char note[96];
@@ -234,6 +236,7 @@ void eb_upnp_ssdp_to(uint32_t ip, uint16_t port) { ssdp_ip = ip; ssdp_port = por
 int eb_upnp_state(void) { return u.state; }
 const char *eb_upnp_note(void) { return u.note; }
 uint32_t eb_upnp_external_ip(void) { return u.ext_ip; }
+int eb_upnp_closed(void) { int c = u.closed; u.closed = 0; return c; }
 
 static void drop_sockets(void)
 {
@@ -310,6 +313,8 @@ void eb_upnp_open(uint16_t port, uint32_t local_ip, uint32_t now)
     u.client = local_ip;
     u.lease = LEASE_S;
     u.owned = 0;
+    u.redone = 0;
+    u.closed = 0;
     u.ext_ip = 0;
     if (!local_ip) { finish(EB_UPNP_NONE, "UPnP: this device's network address isn't known"); return; }
     u.udp = eb_udp_open(0, 1);
@@ -324,7 +329,7 @@ void eb_upnp_open(uint16_t port, uint32_t local_ip, uint32_t now)
 
 void eb_upnp_close(uint32_t now)
 {
-    int had = u.owned || (u.state == EB_UPNP_LOOKING && u.step == ST_ADD);
+    int had = u.owned || (u.state == EB_UPNP_LOOKING && (u.step == ST_ADD || u.step == ST_REDO));
     drop_sockets();
     if (!had || !u.cip) { finish(EB_UPNP_OFF, ""); return; }
     char args[256];
@@ -432,6 +437,17 @@ void eb_upnp_tick(uint32_t now)
         uint32_t ip = 0;
         if (st == 200 && eb_upnp_value(u.resp, u.resp_n, "NewInternalClient", who, sizeof who) &&
             eb_udp_parse_ip(who, &ip) == 0 && ip == u.client) {
+            char what[48];
+            if (!u.redone && eb_upnp_value(u.resp, u.resp_n, "NewPortMappingDescription", what, sizeof what) &&
+                strcmp(what, DESCRIPTION) == 0) {
+                /* one this game made before (the app closed while hosting): take
+                 * it down and make it afresh, so it's renewed and removed again */
+                char args[256];
+                u.redone = 1;
+                eb_upnp_delete_args(args, sizeof args, u.port);
+                soap_start(ST_REDO, "DeletePortMapping", args, now);
+                return;
+            }
             u.state = EB_UPNP_OPEN;
             u.lease = 0;                                   /* (already there: not ours to renew or remove) */
             u.owned = 0;
@@ -453,7 +469,11 @@ void eb_upnp_tick(uint32_t now)
         return;
     }
     case ST_DEL:
+        u.closed = st == 200 ? 1 : -1;
         finish(EB_UPNP_OFF, "");
+        return;
+    case ST_REDO:
+        ask_add(now);                                      /* (a 718 again: it stays as it is, not ours) */
         return;
     }
 }

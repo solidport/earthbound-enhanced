@@ -681,10 +681,10 @@ static void build_pages(void)
         { K_ACTION, on_player[3], 0, 0, 0, A_ON_PLAYER0 + 3, "Say something to this player only." },
         { K_ACTION, "Host a game", 0, 0, 0, A_ON_HOST, "Name your game, and others can join it. Everyone plays their own save." },
         { K_PAGE, "Join a game", 0, 0, 0, P_ONLINE_LAN, "Games on your network and over the internet." },
-        { K_ACTION, "Leave the game", 0, 0, 0, A_ON_LEAVE, "Stop playing online. Your game carries on as it is." },
         { K_CHOICE, "Chat window", &s->chat_window, EB_CHATWIN_COUNT, chatwin_names, 0, "The chat lines in the bottom-left corner.", chatwin_help },
         { K_CHOICE, "Trade news", &s->trade_news, 2, onoff_names, 0, "Your trades cheered in the chat for everyone (both players need it on)." },
         { K_CHOICE, "Open router port", &s->upnp, 2, onoff_names, 0, "When you host, ask your router to let friends on the internet in (UPnP)." },
+        { K_ACTION, "Leave the game", 0, 0, 0, A_ON_LEAVE, "Stop playing online. Your game carries on as it is." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 14 };
     pages[P_ONLINE] = online_all;

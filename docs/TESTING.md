@@ -186,6 +186,10 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       door is open and leaves the rule alone when you stop.
 - [ ] Online, get a key item (a shop's For Sale sign, or one from the
       story): everyone sees a line for it once. Loading a save says nothing.
+- [ ] Close the app while hosting, open it again within the hour and host:
+      the door opens again (the log: "opened port", not "already comes").
+- [ ] Online page while in a game: Leave the game is second last, above
+      Back; not shown when not in a game.
 
 ## 0.9.12 checklist
 - [ ] Online (hosting is enough), a save with a Your Sanctuary guardian
