@@ -39,6 +39,26 @@ jobs:
             build-wiiu/earthbound-enhanced.wuhb
             build-wiiu/modules/engine.elf
 
+  test-build:
+    name: Test build as a draft release (test branches)
+    if: startsWith(github.ref, 'refs/heads/cemu-test')
+    needs: wiiu
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: earthbound-enhanced-wiiu-test, path: t }
+      - name: Replace the draft "test-build" release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete test-build --repo "${{ github.repository }}" -y 2>/dev/null || true
+          find t -type f
+          gh release create test-build --repo "${{ github.repository }}" --draft --title "Test build (not for players)" \
+            --notes "Built from ${{ github.sha }} for testing in an emulator." --target "${{ github.sha }}" \
+            t/earthbound-enhanced.wuhb t/modules/engine.elf
+
   tools:
     name: Patcher (Windows + Linux), PC game, tests
     runs-on: ubuntu-24.04
