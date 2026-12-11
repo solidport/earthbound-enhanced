@@ -345,3 +345,12 @@ split into two parts:
   PSI Teleport (PSI_TELEPORT_STATE going to 1 there, 2 crashed, for the
   party's own styles); joining with the device (`platform` in CONNECT and
   JOINED); a private line when another player comes within trading range.
+
+## What 0.9.15 changes
+- **Picking a player on the map**: a click (the mouse, on the TV picture)
+  or a tap (the GamePad, when it shows the TV's picture) near another
+  player's name tag opens the Online page with that player picked
+  (`online_player_tap`: the nearest tag within about a figure's width,
+  from the tag down to the feet). Only where the tags are drawn: not on
+  the GamePad's town map or its plain 2D picture, and not while a menu or
+  the chat box is open. Boss rematch figures are left out.

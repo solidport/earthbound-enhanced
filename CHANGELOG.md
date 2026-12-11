@@ -8,7 +8,8 @@ section here.
 ### Added
 - **Online: pick a player on the map.** Click (or tap on the GamePad)
   another player and the Online page opens with them picked: A to say
-  something to them alone, or on to Trade.
+  something to them alone, or on to Trade. It works wherever their name tag
+  shows (on the GamePad, with GamePad screen on Same as TV).
 
 ### Fixed
 - **Save when closing is back** (Advanced, off to start with). It wrote the
@@ -17,6 +18,8 @@ section here.
   saves exactly as the game does, and **a slot saved the old way is put
   right by itself** when the game loads it. It also never saves while the
   title screen's demo plays.
+- Restart and Exit on the title and file screens no longer warn that
+  progress will be lost.
 
 ## [0.9.14] - 2026-12-12
 ### Added

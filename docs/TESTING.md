@@ -175,6 +175,20 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       store's walls), camera turned all the way round: he is never hidden
       by the building's wall (0.9.6).
 
+## 0.9.15 checklist
+- [ ] Advanced > Save when closing (Off at first). On: walk somewhere,
+      Restart: "Your game is saved here first (slot n)"; load the slot:
+      the same spot, the same party (no Buzz Buzz), the same money.
+- [ ] A slot saved by Save when closing in 0.9.13 or 0.9.14: loads with the
+      right party (the log: "had the story's flags 6 bytes early ... put
+      right"); saved again, the log says nothing more about it.
+- [ ] On the title screen or its demo, Restart: "Back to the title
+      screen."; nothing saved (the log has no "saved here").
+- [ ] Online, GamePad screen Same as TV: tap another player: the Online
+      page opens with them picked. A USB mouse: the same with a click.
+- [ ] GamePad screen Town map: a tap on the map picks nobody and opens
+      nothing.
+
 ## 0.9.14 checklist
 - [ ] Host (Relay on): "Friends anywhere can join you through the relay
       (code ......)"; Game Session shows the code. Another console joins by

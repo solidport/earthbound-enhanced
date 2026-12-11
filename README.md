@@ -325,8 +325,8 @@ internet address (the second one on their Online page, like
     bottom-left corner keeps the last lines (Online > Chat window to show
     it only for new lines, or hide it; **Chat size** makes it Small, Medium
     or Large, its letters growing with it). Tap or click it to start typing.
-    Pick a player on the Online page to
-    talk to them only. While you're online, neither Enhanced Options nor
+    Pick a player on the Online page (or click or tap them on the
+    map) to talk to them only. While you're online, neither Enhanced Options nor
     the game's own menu stops the world: everyone else on the map keeps
     going. In a battle you stay on the map for everyone else, with
     "(battle!)" on your name tag.
@@ -352,7 +352,8 @@ internet address (the second one on their Online page, like
     eraser or any other key item, and the chat tells everyone, each in
     EarthBound style.
   - **The GamePad's touch screen** works in Enhanced Options (tap an option;
-    tap the arrows to change a value) and on the chat keyboard.
+    tap the arrows to change a value), on the chat keyboard, and on the
+    chat window and other players when the GamePad shows the game.
   - **A mouse** 🖱️ works too, on PC and plugged into the Wii U (its pointer
     shows only while one is plugged in): point at an option, click to
     choose it, right-click to go back, and the wheel scrolls (or turns the
