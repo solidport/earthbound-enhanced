@@ -1033,14 +1033,25 @@ static int *notes_at, notes_n, notes_cap, notes_top;
 static uint8_t *notes_kind, *notes_x;
 static size_t notes_used, notes_size;
 
+/* a bigger block with the old one's contents (the engine has malloc and
+ * free from the launcher, not realloc) */
+static void *notes_grow(void *old, size_t used, size_t size)
+{
+    void *p = malloc(size);
+    if (p && old) memcpy(p, old, used);
+    if (p) free(old);
+    return p;
+}
+
 static void notes_line(const char *s, int len, int kind, int x)
 {
     if (notes_n == notes_cap) {
         int c = notes_cap ? notes_cap * 2 : 1024;
-        int *a = realloc(notes_at, sizeof *a * (size_t)c);
-        uint8_t *k = realloc(notes_kind, (size_t)c), *xs = realloc(notes_x, (size_t)c);
+        int *a = notes_grow(notes_at, sizeof *a * (size_t)notes_n, sizeof *a * (size_t)c);
         if (a) notes_at = a;
+        uint8_t *k = notes_grow(notes_kind, (size_t)notes_n, (size_t)c);
         if (k) notes_kind = k;
+        uint8_t *xs = notes_grow(notes_x, (size_t)notes_n, (size_t)c);
         if (xs) notes_x = xs;
         if (!a || !k || !xs) return;
         notes_cap = c;
@@ -1048,7 +1059,7 @@ static void notes_line(const char *s, int len, int kind, int x)
     if (notes_used + (size_t)len + 1 > notes_size) {
         size_t c = notes_size ? notes_size * 2 : 65536;
         while (c < notes_used + (size_t)len + 1) c *= 2;
-        char *t = realloc(notes_text, c);
+        char *t = notes_grow(notes_text, notes_used, c);
         if (!t) return;
         notes_text = t; notes_size = c;
     }
@@ -1119,14 +1130,16 @@ static void notes_build(void)
     int plen = 0, pind = 0, pbul = 0, started = 0;
 #define FLUSH() do { if (plen) { para[plen] = 0; notes_para(para, pind, pbul); plen = 0; } } while (0)
     while (src < end && *src) {
-        const char *nl = memchr(src, '\n', (size_t)(end - src));
+        const char *nl = src;
+        while (nl < end && *nl != '\n') nl++;
+        if (nl == end) nl = NULL;
         int len = nl ? (int)(nl - src) : (int)(end - src);
         char line[1024];
         if (len > (int)sizeof line - 1) len = (int)sizeof line - 1;
         memcpy(line, src, (size_t)len); line[len] = 0;
         if (len && line[len - 1] == '\r') line[--len] = 0;
         src = nl ? nl + 1 : end;
-        if (!strncmp(line, "## [", 4)) {                            /* a version: "## [0.9.7] - 2026-12-11" */
+        if (line[0] == '#' && line[1] == '#' && line[2] == ' ' && line[3] == '[') {                            /* a version: "## [0.9.7] - 2026-12-11" */
             FLUSH();
             started = 1;
             char ver[32] = "", head[96];
@@ -1144,7 +1157,7 @@ static void notes_build(void)
             continue;
         }
         if (!started) continue;                                     /* (the file's own introduction) */
-        if (!strncmp(line, "### ", 4)) { FLUSH(); notes_line(line + 4, (int)strlen(line + 4), NL_SECTION, 4); continue; }
+        if (line[0] == '#' && line[1] == '#' && line[2] == '#' && line[3] == ' ') { FLUSH(); notes_line(line + 4, (int)strlen(line + 4), NL_SECTION, 4); continue; }
         const char *t = line;
         int sp = 0;
         while (*t == ' ') { t++; sp++; }
@@ -1444,7 +1457,7 @@ int eb_menu_check_help(void (*report)(const char *page, const char *label, const
 
 /* tests: the release notes, every version with its heading, every line
  * inside the window; shot: draw the page scrolled to that line */
-int eb_menu_check_notes(int *versions, int *lines, int top, uint16_t *shot)
+int eb_menu_check_notes(int *versions, int *lines, int top, uint16_t *shot, void (*report)(const char *line))
 {
     notes_build();
     int bad = 0, v = 0;
@@ -1452,7 +1465,7 @@ int eb_menu_check_notes(int *versions, int *lines, int top, uint16_t *shot)
         if (notes_kind[i] == NL_VERSION) v++;
         if (10 + notes_x[i] + eb_text_width(notes_text + notes_at[i]) > NOTES_W - 12) {
             bad++;
-            printf("release notes: line too wide: %s\n", notes_text + notes_at[i]);
+            if (report) report(notes_text + notes_at[i]);
         }
     }
     if (versions) *versions = v;

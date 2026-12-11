@@ -100,6 +100,8 @@ static void test_chat_draw(void)
     }
 }
 
+static void report_note(const char *line) { printf("release notes: line too wide: %s\n", line); }
+
 int main(int argc, char **argv)
 {
     test_chat();
@@ -121,7 +123,7 @@ int main(int argc, char **argv)
     int versions = 0, lines = 0;
     static uint16_t shot[EB_SCR_W * EB_SCR_H];
     const char *shots = getenv("EB_NOTES_SHOT");       /* "top,top,...": pictures of the page (PPM) */
-    int nbad = eb_menu_check_notes(&versions, &lines, 0, NULL);
+    int nbad = eb_menu_check_notes(&versions, &lines, 0, NULL, report_note);
     int want = 0;
     FILE *cl = fopen(EB_CHANGELOG, "r");
     if (cl) {
@@ -133,7 +135,7 @@ int main(int argc, char **argv)
     if (nbad || versions != want || versions < 1) { printf("release notes: FAIL\n"); bad++; }
     for (const char *s = shots; s && *s; ) {
         int top = atoi(s);
-        eb_menu_check_notes(NULL, NULL, top, shot);
+        eb_menu_check_notes(NULL, NULL, top, shot, NULL);
         char name[64];
         snprintf(name, sizeof name, "notes_%d.ppm", top);
         FILE *o = fopen(name, "wb");
