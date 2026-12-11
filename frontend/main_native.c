@@ -333,6 +333,7 @@ static int online_combo(void)
     return (all_pads_raw() & EB_PBIT(EB_PB_LSTICK)) != 0;
 }
 static int menu_at_online;            /* the next Enhanced Options opens at Online (preview) */
+static const char *menu_online_why = "left stick button";
 
 static void audio_frame(void);
 static void present(const uint16_t *px, int width);
@@ -372,7 +373,7 @@ static void menu_begin(int kind)
         refresh_game_info();
         eb_menu_set_can_save(can_save_here(), current_slot());
         eb_menu_show_game_info(in_game);
-        if (menu_at_online && in_game) { eb_log("menu: opened at Online (preview): left stick button"); eb_menu_open_online(); }
+        if (menu_at_online && in_game) { eb_log("menu: opened at Online (preview): %s", menu_online_why); eb_menu_open_online(); }
         else eb_menu_open();
         menu_at_online = 0;
     }
@@ -1912,9 +1913,9 @@ void hw_frame_hook(void)
     {
         static int ocombo_prev;
         int oc = online_combo();
-        if (oc && !ocombo_prev && !live_menu && !want_menu && in_game) { want_menu = 1; menu_at_online = 1; }
+        if (oc && !ocombo_prev && !live_menu && !want_menu && in_game) { want_menu = 1; menu_at_online = 1; menu_online_why = "left stick button"; }
         ocombo_prev = oc;
-        if (online_take_menu_request() && !live_menu && !want_menu && in_game) { want_menu = 1; menu_at_online = 1; }
+        if (online_take_menu_request() && !live_menu && !want_menu && in_game) { want_menu = 1; menu_at_online = 1; menu_online_why = "joining by address"; }
     }
     if (live_menu) {
         /* online, the menu sits over the running game: the world (and

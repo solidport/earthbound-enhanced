@@ -11,7 +11,8 @@ section here.
   internet and PC players only saw games on their own network. Both work
   now, as on Wii U.
 - **Internet games of other versions are listed too**, marked like network
-  games ("Ness's game  (needs 0.9.8)"), instead of not showing at all.
+  games ("Ness's game (internet, needs 0.9.8)"), instead of not showing
+  at all.
   Your own version's games come first.
 
 ### Added
@@ -22,8 +23,8 @@ section here.
 - Hosting: if your internet address keeps changing while you host, the
   game tells you players outside your network can't reach you, and the
   Online page marks the address "(changing)".
-- No answer from a host over the internet: "is UDP 52525 let in?" on the
-  Online page, a reminder to check the host's port forwarding.
+- No answer from a host over the internet: "is their port 52525 open?" on
+  the Online page, a reminder to check the host's port forwarding.
 
 ## [0.9.8] - 2026-12-11
 ### Fixed

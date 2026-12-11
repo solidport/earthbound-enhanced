@@ -320,7 +320,8 @@ static void menu_lines(void)
             /* the address on your network, and the one the internet sees */
             snprintf(status, sizeof status, "%s: %s%s%s%s", np_game_name(np), ip[0] ? ip : "?", public_ip[0] ? " / " : "", public_ip,
                      addr_changes >= 2 ? " (changing)" : "");
-        } else snprintf(status, sizeof status, "%s: %s", np_game_name(np), np_status(np));
+        } else if (np_game_name(np)[0]) snprintf(status, sizeof status, "%s: %s", np_game_name(np), np_status(np));
+        else snprintf(status, sizeof status, "%s", np_status(np));   /* (the name comes when the host answers) */
         np_player_t pl[NP_MAX_PLAYERS];
         int n = np_players(np, pl, NP_MAX_PLAYERS);
         for (int i = 0; i < n && nplayers < 4; i++) {
@@ -344,13 +345,8 @@ static void menu_lines(void)
     } else {
         state = EB_ONLINE_OFF;
         if (addr_note[0]) snprintf(status, sizeof status, "%s", addr_note);
-        else if (st == NP_FAILED && joined_far && strstr(np_status(np), "No answer from ") == np_status(np)) {
-            char a[24];
-            snprintf(a, sizeof a, "%s", np_status(np) + 15);
-            size_t L = strlen(a);
-            if (L && a[L - 1] == '.') a[L - 1] = 0;
-            snprintf(status, sizeof status, "No answer from %s: is UDP 52525 let in?", a);
-        }
+        else if (st == NP_FAILED && joined_far && strstr(np_status(np), "No answer from ") == np_status(np))
+            snprintf(status, sizeof status, "No answer: is their port 52525 open?");   /* (the address is in the log) */
         else if (st == NP_FAILED) snprintf(status, sizeof status, "%s", np_status(np));
 #ifdef EB_HAVE_LOBBY
         else snprintf(status, sizeof status, "Play alongside others, near or far.");
@@ -383,8 +379,8 @@ static void menu_lines(void)
             }
             if (dup) continue;
             if (strcmp(net_games[i].version, EB_VERSION_STRING) != 0)
-                snprintf(games[ngames], sizeof games[ngames], "%s  (needs %s)", net_games[i].name,
-                         net_games[i].version[0] ? net_games[i].version : "another version");
+                snprintf(games[ngames], sizeof games[ngames], "%.19s (internet, needs %s)", net_games[i].name,
+                         net_games[i].version[0] ? net_games[i].version : "another");
             else snprintf(games[ngames], sizeof games[ngames], "%s  %d/%d  (internet)", net_games[i].name, net_games[i].players, net_games[i].max);
             gp[ngames] = games[ngames];
             joinable_net[n_joinable_net++] = i;

@@ -222,7 +222,7 @@ split into two parts:
   listed and PC players see the list, like on Wii U.
 - **Every version's games are listed.** The Join page asks for the whole
   list (`/list` without a version) and shows games of your version first;
-  others read "Name  (needs 0.9.8)" and joining one gets the host's own
+  others read "Name (internet, needs 0.9.8)" and joining one gets the host's own
   "The host is running version ..." answer. Older versions still ask with
   `?version=` and see what they saw before.
 - **Join by address** (Join a game page): the host's address typed in the
@@ -230,8 +230,8 @@ split into two parts:
   are looked up with the system's resolver (nsysnet's gethostbyname on
   Wii U, getaddrinfo on PC; it blocks for the moment it takes). The last
   address is kept in settings.ini (`join_address`) and offered next time.
-  The Online page opens to show how the join goes; "No answer from ...:
-  is UDP 52525 let in?" when the host can't be reached over the internet.
+  The Online page opens to show how the join goes; "No answer: is their
+  port 52525 open?" when the host can't be reached over the internet.
 - **A changing internet address is spotted.** A home's public address
   stays the same for days; when the list sees a host's address change
   twice in one hosting, it isn't the home's own address, and port
