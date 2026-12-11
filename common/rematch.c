@@ -3,7 +3,6 @@
 #include "rematch.h"
 #include "eb_items.h"
 
-#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -113,7 +112,7 @@ int eb_rm_bosses(const uint8_t *rom, size_t len, eb_rm_boss out[EB_RM_COUNT])
 int eb_rm_name(const uint8_t *rom, const eb_rm_boss *b, int capital, char *out, int cap)
 {
     if (!ei_enemy_name(rom, b->enemy, out, cap)) return 0;
-    if (capital) out[0] = (char)toupper((unsigned char)out[0]);
+    if (capital && out[0] >= 'a' && out[0] <= 'z') out[0] = (char)(out[0] - 'a' + 'A');   /* (no ctype: the engine module can't use its table) */
     return 1;
 }
 
