@@ -362,9 +362,10 @@ typedef struct {
     const char *const *value_help;  /* K_CHOICE: a sentence about each value, after help */
 } item_t;
 
+#define PAGE_ITEMS 20                   /* a page's options at most (eb_menu_check_help checks) */
 typedef struct {
     const char *title;
-    item_t items[14];
+    item_t items[PAGE_ITEMS];
     int n;
 } page_t;
 
@@ -1521,6 +1522,11 @@ static int phrases_check(void (*report)(const char *page, const char *label, con
 int eb_menu_check_help(void (*report)(const char *page, const char *label, const char *text))
 {
     int bad = phrases_check(report);
+    static const page_t *const all[] = { &online_all, &lan_all, &trade_all, &main_all, &display_all, &view3d_all, &gameinfo_all };
+    for (int pg = 0; pg < P_COUNT + (int)(sizeof all / sizeof all[0]); pg++) {   /* every page fits its room */
+        const page_t *p = pg < P_COUNT ? &pages[pg] : all[pg - P_COUNT];
+        if (p->n > PAGE_ITEMS) { bad++; if (report) report(p->title ? p->title : "?", "(page)", "more options than a page has room for"); }
+    }
     for (int pg = 0; pg < P_COUNT; pg++)
         for (int i = 0; i < pages[pg].n; i++) {
             const item_t *it = &pages[pg].items[i];
