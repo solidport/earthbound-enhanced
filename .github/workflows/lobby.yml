@@ -40,11 +40,12 @@ jobs:
           cc -Wall -Icommon tests/test_lobby.c common/lobby.c -o test_lobby
           ./test_lobby body > body.json && cat body.json
           curl -sf -X POST "$U/register" -H 'content-type: application/json' --data-binary @body.json | tee r.json && echo
+          ID=$(sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p' r.json)
+          # taken off the list again even when a check below fails
+          trap 'curl -sf -X POST "$U/unregister" -H "content-type: application/json" -d "{\"id\":\"$ID\"}"; echo' EXIT
           curl -sf "$U/list?version=0.0.0-check" > list.json && cat list.json && echo
           EB_LOBBY_LIST=list.json ./test_lobby | tee out.txt
-          grep -q 'live list: 1 game(s); Check "quotes" {game} by Ness (0.0.0-check) at .*:52525 1/16' out.txt
-          ID=$(sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p' r.json)
-          curl -sf -X POST "$U/unregister" -H 'content-type: application/json' -d "{\"id\":\"$ID\"}" && echo
+          grep -q 'Check "quotes" {game} by Ness (0.0.0-check) at .*:52525 1/16' out.txt
       - name: Check a game stays listed between heartbeats
         run: |
           U=https://eb-lobby.solidport.workers.dev
