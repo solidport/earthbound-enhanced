@@ -142,11 +142,14 @@ static void fail(eb_relay_t *r, const char *why)
     snprintf(r->error, sizeof r->error, "%s", why);
 }
 
+/* (not inlined: malloc then memset would become calloc, which the Wii U
+ * engine can't count on: launcher 3 hasn't got it) */
+__attribute__((noinline)) static void clear(void *p, size_t n) { memset(p, 0, n); }
 eb_relay_t *eb_relay_create(void)
 {
     eb_relay_t *r = (eb_relay_t *)malloc(sizeof *r);
     if (!r) return NULL;
-    memset(r, 0, sizeof *r);
+    clear(r, sizeof *r);
     r->tcp = -1;
     return r;
 }
