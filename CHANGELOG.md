@@ -22,7 +22,7 @@ section here.
   Online page shows how the join goes.
 - Hosting: if your internet address keeps changing while you host, the
   game tells you players outside your network can't reach you, and the
-  Online page marks the address "(changing)".
+  Online page shows "(changing)" where your internet address was.
 - No answer from a host over the internet: "is their port 52525 open?" on
   the Online page, a reminder to check the host's port forwarding.
 

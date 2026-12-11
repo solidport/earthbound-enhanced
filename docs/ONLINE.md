@@ -236,4 +236,4 @@ split into two parts:
   stays the same for days; when the list sees a host's address change
   twice in one hosting, it isn't the home's own address, and port
   forwarding can't let players in. The host is told in the chat window,
-  and the Online page marks the address "(changing)".
+  and the Online page shows "(changing)" in place of the address.

@@ -318,8 +318,9 @@ static void menu_lines(void)
             uint32_t me = local_ip();
             if (me) eb_udp_format_ip(me, ip);
             /* the address on your network, and the one the internet sees */
-            snprintf(status, sizeof status, "%s: %s%s%s%s", np_game_name(np), ip[0] ? ip : "?", public_ip[0] ? " / " : "", public_ip,
-                     addr_changes >= 2 ? " (changing)" : "");
+            /* (an internet address that keeps changing: none to give out) */
+            snprintf(status, sizeof status, "%s: %s%s%s", np_game_name(np), ip[0] ? ip : "?", public_ip[0] ? " / " : "",
+                     addr_changes >= 2 ? "(changing)" : public_ip);
         } else if (np_game_name(np)[0]) snprintf(status, sizeof status, "%s: %s", np_game_name(np), np_status(np));
         else snprintf(status, sizeof status, "%s", np_status(np));   /* (the name comes when the host answers) */
         np_player_t pl[NP_MAX_PLAYERS];

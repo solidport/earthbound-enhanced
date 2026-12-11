@@ -191,7 +191,7 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       join as with the list.
 - [ ] Host over a connection whose internet address changes from minute to
       minute: after a couple of minutes the chat window says the address
-      keeps changing, and the Online page shows "(changing)" after it. On a
+      keeps changing, and the Online page shows "(changing)" in its place. On a
       normal home connection, nothing of the sort.
 - [ ] PC: host, and the game is listed on the internet ("online: listed on
       the internet" in the log); Join a game on PC shows internet games.
