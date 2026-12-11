@@ -14,10 +14,11 @@ section here.
   the last palette there is.
 - **Online, moving the cursor in the game's menu no longer walks your
   character.** The world still goes on around you while the menu is open.
-- **Online, scenes that begin while you talk no longer get stuck** (like the
-  blue cultists gathering around Ness in Happy Happy Village). The world
-  goes on only under your own menu; once anyone speaks, the game decides
-  who moves, as in the original.
+- **Online, conversations no longer get stuck partway** (like talking to a
+  blue cultist in Happy Happy Village, which stopped at "...go meet the
+  great Mr. Carpainter as soon as possible." and the buttons did nothing).
+  The world goes on only under your own menu; once anyone speaks, the game
+  decides who moves, as in the original.
 
 ### Changed
 - README: how to host a game for friends over the internet, with the port

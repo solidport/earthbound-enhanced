@@ -175,6 +175,19 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       store's walls), camera turned all the way round: he is never hidden
       by the building's wall (0.9.6).
 
+## 0.9.8 checklist
+- [ ] The log at the start says "build: fades: palette fades stay within the
+      palettes".
+- [ ] A new game: Mum's "It's late, scoot off to bed now", Yes: the picture
+      goes slowly to black (the house last), then "Later that night...";
+      no junk tiles at any point.
+- [ ] Online (host a game): open the game's menu (A) and move the cursor
+      with the D-pad: only the cursor moves, your character stays put.
+- [ ] Online, Happy Happy Village, the hall full of blue cultists: talk to
+      one ("Oh, you'd like to be one of us?"): the talk goes on past "...go
+      meet the great Mr. Carpainter as soon as possible." and you can walk
+      again.
+
 ## 0.9.7 checklist
 - [ ] A shop's Sell (Twoson department store): R turns the list to page 2
       ("Goods page 2"), L back; sell a good from page 2: the right good and
