@@ -181,6 +181,7 @@ int eb_settings_load(const char *path)
                 *(int *)((char *)&g_settings + keys[i].off) = v;
     }
     fclose(f);
+    g_settings.save_on_exit = 0;                   /* (off for now: see the Advanced page) */
     return 1;
 }
 
@@ -685,7 +686,7 @@ static void build_pages(void)
         { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what, the left stick, and rumble." },
         { K_PAGE, "Game Session", 0, 0, 0, P_GAMEINFO, "The save you are playing: slot, play time, game mode, randomizer, online game." },
         { K_PAGE, updates_label, 0, 0, 0, P_UPDATES, "Check for and install new versions." },
-        { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Text speed, the FPS counter, saving when closing, logs, and About." },
+        { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Text speed, the FPS counter, log files, and About." },
         { K_ACTION, restart_label, 0, 0, 0, A_RESTART, "Back to the title screen. With an update installed, the app restarts to use it." },
         { K_ACTION, exit_label, 0, 0, 0, A_EXIT, "Close EarthBound Enhanced and go back to the Wii U Menu." },
     }, 11 };
@@ -833,8 +834,8 @@ static void build_pages(void)
     p = &pages[P_ADVANCED];
     *p = (page_t){ "Advanced", {
         { K_PAGE, "Interface", 0, 0, 0, P_INTERFACE, "How fast text and battle messages go, and the FPS counter." },
-        { K_CHOICE, "Save when closing", &s->save_on_exit, 2, onoff_names, 0,
-          "Exit, Restart or closing the app saves where you stand, while walking around." },
+        /* (Save when closing: off and out of the menu until a save made that
+         * way stops bringing back party members who had left) */
 #if EB_MENU_WIIU
         { K_CHOICE, "Save logs to SD card", &s->save_logs, 2, onoff_names, 0, "Keeps a record of what happened in the logs folder (under 4 MB), for bug reports." },
 #else
@@ -847,9 +848,9 @@ static void build_pages(void)
         { K_PAGE, "About", 0, 0, 0, P_ABOUT, "The version, and how to open this menu." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
 #if EB_MENU_WIIU
-    }, 7 };
+    }, 6 };
 #else
-    }, 5 };
+    }, 4 };
 #endif
 
     p = &pages[P_GAMEINFO];

@@ -172,6 +172,7 @@ static void refresh_game_info(void);
 static int can_save_here(void);
 static int save_here(void);
 static void save_on_leave(const char *why);
+#define EB_SAVE_ON_CLOSE_OFF 1           /* "Save when closing" is off until its party bug is fixed */
 static void text_options(int in_game);
 static void rumble_frame(void);
 static void rumble_now(void);
@@ -1888,7 +1889,9 @@ static int save_here(void)
 static void save_on_leave(const char *why)
 {
     static unsigned done_at = ~0u;
-    if (!g_settings.save_on_exit || done_at == g_hw.frame) return;
+    /* off for now, whatever the settings say: a save made this way could
+     * bring back a party member who had left (Buzz Buzz) when loaded */
+    if (EB_SAVE_ON_CLOSE_OFF || !g_settings.save_on_exit || done_at == g_hw.frame) return;
     done_at = g_hw.frame;
     if (save_here()) eb_log("save: saved on %s", why);
     else if (current_slot() >= 1 && current_slot() <= 3) eb_log("save: not saved on %s (not walking around freely)", why);
