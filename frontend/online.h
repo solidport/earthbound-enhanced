@@ -26,6 +26,7 @@ int  online_key(int eb_key);                 /* EB_KEY_*: 1 if the chat box took
 int  online_can_chat(void);                  /* in a game: Enter (or T) on a keyboard opens the box */
 void online_open_chat(void);
 int  online_glass_tap(int x, int y);         /* a tap or click on the chat window: the box opens (1) */
+int  online_player_tap(int x, int y, int width);   /* a tap or click on another player: Online opens on them (1) */
 void online_battle_done(int won);            /* a battle a script started is over (a boss: news) */
 /* name tags, the chat log, the chat box, over the picture shown */
 int  online_has_overlay(void);

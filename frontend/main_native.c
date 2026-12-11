@@ -1649,7 +1649,7 @@ static void touched(float fx, float fy)
     int px = (tx - gp_dst.x) * gp_pic_w / gp_dst.w, py = ty * 224 / 480;
     if (eb_menu_active()) eb_menu_touch(px - (gp_pic_w == EB_WIDE_W ? EB_WIDE_MARGIN : 0), py);
     else if (online_chat_open()) online_touch(px, py, gp_pic_w);
-    else online_glass_tap(px, py);                       /* the chat window: the box opens */
+    else if (!online_glass_tap(px, py)) online_player_tap(px, py, gp_pic_w);   /* the chat window: the box opens; a player: Online, on them */
 }
 #endif
 
@@ -1680,7 +1680,7 @@ static void pointer_button(int right)
     if (eb_menu_active()) { if (right) eb_menu_back_press(); else eb_menu_touch(ptr_x, ptr_y); return; }
     if (right) return;
     if (online_chat_open()) online_touch(ptr_x + m, ptr_y, tv_pic_w);
-    else online_glass_tap(ptr_x + m, ptr_y);
+    else if (!online_glass_tap(ptr_x + m, ptr_y)) online_player_tap(ptr_x + m, ptr_y, tv_pic_w);
 }
 static void pointer_wheel(int dy)
 {
@@ -2270,7 +2270,7 @@ void hw_frame_hook(void)
         int oc = online_combo();
         if (oc && !ocombo_prev && !live_menu && !want_menu && in_game) { want_menu = 1; menu_at_online = 1; menu_online_why = "left stick button"; }
         ocombo_prev = oc;
-        if (online_take_menu_request() && !live_menu && !want_menu && in_game) { want_menu = 1; menu_at_online = 1; menu_online_why = "joining by address"; }
+        if (online_take_menu_request() && !live_menu && !want_menu && in_game) { want_menu = 1; menu_at_online = 1; menu_online_why = "online (joining by address, or a player picked)"; }
     }
     if (live_menu) {
         /* online, the menu sits over the running game: the world (and

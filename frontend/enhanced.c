@@ -605,6 +605,15 @@ static void lan_scan(int on)
     if (on_hooks && on_hooks->scan) on_hooks->scan(on);
 }
 void eb_menu_set_online(const eb_online_hooks *h) { on_hooks = h; }
+/* the Online page open: the cursor on a player's line (0..3); 1 if done */
+int eb_menu_online_pick_player(int line)
+{
+    if (!active || page != P_ONLINE) return 0;
+    filter_online();
+    for (int i = 0; i < pages[P_ONLINE].n; i++)
+        if (pages[P_ONLINE].items[i].kind == K_ACTION && pages[P_ONLINE].items[i].target == A_ON_PLAYER0 + line) { cursor[P_ONLINE] = i; return 1; }
+    return 0;
+}
 void eb_menu_online_info(int state, const char *status, const char *const *players, int nplayers,
                          const char *const *games, int ngames)
 {

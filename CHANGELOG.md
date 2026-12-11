@@ -4,6 +4,16 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.15] - unreleased
+### Added
+- **Online: pick a player on the map.** Click (or tap on the GamePad)
+  another player and the Online page opens with them picked: A to say
+  something to them alone, or on to Trade.
+
+### Fixed
+- Save when closing (still off for now) can't store the title screen's
+  demo party in your slot any more.
+
 ## [0.9.14] - 2026-12-12
 ### Added
 - **Online: the relay** 🛰️. Hosting opens a room on the EarthBound

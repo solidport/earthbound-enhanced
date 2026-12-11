@@ -95,6 +95,7 @@ int  eb_menu_check_help(void (*report)(const char *page, const char *label, cons
 int  eb_menu_check_notes(int *versions, int *lines, int top, uint16_t *shot, void (*report)(const char *line));   /* tests: release notes lines that do not fit */
 void eb_menu_open(void);
 void eb_menu_open_online(void);         /* the menu at Online (preview): the left stick button, in a game */
+int  eb_menu_online_pick_player(int line);   /* the Online page open: the cursor on player line 0..3 (1 done) */
 void eb_menu_set_info(const char *line);   /* shown on the About page */
 int  eb_menu_active(void);
 void eb_menu_close(void);          /* shut it from outside (the game's setup questions stay) */

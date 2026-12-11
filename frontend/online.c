@@ -58,6 +58,7 @@ static char addr_note[64];                                 /* Join by address: w
 static int want_menu;                                      /* show the Online page (a join by address under way) */
 static int whisper_to = -1;                                /* the chat box is for one player (their id) */
 static int line_player[4];                                 /* the Online page's player lines: ids, -1 none */
+static int pending_player = -1;                            /* a player clicked on the map: the Online page opens on them */
 static int was_state = NP_OFFLINE, in_game_now, scanning, ignore_text;
 static int my_prio = 2;                                    /* the sprite priority the game gave our leader */
 static uint32_t frames;
@@ -518,6 +519,11 @@ static void menu_lines(void)
     }
     if (state != EB_ONLINE_IN_GAME) eb_menu_set_online_session("", "", "");
     eb_menu_online_info(state, status, pp, nplayers, gp, ngames);
+    if (pending_player >= 0) {                                  /* picked on the map: the cursor on them */
+        int line = -1;
+        for (int n = 0; n < nplayers && n < 4; n++) if (line_player[n] == pending_player) line = n;
+        if (line < 0 || eb_menu_online_pick_player(line)) pending_player = -1;
+    }
 }
 
 /* hosting: first the game's name, in the chat box (Name's game to start) */
@@ -1762,6 +1768,27 @@ int online_glass_tap(int x, int y)
     if (eb_chat_active() || eb_menu_active() || !online_can_chat() || naming || !log_n || !glass_shown()) return 0;
     if (!eb_chat_glass_hit(x, y)) return 0;
     online_open_chat();
+    return 1;
+}
+/* a tap or a click on another player on the map (x, y in a picture this
+ * wide): the Online page opens with them picked, to say something to them
+ * alone (or trade, from there) */
+int online_player_tap(int x, int y, int width)
+{
+    if (eb_chat_active() || eb_menu_active() || !online_can_chat()) return 0;
+    int best = -1, bd = 0;
+    for (int i = 0; i < g_nremote; i++) {
+        if (!g_remote_tag[i].drawn || !rp[i].used || rp[i].id >= 0xF0) continue;   /* (not a boss waiting for a rematch) */
+        int cx = g_remote_tag[i].x - (width == 256 ? g_wide_margin : 0) + (width > 256 && !g_wide_margin ? (width - 256) / 2 : 0);
+        int ty = g_remote_tag[i].y;                            /* the name tag's bottom; the character just under it */
+        int dx = x - cx, dy = y - (ty + 8);
+        if (dx < -14 || dx > 14 || y < ty - 13 || y > ty + 28) continue;
+        if (best < 0 || dx * dx + dy * dy < bd) { best = i; bd = dx * dx + dy * dy; }
+    }
+    if (best < 0) return 0;
+    pending_player = rp[best].id;
+    want_menu = 1;
+    eb_log("online: %s picked on the map", rp[best].name);
     return 1;
 }
 int online_has_overlay(void)
