@@ -135,6 +135,32 @@ int main(void)
     CHECK(ei_move_name(r, 10, en, sizeof en) && !strcmp(en, "PSI Fire"));
     CHECK(ei_move_name(r, 14, en, sizeof en) && !strcmp(en, "PSI Freeze"));
     CHECK(!ei_move_name(r, 4, en, sizeof en) && !ei_move_name(r, 0, en, sizeof en));
+    {   /* bosses, and PSI Teleport's places: every line fits a chat line */
+        char t[160];
+        int bosses = 0;
+        for (int id = 1; id < EI_ENEMY_COUNT; id++) {
+            if (!ei_enemy_boss(r, id)) continue;
+            bosses++;
+            ei_enemy_name(r, id, en, sizeof en);
+            for (unsigned p = 0; p < 4; p++) {
+                CHECK(ei_boss_line(t, sizeof t, "Nesss", en, p) && strlen(t) <= 80 && strstr(t, "Nesss"));
+                if (strlen(t) > 80) printf("too long: %s\n", t);
+            }
+        }
+        printf("%d bosses\n", bosses);
+        CHECK(bosses > 20 && ei_enemy_boss(r, 1) == 0);
+        CHECK(ei_teleport_place(r, 1, en, sizeof en) && !strcmp(en, "Onett"));
+        CHECK(ei_teleport_place(r, 10, en, sizeof en) && !strcmp(en, "Deep Darkness"));
+        CHECK(!ei_teleport_place(r, 0, en, sizeof en) && !ei_teleport_place(r, 13, en, sizeof en) && !ei_teleport_place(r, 99, en, sizeof en));
+        for (int d = 1; d < 16; d++)
+            for (unsigned p = 0; p < 3; p++) {
+                ei_teleport_place(r, d, en, sizeof en);
+                CHECK(ei_teleport_line(t, sizeof t, "Nesss", en, 1, p) && strlen(t) <= 80 && strstr(t, "Nesss"));
+                CHECK(ei_teleport_line(t, sizeof t, "Nesss", en, 0, p) && strlen(t) <= 80 && strstr(t, "Nesss"));
+            }
+        ei_teleport_line(t, sizeof t, "Ness", "Onett", 1, 0);
+        CHECK(!strcmp(t, "Whoosh! Ness teleported to Onett!"));
+    }
     {
         int longest = 0;
         for (int id = 1; id < EI_ENEMY_COUNT; id++)

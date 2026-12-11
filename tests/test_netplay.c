@@ -283,6 +283,28 @@ static void test_private(void)
 }
 
 /* a full game: the host and 15 others see each other; a 17th is refused */
+/* a newcomer's device in the "joined" line, the same line for everyone */
+static void test_platform(void)
+{
+    np_t *host = np_create("0.9.0"), *ann = np_create("0.9.0"), *bob = np_create("0.9.0");
+    np_t *all[] = { host, ann, bob };
+    char log[4096];
+    np_set_platform(host, "Wii U");
+    np_set_platform(ann, "Wii U");
+    np_set_platform(bob, "Windows");
+    CHECK(np_host(host, port, "Host", "Onett run", 4) == 0, "host: %s", np_status(host));
+    CHECK(np_join(ann, LOCAL, port, "Ann") == 0, "join");
+    run(all, 3, 300);
+    CHECK(np_join(bob, LOCAL, port, "Bob") == 0, "join");
+    run(all, 3, 300);
+    CHECK(np_state(bob) == NP_CONNECTED, "bob connected");
+    drain(host, log, sizeof log);
+    CHECK(strstr(log, "Ann hopped in from Wii U!") && strstr(log, "Bob arrived from Windows."), "host's log: %s", log);
+    drain(ann, log, sizeof log);
+    CHECK(strstr(log, "Bob arrived from Windows. Say hi, everybody!"), "ann's log: %s", log);
+    for (int i = 0; i < 3; i++) np_destroy(all[i]);
+}
+
 static void test_sixteen(void)
 {
     np_t *all[17];
@@ -322,6 +344,7 @@ int main(void)
     test_junk();
     test_sixteen();
     test_private();
+    test_platform();
     if (fails) { printf("%d failed\n", fails); return 1; }
     printf("netplay: all passed\n");
     return 0;

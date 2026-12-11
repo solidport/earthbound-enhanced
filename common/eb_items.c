@@ -200,6 +200,58 @@ int ei_beaten_line(char *out, int cap, const char *hero, const char *enemy, unsi
     return 1;
 }
 
+int ei_enemy_boss(const uint8_t *rom, int id)
+{
+    if (id <= 0 || id >= EI_ENEMY_COUNT) return 0;
+    return rom[ENEMY_TABLE + (size_t)id * ENEMY_SIZE + 86] != 0;    /* enemy_data::boss */
+}
+
+int ei_boss_line(char *out, int cap, const char *hero, const char *boss, unsigned pick)
+{
+    static const char *const lines[] = {
+        "SMAAAASH!! %s's party beat %s!",
+        "%s took down %s! The crowd goes wild!",
+        "Boss down! %s beat %s. Fuzzy pickles!",
+        "%s defeated %s! Mr. Saturn says: Boing!",
+    };
+    if (boss && boss[0]) {
+        snprintf(out, (size_t)cap, lines[pick % 4], hero, boss);
+        if ((int)strlen(out) <= 80) return 1;
+    }
+    snprintf(out, (size_t)cap, "Boss down! %s's party won a big battle!", hero);
+    return 1;
+}
+
+#define TELE_TABLE 0x157880     /* D57880: PSI teleport places of 31 bytes (name[25], event flag, x, y) */
+#define TELE_COUNT 16
+int ei_teleport_place(const uint8_t *rom, int dest, char *out, int cap)
+{
+    if (cap < 1) return 0;
+    out[0] = 0;
+    if (dest <= 0 || dest >= TELE_COUNT) return 0;
+    return rom_text(rom + TELE_TABLE + (size_t)dest * 31, 25, out, cap) > 0;
+}
+
+int ei_teleport_line(char *out, int cap, const char *hero, const char *place, int ok, unsigned pick)
+{
+    static const char *const there[] = {
+        "Whoosh! %s teleported to %s!",
+        "%s zipped off to %s with PSI Teleport!",
+        "Teleport, ho! %s is in %s now.",
+    };
+    static const char *const crashed[] = {
+        "%s tried to teleport and crashed! Smoke everywhere!",
+        "Oops! %s's teleport went up in smoke. Try a longer run-up!",
+    };
+    if (!ok) { snprintf(out, (size_t)cap, crashed[pick % 2], hero); return 1; }
+    if (place && place[0]) {
+        snprintf(out, (size_t)cap, there[pick % 3], hero, place);
+        if ((int)strlen(out) <= 80) return 1;
+    }
+    snprintf(out, (size_t)cap, "Whoosh! %s teleported away!", hero);
+    return 1;
+}
+
 void ei_members(const uint8_t *w, uint8_t in[EI_MEMBERS])
 {
     for (int m = 0; m < EI_MEMBERS; m++) in[m] = 0;

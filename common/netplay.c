@@ -71,6 +71,7 @@ typedef struct {
 typedef struct {
     int      used;
     char     name[NP_NAME_MAX + 1];
+    char     platform[NP_PLATFORM_MAX + 1];   /* what they play on ("Wii U", "Windows"...; "" not said) */
     int      has_pres;
     np_presence_t pres;
     uint16_t pres_seq;
@@ -87,6 +88,7 @@ struct np {
     uint8_t  my_id;
     uint32_t session, token;
     char     my_name[NP_NAME_MAX + 1], game_name[NP_NAME_MAX + 1];
+    char     platform[NP_PLATFORM_MAX + 1];   /* this device (np_set_platform) */
     int      max_players;
     conn_t   conn[NP_MAX_PLAYERS];        /* host: by player id; joiner: [0] = host */
     player_t pl[NP_MAX_PLAYERS];
@@ -227,8 +229,23 @@ static void queue_all(np_t *np, int except, uint8_t kind, const uint8_t *data, i
 static int joined_msg(np_t *np, int id, int is_new, uint8_t *buf)
 {
     wb_t w = { buf, 0, 64, 0 };
-    w8(&w, id); w8(&w, is_new); wstr(&w, np->pl[id].name, NP_NAME_MAX);
+    w8(&w, id); w8(&w, is_new); wstr(&w, np->pl[id].name, NP_NAME_MAX); wstr(&w, np->pl[id].platform, NP_PLATFORM_MAX);
     return w.n;
+}
+
+/* someone new in the game: with what they play on, in the game's spirit
+ * (the same line for everyone: picked by their id) */
+static void joined_line(np_t *np, int id)
+{
+    static const char *const lines[] = {
+        "%s joined from %s! Welcome to Eagleland!",
+        "%s hopped in from %s! The more, the merrier!",
+        "%s arrived from %s. Say hi, everybody!",
+        "A wild %s appeared from %s! (A friendly one.)",
+    };
+    const player_t *pl = &np->pl[id];
+    if (pl->platform[0]) log_line(np, 0xFF, lines[id % 4], pl->name, pl->platform);
+    else log_line(np, 0xFF, "%s joined the game.%s", pl->name, "");
 }
 
 static void drop_conn(np_t *np, int id, int why)
@@ -379,16 +396,19 @@ static void on_msg(np_t *np, conn_t *c, uint8_t kind, const uint8_t *d, int len)
     case M_JOINED: {
         if (np->is_host) return;
         unsigned id = r8(&r), is_new = r8(&r);
-        char name[NP_NAME_MAX + 1], nm[NP_NAME_MAX + 1];
+        char name[NP_NAME_MAX + 1], nm[NP_NAME_MAX + 1], plat[NP_PLATFORM_MAX + 1] = "";
         rstr(&r, name, NP_NAME_MAX);
         if (r.bad || id >= NP_MAX_PLAYERS) return;
+        rstr(&r, plat, NP_PLATFORM_MAX);
+        if (r.bad) plat[0] = 0;                              /* (not said) */
         clean(nm, name, NP_NAME_MAX);
         player_t *pl = &np->pl[id];
         memset(pl, 0, sizeof *pl);
         pl->used = 1;
         snprintf(pl->name, sizeof pl->name, "%s", nm[0] ? nm : "Player");
+        clean(pl->platform, plat, NP_PLATFORM_MAX);
         if (id == np->my_id) snprintf(np->my_name, sizeof np->my_name, "%s", pl->name);
-        else if (is_new) log_line(np, 0xFF, "%s joined the game.%s", pl->name, "");
+        else if (is_new) joined_line(np, (int)id);
         break;
     }
     case M_LEFT: {
@@ -442,9 +462,12 @@ static void host_on_connect(np_t *np, uint32_t ip, uint16_t port, rb_t *r)
 {
     uint32_t token = r32(r);
     char ver[NP_VERSION_MAX + 1], raw[NP_NAME_MAX + 1], name[NP_NAME_MAX + 1];
+    char plat[NP_PLATFORM_MAX + 1] = "";
     rstr(r, ver, NP_VERSION_MAX);
     rstr(r, raw, NP_NAME_MAX);
     if (r->bad) return;
+    rstr(r, plat, NP_PLATFORM_MAX);
+    if (r->bad) plat[0] = 0;                                 /* (not said) */
     uint8_t buf[MTU];
     wb_t w;
     int id = -1;
@@ -477,13 +500,14 @@ static void host_on_connect(np_t *np, uint32_t ip, uint16_t port, rb_t *r)
         memset(pl, 0, sizeof *pl);
         pl->used = 1;
         snprintf(pl->name, sizeof pl->name, "%s", name[0] ? name : "Player");
+        clean(pl->platform, plat, NP_PLATFORM_MAX);
         /* the newcomer learns who is here (itself included); the others
          * learn about the newcomer */
         uint8_t m[64];
         for (int i = 0; i < NP_MAX_PLAYERS; i++)
             if (np->pl[i].used) queue(&np->conn[id], M_JOINED, m, joined_msg(np, i, 0, m));
         queue_all(np, id, M_JOINED, m, joined_msg(np, id, 1, m));
-        log_line(np, 0xFF, "%s joined the game.%s", pl->name, "");
+        joined_line(np, id);
     }
     head(&w, buf, P_ACCEPT);
     w32(&w, token); w32(&w, np->session); w8(&w, id); wstr(&w, np->game_name, NP_NAME_MAX);
@@ -660,6 +684,7 @@ static void send_connect(np_t *np)
     wb_t w;
     head(&w, buf, P_CONNECT);
     w32(&w, np->token); wstr(&w, np->version, NP_VERSION_MAX); wstr(&w, np->my_name, NP_NAME_MAX);
+    wstr(&w, np->platform, NP_PLATFORM_MAX);
     send_to(np, np->sock, np->join_ip, np->join_port, &w);
     np->last_connect_try = np->now;
 }
@@ -702,6 +727,11 @@ np_t *np_create(const char *version)
     np->rng = (uint32_t)(uintptr_t)np ^ 0xA5A5F00Du;
     set_status(np, NP_OFFLINE, "Not in a game.");
     return np;
+}
+
+void np_set_platform(np_t *np, const char *platform)
+{
+    clean(np->platform, platform ? platform : "", NP_PLATFORM_MAX);
 }
 
 void np_destroy(np_t *np)
@@ -747,6 +777,7 @@ int np_host(np_t *np, uint16_t port, const char *player_name, const char *game_n
     }
     np->pl[0].used = 1;
     snprintf(np->pl[0].name, sizeof np->pl[0].name, "%s", np->my_name);
+    snprintf(np->pl[0].platform, sizeof np->pl[0].platform, "%s", np->platform);
     set_status(np, NP_HOSTING, "Waiting for players.");
     return 0;
 }

@@ -2,6 +2,7 @@
 #include "rematch.h"
 #include "../common/rematch.h"
 #include "inventory.h"
+#include "online.h"
 #include "platform.h"
 #include "snes_hw.h"
 #include "cpu65.h"
@@ -218,6 +219,7 @@ static uint32_t game_hook(int what, uint32_t a)
         return 0;
     case 2:                                                /* over: a = 0 won */
         put_back();
+        online_battle_done(a == 0);                        /* (a boss beaten: news) */
         if (asked >= 0 && fighting) {
             if (a == 0) {
                 last[asked] = (long long)time(NULL);

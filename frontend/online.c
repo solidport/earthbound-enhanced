@@ -1109,12 +1109,18 @@ static uint8_t ev_down[5], ev_level[5], ev_in[5], ev_over, ev_mem[EI_MEMBERS];
 #define BT_TARGET    0xA972                        /* CURRENT_TARGET */
 static uint16_t hit_enemy[5], hit_move[5], last_ko_enemy;
 static int was_battle;
+static uint16_t boss_seen, boss_beaten;            /* a boss in this battle; one beaten (its news to come) */
 static int battler_at(uint16_t a) { return a >= BATTLERS && a < BATTLERS + BATTLER_MAX * BATTLER_SIZE && (a - BATTLERS) % BATTLER_SIZE == 0; }
 static void watch_battle(void)
 {
-    if (g_wide_battle && !was_battle) { memset(hit_enemy, 0, sizeof hit_enemy); memset(hit_move, 0, sizeof hit_move); last_ko_enemy = 0; }
+    if (g_wide_battle && !was_battle) { memset(hit_enemy, 0, sizeof hit_enemy); memset(hit_move, 0, sizeof hit_move); last_ko_enemy = 0; boss_seen = 0; }
     was_battle = g_wide_battle;
     if (!g_wide_battle) return;
+    for (int i = 0; i < BATTLER_MAX && !boss_seen; i++) {     /* a boss among the enemies (enemy_data::boss) */
+        const uint8_t *B = g_wram + BATTLERS + i * BATTLER_SIZE;
+        int id = B[0] | B[1] << 8;
+        if (B[12] && B[14] == 1 && ei_enemy_boss(g_rom, id)) boss_seen = (uint16_t)id;   /* (conscious, an enemy) */
+    }
     uint16_t a = wram16(BT_ATTACKER), t = wram16(BT_TARGET);
     if (!battler_at(a) || !battler_at(t)) return;
     const uint8_t *A = g_wram + a, *T = g_wram + t;
@@ -1128,6 +1134,8 @@ static void watch_battle(void)
 #define CH_LEVEL     5
 #define CH_STATUS    14                            /* afflictions[0]: 1 knocked out */
 #define SAY_ALL(...) do { char t_[NP_CHAT_MAX + 1]; snprintf(t_, sizeof t_, __VA_ARGS__); np_note(np, t_); } while (0)
+static void teleport_news(int quiet);
+static void trade_range_news(int quiet);
 static void events_tick(void)
 {
     int st = np_state(np);
@@ -1151,6 +1159,9 @@ static void events_tick(void)
         memcpy(ev_in, in, sizeof in); memcpy(ev_down, down, sizeof down); memcpy(ev_level, level, sizeof level);
         memcpy(ev_mem, mem, sizeof mem);
         ev_over = (uint8_t)over;
+        teleport_news(1);
+        trade_range_news(1);
+        boss_beaten = 0;
         return;
     }
     char hero[16], who[16];
@@ -1196,15 +1207,86 @@ static void events_tick(void)
             }
         }
     }
+    if (boss_beaten) {                                  /* a boss down */
+        char boss[40] = "", t[NP_CHAT_MAX + 32];
+        ei_enemy_name(g_rom, boss_beaten, boss, sizeof boss);
+        ei_boss_line(t, sizeof t, hero, boss, frames / 7);
+        np_note(np, t);
+        boss_beaten = 0;
+    }
+    teleport_news(0);
+    trade_range_news(0);
     memcpy(ev_in, in, sizeof in); memcpy(ev_down, down, sizeof down); memcpy(ev_level, level, sizeof level);
     memcpy(ev_mem, mem, sizeof mem);
     ev_over = (uint8_t)over;
+}
+
+/* a battle a script started is over (won: the party won it). A boss among
+ * its enemies makes the news: bosses come by script, so a wandering enemy
+ * the game marks the same way doesn't. */
+void online_battle_done(int won)
+{
+    if (won && boss_seen) boss_beaten = boss_seen;
+    boss_seen = 0;
+}
+
+/* PSI Teleport (the party's own, not the story's): where to, or a crash */
+#define WR_TELE_DEST  0x9F3F                       /* PSI_TELEPORT_DESTINATION */
+#define WR_TELE_STYLE 0x9F41                       /* PSI_TELEPORT_STYLE: 1 alpha, 2 beta, 3 instant (story), 4, 5 the lesson */
+#define WR_TELE_STATE 0x9F43                       /* PSI_TELEPORT_STATE: 0 on the way, 1 there, 2 crashed */
+static void teleport_news(int quiet)
+{
+    static uint16_t was = 0xFFFF;
+    uint16_t st = wram16(WR_TELE_STATE), style = wram16(WR_TELE_STYLE);
+    if (!quiet && was == 0 && (st == 1 || st == 2) && (style == 1 || style == 2 || style == 4 || style == 5)) {
+        char hero[16], place[32] = "", t[NP_CHAT_MAX + 32];
+        hero_name(hero, sizeof hero);
+        if (st == 1) ei_teleport_place(g_rom, wram16(WR_TELE_DEST), place, sizeof place);
+        ei_teleport_line(t, sizeof t, hero, place, st == 1, frames / 7);
+        np_note(np, t);
+    }
+    was = st;
+}
+
+/* someone came close enough to trade: said to you alone (once in a while
+ * for each of them) */
+static void trade_range_news(int quiet)
+{
+    static uint8_t was[NP_MAX_PLAYERS];
+    static uint32_t said[NP_MAX_PLAYERS];
+    if (frames % 15) return;
+    np_player_t pl[NP_MAX_PLAYERS];
+    int n = np_players(np, pl, NP_MAX_PLAYERS);
+    uint8_t now[NP_MAX_PLAYERS] = { 0 };
+    for (int i = 0; i < n; i++) {
+        int id = pl[i].id;
+        if (pl[i].is_you || id >= NP_MAX_PLAYERS) continue;
+        now[id] = (uint8_t)near_player(id);
+        if (quiet || !now[id] || was[id] || tr.on) continue;
+        if (said[id] && frames - said[id] < 2 * 60 * 60) continue;
+        said[id] = frames;
+        char t[NP_CHAT_MAX + 32];
+        snprintf(t, sizeof t, "Psst! %s is close by. You can trade now: Online > Trade.", pl[i].name);
+        log_kind_add(t, NP_LINE_WHISPER);
+    }
+    memcpy(was, now, sizeof was);
 }
 
 /* ---- API ---------------------------------------------------------------- */
 void online_init(const char *version)
 {
     if (!np) np = np_create(version);
+#if defined(__WIIU__)
+    np_set_platform(np, "Wii U");
+#elif defined(_WIN32)
+    np_set_platform(np, "Windows");
+#elif defined(__ANDROID__)
+    np_set_platform(np, "Android");
+#elif defined(__APPLE__)
+    np_set_platform(np, "a Mac");
+#else
+    np_set_platform(np, "Linux");
+#endif
     eb_menu_set_online(&hooks);
     if (!eb_udp_available()) eb_log("online: not available (%s)", eb_udp_error());
 }

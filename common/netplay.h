@@ -20,6 +20,7 @@
 #define NP_NAME_MAX    16      /* player and game names, without the NUL */
 #define NP_CHAT_MAX    80      /* one chat line */
 #define NP_VERSION_MAX 15
+#define NP_PLATFORM_MAX 11    /* "Wii U", "Windows", "Linux"... */
 
 enum { NP_OFFLINE, NP_HOSTING, NP_CONNECTING, NP_CONNECTED, NP_FAILED };
 
@@ -71,6 +72,8 @@ typedef struct np np_t;
 
 np_t *np_create(const char *version);       /* this game's version string */
 void  np_destroy(np_t *np);                 /* leaves any game first */
+/* what this device is, for the others' "joined from..." line ("" not said) */
+void  np_set_platform(np_t *np, const char *platform);
 
 /* Host a game on port (0 = NP_PORT). Returns 0 or -1 (see np_status). */
 int   np_host(np_t *np, uint16_t port, const char *player_name, const char *game_name, int max_players);
