@@ -201,8 +201,8 @@ the host's internet address (the second one on their Online page, like
 - Check the rule says **UDP** (not only TCP) and port **52525** both ways,
   and points at the address the Online page shows.
 - "No answer: is their port 52525 open?" when joining: the host's
-  router isn't letting the game in yet (see the steps above), or their
-  provider shares their address (above).
+  router isn't letting the game in yet (see the steps above). If it still
+  won't work, another friend can host instead.
 - Restarting the router after adding the rule helps on some models.
 
 ## What's inside 🎁

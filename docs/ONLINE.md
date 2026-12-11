@@ -94,7 +94,8 @@ split into two parts:
 - Internet, hosting: forward UDP 52525 on your router to the host (UPnP and
   hole punching are planned, so most hosts won't need to).
 - Internet, joining: nothing to open.
-- Some connections (many mobile networks) cannot host over the internet (they can join).
+- Some connections (many mobile networks) cannot host over the internet
+  (they can join).
 
 ## Professional finish
 - Version check on connect, with a clear "host is running vX" message.
@@ -110,7 +111,7 @@ split into two parts:
   excluded rather than risking a broken save.
 - **Cheating**: characters are saved locally, so they can be edited. Fine for
   friends; there is no anti-cheat.
-- **NAT**: some routers (many mobile networks) cannot accept incoming
+- **NAT**: some connections (many mobile networks) cannot accept incoming
   connections. Those players can join but not host over the internet.
 - **Online changes gameplay** (boss respawns, trading): it only applies
   while online, but EXP, money and items earned online stay with the
@@ -238,7 +239,5 @@ split into two parts:
   address is kept in settings.ini (`join_address`) and offered next time.
   The Online page opens to show how the join goes; "No answer: is their
   port 52525 open?" when the host can't be reached over the internet.
-- (0.9.9 also warned a host whose internet address changed between
-  heartbeats; 0.9.10 took that out: the address the list sees on the way
-  out isn't always the one players reach the host on, with dynamic DNS or
-  a forwarded port, so the warning could be wrong.)
+- (0.9.9 also warned a host whose internet address changed; 0.9.10 took
+  that out, as it could be wrong.)
