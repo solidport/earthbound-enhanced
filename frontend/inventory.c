@@ -331,7 +331,10 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
     if (pages.shown && in_game && (battle || goods_shut())) {   /* (not in game: the pages are read again on loading) */
         if (++quiet >= 4) { flip(); quiet = 0; stale = 0; }
     } else quiet = 0;
-    if (!win_open(WIN_GOODS)) stale = 0;
+    if (!win_open(WIN_GOODS)) {
+        stale = 0;
+        if (note_frames > 0 && !strncmp(note, "Goods page", 10)) note_frames = 0;   /* (Goods shut: which page no longer matters) */
+    }
     if (!in_game || battle || cur_slot < 1) return pad;
     if (stale && in_goods() && goods_state() == 2) {                 /* (a good taken out of page 2: the list again) */
         stale = 0; redraw_to = 2; redraw = 1;
@@ -399,7 +402,8 @@ static void draw_empty(uint16_t *buf, int width)
     uint32_t st = WR_WINDOW_STATS + (uint32_t)ent * WIN_STATS_SIZE;
     int off = (width - 256) / 2;
     int x0 = w16(st + 6) * 8 + 8 + off, y0 = w16(st + 8) * 8 + 8;
-    int x1 = (w16(st + 6) + w16(st + 10)) * 8 - 8 + off, y1 = (w16(st + 8) + w16(st + 12)) * 8 - 8;
+    /* (the window's size leaves out its border: it is a tile more each side) */
+    int x1 = (w16(st + 6) + w16(st + 10) + 1) * 8 + off, y1 = (w16(st + 8) + w16(st + 12) + 1) * 8;
     if (x0 < 0) x0 = 0;
     if (x1 > width) x1 = width;
     if (y1 > 224) y1 = 224;
