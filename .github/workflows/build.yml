@@ -30,6 +30,14 @@ jobs:
         with:
           name: earthbound-diagnostics-wuhb
           path: build-wiiu/earthbound-diag.wuhb
+      - name: The app as released (for testing in the Cemu emulator before a release)
+        run: cmake --build build-wiiu --parallel --target earthbound-enhanced_wuhb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: earthbound-enhanced-wiiu-test
+          path: |
+            build-wiiu/earthbound-enhanced.wuhb
+            build-wiiu/modules/engine.elf
 
   tools:
     name: Patcher (Windows + Linux), PC game, tests

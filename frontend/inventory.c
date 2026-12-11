@@ -55,7 +55,7 @@ void inv_slot(int page, int slot, int in_use)
     char p[256];
     path(page, slot, p, sizeof p);
     FILE *f = fopen(p, "rb");
-    if (!f) return;
+    if (!f) { log_pages(); return; }                  /* (no page 2 kept with this save) */
     uint8_t buf[4 + EI_PAGES_FILE];
     size_t got = fread(buf, 1, sizeof buf, f);
     fclose(f);
@@ -199,6 +199,34 @@ static int goods_shut(void)
 
 static void say(const char *t) { snprintf(note, sizeof note, "%s", t); note_frames = 150; }
 
+/* whose goods the list shows: the goods window's title is their name */
+static int list_char(void)
+{
+    uint16_t e = w16(WR_OPEN_WINDOWS + WIN_GOODS * 2);
+    if (e >= 8) return 0;
+    const uint8_t *title = g_wram + WR_WINDOW_STATS + (uint32_t)e * WIN_STATS_SIZE + 60;
+    for (int ch = 1; ch <= 4; ch++) {
+        const uint8_t *name = g_wram + EI_PARTY_CHARS + (uint32_t)(ch - 1) * EI_CHAR_SIZE;
+        int k = 0;
+        while (k < 5 && name[k] && title[k] == name[k]) k++;
+        if (k > 0 && (k == 5 || !name[k]) && !title[k]) return ch;
+    }
+    return 0;
+}
+
+/* the page L/R would turn to holds nothing for ch (0: for anyone in the
+ * party). The game won't open Goods on someone with no goods, so it isn't
+ * turned to */
+static int other_empty(int ch)
+{
+    int chars[4], n = ch ? 1 : ei_party(g_wram, chars);
+    if (ch) chars[0] = ch;
+    for (int i = 0; i < n; i++)
+        for (int s2 = 0; s2 < EI_PAGE_SLOTS; s2++)
+            if (pages.other[chars[i] - 1][s2]) return 0;
+    return 1;
+}
+
 #ifdef EB_DEV_TESTS
 /* development builds: every good there is, counted (page 1, page 2,
  * Escargo Express, deliveries), so a test sees none made or lost */
@@ -280,7 +308,7 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
         if (st == redraw_to && f > 30) { redraw = 0; return 0; }                /* (B wasn't taken: nothing to do) */
         if (st != last) { last = st; settle = 0; return 0; }
         settle++;
-        if (st >= 0 && st < redraw_to && presses < 4) {
+        if (st >= 0 && st < redraw_to && presses < 3) {
             if (settle == 10 || settle == 11) { if (settle == 11) presses++; return P_A; }
             if (settle >= 40) settle = 0;                                        /* not listening yet: again */
         } else if (settle > 60) redraw = 0;                                      /* somewhere else: leave it */
@@ -300,11 +328,20 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
     }
     if (!in_goods()) return pad;
     if (pressed & (P_L | P_R)) {
-        flip();
+        int st = goods_state(), ch = st == 2 ? list_char() : 0;
         char t[48];
-        snprintf(t, sizeof t, pages.shown ? "Goods page 2" : "Goods page 1");
-        say(t);
-        redraw_to = goods_state(); if (redraw_to < 1) redraw_to = 2; redraw = 1;
+        if (other_empty(ch)) {
+            char name[8];
+            if (ch) { ei_char_name(g_wram, ch, name, sizeof name); snprintf(t, sizeof t, "%s's page %d is empty", name, pages.shown ? 1 : 2); }
+            else snprintf(t, sizeof t, "Page %d is empty", pages.shown ? 1 : 2);
+            say(t);
+            eb_log("goods: not turned: %s", t);
+        } else {
+            flip();
+            snprintf(t, sizeof t, pages.shown ? "Goods page 2" : "Goods page 1");
+            say(t);
+            redraw_to = st; if (redraw_to < 1) redraw_to = 2; redraw = 1;
+        }
     }
     return (uint16_t)(pad & ~(P_L | P_R));      /* (L would choose an item, as A does) */
 }

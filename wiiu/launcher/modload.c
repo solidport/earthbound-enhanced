@@ -66,7 +66,7 @@ void *eb_codegen_place(const void *src, uint32_t size)
     uint8_t *run = cg_alloc(size, 64);
     if (!run) return NULL;
     DCFlushRange((void *)src, size);
-    if (!OSCodegenCopy(run, (void *)src, size)) {
+    if (!OSCodegenCopy(run, (void *)src, size) && memcmp(run, src, size) != 0) {   /* (copied after all: Cemu answers 0) */
         OSSwitchSecCodeGenMode(CODEGEN_RW_);
         memcpy(run, src, size);
         DCFlushRange(run, size);
@@ -245,7 +245,7 @@ int modload(const uint8_t *elf, size_t len, const modsym_t *host, int nhost,
     /* copy code into the executable area */
     if (code_size) {
         DCFlushRange(code_stage, code_size);
-        if (!OSCodegenCopy(code_run, code_stage, code_size)) {
+        if (!OSCodegenCopy(code_run, code_stage, code_size) && memcmp(code_run, code_stage, code_size) != 0) {
             OSSwitchSecCodeGenMode(CODEGEN_RW_);
             memcpy(code_run, code_stage, code_size);
             DCFlushRange(code_run, code_size);

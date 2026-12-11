@@ -2397,16 +2397,24 @@ extern int OSDynLoad_FindExport(void *module, int is_data, const char *name, voi
 static int fiber_argc, fiber_rc;
 static unsigned app_stack_kb;
 static char **fiber_argv;
-static void engine_fiber(void) { on_fiber = 1; fiber_rc = engine_body(fiber_argc, fiber_argv); }
+static int32_t engine_fiber(uint32_t a, uint32_t b, uint32_t c, uint32_t d)
+{
+    (void)a; (void)b; (void)c; (void)d;
+    on_fiber = 1;
+    fiber_rc = engine_body(fiber_argc, fiber_argv);
+    return fiber_rc;
+}
 #endif
 
 int eb_engine_main(int argc, char **argv)
 {
 #ifdef __WIIU__
     void *coreinit = NULL;
-    int32_t (*switch_fiber)(void (*)(void), void *) = NULL;
+    /* OSSwitchFiberEx: the same as OSSwitchFiber, with arguments; the Cemu
+     * emulator has only this one */
+    int32_t (*switch_fiber)(uint32_t, uint32_t, uint32_t, uint32_t, int32_t (*)(uint32_t, uint32_t, uint32_t, uint32_t), void *) = NULL;
     if (OSDynLoad_Acquire && OSDynLoad_FindExport && OSDynLoad_Acquire("coreinit.rpl", &coreinit) == 0 && coreinit)
-        OSDynLoad_FindExport(coreinit, 0, "OSSwitchFiber", (void **)&switch_fiber);
+        OSDynLoad_FindExport(coreinit, 0, "OSSwitchFiberEx", (void **)&switch_fiber);
     {   /* the app thread's own stack, for the log (OSThread: stackStart at
          * 0x394, stackEnd at 0x398, from wut) */
         void *(*cur_thread)(void) = NULL;
@@ -2423,7 +2431,7 @@ int eb_engine_main(int argc, char **argv)
     if (stack) {
         fiber_argc = argc; fiber_argv = argv;
         uintptr_t top = ((uintptr_t)stack + ENGINE_STACK) & ~(uintptr_t)63;
-        switch_fiber(engine_fiber, (void *)top);
+        switch_fiber(0, 0, 0, 0, engine_fiber, (void *)top);
         free(stack);
         return fiber_rc;
     }
