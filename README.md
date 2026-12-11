@@ -295,7 +295,7 @@ the host's internet address (the second one on their Online page, like
     (D-pad and A to type, B to delete, + to send, or tap the letters on the
     GamePad) with ready-made phrases too. With a keyboard (on PC, or a USB
     keyboard plugged into the Wii U), press **Enter**, type, and **Enter**
-    again to send. A small see-through chat window in the
+    again to send (**Esc** closes it). A small see-through chat window in the
     bottom-left corner keeps the last lines (Online > Chat window to show
     it only for new lines, or hide it). Pick a player on the Online page to
     talk to them only. While you're online, neither Enhanced Options nor

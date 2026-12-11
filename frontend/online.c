@@ -1456,6 +1456,7 @@ void online_draw(uint16_t *buf, int width, int showing_3d)
     if (g_remote_tags_3d == showing_3d)
         for (int i = 0; i < g_nremote; i++)
             if (g_remote_tag[i].drawn && rp[i].used) {
+                if (rp[i].id >= 0xF0 && wram16(WR_WINDOW_HEAD) != 0xFFFF) continue;   /* a boss's tag: not over the game's windows */
                 int x = g_remote_tag[i].x - (width == 256 ? g_wide_margin : 0) + (width > 256 && !g_wide_margin ? (width - 256) / 2 : 0);
                 char tag[NP_NAME_MAX + 16];
                 snprintf(tag, sizeof tag, rp[i].battle ? "%s (battle!)" : "%s", rp[i].name);

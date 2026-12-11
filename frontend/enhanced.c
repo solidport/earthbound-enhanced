@@ -1667,6 +1667,10 @@ static const char *const phrases[10] = {
 };
 #define CHAT_MAX 80
 static int chat_on, chat_row, chat_col, chat_phrases, chat_pick, chat_held;
+/* the cursor was just moved (arrows, D-pad, stick): Enter on a keyboard then
+ * presses the button under it (Space, Delete, Phrases, Send), as A does;
+ * on the letters, or after typing, Enter sends */
+static int chat_nav;
 static uint16_t chat_prev;
 static char chat_buf[CHAT_MAX + 1], chat_out[CHAT_MAX + 1], chat_prompt[24] = "Say:";
 
@@ -1675,6 +1679,7 @@ void eb_chat_open_as(const char *prompt, const char *initial)
     chat_on = 1;
     chat_row = chat_col = 0;
     chat_phrases = chat_pick = 0;
+    chat_nav = 0;
     snprintf(chat_prompt, sizeof chat_prompt, "%s", prompt ? prompt : "Say:");
     snprintf(chat_buf, sizeof chat_buf, "%s", initial ? initial : "");
     chat_prev = 0xFFFF;                         /* buttons still held from opening do nothing */
@@ -1704,18 +1709,20 @@ void eb_chat_type(const char *utf8)
     if (!chat_on || !utf8) return;
     for (const unsigned char *u = (const unsigned char *)utf8; *u; u++)
         if (*u < 0x80) chat_add((char)*u);         /* other characters: the game's font has none */
+    chat_nav = 0;
 }
 
+static int chat_press_key(void);
 int eb_chat_key(int key)
 {
     if (!chat_on) return 0;
     size_t n = strlen(chat_buf);
     switch (key) {
-    case EB_KEY_RETURN:
-        if (chat_send(chat_buf)) return 1;
-        chat_on = 0;
-        return -1;
-    case EB_KEY_BACKSPACE: if (n) chat_buf[n - 1] = 0; return 0;
+    case EB_KEY_RETURN:                            /* only Esc closes the box */
+        if (chat_phrases) return chat_send(phrases[chat_pick]) ? 1 : 0;
+        if (chat_nav && chat_row == KB_ROWS) return chat_press_key();   /* moved onto Space, Delete, Phrases or Send: that */
+        return chat_send(chat_buf) ? 1 : 0;        /* (an empty line: nothing to send, the box stays) */
+    case EB_KEY_BACKSPACE: if (n) chat_buf[n - 1] = 0; chat_nav = 0; return 0;
     case EB_KEY_ESCAPE: chat_on = 0; return -1;
     }
     return 0;
@@ -1746,6 +1753,7 @@ int eb_chat_update(uint16_t pad)
         if (++chat_held > 18 && chat_held % 4 == 0) press |= pad & (EBM_UP | EBM_DOWN | EBM_LEFT | EBM_RIGHT | EBM_B);
     } else chat_held = 0;
     chat_prev = pad;
+    if (press & (EBM_UP | EBM_DOWN | EBM_LEFT | EBM_RIGHT)) chat_nav = 1;
 
     if (chat_phrases) {
         if (press & EBM_UP) chat_pick = (chat_pick + 8) % 10;

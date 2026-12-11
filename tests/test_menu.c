@@ -74,8 +74,33 @@ static void test_chat(void)
     eb_chat_open(); eb_chat_update(0);
     CHECK(press(EBM_START) == -1 && !eb_chat_active(), "START on an empty line closes");
     eb_chat_open(); eb_chat_type("   ");
-    CHECK(eb_chat_key(EB_KEY_RETURN) == -1, "spaces only are not sent");
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "spaces only are not sent, and the box stays");
+    eb_chat_key(EB_KEY_ESCAPE);
     CHECK(eb_chat_update(EBM_A) == 0 && eb_chat_key(EB_KEY_RETURN) == 0, "closed: keys do nothing");
+
+    /* a keyboard's Enter: only Esc closes the box. Moved onto Phrases (the
+     * arrows), Enter opens them and picks one; typed letters, it sends */
+    eb_chat_open(); eb_chat_update(0);
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "Enter on an empty line: the box stays");
+    presses(EBM_DOWN, 6);
+    presses(EBM_RIGHT, 2);
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "Enter on Phrases opens them");
+    press(EBM_DOWN);
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 1 && !strcmp(eb_chat_line(), "Wait for me!"), "Enter picks the phrase: %s", eb_chat_line());
+    eb_chat_open(); eb_chat_update(0);
+    presses(EBM_DOWN, 6);                           /* (on Space) */
+    eb_chat_type("hi");
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 1 && !strcmp(eb_chat_line(), "hi"), "typed after moving: Enter sends: %s", eb_chat_line());
+    eb_chat_open(); eb_chat_update(0);
+    press(EBM_RIGHT);                               /* on a letter */
+    eb_chat_type("yo");
+    press(EBM_LEFT);
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 1 && !strcmp(eb_chat_line(), "yo"), "on the letters, Enter sends: %s", eb_chat_line());
+    eb_chat_open(); eb_chat_update(0);
+    presses(EBM_DOWN, 6);
+    presses(EBM_RIGHT, 2);
+    eb_chat_key(EB_KEY_RETURN);                     /* the phrases */
+    CHECK(eb_chat_key(EB_KEY_ESCAPE) == -1 && !eb_chat_active(), "Esc closes, from the phrases too");
 }
 
 /* with the font: the chat box, log and name tags drawn without stepping

@@ -193,6 +193,11 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] Beat a boss of the story while playing this version: online, it's
       back 24 hours later (log: "rematch: boss N beaten").
 - [ ] Third person view: the figure stands there too.
+- [ ] Its "Rematch!" tag hides while a text window is open.
+- [ ] Keyboard chat (PC, or a USB keyboard on Wii U): Enter on an empty
+      line: the box stays; arrows onto Phrases, Enter: the phrases, Enter
+      again sends the one picked; arrows onto Space then type "hi", Enter:
+      sent; Esc closes the box (from the phrases too).
 
 ## 0.9.11 checklist
 - [ ] Trade (two consoles, or two players): standing apart, Trade lists

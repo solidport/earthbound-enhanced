@@ -16,6 +16,12 @@ section here.
   the Krakens. When you last beat each one is kept with your save (bosses
   beaten before this version are ready for a rematch right away).
 
+### Fixed
+- **Chat with a keyboard: only Esc closes the chat box.** Enter on an
+  empty line no longer closes it. Move onto Space, Delete, Phrases or Send
+  with the arrow keys and Enter does that one (Enter on a phrase sends
+  it); on the letters, or once you've typed, Enter sends as before.
+
 ## [0.9.11] - 2026-12-12
 ### Changed
 - **Online: trading is a proper swap now.** Stand near a friend (on the
