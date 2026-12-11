@@ -11,6 +11,12 @@ section here.
   than as characters; each cultist now stands as its own flat figure where
   it kneels, with the floor showing around and under it.
 
+### Removed
+- The warning when your internet address changes while you host, added in
+  0.9.9. It could be wrong (with dynamic DNS or a forwarded port, players
+  can still reach you), and it hid your address: the Online page shows
+  your internet address again.
+
 ## [0.9.9] - 2026-12-11
 ### Fixed
 - **Internet games now show up in Join a game on PC.** The PC game had no

@@ -105,7 +105,6 @@ enum { LJ_NONE, LJ_REGISTER, LJ_UNREGISTER, LJ_LIST };
 static int lobby_job, lobby_listing, lobby_failed;
 static uint32_t lobby_next_register, lobby_next_list;
 static char lobby_id[33], public_ip[16];
-static int addr_changes;                   /* hosting: times your internet address changed (it should stay put) */
 static int joined_far;                     /* the last join was over the internet (by the list or an address) */
 
 #ifdef EB_HAVE_LOBBY
@@ -153,16 +152,7 @@ static void lobby_tick(void)
         if (job == LJ_REGISTER) {
             char ip[16], id[33];
             if (lobby_parse_register(n.data, ip, id)) {
-                if (strcmp(ip, public_ip) != 0) {
-                    eb_log("online: listed on the internet; your public address is %s", ip);
-                    /* a home's address stays put for days; one that changes from
-                     * one heartbeat to the next isn't the home's own, and players
-                     * outside can't reach this game */
-                    if (public_ip[0] && ++addr_changes == 2) {
-                        log_add("Your internet address keeps changing, so players outside your network can't reach your game.");
-                        log_add("They can host for you to join instead.");
-                    }
-                }
+                if (strcmp(ip, public_ip) != 0) eb_log("online: listed on the internet; your public address is %s", ip);
                 snprintf(public_ip, sizeof public_ip, "%s", ip);
                 snprintf(lobby_id, sizeof lobby_id, "%s", id);
             }
@@ -318,9 +308,7 @@ static void menu_lines(void)
             uint32_t me = local_ip();
             if (me) eb_udp_format_ip(me, ip);
             /* the address on your network, and the one the internet sees */
-            /* (an internet address that keeps changing: none to give out) */
-            snprintf(status, sizeof status, "%s: %s%s%s", np_game_name(np), ip[0] ? ip : "?", public_ip[0] ? " / " : "",
-                     addr_changes >= 2 ? "(changing)" : public_ip);
+            snprintf(status, sizeof status, "%s: %s%s%s", np_game_name(np), ip[0] ? ip : "?", public_ip[0] ? " / " : "", public_ip);
         } else if (np_game_name(np)[0]) snprintf(status, sizeof status, "%s: %s", np_game_name(np), np_status(np));
         else snprintf(status, sizeof status, "%s", np_status(np));   /* (the name comes when the host answers) */
         np_player_t pl[NP_MAX_PLAYERS];
@@ -411,7 +399,6 @@ static void host_named(const char *game)
         lobby_next_register = SDL_GetTicks();            /* on the internet's list now */
         lobby_id[0] = 0;
         public_ip[0] = 0;
-        addr_changes = 0;
     } else eb_log("online: couldn't host: %s", np_status(np));
     menu_lines();
 }

@@ -199,12 +199,9 @@ the host's internet address (the second one on their Online page, like
 **Nobody can join?**
 - Check the rule says **UDP** (not only TCP) and port **52525** both ways,
   and points at the address the Online page shows.
-- If the Online page shows "(changing)" for your internet address, or the
-  game says your address keeps changing, your console isn't reaching the
-  internet through your home's own address, and players can't reach it.
 - "No answer: is their port 52525 open?" when joining: the host's
   router isn't letting the game in yet (see the steps above), or their
-  address is one of the kinds above.
+  provider shares their address (above).
 - Restarting the router after adding the rule helps on some models.
 
 ## What's inside 🎁

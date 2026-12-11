@@ -232,8 +232,7 @@ split into two parts:
   address is kept in settings.ini (`join_address`) and offered next time.
   The Online page opens to show how the join goes; "No answer: is their
   port 52525 open?" when the host can't be reached over the internet.
-- **A changing internet address is spotted.** A home's public address
-  stays the same for days; when the list sees a host's address change
-  twice in one hosting, it isn't the home's own address, and port
-  forwarding can't let players in. The host is told in the chat window,
-  and the Online page shows "(changing)" in place of the address.
+- (0.9.9 also warned a host whose internet address changed between
+  heartbeats; 0.9.10 took that out: the address the list sees on the way
+  out isn't always the one players reach the host on, with dynamic DNS or
+  a forwarded port, so the warning could be wrong.)
