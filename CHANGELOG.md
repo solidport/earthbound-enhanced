@@ -4,6 +4,37 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.7] - 2026-12-11
+### Added
+- **Page 2 of goods in shops and trades.** Wherever someone asks for one of
+  your goods (selling in a shop, Escargo Express, giving something to
+  someone), **L** or **R** turns to page 2. A good chosen from page 2 moves
+  to page 1 first, and the shop or person takes it from there.
+- **Goods come back from page 2 by themselves.** When page 1 has room again
+  (you used, sold, stored or gave something away), goods move back up from
+  page 2.
+- **The left stick button opens Online (preview) straight away** while
+  you're playing (unless you gave it a game button in Controls).
+- **More news in the chat (Online).** Everyone hears when someone in your
+  party is knocked out, when your whole party is down (game over), when
+  someone reaches a level ending in 0 (and 99), and when a friend joins your
+  party. Rare finds now also cover goods worth $1000 or more, like the Big
+  League Bat (unless you just bought them).
+
+### Changed
+- **Online, the game's own menus don't stop the world.** With the menu (or
+  the HP and money display) open, everyone else on the map keeps going, as
+  under Enhanced Options. Conversations still wait, as in the original.
+- **Rumble on every controller.** The controllers' motors are switched on
+  for the game, so Pro Controllers and Wii Remotes (also with a Nunchuk or
+  Classic Controller) shake on SMAAAASH!! hits, as the GamePad does.
+  Switching Rumble on in Controls gives a short shake to show it works.
+- **Camera (experimental)** and **Online (preview)** appear in Enhanced
+  Options only while you're in a game.
+- **3D view drawn by the GPU: faster.** The 2D picture's map layers, which
+  the 3D view covers, are no longer drawn when nothing shows them (the
+  GamePad on the town map, or on the frames it doesn't show).
+
 ## [0.9.6] - 2026-12-11
 ### Fixed
 - **An empty page 2 of goods.** Turning to someone's page 2 with nothing

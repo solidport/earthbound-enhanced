@@ -369,6 +369,9 @@ static void liquid_scan(int cx, int cy)
         }
     uint8_t wcol[256];                             /* the water's colours */
     memset(wcol, 0, sizeof wcol);
+    char why[200];                                 /* the log: the commonest solid tiles, and what they look like */
+    int wk = 0, wn = 0;
+    why[0] = 0;
     for (int t = 0; t < 1024; t++) {
         if (count[t] < 48) continue;
         const uint8_t *px = decoded(sample[t], 0);
@@ -384,6 +387,10 @@ static void liquid_scan(int cx, int cy)
         uint16_t c = g_ppu.cgram[bc & 0xFF];
         int r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
         if (best >= 56 && b > g + 2 && r <= b + 3) { liquid[t] = 1; liquid_any = 1; wcol[bc] = 1; }
+        if (wn < 8 && wk < (int)sizeof why - 40) {
+            wk += snprintf(why + wk, sizeof why - (size_t)wk, " %03X:%dx,%d/64,%d.%d.%d", t, count[t], best, r, g, b);
+            wn++;
+        }
     }
     /* its edges: solid tiles mostly in the water's own colour (the ripples
      * along a bank), with the colour's other shades of a wave at most */
@@ -399,13 +406,18 @@ static void liquid_scan(int cx, int cy)
     for (int t = 0; t < 1024; t++) if (liquid[t]) sig = (sig ^ (uint32_t)t) * 16777619u;
     uint32_t was = liquid_sig;
     liquid_sig = liquid_any ? sig : 0;
-    if (g_v3_note && liquid_sig != was) {
+    static uint32_t noted_map;                     /* (the log: also once on each map) */
+    if (g_v3_note && (liquid_sig != was || noted_map != w_map)) {
+        noted_map = w_map;
         char line[160];
         int n = 0, k = snprintf(line, sizeof line, "3d: water tiles now at tile %d,%d:", cx, cy);
         for (int t = 0; t < 1024 && k < (int)sizeof line - 6; t++)
             if (liquid[t]) { k += snprintf(line + k, sizeof line - (size_t)k, " %03X", t); n++; }
         if (!n) snprintf(line + k, sizeof line - (size_t)k, " none");
         g_v3_note(line);
+        char l2[240];
+        snprintf(l2, sizeof l2, "3d: solid tiles seen most (tile:count,one colour/64,r.g.b):%s", why[0] ? why : " none");
+        g_v3_note(l2);
     }
 }
 static int tile_liquid(int tx, int ty)
