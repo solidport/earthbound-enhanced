@@ -277,9 +277,7 @@ docs/            roadmap, native port, online design, testing guide
 - ebsrc disassembly by Herringway and contributors
 - wut / devkitPro, Aroma by Maschell, SDL2 Wii U port
 - And everyone who tests, reports bugs and keeps the EarthBound spirit alive.
-- 🤖 A little confession, Mr. Saturn style: this project is built with an AI
-  helper (Claude, by Anthropic) doing much of the code-writing, boing! A
-  human plays every build on a real Wii U, and decides what goes in.
+- 🤖 This is an AI assisted project.
 
 EarthBound, MOTHER, Nintendo and Wii U are trademarks of their respective
 owners, used here only to say what this project works with.
