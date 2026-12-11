@@ -50,6 +50,7 @@ typedef struct {
     int rumble;         /* SMAAAASH hits shake the controllers, 0/1 (off at first) */
     int save_on_exit;   /* Exit / Restart / closing the app saves the game where you stand, 0/1 (off at first) */
     int chat_window;    /* online: EB_CHATWIN_* */
+    char join_address[64]; /* online: the last address typed in Join by address ("" none) */
 } eb_settings;
 enum { EB_CHATWIN_SHOWN, EB_CHATWIN_NEW, EB_CHATWIN_HIDDEN, EB_CHATWIN_COUNT };
 
@@ -146,6 +147,7 @@ typedef struct {
     void (*chat)(void);              /* open the chat box (the menu closes) */
     void (*whisper)(int player);     /* one of the player lines: say something to them only (the menu closes) */
     void (*trade)(int action, int with, int item, int money);   /* EB_TRADE_*, with the Trade page's picks */
+    void (*join_address)(void);      /* type a host's address and join it (the menu closes) */
 } eb_online_hooks;
 enum { EB_TRADE_SEND, EB_TRADE_ACCEPT, EB_TRADE_DECLINE };
 void eb_menu_set_online(const eb_online_hooks *h);

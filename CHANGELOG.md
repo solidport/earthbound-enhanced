@@ -4,6 +4,28 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.9] - 2026-12-11
+### Fixed
+- **Internet games now show up in Join a game on PC.** The PC game had no
+  way to reach the online game list, so PC hosts weren't listed on the
+  internet and PC players only saw games on their own network. Both work
+  now, as on Wii U.
+- **Internet games of other versions are listed too**, marked like network
+  games ("Ness's game  (needs 0.9.8)"), instead of not showing at all.
+  Your own version's games come first.
+
+### Added
+- **Join by address** (Online > Join a game): type the host's address,
+  like `203.0.113.7`, or a name, like `mygame.example.com`, and `:port` if
+  it isn't 52525. The last address is remembered for next time, and the
+  Online page shows how the join goes.
+- Hosting: if your internet address keeps changing while you host, the
+  game tells you players outside your network can't reach you, which
+  stops players outside your network reaching you, and the Online page
+  marks the address "(shared)".
+- No answer from a host over the internet: "is UDP 52525 let in?" on the
+  Online page, a reminder to check the host's port forwarding.
+
 ## [0.9.8] - 2026-12-11
 ### Fixed
 - **Junk tiles filling the screen in story fades** (when Mum sends Ness to

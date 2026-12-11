@@ -213,3 +213,22 @@ split into two parts:
   there has been lately, everyone gets a line about it. Pizza deliveries
   and junk are left out; a whole new inventory at once (loading a save) is
   not news.
+
+## What 0.9.9 changes
+- **The PC game is on the internet game list too.** It has no network
+  library, so common/net_plain.c talks plain HTTP itself (the list is
+  plain HTTP): one request at a time on a thread, answers in memory,
+  sized or chunked; https:// and downloads are refused. PC hosts are
+  listed and PC players see the list, like on Wii U.
+- **Every version's games are listed.** The Join page asks for the whole
+  list (`/list` without a version) and shows games of your version first;
+  others read "Name  (needs 0.9.8)" and joining one gets the host's own
+  "The host is running version ..." answer. Older versions still ask with
+  `?version=` and see what they saw before.
+- **Join by address** (Join a game page): the host's address typed in the
+  chat box, a dotted address or a name, with `:port` if not 52525. Names
+  are looked up with the system's resolver (nsysnet's gethostbyname on
+  Wii U, getaddrinfo on PC; it blocks for the moment it takes). The last
+  address is kept in settings.ini (`join_address`) and offered next time.
+  The Online page opens to show how the join goes; "No answer from ...:
+  is UDP 52525 let in?" when the host can't be reached over the internet.

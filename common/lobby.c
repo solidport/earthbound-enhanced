@@ -100,6 +100,7 @@ int lobby_parse_list(const char *body, lobby_game_t *games, int max)
         str_field(obj, "host", g->host, sizeof g->host);
         str_field(obj, "ip", g->ip, sizeof g->ip);
         str_field(obj, "local", g->local, sizeof g->local);
+        str_field(obj, "version", g->version, sizeof g->version);
         long port = int_field(obj, "port");
         g->port = (uint16_t)(port > 0 && port < 65536 ? port : 0);
         g->players = (int)int_field(obj, "players");

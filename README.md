@@ -182,15 +182,26 @@ else, the one who hosts lets them in through their router, once.
    networks), or on Linux open UDP 52525 (for example
    `sudo ufw allow 52525/udp`).
 5. Host again. Your game is listed on the internet by itself while you
-   host, so friends see it under **Join a game**, marked "(internet)".
+   host (on Wii U and PC), so friends see it under **Join a game**, marked
+   "(internet)".
 
 **Joining** needs no setup at all: Online (preview) > **Join a game**, pick
 the game, and off you go. Everyone needs the same version of EarthBound
-Enhanced (Updates gets you the newest).
+Enhanced (Updates gets you the newest); a game on another version shows
+"(needs 0.9.8)" or similar.
+
+**Join by address**: on the same page, choose **Join by address** and type
+the host's internet address (the second one on their Online page, like
+`203.0.113.7`) or a name that points to it (like a free dynamic DNS name,
+`mygame.example.com`). Add `:port` if they host on a port other than
+52525. The game remembers the last address you typed.
 
 **Nobody can join?**
 - Check the rule says **UDP** (not only TCP) and port **52525** both ways,
   and points at the address the Online page shows.
+- "No answer from ...: is UDP 52525 let in?" when joining: the host's
+  router isn't letting the game in yet (see the steps above), or their
+  address is shared.
 - Restarting the router after adding the rule helps on some models.
 
 ## What's inside 🎁
@@ -272,7 +283,8 @@ Enhanced (Updates gets you the newest).
   - Enhanced Options > **Online (preview)** (or the **left stick button**
     while you play) > **Host a game**, give it a
     name (or keep "Ness's game"), and your friends pick it under **Join a
-    game**: games on your network and on the internet show up by themselves.
+    game**: games on your network and on the internet show up by themselves,
+    or type the host's address with **Join by address**.
   - Everyone plays their own save. You see each other walking around the
     map, in the original view and the 3D views, with a name tag over each
     head (the name you gave your hero).
@@ -296,8 +308,7 @@ Enhanced (Updates gets you the newest).
     when asked). To host for friends over the internet, forward UDP port
     52525 on your router (step by step:
     [Playing online over the internet](#playing-online-over-the-internet-)
-    below); joining needs nothing. The PC game lists network games only for
-    now.
+    below); joining needs nothing.
 - If something ever goes wrong, the game shows where instead of freezing.
 - Releases: one ZIP per platform (Wii U, Windows x64 / x86 / ARM64, Linux
   x64), each with a `rom` folder for your ROM. Windows x64 and Linux x64

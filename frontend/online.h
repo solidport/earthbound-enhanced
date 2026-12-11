@@ -27,6 +27,9 @@ void online_open_chat(void);
 /* name tags, the chat log, the chat box, over the picture shown */
 int  online_has_overlay(void);
 void online_draw(uint16_t *buf, int width, int showing_3d);
+/* 1 once after Join by address: open Enhanced Options at the Online page,
+ * whose status line shows how the join goes */
+int  online_take_menu_request(void);
 /* leaving: the others are told */
 void online_shutdown(void);
 

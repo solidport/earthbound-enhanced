@@ -33,6 +33,11 @@ uint16_t eb_udp_port(int h);
 /* This device's address on the local network, or 0 if not known. */
 uint32_t eb_udp_local_ip(void);
 
+/* A host's address from its name ("eb.example.com") or a dotted quad: asks
+ * the network's name server, so it can take a moment (blocking). Returns 0
+ * on success, -1 if not found (error text in eb_udp_error()). */
+int  eb_udp_resolve(const char *name, uint32_t *ip);
+
 /* "a.b.c.d" -> address. Returns 0 on success, -1 if it isn't a dotted quad. */
 int  eb_udp_parse_ip(const char *s, uint32_t *ip);
 /* address -> "a.b.c.d" (out must hold 16 bytes) */

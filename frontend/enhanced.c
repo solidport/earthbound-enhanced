@@ -159,6 +159,14 @@ int eb_settings_load(const char *path)
         *eq = '\0';
         char *k = p, *e = eq - 1;
         while (e >= k && (*e == ' ' || *e == '\t')) *e-- = '\0';
+        if (strcmp(k, "join_address") == 0) {          /* text: a host's name or address */
+            char *v = eq + 1, *ve;
+            while (*v == ' ' || *v == '\t') v++;
+            ve = v + strlen(v);
+            while (ve > v && (ve[-1] == '\n' || ve[-1] == '\r' || ve[-1] == ' ' || ve[-1] == '\t')) *--ve = '\0';
+            snprintf(g_settings.join_address, sizeof g_settings.join_address, "%s", v);
+            continue;
+        }
         int v = (int)strtol(eq + 1, NULL, 0);
         for (int i = 0; i < NKEYS; i++)
             if (strcmp(k, keys[i].key) == 0 && v >= 0 && v < keys[i].count)
@@ -179,6 +187,7 @@ int eb_settings_save(const char *path)
                "[enhanced]\n");
     for (int i = 0; i < NKEYS; i++)
         fprintf(f, "%s = %d\n", keys[i].key, *(const int *)((const char *)&g_settings + keys[i].off));
+    fprintf(f, "join_address = %s\n", g_settings.join_address);
     int bad = ferror(f);
     if (fclose(f) != 0 || bad) { remove(tmp); return -1; }
     remove(path);
@@ -331,7 +340,7 @@ enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
 enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGGEAR, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_NOTES, P_COUNT };
 enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE, A_RESTART, A_EXIT,
        A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_GEAR_YES, A_GEAR_NO, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER, A_UPD_NOW, A_GPU_TEST, A_SND_TEST,
-       A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5, A_ON_PLAYER0, A_ON_PLAYER3 = A_ON_PLAYER0 + 3, A_TR_SEND, A_TR_ACCEPT, A_TR_DECLINE };
+       A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5, A_ON_PLAYER0, A_ON_PLAYER3 = A_ON_PLAYER0 + 3, A_TR_SEND, A_TR_ACCEPT, A_TR_DECLINE, A_ON_JOINADDR };
 
 typedef struct {
     int kind;
@@ -674,8 +683,9 @@ static void build_pages(void)
         { K_ACTION, on_game[3], 0, 0, 0, A_ON_JOIN0 + 3, "Join this game." },
         { K_ACTION, on_game[4], 0, 0, 0, A_ON_JOIN0 + 4, "Join this game." },
         { K_ACTION, on_game[5], 0, 0, 0, A_ON_JOIN0 + 5, "Join this game." },
+        { K_ACTION, "Join by address", 0, 0, 0, A_ON_JOINADDR, "Type the host's IP (like 203.0.113.7) or name; add :port if not 52525." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 8 };
+    }, 9 };
     pages[P_ONLINE_LAN] = lan_all;
 
     p = &trade_all;
@@ -1384,6 +1394,10 @@ int eb_menu_update(uint16_t pad, int close_pressed)
             } else if (it->target >= A_ON_PLAYER0 && it->target <= A_ON_PLAYER3) {
                 if (on_hooks && on_hooks->whisper) on_hooks->whisper(it->target - A_ON_PLAYER0);
                 if (eb_chat_active()) active = 0;           /* typing to them (not to yourself or "...more") */
+            } else if (it->target == A_ON_JOINADDR) {
+                lan_scan(0);
+                if (on_hooks && on_hooks->join_address) on_hooks->join_address();
+                active = 0;                                 /* the address is typed in the chat box */
             } else if (it->target >= A_ON_JOIN0 && it->target <= A_ON_JOIN5) {
                 if (on_hooks && on_hooks->join) on_hooks->join(it->target - A_ON_JOIN0);   /* (before the list goes) */
                 lan_scan(0);

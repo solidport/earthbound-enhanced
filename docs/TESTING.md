@@ -175,6 +175,23 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       store's walls), camera turned all the way round: he is never hidden
       by the building's wall (0.9.6).
 
+## 0.9.9 checklist
+- [ ] Join a game while someone hosts on another version (on the internet):
+      their game shows "Name  (needs 0.9.x)"; picking it: "The host is
+      running version 0.9.x." Your own version's games are listed first.
+- [ ] Join by address: the keyboard opens with "Address:" (the last address
+      already typed in); send an address with nobody there: the Online page
+      opens, "Connecting...", then "No answer from ...: is UDP 52525 let
+      in?" for an internet address, "No answer from ..." for one at home.
+- [ ] Join by address with a name (like a dynamic DNS name): the log says
+      "online: <name> is <address>"; a name that doesn't exist: "Couldn't
+      find <name>." on the Online page. "host:port" uses that port;
+      "host:abc": "After the colon goes a port (1 to 65535)."
+- [ ] Join by address to a host on your network (its first address): you
+      join as with the list.
+- [ ] PC: host, and the game is listed on the internet ("online: listed on
+      the internet" in the log); Join a game on PC shows internet games.
+
 ## 0.9.8 checklist
 - [ ] The log at the start says "build: fades: palette fades stay within the
       palettes".

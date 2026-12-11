@@ -1914,6 +1914,7 @@ void hw_frame_hook(void)
         int oc = online_combo();
         if (oc && !ocombo_prev && !live_menu && !want_menu && in_game) { want_menu = 1; menu_at_online = 1; }
         ocombo_prev = oc;
+        if (online_take_menu_request() && !live_menu && !want_menu && in_game) { want_menu = 1; menu_at_online = 1; }
     }
     if (live_menu) {
         /* online, the menu sits over the running game: the world (and

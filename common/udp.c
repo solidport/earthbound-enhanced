@@ -64,6 +64,7 @@ static struct {
     int (*close)(int);
     int (*lasterr)(void);
     int (*ac_address)(uint32_t *);
+    void *(*gethostbyname)(const char *);
 } nsn;
 
 static void *find(void *m, const char *name)
@@ -94,6 +95,7 @@ static int load(void)
     nsn.getsockname = find(m, "getsockname");
     nsn.close = find(m, "socketclose");
     nsn.lasterr = find(m, "socketlasterr");
+    nsn.gethostbyname = find(m, "gethostbyname");
     if (OSDynLoad_Acquire("nn_ac.rpl", &ac) == 0 && ac)
         nsn.ac_address = find(ac, "ACGetAssignedAddress");
     nsn.ok = nsn.socket && nsn.bind && nsn.sendto && nsn.recvfrom && nsn.setsockopt &&
@@ -177,6 +179,28 @@ uint32_t eb_udp_local_ip(void)
     return 0;
 }
 
+struct nsn_hostent {            /* nsysnet's struct hostent (32-bit pointers) */
+    char *name;
+    char **aliases;
+    int addrtype, length;
+    char **addr_list;
+};
+
+int eb_udp_resolve(const char *name, uint32_t *ip)
+{
+    if (eb_udp_parse_ip(name, ip) == 0) return 0;
+    if (!load()) return -1;
+    if (!nsn.gethostbyname) { snprintf(err, sizeof err, "can't look up names here"); return -1; }
+    const struct nsn_hostent *h = nsn.gethostbyname(name);
+    if (!h || h->addrtype != NSN_AF_INET || h->length != 4 || !h->addr_list || !h->addr_list[0]) {
+        snprintf(err, sizeof err, "no such name");
+        return -1;
+    }
+    const uint8_t *b = (const uint8_t *)h->addr_list[0];
+    *ip = (uint32_t)b[0] << 24 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 8 | b[3];
+    return 0;
+}
+
 #else
 /* ---- PC: Winsock or POSIX sockets ---------------------------------------- */
 #ifdef _WIN32
@@ -192,6 +216,7 @@ typedef int socklen_t_;
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <netdb.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -333,5 +358,22 @@ uint32_t eb_udp_local_ip(void)
     }
     closesock(s);
     return ip;
+}
+
+int eb_udp_resolve(const char *name, uint32_t *ip)
+{
+    if (eb_udp_parse_ip(name, ip) == 0) return 0;
+    if (!start()) return -1;
+    struct addrinfo hints, *res = NULL;
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_DGRAM;
+    if (getaddrinfo(name, NULL, &hints, &res) != 0 || !res) {
+        snprintf(err, sizeof err, "no such name");
+        return -1;
+    }
+    *ip = ntohl(((const struct sockaddr_in *)res->ai_addr)->sin_addr.s_addr);
+    freeaddrinfo(res);
+    return 0;
 }
 #endif

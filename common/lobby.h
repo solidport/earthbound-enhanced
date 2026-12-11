@@ -13,6 +13,7 @@
 
 typedef struct {
     char name[25], host[17], ip[16], local[16];   /* local: only for players behind the host's own public address */
+    char version[16];                              /* the host's version of the game */
     uint16_t port;
     int players, max;
 } lobby_game_t;

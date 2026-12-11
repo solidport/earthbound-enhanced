@@ -39,6 +39,7 @@ int main(int argc, char **argv)
     CHECK(n == 2);
     CHECK(!strcmp(g[0].name, "Paula's {game}") && g[0].players == 3 && g[0].max == 16 && g[0].port == 52525 && !g[0].local[0]);
     CHECK(!strcmp(g[1].name, "say \"hi\"") && !strcmp(g[1].local, "192.168.1.5") && g[1].port == 40000);
+    CHECK(!strcmp(g[0].version, "0.9.0") && !strcmp(g[1].version, "0.9.0"));
     CHECK(lobby_parse_list("{\"games\":[]}", g, 6) == 0);
     CHECK(lobby_parse_list("garbage", g, 6) == 0);
     CHECK(lobby_parse_list(list, g, 1) == 1);
@@ -54,7 +55,7 @@ int main(int argc, char **argv)
         buf[len] = 0;
         n = lobby_parse_list(buf, g, 6);
         printf("live list: %d game(s)", n);
-        for (int i = 0; i < n; i++) printf("; %s by %s at %s:%u %d/%d", g[i].name, g[i].host, g[i].ip, g[i].port, g[i].players, g[i].max);
+        for (int i = 0; i < n; i++) printf("; %s by %s (%s) at %s:%u %d/%d", g[i].name, g[i].host, g[i].version, g[i].ip, g[i].port, g[i].players, g[i].max);
         printf("\n");
     }
     printf(fails ? "test_lobby: %d failed\n" : "test_lobby: all passed\n", fails);

@@ -11,7 +11,7 @@
 #include "lobby.h"
 #include "eb_items.h"
 #include "inventory.h"
-#ifdef EB_HAVE_NET
+#ifdef EB_HAVE_LOBBY
 #include "net.h"
 #include "updater.h"
 #endif
@@ -50,6 +50,9 @@ static inline uint16_t wram16(uint32_t a) { return (uint16_t)(g_wram[a] | g_wram
 static np_t *np;
 static int joinable_lan, joinable_net[6], n_joinable_net;   /* the Join list: network games first, then internet ones (index into net_games) */
 static int naming;                                         /* the chat box is asking for the game's name */
+static int addressing;                                     /* the chat box is asking for a host's address */
+static char addr_note[64];                                 /* Join by address: why it couldn't start ("" none) */
+static int want_menu;                                      /* show the Online page (a join by address under way) */
 static int whisper_to = -1;                                /* the chat box is for one player (their id) */
 static int line_player[4];                                 /* the Online page's player lines: ids, -1 none */
 static int was_state = NP_OFFLINE, in_game_now, scanning, ignore_text;
@@ -95,15 +98,17 @@ static void log_add(const char *text) { log_kind_add(text, NP_LINE_GAME); }
 /* ---- the internet game list (tools/lobby) ---------------------------------- */
 #define LOBBY_CA  EB_DATA_ROOT "/cacert.pem"
 #define LOBBY_UA  "EarthBound-Enhanced/" EB_VERSION_STRING
-#define NET_GAMES 6
+#define NET_GAMES 16                       /* read from the list; the Join page shows up to 6 */
 static lobby_game_t net_games[NET_GAMES];
 static int n_net_games;
 enum { LJ_NONE, LJ_REGISTER, LJ_UNREGISTER, LJ_LIST };
 static int lobby_job, lobby_listing, lobby_failed;
 static uint32_t lobby_next_register, lobby_next_list;
 static char lobby_id[33], public_ip[16];
+static int addr_changes;                   /* hosting: times your internet address changed (a shared one changes often) */
+static int joined_far;                     /* the last join was over the internet (by the list or an address) */
 
-#ifdef EB_HAVE_NET
+#ifdef EB_HAVE_LOBBY
 static int net_free(void)
 {
     const upd_status_t *u = upd_status();
@@ -148,11 +153,27 @@ static void lobby_tick(void)
         if (job == LJ_REGISTER) {
             char ip[16], id[33];
             if (lobby_parse_register(n.data, ip, id)) {
-                if (strcmp(ip, public_ip) != 0) eb_log("online: listed on the internet; your public address is %s", ip);
+                if (strcmp(ip, public_ip) != 0) {
+                    eb_log("online: listed on the internet; your public address is %s", ip);
+                    /* a home's address stays put for days; one that changes from
+                     * one heartbeat to the next isn't the home's own, and players outside can't reach this game */
+                    if (public_ip[0] && ++addr_changes == 2) {
+                        log_add("Your internet address keeps changing: so players outside your network can't reach your game.");
+                        log_add("Players outside your network can't reach your game. They can host for you to join.");
+                    }
+                }
                 snprintf(public_ip, sizeof public_ip, "%s", ip);
                 snprintf(lobby_id, sizeof lobby_id, "%s", id);
             }
-        } else if (job == LJ_LIST) n_net_games = lobby_parse_list(n.data, net_games, NET_GAMES);
+        } else if (job == LJ_LIST) {
+            /* every version's games: yours first, the others marked (needs ...) */
+            static lobby_game_t all[NET_GAMES];
+            int got = lobby_parse_list(n.data, all, NET_GAMES), k = 0;
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < got; i++)
+                    if ((strcmp(all[i].version, EB_VERSION_STRING) == 0) == (pass == 0)) net_games[k++] = all[i];
+            n_net_games = k;
+        }
         return;
     }
     if (!net_free()) return;
@@ -169,7 +190,7 @@ static void lobby_tick(void)
         lobby_next_register = now + 60000;
     } else if (lobby_listing && st != NP_HOSTING && (int32_t)(now - lobby_next_list) >= 0) {
         char url[128];
-        snprintf(url, sizeof url, "%s/list?version=%s", LOBBY_URL, EB_VERSION_STRING);
+        snprintf(url, sizeof url, "%s/list", LOBBY_URL);
         if (eb_net_begin(url, NULL, LOBBY_CA, LOBBY_UA) == 0) lobby_job = LJ_LIST;
         lobby_next_list = now + 8000;
     }
@@ -182,7 +203,7 @@ static void lobby_unlist(void)
     lobby_id[0] = 0;
     if (lobby_job == LJ_NONE && net_free()) lobby_post(LJ_UNREGISTER, "/unregister", body);
 }
-#else   /* a build without the network helper (PC for now): network games only */
+#else   /* a build without the network helper: network games only */
 static void lobby_tick(void) {}
 static void lobby_unlist(void) {}
 #endif
@@ -296,7 +317,8 @@ static void menu_lines(void)
             uint32_t me = local_ip();
             if (me) eb_udp_format_ip(me, ip);
             /* the address on your network, and the one the internet sees */
-            snprintf(status, sizeof status, "%s: %s%s%s", np_game_name(np), ip[0] ? ip : "?", public_ip[0] ? " / " : "", public_ip);
+            snprintf(status, sizeof status, "%s: %s%s%s%s", np_game_name(np), ip[0] ? ip : "?", public_ip[0] ? " / " : "", public_ip,
+                     addr_changes >= 2 ? " (shared)" : "");
         } else snprintf(status, sizeof status, "%s: %s", np_game_name(np), np_status(np));
         np_player_t pl[NP_MAX_PLAYERS];
         int n = np_players(np, pl, NP_MAX_PLAYERS);
@@ -320,8 +342,16 @@ static void menu_lines(void)
         snprintf(status, sizeof status, "Load a save to play online.");
     } else {
         state = EB_ONLINE_OFF;
-        if (st == NP_FAILED) snprintf(status, sizeof status, "%s", np_status(np));
-#ifdef EB_HAVE_NET
+        if (addr_note[0]) snprintf(status, sizeof status, "%s", addr_note);
+        else if (st == NP_FAILED && joined_far && strstr(np_status(np), "No answer from ") == np_status(np)) {
+            char a[24];
+            snprintf(a, sizeof a, "%s", np_status(np) + 15);
+            size_t L = strlen(a);
+            if (L && a[L - 1] == '.') a[L - 1] = 0;
+            snprintf(status, sizeof status, "No answer from %s: is UDP 52525 let in?", a);
+        }
+        else if (st == NP_FAILED) snprintf(status, sizeof status, "%s", np_status(np));
+#ifdef EB_HAVE_LOBBY
         else snprintf(status, sizeof status, "Play alongside others, near or far.");
 #else
         else snprintf(status, sizeof status, "Play alongside others on your network.");
@@ -351,7 +381,10 @@ static void menu_lines(void)
                 if (!strcmp(lip, net_games[i].local) || !strcmp(lip, net_games[i].ip)) dup = 1;
             }
             if (dup) continue;
-            snprintf(games[ngames], sizeof games[ngames], "%s  %d/%d  (internet)", net_games[i].name, net_games[i].players, net_games[i].max);
+            if (strcmp(net_games[i].version, EB_VERSION_STRING) != 0)
+                snprintf(games[ngames], sizeof games[ngames], "%s  (needs %s)", net_games[i].name,
+                         net_games[i].version[0] ? net_games[i].version : "another version");
+            else snprintf(games[ngames], sizeof games[ngames], "%s  %d/%d  (internet)", net_games[i].name, net_games[i].players, net_games[i].max);
             gp[ngames] = games[ngames];
             joinable_net[n_joinable_net++] = i;
             ngames++;
@@ -372,17 +405,21 @@ static void hook_host(void)
 }
 static void host_named(const char *game)
 {
+    addr_note[0] = 0;
     char name[16];
     hero_name(name, sizeof name);
     if (np_host(np, NP_PORT, name, game, MAX_PLAYERS_HOSTED) == 0) {
         eb_log("online: hosting \"%s\" on port %d as %s", np_game_name(np), NP_PORT, name);
         lobby_next_register = SDL_GetTicks();            /* on the internet's list now */
         lobby_id[0] = 0;
+        public_ip[0] = 0;
+        addr_changes = 0;
     } else eb_log("online: couldn't host: %s", np_status(np));
     menu_lines();
 }
 static void hook_scan(int on)
 {
+    if (on) addr_note[0] = 0;
     scanning = on;
     lobby_listing = on;
     if (on) lobby_next_list = SDL_GetTicks();
@@ -396,6 +433,7 @@ static void hook_join(int i)
 {
     char name[16], ip[16];
     hero_name(name, sizeof name);
+    addr_note[0] = 0;
     if (i >= joinable_lan) {                                     /* a game on the internet */
         int k = i - joinable_lan;
         if (k < 0 || k >= n_joinable_net) return;
@@ -406,6 +444,7 @@ static void hook_join(int i)
         if (!a) return;
         np_lan_stop(np);
         scanning = 0; lobby_listing = 0;
+        joined_far = !g->local[0];
         if (np_join(np, a, g->port, name) == 0) eb_log("online: joining %s at %s:%u as %s", g->name, addr, g->port, name);
         menu_lines();
         return;
@@ -416,8 +455,68 @@ static void hook_join(int i)
     eb_udp_format_ip(g[i].ip, ip);
     np_lan_stop(np);
     scanning = 0; lobby_listing = 0;
+    joined_far = 0;
     if (np_join(np, g[i].ip, g[i].port, name) == 0) eb_log("online: joining %s at %s:%u as %s", g[i].game, ip, g[i].port, name);
     menu_lines();
+}
+/* Join by address: the host's address typed in the chat box, a dotted
+ * address or a name ("eb.example.com"), with ":port" if not the usual one */
+static void hook_join_address(void)
+{
+    naming = 0;
+    whisper_to = -1;
+    addressing = 1;
+    addr_note[0] = 0;
+    eb_chat_open_as("Address:", g_settings.join_address);
+    ignore_text = 1;
+}
+static int private_ip(uint32_t a)
+{
+    return (a >> 24) == 10 || (a >> 20) == 0xAC1 || (a >> 16) == 0xC0A8 || (a >> 24) == 127;
+}
+static void join_typed(const char *text)
+{
+    char host[64];
+    unsigned long port = NP_PORT;
+    while (*text == ' ') text++;
+    snprintf(host, sizeof host, "%s", text);
+    size_t L = strlen(host);
+    while (L && host[L - 1] == ' ') host[--L] = 0;
+    if (!host[0]) return;
+    want_menu = 1;                                   /* the Online page shows how it goes */
+    snprintf(g_settings.join_address, sizeof g_settings.join_address, "%s", host);
+    if (eb_settings_save(EB_SETTINGS_FILE) != 0) eb_log("online: couldn't save the address in %s", EB_SETTINGS_FILE);
+    char *colon = strrchr(host, ':');
+    if (colon) {
+        char *end;
+        port = strtoul(colon + 1, &end, 10);
+        if (end == colon + 1 || *end || port < 1 || port > 65535) {
+            snprintf(addr_note, sizeof addr_note, "After the colon goes a port (1 to 65535).");
+            return;
+        }
+        *colon = 0;
+    }
+    if (!host[0] || strchr(host, ' ')) { snprintf(addr_note, sizeof addr_note, "That isn't an address."); return; }
+    uint32_t ip, t0 = SDL_GetTicks();
+    if (eb_udp_resolve(host, &ip) != 0) {
+        eb_log("online: couldn't find %s (%s)", host, eb_udp_error());
+        snprintf(addr_note, sizeof addr_note, "Couldn't find %.36s.", host);
+        return;
+    }
+    char a[16], name[16];
+    eb_udp_format_ip(ip, a);
+    if (strcmp(a, host) != 0) eb_log("online: %s is %s (found in %u ms)", host, a, (unsigned)(SDL_GetTicks() - t0));
+    hero_name(name, sizeof name);
+    np_lan_stop(np);
+    scanning = 0; lobby_listing = 0;
+    joined_far = !private_ip(ip);
+    if (np_join(np, ip, (uint16_t)port, name) == 0) eb_log("online: joining %s:%lu by its address as %s", a, port, name);
+}
+int online_take_menu_request(void)
+{
+    int w = want_menu;
+    want_menu = 0;
+    return w;
 }
 static void hook_whisper(int line)
 {
@@ -443,7 +542,7 @@ static void hook_leave(void)
 static void hook_chat(void) { online_open_chat(); }
 
 static void hook_trade(int action, int with, int item, int money);
-static const eb_online_hooks hooks = { hook_host, hook_scan, hook_join, hook_leave, hook_chat, hook_whisper, hook_trade };
+static const eb_online_hooks hooks = { hook_host, hook_scan, hook_join, hook_leave, hook_chat, hook_whisper, hook_trade, hook_join_address };
 
 
 /* ---- trading --------------------------------------------------------------
@@ -1064,6 +1163,7 @@ static void send_line(void)
 {
     const char *line = eb_chat_line();
     if (naming) { naming = 0; host_named(line); return; }
+    if (addressing) { addressing = 0; join_typed(line); return; }
     if (whisper_to >= 0) {
         int to = whisper_to;
         whisper_to = -1;
@@ -1092,7 +1192,7 @@ void online_chat_input(uint16_t menu_pad)
     if (!eb_chat_active()) return;
     int r = eb_chat_update(menu_pad);
     if (r == 1) send_line();
-    else if (r == -1) naming = 0, whisper_to = -1;          /* hosting or the private line called off */
+    else if (r == -1) naming = 0, addressing = 0, whisper_to = -1;   /* hosting, joining or the private line called off */
 }
 
 void online_text(const char *utf8)
@@ -1105,7 +1205,7 @@ int online_key(int eb_key)
     if (!eb_chat_active()) return 0;
     int r = eb_chat_key(eb_key);
     if (r == 1) send_line();
-    else if (r == -1) naming = 0, whisper_to = -1;
+    else if (r == -1) naming = 0, addressing = 0, whisper_to = -1;
     return 1;
 }
 
@@ -1117,7 +1217,7 @@ int online_can_chat(void)
 
 void online_open_chat(void)
 {
-    if (online_can_chat()) { naming = 0; whisper_to = -1; eb_chat_open(); ignore_text = 1; }
+    if (online_can_chat()) { naming = 0; addressing = 0; whisper_to = -1; eb_chat_open(); ignore_text = 1; }
 }
 
 /* the chat window: always (but in battles, where the game's windows sit
