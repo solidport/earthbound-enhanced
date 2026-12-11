@@ -214,6 +214,19 @@ split into two parts:
   there has been lately, everyone gets a line about it. Pizza deliveries
   and junk are left out; a whole new inventory at once (loading a save) is
   not news.
+- **Trading** (0.9.11): a session between two players on the screen
+  together (presence within 192 x 112 pixels). Each side's offer (one
+  item, money) is numbered and sent whenever it changes; "ready" names the
+  two numbers it agrees to, so any change makes it stale. When both are
+  ready on the same numbers, the lower player id checks its side and sends
+  a go-ahead; the other checks its side, swaps and says done; then the
+  first swaps (after a battle, if one started). Messages go through
+  np_trade_send (16 bytes). Finished trades are cheered by the lower id
+  when both have Trade news on.
+- **Knockout news** (0.9.11): in a battle, CURRENT_ATTACKER and
+  CURRENT_TARGET (battler addresses) tell which enemy last went after each
+  of the four; its name comes from the enemy table (with "the" when the
+  game uses it) and the move's from the PSI table when it is a PSI move.
 - **Party news** (0.9.10): the party list (game_state.party_members: the
   four and the members who travel with them, 5-17) is watched like the
   goods; someone new in it gets a line of their own (common/eb_items.c,

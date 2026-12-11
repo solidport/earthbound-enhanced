@@ -175,6 +175,26 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       store's walls), camera turned all the way round: he is never hidden
       by the building's wall (0.9.6).
 
+## 0.9.11 checklist
+- [ ] Trade (two consoles, or two players): standing apart, Trade lists
+      nobody ("Nobody's close"); on the screen together, the other player is
+      listed. Pick them: they get "<name> wants to trade!". Each puts up
+      goods/money and sees the other's ("<name> gives: ..."). One says ready:
+      the other sees "<name> is ready!". Change something: both readies go.
+      Both ready: the goods and money change hands on both sides, once,
+      and the chat cheers the trade for everyone. Call it off: nothing
+      changes. Walk apart while ready: not ready any more.
+- [ ] Trade news off on either side: the trade happens, no cheer.
+- [ ] A knockout in a battle while online: everyone sees "Bonk! <name> got
+      knocked out by <enemy>..." (with the PSI move when it was one). The
+      whole party down: one game over line naming the enemy.
+- [ ] USB keyboard in the Wii U (log: "keyboard: 1 plugged in"): Enter opens
+      the chat, letters type, Backspace deletes, Enter sends, Esc closes;
+      Tab opens the Online page, Tab again closes the menu.
+- [ ] GamePad touch: tap options in Enhanced Options (a value: tap it, then
+      its arrows; tap outside the menu: back); tap letters and Send on the
+      chat keyboard (also in the 3D views).
+
 ## 0.9.10 checklist
 - [ ] Happy Happy Village, the hall full of blue cultists, third person and
       first person: each cultist stands as a flat figure where it kneels,

@@ -21,8 +21,9 @@ void online_paused(int in_game);
 int  online_chat_open(void);
 void online_chat_input(uint16_t menu_pad);
 void online_text(const char *utf8);          /* typed letters (real keyboard) */
+void online_touch(int x, int y, int width);  /* a tap on the chat box, in a picture `width` wide */
 int  online_key(int eb_key);                 /* EB_KEY_*: 1 if the chat box took it */
-int  online_can_chat(void);                  /* in a game: T or Enter opens the box (PC) */
+int  online_can_chat(void);                  /* in a game: Enter (or T) on a keyboard opens the box */
 void online_open_chat(void);
 /* name tags, the chat log, the chat box, over the picture shown */
 int  online_has_overlay(void);

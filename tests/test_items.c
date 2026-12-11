@@ -84,6 +84,22 @@ int main(void)
     ei_counts(w, counts);
     CHECK(counts[99] == 1 && counts[17] == 2 && counts[0] == 0);
 
+    {   /* battle news lines, with names as long as they come: always a chat line (80) */
+        char t[160];
+        static const char *const enemies[] = { "", "Frank", "the Master Criminal Worm", "the Plague Rat of Doom" };
+        static const char *const moves[] = { "", "PSI Fire", "PSI Starstorm" };
+        for (int e = 0; e < 4; e++)
+            for (int m = 0; m < 3; m++)
+                for (unsigned p = 0; p < 6; p++) {
+                    CHECK(ei_ko_line(t, sizeof t, "Paula", "Nesss", enemies[e], moves[m], p) && strlen(t) <= 80 && strstr(t, "Paula"));
+                    if (e) CHECK(strlen(t) <= 80);
+                    CHECK(ei_beaten_line(t, sizeof t, "Nesss", enemies[e], p) && strlen(t) <= 80 && strstr(t, "Nesss"));
+                }
+        CHECK(ei_ko_line(t, sizeof t, "Ness", "", "the Starman", "PSI Fire", 0) && strstr(t, "Starman") && strstr(t, "PSI Fire") && !strstr(t, "with"));
+        CHECK(ei_ko_line(t, sizeof t, "Paula", "Ness", "Frank", "", 0) && strstr(t, "Frank") && strstr(t, "(with Ness)"));
+        CHECK(ei_beaten_line(t, sizeof t, "Ness", "Frank", 0) && strstr(t, "Frank"));
+    }
+
     const char *path = getenv("EB_ROM");
     FILE *f = path ? fopen(path, "rb") : NULL;
     if (!f) { printf("(no EB_ROM: item table checks skipped)\n"); printf(fails ? "test_items: %d failed\n" : "test_items: all passed\n", fails); return fails != 0; }
@@ -96,6 +112,21 @@ int main(void)
     CHECK(!strcmp(name, "Magic truffle"));
     ei_name(r, 17, name, sizeof name);
     printf("item 17: %s\n", name);
+    /* enemies by the name the game uses for them, and PSI moves */
+    char en[40];
+    CHECK(ei_enemy_name(r, 1, en, sizeof en) && !strcmp(en, "the Insane Cultist"));
+    CHECK(ei_enemy_name(r, 40, en, sizeof en) && !strcmp(en, "Plague Rat of Doom"));
+    CHECK(!ei_enemy_name(r, 0, en, sizeof en) && !ei_enemy_name(r, 999, en, sizeof en));
+    CHECK(ei_move_name(r, 10, en, sizeof en) && !strcmp(en, "PSI Fire"));
+    CHECK(ei_move_name(r, 14, en, sizeof en) && !strcmp(en, "PSI Freeze"));
+    CHECK(!ei_move_name(r, 4, en, sizeof en) && !ei_move_name(r, 0, en, sizeof en));
+    {
+        int longest = 0;
+        for (int id = 1; id < EI_ENEMY_COUNT; id++)
+            if (ei_enemy_name(r, id, en, sizeof en) && (int)strlen(en) > longest) longest = (int)strlen(en);
+        printf("longest enemy name: %d\n", longest);
+        CHECK(longest <= 30);
+    }
     /* key items never trade; eggs and chicks change over time */
     static const int keys[] = { 1, 125, 158, 170, 176, 177, 181, 183, 184, 192, 196, 202, 253, 104, 105, 166 };
     for (unsigned i = 0; i < sizeof keys / sizeof keys[0]; i++) { CHECK(ei_key(r, keys[i])); CHECK(!ei_tradeable(r, keys[i])); }

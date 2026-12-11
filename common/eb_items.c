@@ -104,6 +104,102 @@ int ei_char_name(const uint8_t *w, int ch, char *out, int cap)
     return n;
 }
 
+#define ENEMY_TABLE 0x159589    /* D59589: 231 enemies of 94 bytes (the_flag, name[25], ...) */
+#define ENEMY_SIZE  94
+#define PSI_TABLE   0x158A50    /* D58A50: PSI abilities of 15 bytes (name, level, ..., battle_action at 4) */
+#define PSI_COUNT   54
+#define PSI_NAMES   0x158D7A    /* D58D7A: PSI names of 25 bytes */
+
+static int rom_text(const uint8_t *p, int len, char *out, int cap)
+{
+    int n = 0;
+    for (int i = 0; i < len && n < cap - 1; i++) {
+        uint8_t c = p[i];
+        if (!c) break;
+        out[n++] = c >= 0x50 && c < 0xB0 ? (char)(c - 0x30) : '?';
+    }
+    while (n && out[n - 1] == ' ') n--;
+    out[n] = 0;
+    return n;
+}
+
+int ei_enemy_name(const uint8_t *rom, int id, char *out, int cap)
+{
+    if (cap < 1) return 0;
+    out[0] = 0;
+    if (id <= 0 || id >= EI_ENEMY_COUNT) return 0;
+    const uint8_t *e = rom + ENEMY_TABLE + (size_t)id * ENEMY_SIZE;
+    char name[32];
+    if (!rom_text(e + 1, 25, name, sizeof name)) return 0;
+    snprintf(out, (size_t)cap, "%s%s", e[0] ? "the " : "", name);
+    return 1;
+}
+
+int ei_move_name(const uint8_t *rom, int action, char *out, int cap)
+{
+    if (cap < 1) return 0;
+    out[0] = 0;
+    if (action <= 0) return 0;
+    for (int i = 1; i < PSI_COUNT; i++) {
+        const uint8_t *a = rom + PSI_TABLE + (size_t)i * 15;
+        if ((a[4] | a[5] << 8) != action || !a[0] || a[0] > 20) continue;
+        return rom_text(rom + PSI_NAMES + (size_t)a[0] * 25, 25, out, cap) > 0;
+    }
+    return 0;
+}
+
+int ei_ko_line(char *out, int cap, const char *who, const char *owner, const char *enemy, const char *move, unsigned pick)
+{
+    char name[40];
+    if (owner && owner[0]) snprintf(name, sizeof name, "%s (with %s)", who, owner);
+    else snprintf(name, sizeof name, "%s", who);
+    static const char *const by_move[] = {
+        "Bonk! %s got knocked out by %s's %s!",
+        "Ouch! %s fell to %s's %s. Hang in there!",
+    };
+    static const char *const by_enemy[] = {
+        "Bonk! %s got knocked out by %s! Ouch!",
+        "Oh no! %s took a tumble against %s!",
+        "Yikes! %s was no match for %s this time!",
+    };
+    static const char *const nobody[] = {
+        "Bonk! %s got knocked out! Hang in there!",
+        "Oh no! %s took a nap in battle. Not the good kind!",
+    };
+    if (enemy && enemy[0] && move && move[0]) {
+        snprintf(out, (size_t)cap, by_move[pick % 2], name, enemy, move);
+        if ((int)strlen(out) <= 80) return 1;
+    }
+    if (enemy && enemy[0]) {
+        snprintf(out, (size_t)cap, by_enemy[pick % 3], name, enemy);
+        if ((int)strlen(out) <= 80) return 1;
+    }
+    snprintf(out, (size_t)cap, nobody[pick % 2], name);
+    if ((int)strlen(out) > 80) snprintf(out, (size_t)cap, "Bonk! %s got knocked out!", who);
+    return 1;
+}
+
+int ei_beaten_line(char *out, int cap, const char *hero, const char *enemy, unsigned pick)
+{
+    static const char *const by_enemy[] = {
+        "Oh no! %s's party got beaten by %s... Game over! Dad says take a break!",
+        "Uh-oh! %s ran into %s and saw the Game Over screen. Fuzzy pickles...",
+        "Game over for %s! %s won this round. Call Dad and try again!",
+    };
+    static const char *const plain[] = {
+        "Oh no! %s's party got beaten... Game over! Dad says take a break!",
+        "Uh-oh! %s saw the Game Over screen. Fuzzy pickles...",
+        "Game over for %s! Time to call Dad and try again!",
+        "%s's adventure hit a snag... Game over! Don't give up!",
+    };
+    if (enemy && enemy[0]) {
+        snprintf(out, (size_t)cap, by_enemy[pick % 3], hero, enemy);
+        if ((int)strlen(out) <= 80) return 1;
+    }
+    snprintf(out, (size_t)cap, plain[pick % 4], hero);
+    return 1;
+}
+
 void ei_members(const uint8_t *w, uint8_t in[EI_MEMBERS])
 {
     for (int m = 0; m < EI_MEMBERS; m++) in[m] = 0;

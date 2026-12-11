@@ -531,19 +531,30 @@ static const eb_online_hooks hooks = { hook_host, hook_scan, hook_join, hook_lea
 
 
 /* ---- trading --------------------------------------------------------------
- * One player offers goods and/or money; the other accepts, giving back what
- * they picked (or nothing). The one who offered checks and does their side
- * first, then tells the other to do theirs. Only goods that can be traded
- * (no key items, nothing equipped) and money up to what the game lets you
- * carry. Nothing changes during a battle: it waits until it's over. */
-enum { TR_OFFER = 1, TR_ACCEPT, TR_DONE, TR_CANCEL };
-enum { WHY_NO, WHY_GONE, WHY_ROOM, WHY_RICH, WHY_LEFT };
-typedef struct { int on, peer; uint32_t tid; int item; uint32_t money; } offer_t;
-static offer_t tr_out;                 /* what I offered, waiting for them */
-static offer_t tr_in;                  /* their offer to me */
-static struct { int on, peer; uint32_t tid; int give, get; uint32_t give_m, get_m; uint32_t at; } tr_wait;  /* I accepted: waiting for them to finish */
-static struct { int on, peer; uint32_t tid; int item; uint32_t money; } tr_back;   /* their accept, done when not in a battle */
-static int tr_done_pending;            /* my side of an accepted offer, done when not in a battle */
+ * A swap between two players on the screen together. Each puts up goods
+ * and/or money (numbered: every change counts up), each says ready on what
+ * both put up; any change makes those readies stale. When both are ready on
+ * the same offers, the one with the lower player number checks their side
+ * and tells the other to go ahead; that one checks theirs, swaps and says
+ * done; then the first swaps too. Only goods that can be traded (no key
+ * items, nothing equipped) and money up to what the game lets you carry.
+ * Nothing changes during a battle. Finished trades are cheered in the chat
+ * when both players have Trade news on. */
+enum { T_OFFER = 1, T_READY, T_COMMIT, T_DONE, T_CLOSE };
+enum { WHY_NO, WHY_GONE, WHY_ROOM, WHY_RICH, WHY_LEFT, WHY_FAR, WHY_BUSY, WHY_CHANGED, WHY_BATTLE, WHY_QUIET };
+#define TRADE_DX 192                   /* "on the screen together": this far apart at most */
+#define TRADE_DY 112
+static struct {
+    int on, peer;
+    uint32_t tid;                      /* this trade's number (the one who started it picked it) */
+    int my_item; uint32_t my_money; uint16_t my_ver;
+    int their_item; uint32_t their_money; uint16_t their_ver; int have_theirs;
+    int i_ready; uint16_t ready_mine, ready_theirs;          /* I said ready on these */
+    int they_ready, they_news; uint16_t they_mine, they_theirs;   /* they did, on theirs and mine */
+    int committing; uint32_t commit_at; /* (the lower number) told them to go ahead */
+    int done_pending;                   /* (the lower number) their side is done: mine, outside a battle */
+    int picks_from_them;                /* they started it: the page's picks follow */
+} tr;
 static uint32_t tr_seq;
 static int tr_with_ids[NP_MAX_PLAYERS], tr_nwith_ids;          /* the Trade page's lists, as last shown */
 static uint8_t tr_item_ids[EB_TRADE_LIST];
@@ -581,16 +592,8 @@ static void describe_short(char *out, size_t cap, int item, uint32_t money)
     if (item) ei_name(g_rom, item, name, sizeof name);
     if (item && money) snprintf(out, cap, "%s + $%u", name, (unsigned)money);
     else if (item) snprintf(out, cap, "%s", name);
-    else snprintf(out, cap, "$%u", (unsigned)money);
-}
-static void tr_send(int peer, int kind, uint32_t tid, int item, uint32_t money)
-{
-    uint8_t b[10];
-    b[0] = (uint8_t)kind;
-    put32(b + 1, tid);
-    b[5] = (uint8_t)item;
-    put32(b + 6, money);
-    np_trade_send(np, peer, b, 10);
+    else if (money) snprintf(out, cap, "$%u", (unsigned)money);
+    else snprintf(out, cap, "nothing");
 }
 /* can I give this and take that? 0 or a WHY_ */
 static int can_swap(int give, uint32_t give_m, int get, uint32_t get_m)
@@ -619,12 +622,17 @@ static const char *why_text(int why)
     case WHY_ROOM: return "no room for more goods";
     case WHY_RICH: return "that's more money than anyone can carry";
     case WHY_LEFT: return "they left";
-    default: return "they said no";
+    case WHY_FAR: return "too far apart";
+    case WHY_BUSY: return "they're trading with someone else";
+    case WHY_CHANGED: return "something changed";
+    case WHY_BATTLE: return "a battle came first";
+    case WHY_QUIET: return "no answer";
+    default: return "they called it off";
     }
 }
 static char tr_msg[64];                /* the latest of these, on the Trade page for a while */
 static uint32_t tr_msg_at;
-/* a line in the chat window, and a short one for the Trade page (or none) */
+/* a line in the chat window (to you), and a short one for the Trade page (or none) */
 static void tr_line(const char *t, const char *page_line)
 {
     if (t) log_kind_add(t, NP_LINE_WHISPER);
@@ -633,7 +641,7 @@ static void tr_line(const char *t, const char *page_line)
         tr_msg_at = SDL_GetTicks() | 1;
     }
 }
-static void tr_say(const char *t) { tr_line(t, t); }
+static void tr_say(const char *t) { tr_line(NULL, t); }
 static void trade_note(const char *page_line, const char *fmt, const char *a, const char *b, const char *c)
 {
     char t[NP_CHAT_MAX + NP_NAME_MAX + 32];
@@ -641,152 +649,281 @@ static void trade_note(const char *page_line, const char *fmt, const char *a, co
     tr_line(t, page_line);
 }
 
-/* the one who offered: their accept came, do my side now (or after a battle) */
-static void finish_offer(void)
+static void tr_send(int kind, uint16_t va, uint16_t vb, int flags, int why)
 {
-    int peer = tr_back.peer;
-    tr_back.on = 0;
-    if (!tr_out.on || tr_out.peer != peer || tr_out.tid != tr_back.tid) return;
-    int why = can_swap(tr_out.item, tr_out.money, tr_back.item, tr_back.money);
-    char gave[64], got[64];
-    describe(gave, sizeof gave, tr_out.item, tr_out.money);
-    describe(got, sizeof got, tr_back.item, tr_back.money);
-    if (why) {
-        tr_send(peer, TR_CANCEL, tr_out.tid, why, 0);
-        trade_note("The trade is off.", "The trade with %s is off: %s.%s", player_name(peer), why_text(why), "");
-    } else {
-        do_swap(tr_out.item, tr_out.money, tr_back.item, tr_back.money);
-        tr_send(peer, TR_DONE, tr_out.tid, 0, 0);
-        trade_note("Trade done!", "Traded with %s: you gave %s and got %s.", player_name(peer), gave, got);
-    }
-    tr_out.on = 0;
+    uint8_t b[16];
+    b[0] = (uint8_t)kind;
+    put32(b + 1, tr.tid);
+    b[5] = (uint8_t)tr.my_item;
+    put32(b + 6, tr.my_money);
+    b[10] = (uint8_t)va; b[11] = (uint8_t)(va >> 8);
+    b[12] = (uint8_t)vb; b[13] = (uint8_t)(vb >> 8);
+    b[14] = (uint8_t)flags; b[15] = (uint8_t)why;
+    np_trade_send(np, tr.peer, b, 16);
 }
-/* the one who accepted: the other side is done, do mine */
-static void finish_accept(void)
+static void tr_send_to(int peer, uint32_t tid, int kind, int why)   /* to someone we aren't trading with */
 {
-    tr_done_pending = 0;
+    uint8_t b[16] = { 0 };
+    b[0] = (uint8_t)kind; put32(b + 1, tid); b[15] = (uint8_t)why;
+    np_trade_send(np, peer, b, 16);
+}
+static int tr_leader(void) { return np_my_id(np) < tr.peer; }
+static int tr_my_ready(void) { return tr.on && tr.i_ready && tr.ready_mine == tr.my_ver && tr.ready_theirs == tr.their_ver; }
+static int tr_their_ready(void) { return tr.on && tr.they_ready && tr.they_mine == tr.their_ver && tr.they_theirs == tr.my_ver; }
+static void tr_end(void) { memset(&tr, 0, sizeof tr); }
+static void tr_close(int why) { if (tr.on) tr_send(T_CLOSE, 0, 0, 0, why); tr_end(); }
+
+/* where you and they stand: on the screen together? */
+static int near_player(int id)
+{
+    if (!in_game_now || !g_wide_overworld || g_wide_battle) return 0;
+    int mx = (int16_t)wram16(GS_LEADER_X), my = (int16_t)wram16(GS_LEADER_Y);
+    np_player_t pl[NP_MAX_PLAYERS];
+    int n = np_players(np, pl, NP_MAX_PLAYERS);
+    for (int i = 0; i < n; i++) {
+        if (pl[i].id != id || pl[i].is_you) continue;
+        if (!pl[i].has_presence || !(pl[i].presence.flags & NP_PF_SHOWN) || (pl[i].presence.flags & NP_PF_BATTLE)) return 0;
+        int dx = (int16_t)pl[i].presence.x - mx, dy = (int16_t)pl[i].presence.y - my;
+        return dx >= -TRADE_DX && dx <= TRADE_DX && dy >= -TRADE_DY && dy <= TRADE_DY;
+    }
+    return 0;
+}
+
+/* the chat cheers a finished trade: a gave aw, b gave bw */
+static void trade_news(const char *a, const char *aw, const char *b, const char *bw)
+{
+    char t[160];
+    unsigned pick = frames / 7;
+    int none_a = !strcmp(aw, "nothing"), none_b = !strcmp(bw, "nothing");
+    if (none_a || none_b) {
+        const char *giver = none_b ? a : b, *gift = none_b ? aw : bw, *to = none_b ? b : a;
+        if (pick & 1) snprintf(t, sizeof t, "%s gave %s to %s! How generous!", giver, gift, to);
+        else snprintf(t, sizeof t, "Surprise! %s got %s from %s! Ding!", to, gift, giver);
+    } else {
+        static const char *const deal[] = {
+            "Ding! %s and %s made a deal: %s for %s!",
+            "Handshake! %s and %s swapped %s for %s. Fuzzy pickles!",
+            "What a bargain! %s and %s traded %s for %s!",
+        };
+        snprintf(t, sizeof t, deal[pick % 3], a, b, aw, bw);
+    }
+    if (strlen(t) > NP_CHAT_MAX) snprintf(t, sizeof t, "Ding! %s and %s made a trade! Fuzzy pickles!", a, b);
+    np_note(np, t);
+}
+
+static void trade_finished(void)
+{
     char gave[64], got[64];
-    describe(gave, sizeof gave, tr_wait.give, tr_wait.give_m);
-    describe(got, sizeof got, tr_wait.get, tr_wait.get_m);
-    do_swap(tr_wait.give, tr_wait.give_m, tr_wait.get, tr_wait.get_m);
-    trade_note("Trade done!", "Traded with %s: you gave %s and got %s.", player_name(tr_wait.peer), gave, got);
-    tr_wait.on = 0;
+    describe(gave, sizeof gave, tr.my_item, tr.my_money);
+    describe(got, sizeof got, tr.their_item, tr.their_money);
+    trade_note("Trade done!", "Traded with %s: you gave %s and got %s.", player_name(tr.peer), gave, got);
+}
+
+/* the lower number: both ready on the same offers, near, not in a battle: go */
+static void tr_try_commit(void)
+{
+    if (!tr.on || !tr_leader() || tr.committing || tr.done_pending) return;
+    if (!tr_my_ready() || !tr_their_ready()) return;
+    int why = !near_player(tr.peer) ? WHY_FAR : can_swap(tr.my_item, tr.my_money, tr.their_item, tr.their_money);
+    if (why) {
+        tr.i_ready = 0;
+        tr_send(T_READY, tr.my_ver, tr.their_ver, 0, why);
+        trade_note("Not this time.", "The trade with %s waits: %s.%s", player_name(tr.peer), why_text(why), "");
+        return;
+    }
+    tr.committing = 1;
+    tr.commit_at = SDL_GetTicks();
+    tr_send(T_COMMIT, tr.my_ver, tr.their_ver, 0, 0);
+}
+
+/* a pick or a new offer from them: what I put up changes */
+static void tr_set_mine(int item, uint32_t money)
+{
+    if (item == tr.my_item && money == tr.my_money) return;
+    tr.my_item = item; tr.my_money = money; tr.my_ver++;
+    tr_send(T_OFFER, tr.my_ver, 0, 0, 0);
+}
+static void tr_start(int peer, int item, uint32_t money)
+{
+    if (tr.on) tr_close(WHY_NO);
+    tr_end();
+    tr.on = 1; tr.peer = peer;
+    tr.tid = (++tr_seq ^ (uint32_t)SDL_GetTicks() << 8) | 1;
+    tr.my_item = item; tr.my_money = money; tr.my_ver = 1;
+    tr_send(T_OFFER, tr.my_ver, 0, 0, 0);
 }
 
 static void trade_tick(void)
 {
     int st = np_state(np);
-    if (st != NP_HOSTING && st != NP_CONNECTED) {
-        tr_out.on = tr_in.on = tr_wait.on = tr_back.on = tr_done_pending = 0;
-        return;
-    }
+    if (st != NP_HOSTING && st != NP_CONNECTED) { tr_end(); return; }
     int from, len;
     uint8_t b[NP_TRADE_MAX];
     while (np_trade_next(np, &from, b, &len)) {
-        if (len < 10) continue;
-        int kind = b[0], item = b[5];
+        if (len < 16) continue;                          /* (an older version's message) */
+        int kind = b[0], item = b[5], flags = b[14], why = b[15];
         uint32_t tid = get32(b + 1), money = get32(b + 6);
+        uint16_t va = (uint16_t)(b[10] | b[11] << 8), vb = (uint16_t)(b[12] | b[13] << 8);
         if (item && !ei_tradeable(g_rom, item)) item = 0;            /* (never a key item, whatever comes in) */
         if (money > EI_MONEY_MAX) money = EI_MONEY_MAX;
-        char what[64];
+        int mine = tr.on && tr.peer == from;
         switch (kind) {
-        case TR_OFFER:
-            if (tr_in.on && tr_in.peer != from) tr_send(tr_in.peer, TR_CANCEL, tr_in.tid, WHY_NO, 0);   /* one offer at a time */
-            tr_in = (offer_t){ 1, from, tid, item, money };
-            describe(what, sizeof what, item, money);
-            trade_note(NULL, "%s offers you %s. See Online, Trade.%s", player_name(from), what, "");
+        case T_OFFER:
+            if (tr.on && tr.peer != from) { tr_send_to(from, tid, T_CLOSE, WHY_BUSY); break; }
+            if (!tr.on) {                                    /* they start one with me */
+                tr_end();
+                tr.on = 1; tr.peer = from; tr.tid = tid; tr.my_ver = 1; tr.picks_from_them = 1;
+                tr_send(T_OFFER, tr.my_ver, 0, 0, 0);
+                trade_note(NULL, "%s wants to trade! See Online, Trade.%s%s", player_name(from), "", "");
+            } else if (tid != tr.tid) {                      /* both started at once: the lower number wins */
+                if (tid < tr.tid) tr.tid = tid;
+                tr_send(T_OFFER, tr.my_ver, 0, 0, 0);
+            }
+            if (tr.committing) tr.committing = 0;            /* (they changed theirs: the go-ahead is stale) */
+            tr.their_item = item; tr.their_money = money; tr.their_ver = va; tr.have_theirs = 1;
             break;
-        case TR_ACCEPT:
-            if (tr_out.on && tr_out.peer == from && tr_out.tid == tid) {
-                tr_back.on = 1; tr_back.peer = from; tr_back.tid = tid; tr_back.item = item; tr_back.money = money;
+        case T_READY:
+            if (!mine || tid != tr.tid) break;
+            tr.they_ready = flags & 1; tr.they_news = (flags >> 1) & 1;
+            tr.they_mine = va; tr.they_theirs = vb;
+            if (!(flags & 1) && why) {
+                if (tr.committing) tr.committing = 0;
+                trade_note("They're not ready.", "%s isn't ready: %s.%s", player_name(from), why_text(why), "");
+            } else if (flags & 1) trade_note("They're ready!", "%s is ready to trade!%s%s", player_name(from), "", "");
+            break;
+        case T_COMMIT:                                       /* (to the higher number) go ahead */
+            if (!mine || tid != tr.tid) break;
+            {
+                int w = va != tr.their_ver || vb != tr.my_ver || !tr_my_ready() ? WHY_CHANGED
+                      : g_wide_battle || !in_game_now ? WHY_BATTLE
+                      : !near_player(from) ? WHY_FAR
+                      : can_swap(tr.my_item, tr.my_money, tr.their_item, tr.their_money);
+                if (w) {
+                    tr.i_ready = 0;
+                    tr_send(T_READY, tr.my_ver, tr.their_ver, 0, w);
+                    trade_note("Not this time.", "The trade with %s waits: %s.%s", player_name(from), why_text(w), "");
+                    break;
+                }
+                do_swap(tr.my_item, tr.my_money, tr.their_item, tr.their_money);
+                tr_send(T_DONE, va, vb, 0, 0);
+                trade_finished();
+                tr_end();
             }
             break;
-        case TR_DONE:
-            if (tr_wait.on && tr_wait.peer == from && tr_wait.tid == tid) tr_done_pending = 1;
+        case T_DONE:                                         /* (to the lower number) their side is done */
+            if (mine && tid == tr.tid && tr.committing && va == tr.my_ver && vb == tr.their_ver) tr.done_pending = 1;
             break;
-        case TR_CANCEL:
-            if (tr_out.on && tr_out.peer == from && tr_out.tid == tid) {
-                tr_out.on = 0;
-                trade_note("They didn't take your offer.", "%s didn't take your offer: %s.%s", player_name(from), why_text(item), "");
+        case T_CLOSE:
+            if (mine && tid == tr.tid && !tr.done_pending) {
+                trade_note("The trade is off.", "The trade with %s is off: %s.%s", player_name(from), why_text(why), "");
+                tr_end();
             }
-            if (tr_wait.on && tr_wait.peer == from && tr_wait.tid == tid) {
-                tr_wait.on = 0;
-                trade_note("The trade is off.", "The trade with %s is off: %s.%s", player_name(from), why_text(item), "");
-            }
-            if (tr_in.on && tr_in.peer == from && tr_in.tid == tid) tr_in.on = 0;   /* they took it back */
             break;
         default: break;
         }
     }
-    /* someone left: their offers go */
+    if (!tr.on) return;
+    /* they left: it's off (unless their side is already done) */
     np_player_t pl[NP_MAX_PLAYERS];
-    int n = np_players(np, pl, NP_MAX_PLAYERS), here[NP_MAX_PLAYERS] = { 0 };
-    for (int i = 0; i < n; i++) if (pl[i].id < NP_MAX_PLAYERS) here[pl[i].id] = 1;
-    if (tr_in.on && !here[tr_in.peer]) tr_in.on = 0;
-    if (tr_out.on && !here[tr_out.peer]) tr_out.on = 0;
-    if (tr_wait.on && !here[tr_wait.peer] && !tr_done_pending) { tr_wait.on = 0; trade_note("The trade is off: they left.", "The trade with %s is off: %s.%s", "them", why_text(WHY_LEFT), ""); }
-    /* the waiting halves, outside battles */
-    if (!g_wide_battle && in_game_now) {
-        if (tr_back.on) finish_offer();
-        if (tr_done_pending) finish_accept();
+    int n = np_players(np, pl, NP_MAX_PLAYERS), here = 0;
+    for (int i = 0; i < n; i++) here |= pl[i].id == tr.peer;
+    if (!here && !tr.done_pending) { trade_note("The trade is off: they left.", "The trade is off: %s.%s%s", why_text(WHY_LEFT), "", ""); tr_end(); return; }
+    /* what I put up isn't there any more (used, sold, spent): the offer follows */
+    if (!tr.committing && !tr.done_pending) {
+        int ch, slot, item = tr.my_item;
+        uint32_t money = tr.my_money, have = ei_money(g_wram);
+        if (item && !ei_find(g_wram, item, &ch, &slot)) item = 0;
+        if (money > have) money = have;
+        if (item != tr.my_item || money != tr.my_money) {
+            tr_set_mine(item, money);
+            tr_say("Your offer changed: you don't have it all any more.");
+        }
     }
-    if (tr_wait.on && !tr_done_pending && SDL_GetTicks() - tr_wait.at > 120000) {   /* never heard back */
-        tr_wait.on = 0;
-        trade_note("The trade is off: no answer.", "The trade with %s is off: %s.%s", player_name(tr_wait.peer), "no answer", "");
+    /* walked apart, or a battle: not ready any more */
+    if (tr.i_ready && !tr.committing && !tr.done_pending && !near_player(tr.peer)) {
+        tr.i_ready = 0;
+        tr_send(T_READY, tr.my_ver, tr.their_ver, 0, WHY_FAR);
     }
+    /* the lower number: their side done, mine now (outside a battle) */
+    if (tr.done_pending && !g_wide_battle && in_game_now) {
+        char a[64], b2[64];
+        describe_short(a, sizeof a, tr.my_item, tr.my_money);
+        describe_short(b2, sizeof b2, tr.their_item, tr.their_money);
+        do_swap(tr.my_item, tr.my_money, tr.their_item, tr.their_money);
+        trade_finished();
+        if (g_settings.trade_news && tr.they_news) {
+            char me[NP_NAME_MAX + 1];
+            snprintf(me, sizeof me, "%s", player_name(np_my_id(np)));
+            trade_news(me, a, player_name(tr.peer), b2);
+        }
+        tr_end();
+        return;
+    }
+    if (tr.committing && SDL_GetTicks() - tr.commit_at > 60000) {   /* never heard back */
+        trade_note("The trade is off: no answer.", "The trade with %s is off: %s.%s", player_name(tr.peer), why_text(WHY_QUIET), "");
+        tr_close(WHY_QUIET);
+        return;
+    }
+    tr_try_commit();
 }
 
 static void hook_trade(int action, int with, int item, int money)
 {
     int st = np_state(np);
     if ((st != NP_HOSTING && st != NP_CONNECTED) || !in_game_now) return;
+    if (tr.committing || tr.done_pending) { tr_say("Just a moment: the swap is going through."); return; }
     int give = item > 0 && item < tr_nitem_ids ? tr_item_ids[item] : 0;
     uint32_t give_m = money > 0 && money < tr_nmoney_vals ? tr_money_vals[money] : 0;
-    char what[64], got[64];
-    if (action == EB_TRADE_SEND) {
+    if (action == EB_TRADE_PICK) {
         if (with < 0 || with >= tr_nwith_ids) return;
         int peer = tr_with_ids[with];
-        if (!give && !give_m) { tr_say("Pick goods or money first."); return; }
         if (can_swap(give, give_m, 0, 0)) { tr_say("You don't have that any more."); return; }
-        if (tr_out.on && tr_out.peer != peer) tr_send(tr_out.peer, TR_CANCEL, tr_out.tid, WHY_NO, 0);   /* the old offer goes */
-        tr_out = (offer_t){ 1, peer, ++tr_seq ^ (uint32_t)SDL_GetTicks() << 8, give, give_m };
-        tr_send(peer, TR_OFFER, tr_out.tid, give, give_m);
-        describe(what, sizeof what, give, give_m);
-        trade_note("Offer sent.", "You offered %s %s.%s", player_name(peer), what, "");
-    } else if (action == EB_TRADE_ACCEPT) {
-        if (!tr_in.on) return;
-        int why = can_swap(give, give_m, tr_in.item, tr_in.money);
+        if (!tr.on || tr.peer != peer) {
+            if (!near_player(peer)) { tr_say("Get closer to them to trade."); return; }
+            tr_start(peer, give, give_m);
+            trade_note("Waiting for them to join in.", "You asked %s to trade.%s%s", player_name(peer), "", "");
+        } else tr_set_mine(give, give_m);
+    } else if (action == EB_TRADE_READY) {
+        if (!tr.on) { tr_say("Pick what you give first."); return; }
+        if (tr_my_ready()) {                              /* not after all */
+            tr.i_ready = 0;
+            tr_send(T_READY, tr.my_ver, tr.their_ver, 0, 0);
+            tr_say("Not ready.");
+            return;
+        }
+        if (!tr.have_theirs) { tr_say("Wait for them to join in."); return; }
+        if (!near_player(tr.peer)) { tr_say("Get closer to them to trade."); return; }
+        if (!tr.my_item && !tr.my_money && !tr.their_item && !tr.their_money) { tr_say("Nothing to swap yet."); return; }
+        int why = can_swap(tr.my_item, tr.my_money, tr.their_item, tr.their_money);
         if (why) {
             char t[96];
-            snprintf(t, sizeof t, "Can't accept: %s.", why == WHY_GONE ? "you don't have what you picked" : why == WHY_ROOM ? "no room" : "too much money");
+            snprintf(t, sizeof t, "Can't: %s.", why == WHY_GONE ? "you don't have what you picked" : why == WHY_ROOM ? "no room" : "too much money");
             tr_say(t);
             return;
         }
-        tr_send(tr_in.peer, TR_ACCEPT, tr_in.tid, give, give_m);
-        tr_wait.on = 1; tr_wait.peer = tr_in.peer; tr_wait.tid = tr_in.tid;
-        tr_wait.give = give; tr_wait.give_m = give_m; tr_wait.get = tr_in.item; tr_wait.get_m = tr_in.money;
-        tr_wait.at = SDL_GetTicks();
-        describe(what, sizeof what, give, give_m);
-        describe(got, sizeof got, tr_in.item, tr_in.money);
-        trade_note("Accepted! Just a moment...", "You accepted %s for %s...%s", got, what, "");
-        tr_in.on = 0;
-    } else if (action == EB_TRADE_DECLINE) {
-        if (!tr_in.on) return;
-        tr_send(tr_in.peer, TR_CANCEL, tr_in.tid, WHY_NO, 0);
-        trade_note("You said no.", "You said no to %s's offer.%s%s", player_name(tr_in.peer), "", "");
-        tr_in.on = 0;
+        tr.i_ready = 1; tr.ready_mine = tr.my_ver; tr.ready_theirs = tr.their_ver;
+        tr_send(T_READY, tr.my_ver, tr.their_ver, 1 | (g_settings.trade_news ? 2 : 0), 0);
+        tr_say(tr_their_ready() ? "Both ready!" : "Ready! Waiting for them...");
+        tr_try_commit();
+    } else if (action == EB_TRADE_CANCEL) {
+        if (!tr.on) return;
+        trade_note("You called it off.", "You called off the trade with %s.%s%s", player_name(tr.peer), "", "");
+        tr_close(WHY_NO);
     }
 }
 
 /* the Trade page's lines */
 static void trade_lines(void)
 {
-    static char with_s[NP_MAX_PLAYERS][NP_NAME_MAX + 1], item_s[EB_TRADE_LIST][32], money_s[12][20], status[64], offer[64];
+    static char with_s[NP_MAX_PLAYERS][NP_NAME_MAX + 1], item_s[EB_TRADE_LIST][32], money_s[12][20], status[64], theirs[64];
     const char *with_p[NP_MAX_PLAYERS], *item_p[EB_TRADE_LIST], *money_p[12];
     np_player_t pl[NP_MAX_PLAYERS];
-    int n = np_players(np, pl, NP_MAX_PLAYERS);
+    int n = np_players(np, pl, NP_MAX_PLAYERS), others = 0, with_sel = -1;
     tr_nwith_ids = 0;
     for (int i = 0; i < n; i++) if (!pl[i].is_you) {
+        others++;
+        if (!near_player(pl[i].id) && !(tr.on && tr.peer == pl[i].id)) continue;   /* only those near (and whoever you trade with) */
+        if (tr.on && tr.peer == pl[i].id) with_sel = tr_nwith_ids;
         snprintf(with_s[tr_nwith_ids], sizeof with_s[0], "%s", pl[i].name);
         with_p[tr_nwith_ids] = with_s[tr_nwith_ids];
         tr_with_ids[tr_nwith_ids++] = pl[i].id;
@@ -796,7 +933,9 @@ static void trade_lines(void)
     tr_nitem_ids = 0;
     snprintf(item_s[0], sizeof item_s[0], "Nothing");
     item_p[0] = item_s[0]; tr_item_ids[tr_nitem_ids++] = 0;
+    int item_sel = tr.on ? 0 : -1;
     for (int i = 0; i < ng; i++) {
+        if (tr.on && ids[i] == tr.my_item) item_sel = tr_nitem_ids;
         ei_name(g_rom, ids[i], item_s[tr_nitem_ids], sizeof item_s[0]);
         item_p[tr_nitem_ids] = item_s[tr_nitem_ids];
         tr_item_ids[tr_nitem_ids++] = ids[i];
@@ -804,6 +943,7 @@ static void trade_lines(void)
     static const uint32_t steps[] = { 0, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000 };
     uint32_t have = in_game_now ? ei_money(g_wram) : 0;
     tr_nmoney_vals = 0;
+    int money_sel = tr.on ? 0 : -1;
     for (unsigned i = 0; i < sizeof steps / sizeof steps[0] && steps[i] <= have; i++) {
         tr_money_vals[tr_nmoney_vals] = steps[i];
         snprintf(money_s[tr_nmoney_vals], sizeof money_s[0], i ? "$%u" : "None", (unsigned)steps[i]);
@@ -816,19 +956,34 @@ static void trade_lines(void)
         money_p[tr_nmoney_vals] = money_s[tr_nmoney_vals];
         tr_nmoney_vals++;
     }
-    char what[64];
-    if (tr_msg_at && SDL_GetTicks() - tr_msg_at < 6000) snprintf(status, sizeof status, "%s", tr_msg);
-    else if (tr_wait.on) snprintf(status, sizeof status, "Waiting for %s to finish...", player_name(tr_wait.peer));
-    else if (tr_out.on) {
-        describe_short(what, sizeof what, tr_out.item, tr_out.money);
-        snprintf(status, sizeof status, "To %s: %s", player_name(tr_out.peer), what);
-    } else snprintf(status, sizeof status, "Pick what to give, then send it.");
-    offer[0] = 0;
-    if (tr_in.on) {
-        describe_short(what, sizeof what, tr_in.item, tr_in.money);
-        snprintf(offer, sizeof offer, "%s offers: %s", player_name(tr_in.peer), what);
+    for (int i = 0; tr.on && i < tr_nmoney_vals; i++) if (tr_money_vals[i] == tr.my_money) money_sel = i;
+    if (tr.on && tr.my_money && !money_sel && tr_nmoney_vals < 12) {   /* (an amount no longer on the list: shown as it is) */
+        tr_money_vals[tr_nmoney_vals] = tr.my_money;
+        snprintf(money_s[tr_nmoney_vals], sizeof money_s[0], "$%u", (unsigned)tr.my_money);
+        money_p[tr_nmoney_vals] = money_s[tr_nmoney_vals];
+        money_sel = tr_nmoney_vals++;
     }
-    eb_menu_trade_info(status, offer, with_p, tr_nwith_ids, item_p, tr_nitem_ids, money_p, tr_nmoney_vals);
+    char what[64];
+    const char *peer = tr.on ? player_name(tr.peer) : "";
+    if (tr_msg_at && SDL_GetTicks() - tr_msg_at < 6000) snprintf(status, sizeof status, "%s", tr_msg);
+    else if (!tr.on) snprintf(status, sizeof status, "%s", tr_nwith_ids ? "Pick who to trade with." : "Nobody's close. Stand by someone!");
+    else if (tr.committing || tr.done_pending) snprintf(status, sizeof status, "Swapping... just a moment!");
+    else if (!near_player(tr.peer)) snprintf(status, sizeof status, "Get closer to %s to trade.", peer);
+    else if (tr_my_ready() && tr_their_ready()) snprintf(status, sizeof status, "Both ready!");
+    else if (tr_their_ready()) snprintf(status, sizeof status, "%s is ready!", peer);
+    else if (tr_my_ready()) snprintf(status, sizeof status, "Waiting for %s...", peer);
+    else snprintf(status, sizeof status, "Trading with %s", peer);
+    theirs[0] = 0;
+    if (tr.on) {
+        if (tr.have_theirs) describe_short(what, sizeof what, tr.their_item, tr.their_money);
+        snprintf(theirs, sizeof theirs, "%s gives: %s", peer, tr.have_theirs ? what : "...");
+    }
+    eb_trade_info t = {
+        status, theirs, with_p, tr_nwith_ids, item_p, tr_nitem_ids, money_p, tr_nmoney_vals,
+        tr.on ? with_sel : -1, item_sel, money_sel,
+        tr.on, tr_my_ready(), tr.committing || tr.done_pending, others > 0,
+    };
+    eb_menu_trade(&t);
 }
 
 /* ---- rare finds: goods sold in no shop or worth $1000 and more, said to everyone
@@ -886,18 +1041,41 @@ static void rare_tick(void)
 }
 
 /* ---- what happens to the party, in the chat ------------------------------------
- * Said to everyone: a game over (the whole party down), a level that ends
- * in 0 (and 99), a friend joining (the four, and everyone who travels with
- * them: Pokey, King, the Flying Men...). Whispered to you alone: someone in your
- * party knocked out. Watched from the party's own numbers; nothing for a
- * while after joining or loading (that's not news). */
+ * Said to everyone: someone in the party knocked out (and by which enemy,
+ * with which move when it has a name), a game over (the whole party down),
+ * a level that ends in 0 (and 99), a friend joining (the four, and
+ * everyone who travels with them: Pokey, King, the Flying Men...). Watched
+ * from the party's own numbers; nothing for a while after joining or
+ * loading (that's not news). In a battle, the last enemy to go after each
+ * of the four is remembered (the battle's attacker and target). */
 static int ev_ready, ev_since;
 static uint8_t ev_down[5], ev_level[5], ev_in[5], ev_over, ev_mem[EI_MEMBERS];
+#define BATTLERS     0x9FAC                        /* BATTLERS_TABLE: battler structs */
+#define BATTLER_SIZE 78
+#define BATTLER_MAX  32
+#define BT_ATTACKER  0xA970                        /* CURRENT_ATTACKER: the battler acting (its address) */
+#define BT_TARGET    0xA972                        /* CURRENT_TARGET */
+static uint16_t hit_enemy[5], hit_move[5], last_ko_enemy;
+static int was_battle;
+static int battler_at(uint16_t a) { return a >= BATTLERS && a < BATTLERS + BATTLER_MAX * BATTLER_SIZE && (a - BATTLERS) % BATTLER_SIZE == 0; }
+static void watch_battle(void)
+{
+    if (g_wide_battle && !was_battle) { memset(hit_enemy, 0, sizeof hit_enemy); memset(hit_move, 0, sizeof hit_move); last_ko_enemy = 0; }
+    was_battle = g_wide_battle;
+    if (!g_wide_battle) return;
+    uint16_t a = wram16(BT_ATTACKER), t = wram16(BT_TARGET);
+    if (!battler_at(a) || !battler_at(t)) return;
+    const uint8_t *A = g_wram + a, *T = g_wram + t;
+    int c = T[0] | T[1] << 8;
+    if (A[14] == 1 && T[14] == 0 && c >= 1 && c <= 4) {      /* an enemy after one of the four */
+        hit_enemy[c] = (uint16_t)(A[0] | A[1] << 8);
+        hit_move[c] = (uint16_t)(A[4] | A[5] << 8);
+    }
+}
 #define CH_SIZE      0x5F
 #define CH_LEVEL     5
 #define CH_STATUS    14                            /* afflictions[0]: 1 knocked out */
 #define SAY_ALL(...) do { char t_[NP_CHAT_MAX + 1]; snprintf(t_, sizeof t_, __VA_ARGS__); np_note(np, t_); } while (0)
-#define WHISPER(...) do { char t_[NP_CHAT_MAX + 1]; snprintf(t_, sizeof t_, __VA_ARGS__); log_kind_add(t_, NP_LINE_WHISPER); } while (0)
 static void events_tick(void)
 {
     int st = np_state(np);
@@ -912,6 +1090,7 @@ static void events_tick(void)
         alive += !down[c];
     }
     int over = n > 0 && !alive;
+    watch_battle();
     uint8_t mem[EI_MEMBERS];
     ei_members(g_wram, mem);
     if (!ev_ready || ++ev_since < 180) {             /* (just in: how things are, no news) */
@@ -929,14 +1108,26 @@ static void events_tick(void)
     for (int m = 5; m < EI_MEMBERS; m++) news += mem[m] != ev_mem[m];
     if (news <= 3) {                                  /* (a whole new party at once: a load) */
         unsigned pick = frames / 7;
+        for (int c = 1; c <= 4; c++)                     /* knocked out: who did it */
+            if (in[c] && ev_in[c] && down[c] && !ev_down[c]) {
+                if (over && !ev_over) {                       /* the last one down: the game over line says it */
+                    if (hit_enemy[c]) last_ko_enemy = hit_enemy[c];
+                    continue;
+                }
+                char enemy[40] = "", move[32] = "", t[NP_CHAT_MAX + 32];
+                if (hit_enemy[c] && ei_enemy_name(g_rom, hit_enemy[c], enemy, sizeof enemy)) {
+                    last_ko_enemy = hit_enemy[c];
+                    ei_move_name(g_rom, hit_move[c], move, sizeof move);
+                }
+                ei_char_name(g_wram, c, who, sizeof who);
+                ei_ko_line(t, sizeof t, who, c == 1 ? "" : hero, enemy, move, pick + (unsigned)c);
+                np_note(np, t);
+            }
         if (over && !ev_over) {
-            static const char *const gameover[] = {
-                "Oh no! %s's party got beaten... Game over! Dad says take a break!",
-                "Uh-oh! %s saw the Game Over screen. Fuzzy pickles...",
-                "Game over for %s! Time to call Dad and try again!",
-                "%s's adventure hit a snag... Game over! Don't give up!",
-            };
-            SAY_ALL(gameover[pick % 4], hero);
+            char enemy[40] = "", t[NP_CHAT_MAX + 32];
+            if (last_ko_enemy) ei_enemy_name(g_rom, last_ko_enemy, enemy, sizeof enemy);
+            ei_beaten_line(t, sizeof t, hero, enemy, pick);
+            np_note(np, t);
         }
         for (int m = 2; m < EI_MEMBERS; m++) {           /* someone new in the party */
             char t[NP_CHAT_MAX + 1];
@@ -944,15 +1135,6 @@ static void events_tick(void)
         }
         for (int c = 1; c <= 4; c++) {
             ei_char_name(g_wram, c, who, sizeof who);
-            if (in[c] && ev_in[c] && down[c] && !ev_down[c] && !over) {
-                static const char *const ko[] = {
-                    "Psst... %s got knocked out! Maybe some Cup of Lifenoodles?",
-                    "Psst... %s is down! A hospital visit might help.",
-                    "Psst... %s took a nap in battle. Not the good kind!",
-                };
-                if (c == 1) WHISPER("Psst... you got knocked out! Your friends fight on!");
-                else WHISPER(ko[(pick + (unsigned)c) % 3], who);
-            }
             if (in[c] && ev_in[c] && level[c] > ev_level[c] && ev_level[c]) {
                 int l = level[c];
                 if (l % 10 == 0 || l == 99) {
@@ -1187,6 +1369,14 @@ void online_chat_input(uint16_t menu_pad)
     int r = eb_chat_update(menu_pad);
     if (r == 1) send_line();
     else if (r == -1) naming = 0, addressing = 0, whisper_to = -1;   /* hosting, joining or the private line called off */
+}
+
+void online_touch(int x, int y, int width)
+{
+    if (!eb_chat_active()) return;
+    int r = eb_chat_touch(x, y, width);
+    if (r == 1) send_line();
+    else if (r == -1) naming = 0, addressing = 0, whisper_to = -1;
 }
 
 void online_text(const char *utf8)

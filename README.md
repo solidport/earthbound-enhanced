@@ -16,9 +16,11 @@ well. Fuzzy pickles! 📸
 - 🌐 **Online with your friends (preview).** A little MMO-sized EarthBound:
   up to **16 players** wandering the same world, over your home network or
   the internet. Name tags over every head, a chat window with an on-screen
-  keyboard, **trading** goods and money, and a chat that cheers when someone
-  finds something rare, reaches a big level, gets a new friend in the party
-  (Paula, King, a Flying Man...), or sees that game over screen.
+  keyboard (tap it on the GamePad, or type on a USB keyboard), **trading**
+  goods and money face to face, and a chat that cheers when someone finds
+  something rare, reaches a big level, gets a new friend in the party
+  (Paula, King, a Flying Man...), makes a trade, or gets bonked by a
+  Spiteful Crow.
   The world keeps going while you fiddle with your menus.
 - 🌟 **New Game+.** Beat Giygas, then do it all again with your party's
   levels and stats (and your gear and money, if you like). Enemies get
@@ -281,8 +283,8 @@ the host's internet address (the second one on their Online page, like
   page 1, and nothing is ever on both pages. Page 2 is kept with your save.
 - **Online (preview)** 🌐: play alongside friends, on your network or over
   the internet.
-  - Enhanced Options > **Online (preview)** (or the **left stick button**
-    while you play) > **Host a game**, give it a
+  - Enhanced Options > **Online (preview)** (or the **left stick button**,
+    or **Tab** on a keyboard, while you play) > **Host a game**, give it a
     name (or keep "Ness's game"), and your friends pick it under **Join a
     game**: games on your network and on the internet show up by themselves,
     or type the host's address with **Join by address**.
@@ -290,22 +292,31 @@ the host's internet address (the second one on their Online page, like
     map, in the original view and the 3D views, with a name tag over each
     head (the name you gave your hero).
   - **Chat**: Online > Chat opens an on-screen keyboard in the game's style
-    (D-pad and A to type, B to delete, + to send) with ready-made phrases
-    too. On PC, press T and type. A small see-through chat window in the
+    (D-pad and A to type, B to delete, + to send, or tap the letters on the
+    GamePad) with ready-made phrases too. With a keyboard (on PC, or a USB
+    keyboard plugged into the Wii U), press **Enter**, type, and **Enter**
+    again to send. A small see-through chat window in the
     bottom-left corner keeps the last lines (Online > Chat window to show
     it only for new lines, or hide it). Pick a player on the Online page to
     talk to them only. While you're online, neither Enhanced Options nor
     the game's own menu stops the world: everyone else on the map keeps
     going. In a battle you stay on the map for everyone else, with
     "(battle!)" on your name tag.
-  - **Trade**: Online > Trade to swap goods and money with another player
-    (both agree first; key items stay put). Find something rare (sold
-    nowhere, or worth $1000 and more) and everyone hears about it! The chat
-    also tells everyone about a game over, a level ending in 0, and everyone
-    who joins a party (Paula, Jeff and Poo, and those who tag along: Pokey,
+  - **Trade**: stand near a friend (both on the screen together), then
+    Online > Trade: pick them, what you put up (goods, money, or nothing),
+    and see what they put up. When you both say **Ready**, the swap happens;
+    change anything and you both say ready again. Key items and what you
+    have on stay put. Finished trades are cheered in the chat (Online >
+    Trade news turns that off for yours).
+  - **The chat cheers you on**: find something rare (sold nowhere, or worth
+    $1000 and more) and everyone hears about it! The chat also tells
+    everyone about knockouts (and which enemy did it, with which PSI move
+    when it was one), a game over, a level ending in 0, and everyone who
+    joins a party (Paula, Jeff and Poo, and those who tag along: Pokey,
     Picky, King, Tony, Bubble Monkey, Dungeon Man, the Flying Men, even a
-    Teddy bear), each with a line of their own; when someone in your party is knocked out, it
-    whispers that to you alone.
+    Teddy bear), each with a line of their own.
+  - **The GamePad's touch screen** works in Enhanced Options (tap an option;
+    tap the arrows to change a value) and on the chat keyboard.
   - Up to 16 players. Everyone needs the same version. On your network
     nothing needs setting up (on PC, allow the game through the firewall
     when asked). To host for friends over the internet, forward UDP port

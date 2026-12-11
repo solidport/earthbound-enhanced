@@ -25,6 +25,18 @@ int  ei_rare(const uint8_t *rom, int id);       /* tradeable, and sold in no sho
 int  ei_sold(const uint8_t *rom, int id);       /* some shop sells it */
 int  ei_cost(const uint8_t *rom, int id);       /* its price in shops ($) */
 
+/* enemies and their moves (battle news): an enemy's name as the game says
+ * it ("the Spiteful Crow", "Frank"), and a move's name when it is one with
+ * a name (PSI: "PSI Fire"); 1 if there is one */
+#define EI_ENEMY_COUNT 231
+int  ei_enemy_name(const uint8_t *rom, int id, char *out, int cap);
+int  ei_move_name(const uint8_t *rom, int action, char *out, int cap);
+/* what everyone hears when one of the party is knocked out (who: their
+ * name, owner: the player's, "" for the player's own hero; enemy, move: ""
+ * if not known), and when the whole party is beaten */
+int  ei_ko_line(char *out, int cap, const char *who, const char *owner, const char *enemy, const char *move, unsigned pick);
+int  ei_beaten_line(char *out, int cap, const char *hero, const char *enemy, unsigned pick);
+
 /* the party in RAM: characters 1..4 in party order */
 int  ei_party(const uint8_t *wram, int chars[4]);
 int  ei_char_name(const uint8_t *wram, int ch, char *out, int cap);

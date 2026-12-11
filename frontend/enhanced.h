@@ -50,6 +50,7 @@ typedef struct {
     int rumble;         /* SMAAAASH hits shake the controllers, 0/1 (off at first) */
     int save_on_exit;   /* Exit / Restart / closing the app saves the game where you stand, 0/1 (off at first) */
     int chat_window;    /* online: EB_CHATWIN_* */
+    int trade_news;     /* online: the chat tells everyone about your trades, 0/1 (on at first) */
     char join_address[64]; /* online: the last address typed in Join by address ("" none) */
 } eb_settings;
 enum { EB_CHATWIN_SHOWN, EB_CHATWIN_NEW, EB_CHATWIN_HIDDEN, EB_CHATWIN_COUNT };
@@ -149,16 +150,32 @@ typedef struct {
     void (*trade)(int action, int with, int item, int money);   /* EB_TRADE_*, with the Trade page's picks */
     void (*join_address)(void);      /* type a host's address and join it (the menu closes) */
 } eb_online_hooks;
-enum { EB_TRADE_SEND, EB_TRADE_ACCEPT, EB_TRADE_DECLINE };
+enum { EB_TRADE_PICK, EB_TRADE_READY, EB_TRADE_CANCEL };   /* a pick changed; ready (or not); call it off */
 void eb_menu_set_online(const eb_online_hooks *h);
 /* state: EB_ONLINE_*; status: one line; players: up to 4 lines; games: up to 6 */
 void eb_menu_online_info(int state, const char *status, const char *const *players, int nplayers,
                          const char *const *games, int ngames);
-/* the Trade page: who to trade with, what you could give (items, money
- * amounts; "Nothing" first in both), and someone's offer to you, if any */
+/* the Trade page: a swap with one player near you. Each puts up goods
+ * and money (the picks), each says ready; when both are ready on the same
+ * offers it happens, and any change takes both readies back. */
 #define EB_TRADE_LIST 60
-void eb_menu_trade_info(const char *status, const char *offer, const char *const *with, int nwith,
-                        const char *const *items, int nitems, const char *const *money, int nmoney);
+typedef struct {
+    const char *status;                 /* the top line */
+    const char *theirs;                 /* what they put up ("" none yet, or no trade) */
+    const char *const *with; int nwith; /* players near enough to trade with */
+    const char *const *items; int nitems;   /* your goods ("Nothing" first) */
+    const char *const *money; int nmoney;   /* amounts ("None" first) */
+    int with_sel, item_sel, money_sel;  /* set these picks (-1: leave them) */
+    int session;                        /* trading with someone: Ready and Call it off show */
+    int ready;                          /* you said ready */
+    int locked;                         /* the swap is going through: no changes */
+    int others;                         /* anyone else in the game: the Trade page is there */
+} eb_trade_info;
+void eb_menu_trade(const eb_trade_info *t);
+/* the GamePad's touch screen: a tap at x, y of the menu's picture (256 x 224) */
+void eb_menu_touch(int x, int y);
+/* a tap on the chat box drawn in a picture `width` wide: as eb_chat_update */
+int  eb_chat_touch(int x, int y, int width);
 
 /* ---- Chat box: a line typed with an on-screen keyboard (D-pad and A), a
  * real keyboard, or picked from quick phrases. */

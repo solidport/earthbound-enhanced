@@ -102,6 +102,12 @@ static SDL_Texture *pic_set[4][3];       /* [wide*2 + smooth][in turn] */
 static int pic_i;
 static uint16_t filt_buf[EB_WIDE_W * 3 * 224 * 3] __attribute__((aligned(16)));
 static const uint16_t *drc_px;            /* this frame's GamePad picture (NULL: the TV's) */
+#ifdef __WIIU__
+static int gp_pic_w = 256;                  /* the GamePad's picture: its width (256, or EB_WIDE_W) and where it sits (touch) */
+static SDL_Rect gp_dst = { 107, 0, 640, 480 };
+static void touched(float fx, float fy);
+static void kbd_poll(int *want_menu);
+#endif
 static int drc_w;
 static uint16_t frame_buf[256 * 224];   /* game picture plus overlays */
 /* A page flip rebuilds the file list behind a still picture of the old one,
@@ -450,11 +456,18 @@ static void open_menu_kind(int kind)
             case SDL_CONTROLLERDEVICEADDED: pad_added(e.cdevice.which); break;
             case SDL_CONTROLLERDEVICEREMOVED: pad_removed(e.cdevice.which); break;
             case SDL_KEYDOWN:
-                if (e.key.keysym.scancode == SDL_SCANCODE_F1 || e.key.keysym.scancode == SDL_SCANCODE_ESCAPE) close = 1;
+                if (e.key.keysym.scancode == SDL_SCANCODE_F1 || e.key.keysym.scancode == SDL_SCANCODE_ESCAPE
+                    || e.key.keysym.scancode == SDL_SCANCODE_TAB) close = 1;
                 break;
+#ifdef __WIIU__
+            case SDL_FINGERDOWN: touched(e.tfinger.x, e.tfinger.y); break;
+#endif
             default: break;
             }
         }
+#ifdef __WIIU__
+        kbd_poll(&close);
+#endif
         if (quit_requested) break;
         online_paused(in_game);
         menu_step(close);
@@ -632,6 +645,9 @@ static void present_drc(const uint16_t *px, int width)
     SDL_UpdateTexture(t, NULL, px, width * 2);
     int ow = 854, oh = 480, h = oh, w = wide ? ow : oh * 4 / 3;
     SDL_Rect dst = { (ow - w) / 2, (oh - h) / 2, w, h };
+#ifdef __WIIU__
+    gp_pic_w = width; gp_dst = dst;          /* (for the touch screen) */
+#endif
     SDL_SetRenderDrawColor(ren_drc, 0, 0, 0, 255);
     SDL_RenderClear(ren_drc);
     SDL_RenderCopy(ren_drc, t, NULL, &dst);
@@ -916,7 +932,14 @@ static void present(const uint16_t *px, int width)
         int is_2d = dp == g_frame || dp == g_frame_wide;
         if (!hw3d_frame || (++drc_n & 1)) {
             if (is_2d) ppu_redraw_full();            /* (left out of it: drawn now) */
-            present_drc(dp, flat ? drc_w : width);
+            int dw = flat ? drc_w : width;
+            if (flat && eb_chat_active()) {           /* the chat keyboard on the GamePad too: it can be tapped */
+                static uint16_t gp_buf[EB_WIDE_W * 224];
+                memcpy(gp_buf, dp, (size_t)dw * 224 * 2);
+                eb_chat_draw(gp_buf, dw);
+                dp = gp_buf;
+            }
+            present_drc(dp, dw);
         }
         next_2d = is_2d && (!hw3d_frame || !(drc_n & 1));
         if (hw3d_frame) hw_ticks[2] += SDL_GetPerformanceCounter() - d0;
@@ -1488,6 +1511,97 @@ static void rumble_stop_check(int now)
 #endif
 }
 
+/* ---- keyboards: the computer's, or a USB one in the Wii U (nsyskbd, found
+ * at run time). The same keys on both: while a chat line is being typed,
+ * they type it; otherwise Enter opens the chat (online), Tab the Online
+ * page (Tab again: closes the menu), Esc or F1 the menu. */
+enum { KEY_ENTER = 1, KEY_ESC, KEY_BACKSPACE, KEY_TAB, KEY_F1 };
+static void key_pressed(int key, int *want_menu)
+{
+    if (online_chat_open()) {
+        if (key == KEY_ENTER) online_key(EB_KEY_RETURN);
+        else if (key == KEY_BACKSPACE) online_key(EB_KEY_BACKSPACE);
+        else if (key == KEY_ESC) online_key(EB_KEY_ESCAPE);
+        return;
+    }
+    if (key == KEY_ENTER && in_game && !live_menu && !eb_menu_active() && online_can_chat()) { online_open_chat(); return; }
+    if (key == KEY_TAB && in_game) {
+        *want_menu = 1;
+        if (!live_menu && !eb_menu_active()) { menu_at_online = 1; menu_online_why = "the Tab key"; }
+        return;
+    }
+    if (key == KEY_ESC || key == KEY_F1) *want_menu = 1;
+}
+#ifdef __WIIU__
+typedef struct { uint8_t channel, hid, pad_[2]; int32_t down; uint8_t unknown[4]; uint16_t utf16, pad2; } kbd_event_t;   /* KBDKeyEvent */
+typedef struct { uint8_t hid, down; uint16_t ch; } kbd_key_t;
+static kbd_key_t kbd_q[64];                 /* from the keyboard library's thread to the game's frame */
+static volatile uint32_t kbd_head, kbd_tail;
+static volatile int kbd_plugged;
+static void kbd_attach(void *e) { (void)e; kbd_plugged++; }
+static void kbd_detach(void *e) { (void)e; if (kbd_plugged > 0) kbd_plugged--; }
+static void kbd_event(kbd_event_t *e)
+{
+    uint32_t h = kbd_head;
+    if (h - kbd_tail >= 64) return;          /* (the game hasn't looked: dropped) */
+    kbd_q[h & 63].hid = e->hid;
+    kbd_q[h & 63].down = e->down ? 1 : 0;
+    kbd_q[h & 63].ch = e->utf16;
+    __sync_synchronize();
+    kbd_head = h + 1;
+}
+static void kbd_init(void)
+{
+    static int done;
+    if (done) return;
+    done = 1;
+    void *m = NULL;
+    int (*setup)(void (*)(void *), void (*)(void *), void (*)(kbd_event_t *)) = NULL;
+    if (!OSDynLoad_Acquire || !OSDynLoad_FindExport || OSDynLoad_Acquire("nsyskbd.rpl", &m) != 0 || !m
+        || OSDynLoad_FindExport(m, 0, "KBDSetup", (void **)&setup) != 0 || !setup) {
+        eb_log("keyboard: no USB keyboard library");
+        return;
+    }
+    int r = setup(kbd_attach, kbd_detach, kbd_event);
+    if (r == 0) eb_log("keyboard: a USB keyboard can type in the chat");
+    else eb_log("keyboard: USB keyboards not available (%d)", r);
+}
+/* the keys pressed since the last look: to key_pressed, letters to the chat */
+static void kbd_poll(int *want_menu)
+{
+    kbd_init();
+    static int was_plugged;
+    if (kbd_plugged != was_plugged) { eb_log("keyboard: %d plugged in", kbd_plugged); was_plugged = kbd_plugged; }
+    while (kbd_tail != kbd_head) {
+        __sync_synchronize();
+        kbd_key_t k = kbd_q[kbd_tail & 63];
+        kbd_tail = kbd_tail + 1;
+        if (!k.down) continue;
+        switch (k.hid) {
+        case 0x28: case 0x58: key_pressed(KEY_ENTER, want_menu); continue;   /* Enter, keypad Enter */
+        case 0x29: key_pressed(KEY_ESC, want_menu); continue;
+        case 0x2A: key_pressed(KEY_BACKSPACE, want_menu); continue;
+        case 0x2B: key_pressed(KEY_TAB, want_menu); continue;
+        case 0x3A: key_pressed(KEY_F1, want_menu); continue;
+        default: break;
+        }
+        if (online_chat_open() && k.ch >= 0x20 && k.ch < 0x7F) {
+            char t[2] = { (char)k.ch, 0 };
+            online_text(t);
+        }
+    }
+}
+
+static void touched(float fx, float fy)
+{
+    int tx = (int)(fx * 854.0f), ty = (int)(fy * 480.0f);
+    if (tx < gp_dst.x || tx >= gp_dst.x + gp_dst.w || gp_dst.w <= 0) return;
+    int px = (tx - gp_dst.x) * gp_pic_w / gp_dst.w, py = ty * 224 / 480;
+    if (eb_menu_active()) eb_menu_touch(px - (gp_pic_w == EB_WIDE_W ? EB_WIDE_MARGIN : 0), py);
+    else if (online_chat_open()) online_touch(px, py, gp_pic_w);
+}
+#endif
+
 static void rumble_frame(void)
 {
     static int idx = -1;
@@ -1881,27 +1995,32 @@ void hw_frame_hook(void)
         case SDL_QUIT: quit_requested = 1; break;
         case SDL_CONTROLLERDEVICEADDED: pad_added(e.cdevice.which); break;
         case SDL_CONTROLLERDEVICEREMOVED: pad_removed(e.cdevice.which); break;
-        case SDL_KEYDOWN:
-            if (e.key.keysym.scancode == SDL_SCANCODE_F11) {
+        case SDL_KEYDOWN: {
+            SDL_Scancode sc = e.key.keysym.scancode;
+            if (sc == SDL_SCANCODE_F11) {
                 Uint32 fl = SDL_GetWindowFlags(win);
                 SDL_SetWindowFullscreen(win, (fl & SDL_WINDOW_FULLSCREEN_DESKTOP) ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
             }
-            if (online_chat_open()) {                  /* typing a chat line */
-                SDL_Scancode sc = e.key.keysym.scancode;
-                if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER) online_key(EB_KEY_RETURN);
-                else if (sc == SDL_SCANCODE_BACKSPACE) online_key(EB_KEY_BACKSPACE);
-                else if (sc == SDL_SCANCODE_ESCAPE) online_key(EB_KEY_ESCAPE);
-                break;
-            }
-            if (e.key.keysym.scancode == SDL_SCANCODE_T && online_can_chat()) { online_open_chat(); break; }
-            if (e.key.keysym.scancode == SDL_SCANCODE_F1 || e.key.keysym.scancode == SDL_SCANCODE_ESCAPE) want_menu = 1;
+            if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER) key_pressed(KEY_ENTER, &want_menu);
+            else if (sc == SDL_SCANCODE_ESCAPE) key_pressed(KEY_ESC, &want_menu);
+            else if (sc == SDL_SCANCODE_BACKSPACE) key_pressed(KEY_BACKSPACE, &want_menu);
+            else if (sc == SDL_SCANCODE_TAB) key_pressed(KEY_TAB, &want_menu);
+            else if (sc == SDL_SCANCODE_F1) key_pressed(KEY_F1, &want_menu);
+            else if (sc == SDL_SCANCODE_T && !online_chat_open() && online_can_chat() && in_game && !live_menu) online_open_chat();
             break;
+        }
         case SDL_TEXTINPUT:
             if (online_chat_open()) online_text(e.text.text);
             break;
+#ifdef __WIIU__
+        case SDL_FINGERDOWN: touched(e.tfinger.x, e.tfinger.y); break;
+#endif
         default: break;
         }
     }
+#ifdef __WIIU__
+    kbd_poll(&want_menu);
+#endif
     if (quit_requested) longjmp(exit_jmp, 1);
 
     static uint16_t last;

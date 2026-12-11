@@ -4,6 +4,29 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.11] - 2026-12-12
+### Changed
+- **Online: trading is a proper swap now.** Stand near a friend (on the
+  screen together), open Online > Trade and pick them: you each put up
+  goods and/or money and see what the other puts up. When you both say
+  Ready, the swap happens; change anything and you both say ready again.
+- **Online: knockouts are cheered (well, groaned) in the chat for
+  everyone**, naming the enemy that did it, and the PSI move when it was
+  one: "Bonk! Paula (with Ness) got knocked out by the Starman's PSI
+  Fire!" The game over line names the enemy too.
+
+### Added
+- **Online: trade news.** Finished trades get a line in the chat for
+  everyone ("Ding! Ness and Buzz made a deal..."). Online > Trade news
+  turns it off for yours (both players need it on).
+- **Keyboards: the same keys on PC and Wii U.** Enter opens the chat (while
+  online), type, and Enter sends; Tab opens the Online page (Tab again
+  closes the menu); Esc or F1 opens Enhanced Options. On the Wii U, plug a
+  USB keyboard into the console.
+- **The GamePad's touch screen.** Tap an option in Enhanced Options (tap
+  the arrows to change a value, outside the menu to go back), and tap the
+  letters, Space, Delete, Phrases or Send on the chat keyboard.
+
 ## [0.9.10] - 2026-12-12
 ### Fixed
 - **3D view: the blue cultists in Happy Happy Village's hall no longer
