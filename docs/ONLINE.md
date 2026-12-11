@@ -354,3 +354,30 @@ split into two parts:
   from the tag down to the feet). Only where the tags are drawn: not on
   the GamePad's town map or its plain 2D picture, and not while a menu or
   the chat box is open. Boss rematch figures are left out.
+
+## What 0.9.16 changes
+- **Host Network Options**: Relay and UPnP are chosen just before hosting
+  (a page between Host a game and the game's name), not on the Online page.
+- **The relay, tried again**: a host's room that doesn't open is tried
+  again after 2, 4, 8, 15 and 30 seconds, then every minute (and at once a
+  room that closes). The relay's name has several addresses: they are all
+  looked up (`eb_udp_resolve_all`) and tried in turn, and looked up again
+  every second failed try. A connection's outcome comes from the socket's
+  own error (`SO_ERROR`) after `select`, and every failure is logged with
+  its reason (`no connection to the relay (connection failed (7))`). A
+  player joining by code alone tries the relay twice more (after 2 and 5
+  seconds) when it wasn't reached; "no such room" and "full" are final.
+- **Join by relay code**: its own entry in Join a game.
+- **Talking to a player**: A pressed while facing another player within
+  one step (the rematch bosses' facing test, closer) opens the Online page
+  on them; the A never reaches the game. Talk to (or L) that finds no one
+  in the game itself does the same through the TALK_TO hook, with an empty
+  text so the game says nothing.
+- **The chat window's own layer** (frontend/chatlayer.c): drawn at the
+  screen's resolution into an RGBA texture the GPU blends over the
+  picture (TV, and GamePad when it shows the TV's picture), only redrawn
+  when it changes. Its letters are four public-domain X11 "Misc Fixed"
+  fonts (5x8, 6x9, 7x14, 8x13; common/misc_fonts.h, made by
+  tools/fonts/make_misc_fonts.py), the one and the scale picked so a line
+  is about 1.9%, 2.6% or 3.4% of the picture's height. 100 lines are kept,
+  each with its time; scrolling counts lines from the newest.

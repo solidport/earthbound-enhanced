@@ -5,6 +5,31 @@ the last number; milestones move the middle one (0.5.0: 3D view). Each release's
 section here.
 
 ## [0.9.16] - unreleased
+### Added
+- **Host Network Options.** Host a game now first asks how friends reach
+  you: **Relay** (On to start with) and **UPnP (less secure)**, then the
+  game's name. The two settings moved there from the Online page.
+- **Join by relay code** in Join a game: type the host's six-letter code.
+  If the relay doesn't answer straight away, the game tries twice more.
+- **Walk up to another player and press A**: the Online page opens with
+  them picked, to whisper or trade. Talk to works on them too.
+- **Look back through the chat**: ZL and ZR while the chat box is open (or
+  the mouse wheel over the chat window, Page Up and Page Down, or its
+  little arrows). The last 100 lines are kept.
+- **Times in the chat**: each line shows when it came (like "21:40"),
+  dimmed, before the name.
+
+### Changed
+- **A smaller, sharper chat window.** It's drawn at your TV's (and the
+  GamePad's) own resolution, so every size is smaller than before and
+  the letters stay crisp.
+
+### Fixed
+- **The relay is tried again soon** when it can't be reached: after 2, 4,
+  8, 15 and 30 seconds, then every minute, using each of its addresses in
+  turn. The chat only says it can't be reached after half a minute of
+  tries, and the log now gives the exact reason.
+- **L and R turn the chat phrases' pages** on the controllers again.
 
 ## [0.9.15] - 2026-12-12
 ### Added

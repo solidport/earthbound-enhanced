@@ -169,16 +169,18 @@ the EarthBound Enhanced relay, a little helper on the internet that passes
 your game's messages along. The chat says "Friends anywhere can join you
 through the relay (code K7Q2PX)", your game shows up for everyone under
 **Join a game**, and they're in. No router settings, no ports. Friends can
-also type the six-letter **code** in **Join by address** (it's shown in
-Enhanced Options > Game Session while you host). **Relay** on the Online
-page is On to start with; turning it off, even while hosting, closes the
-room. Nothing about your game is kept on the relay: the room is gone when
-you stop hosting.
+also type the six-letter **code** in **Join a game** > **Join by relay
+code** (it's shown in Enhanced Options > Game Session while you host).
+**Host a game** first shows **Host Network Options**, where **Relay** is On
+to start with. If the relay can't be reached at that moment, the game
+quietly tries again a few seconds later, then every minute, and tells you
+when the room is open. Nothing about your game is kept on the relay: the
+room is gone when you stop hosting.
 
 **UPnP (less secure)**: if you'd rather your friends reached you directly,
 the game can ask your router to open its door by itself (UPnP). It's Off to
 start with, as it opens a port on your router while you host; switch it on
-under the Relay setting. The chat tells you how it went: "Your router opened
+in Host Network Options, under Relay. The chat tells you how it went: "Your router opened
 the door" means friends connect straight to you (the relay stays as a
 fallback). Prefer to open the door by hand? Here's how, once:
 
@@ -218,9 +220,12 @@ their door is open; if one way doesn't answer, the game tries the other). Everyo
 Enhanced (Updates gets you the newest); a game on another version shows
 "(needs 0.9.8)" or "(internet, needs 0.9.8)".
 
+**Join by relay code**: on the same page, type the host's six-letter
+code (like `K7Q2PX`, in their Game Session). If the relay doesn't answer
+straight away, the game tries twice more by itself.
+
 **Join by address**: on the same page, choose **Join by address** and type
-the host's **relay code** (like `K7Q2PX`, in their Game Session), or their
-internet address (the second one on their Online page, like
+the host's internet address (the second one on their Online page, like
 `203.0.113.7`) or a name that points to it (like a free dynamic DNS name,
 `mygame.example.com`). Add `:port` if they host on a port other than
 52525. The game remembers the last address you typed.
@@ -308,10 +313,12 @@ internet address (the second one on their Online page, like
 - **Online (preview)** 🌐: play alongside friends, on your network or over
   the internet.
   - Enhanced Options > **Online (preview)** (or the **left stick button**,
-    or **Tab** on a keyboard, while you play) > **Host a game**, give it a
-    name (or keep "Ness's game"), and your friends pick it under **Join a
+    or **Tab** on a keyboard, while you play) > **Host a game**: choose how
+    friends reach you (**Host Network Options**: Relay, UPnP), then give it
+    a name (or keep "Ness's game"), and your friends pick it under **Join a
     game**: games on your network and on the internet show up by themselves,
-    or type the host's relay code or address with **Join by address**.
+    or type the host's code with **Join by relay code** (or their address
+    with **Join by address**).
     Friends anywhere can join through the relay, with nothing to set up.
   - Everyone plays their own save. You see each other walking around the
     map, in the original view and the 3D views, with a name tag over each
@@ -322,11 +329,15 @@ internet address (the second one on their Online page, like
     trading, out adventuring: L and R turn the page). With a keyboard (on PC, or a USB
     keyboard plugged into the Wii U), press **Enter**, type, and **Enter**
     again to send (**Esc** closes it). A small see-through chat window in the
-    bottom-left corner keeps the last lines (Online > Chat window to show
-    it only for new lines, or hide it; **Chat size** makes it Small, Medium
-    or Large, its letters growing with it). Tap or click it to start typing.
+    bottom-left corner keeps the last lines, each with the time it came
+    (Online > Chat window to show it only for new lines, or hide it; **Chat
+    size** makes it Small, Medium or Large). Its letters are drawn sharp at
+    your screen's own resolution. Tap or click it to start typing. To look
+    back through the chat, use **ZL** and **ZR** while the chat box is open
+    (or the mouse wheel over the chat window, **Page Up** and **Page Down**
+    on a keyboard, or tap its little arrows); the last 100 lines are kept.
     Pick a player on the Online page (or click or tap them on the
-    map) to talk to them only. While you're online, neither Enhanced Options nor
+    map, or walk up to them and press **A**) to talk to them only. While you're online, neither Enhanced Options nor
     the game's own menu stops the world: everyone else on the map keeps
     going. In a battle you stay on the map for everyone else, with
     "(battle!)" on your name tag.

@@ -175,6 +175,29 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       store's walls), camera turned all the way round: he is never hidden
       by the building's wall (0.9.6).
 
+## 0.9.16 checklist
+- [ ] Online > Host a game: Host Network Options (Relay, UPnP (less
+      secure), Continue, Back); the cursor on Continue; A: Game name. The
+      Online page has no Relay or UPnP lines, before or while hosting.
+- [ ] Hosting with Relay On: "Friends anywhere can join you through the
+      relay (code ......)". The log shows "relay: opening a room (try 1)".
+      If a try fails, the log gives the reason and the next try comes after
+      2, 4, 8, 15, 30 s, then each minute; the chat says it can't be reached
+      only after the fifth try.
+- [ ] Join a game > Join by relay code: type the code: joined through the
+      relay. A wrong code: "no such room". Six letters typed in lower case
+      work too.
+- [ ] Chat box > Phrases: L and R turn the pages (GamePad and Pro
+      Controller).
+- [ ] Chat box open: ZL goes back through the chat, ZR comes back (held:
+      on and on); the little arrows show when there is more. Closed: the
+      newest lines again.
+- [ ] Chat size Small, Medium, Large on the TV and the GamePad: all smaller
+      than in 0.9.15, letters sharp, times before the names.
+- [ ] Stand next to another player, face them, press A: the Online page
+      opens with them picked; the game's own menu doesn't open. Facing
+      someone of the game (a shopkeeper): A works as usual.
+
 ## 0.9.15 checklist
 - [ ] Advanced > Save when closing (Off at first). On: walk somewhere,
       Restart: "Your game is saved here first (slot n)"; load the slot:
