@@ -342,10 +342,15 @@ static void start_join(uint32_t ip, uint16_t port, const char *name, const char 
 }
 /* a relay failure worth trying again: not getting through (not "no such
  * room" or "full", which the relay itself said) */
+static int starts_with(const char *s, const char *start)
+{
+    while (*start) if (*s++ != *start++) return 0;          /* (strncmp: not in launcher 3) */
+    return 1;
+}
 static int relay_failure_passing(void)
 {
     const char *e = relay ? eb_relay_error(relay) : "";
-    return !strncmp(e, "no connection", 13) || !strncmp(e, "the relay didn't answer", 23) || !strncmp(e, "the connection to the relay broke", 33);
+    return starts_with(e, "no connection") || starts_with(e, "the relay didn't answer") || starts_with(e, "the connection to the relay broke");
 }
 /* every frame while joining: the other way in, if the first didn't work */
 static void join_tick(void)
