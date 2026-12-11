@@ -4,6 +4,21 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.8] - 2026-12-11
+### Fixed
+- **Junk tiles filling the screen in story fades** (when Mum sends Ness to
+  bed, before "Later that night...", and other fades like it), on Wii U and
+  PC. The fade now goes slowly to black as in the original. The game's own
+  palette fade writes two palettes past the end of the colours; here that
+  could wipe the frame's pending copies to the screen, so it now stops at
+  the last palette there is.
+- **Online, moving the cursor in the game's menu no longer walks your
+  character.** The world still goes on around you while the menu is open.
+
+### Changed
+- README: how to host a game for friends over the internet, with the port
+  to forward (UDP 52525) step by step.
+
 ## [0.9.7] - 2026-12-11
 ### Added
 - **Page 2 of goods in shops and trades.** Wherever someone asks for one of

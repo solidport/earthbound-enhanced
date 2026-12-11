@@ -39,10 +39,16 @@ static inline uint8_t rd8(uint32_t a)
     if (bank >= 0xC0) return g_rom[a & 0x3FFFFF];
     return bus_rd8(a);
 }
+#ifdef JT_SLOG
+void jt_watch(uint32_t a, uint8_t v);
+#endif
 static inline void wr8(uint32_t a, uint8_t v)
 {
     a &= 0xFFFFFF;
     uint8_t bank = (uint8_t)(a >> 16);
+#ifdef JT_SLOG
+    if ((a & 0xFFFF) >= 0x0400 && (a & 0xFFFF) < 0x0440 && (bank == 0x7E || (bank & 0x7F) < 0x40)) jt_watch(a, v);
+#endif
     if (bank == 0x7E || bank == 0x7F) { g_wram[a - 0x7E0000] = v; return; }
     bus_wr8(a, v);
 }
@@ -68,7 +74,12 @@ static inline void fix_p(void)
 }
 
 /* ---------------------------------------------------------------- stack */
+#ifdef JT_SLOG
+extern unsigned g_s_lowest;
+static inline void push8(uint8_t v) { wr8(cpu.S, v); cpu.S--; if (cpu.E) cpu.S = 0x100 | (cpu.S & 0xFF); if (cpu.S < g_s_lowest) g_s_lowest = cpu.S; }
+#else
 static inline void push8(uint8_t v) { wr8(cpu.S, v); cpu.S--; if (cpu.E) cpu.S = 0x100 | (cpu.S & 0xFF); }
+#endif
 static inline uint8_t pull8(void) { cpu.S++; if (cpu.E) cpu.S = 0x100 | (cpu.S & 0xFF); return rd8(cpu.S); }
 static inline void push16(uint16_t v) { push8((uint8_t)(v >> 8)); push8((uint8_t)v); }
 static inline uint16_t pull16(void) { uint8_t lo = pull8(); return (uint16_t)(lo | pull8() << 8); }

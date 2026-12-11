@@ -34,6 +34,8 @@ extern int g_wide_battle;
 #define ENT_SPRITE_IDS  0x2CD6
 #define ENT_MAX         30
 #define ENT_TICK_HIGH   0x10B6                     /* ENTITY_TICK_CALLBACK_HIGH: bit 15 no ticks, bit 14 no moves */
+#define ENT_TICK_LOW    0x107A                     /* ENTITY_TICK_CALLBACK_LOW */
+#define PARTY_LEADER_TICK 0xC05200u                /* the tick that walks the party with the buttons */
 #define ENT_NEXT        0x0A9E                     /* ENTITY_NEXT_ENTITY_TABLE (offsets, negative: the end) */
 #define ENT_FIRST       0x0A50                     /* FIRST_ENTITY */
 #define WR_WINDOW_HEAD  0x88E0                     /* WINDOW_HEAD: 0xFFFF no window open */
@@ -917,7 +919,10 @@ static int ent_known;
 static int is_party_ent(int slot)
 {
     for (int i = 0; i < 6; i++) if (wram16(GS_PARTY_ENTS + i * 2) == slot) return 1;
-    return 0;
+    /* the entity that walks the party with the buttons (not in the list):
+     * running under a menu, the D-pad that moves the cursor walked Ness */
+    uint32_t tick = (uint32_t)(wram16(ENT_TICK_HIGH + (uint32_t)slot * 2) & 0x00FF) << 16 | wram16(ENT_TICK_LOW + (uint32_t)slot * 2);
+    return tick == (PARTY_LEADER_TICK & 0xFFFFFF) || tick == (PARTY_LEADER_TICK & 0x3FFFFF);
 }
 static void world_live(void)
 {

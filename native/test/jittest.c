@@ -17,6 +17,10 @@
  *                          (needs -DJT_RANDO)
  *   EB_DUMP_DIR, EB_DUMP_FROM, EB_DUMP_EVERY   write pictures (PPM) there
  *   EB_QUIET=1             no per-frame fingerprints
+ *   EB_SLOG=from,to        (built with -DJT_SLOG) the 65816 stack pointer, its
+ *                          lowest point and the DMA queue's indices each frame
+ *   EB_WATCH=from,to       (built with -DJT_SLOG) every write to the DMA queue's
+ *                          first entries (7E0400-043F), with the calls leading to it
  *   EB_V3=n                3D view mode (view3d.c)
  *   EB_FTIME=1             print how long each frame took (stderr)
  *   EB_AUDIO_OUT=file      write the sound (32 kHz stereo, 16-bit raw)
@@ -103,6 +107,16 @@ static uint64_t fnv(const void *p, size_t n, uint64_t h)
     return h;
 }
 
+unsigned g_s_lowest = 0xFFFF;
+void jt_watch(uint32_t a, uint8_t v)
+{
+    static unsigned from, to; static int init;
+    if (!init) { init = 1; if (getenv("EB_WATCH")) sscanf(getenv("EB_WATCH"), "%u,%u", &from, &to); }
+    if (g_hw.frame < from || g_hw.frame > to) return;
+    fprintf(stderr, "W F%u %06X <- %02X  D %04X S %04X |", g_hw.frame, a, v, cpu.D, cpu.S);
+    for (int k = g_shadow_sp - 1; k >= 0 && k >= g_shadow_sp - 6; k--) fprintf(stderr, " %06X", g_shadow[k]);
+    fprintf(stderr, "\n");
+}
 typedef struct { unsigned frame; uint16_t pad; int margin; int kind; int page; char arg[160]; } replay_ev;
 enum { EV_PAD, EV_PAGE, EV_RANDO, EV_SPLASH, EV_GOODS_PAGES, EV_GOODS_FLIP, EV_GOODS_OLD };
 /* the frontend's splash after the logos is not shown here; a player's skip
@@ -412,6 +426,14 @@ void hw_frame_hook(void)
         int st = g_ppu.reg[0] | g_v3_ready << 8 | g_v3_capture << 9 | g_v3_math_why << 10;
         if (st != last) { fprintf(stderr, "R%u inidisp %02X ready %d capture %d math %d leader %d,%d\n", g_hw.frame, g_ppu.reg[0], g_v3_ready, g_v3_capture, g_v3_math_why,
                                   (int16_t)(g_wram[0x97F5 + 130] | g_wram[0x97F5 + 131] << 8), (int16_t)(g_wram[0x97F5 + 134] | g_wram[0x97F5 + 135] << 8)); last = st; }
+    }
+    if (getenv("EB_SLOG")) {                   /* (debug) the 65816 stack and the DMA queue's indices each frame */
+        unsigned from = 0, to = 0;
+        sscanf(getenv("EB_SLOG"), "%u,%u", &from, &to);
+        extern unsigned g_s_lowest;
+        if (g_hw.frame >= from && g_hw.frame <= to)
+            fprintf(stderr, "S F%u S %04X lowest %04X qidx %02X last %02X\n", g_hw.frame, cpu.S, g_s_lowest, g_wram[0], g_wram[1]);
+        g_s_lowest = 0xFFFF;
     }
     if (getenv("EB_PPULOG")) {                 /* tests: "from,to" the screen's registers and colours each frame */
         unsigned from = 0, to = 0;

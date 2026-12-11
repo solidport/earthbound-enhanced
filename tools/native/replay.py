@@ -58,7 +58,7 @@ def build(tmp):
     rt += [R + '/common/' + f for f in ('rominfo.c', 'sha1.c', 'randomizer.c', 'ngplus.c', 'levels.c', 'eb_items.c')]
     rt += [R + '/native/translator/' + f for f in ('recomp65.c', 'recomp_spc.c', 'optables.c', 'sbuf.c', 'mc.c', 'mc_x64.c')]
     exe = os.path.join(tmp, 'jittest')
-    subprocess.check_call(['cc', '-O2', '-w', *inc, '-DJIT', '-DJT_RANDO', '-DEB_ENGINE_MODULE', *rt,
+    subprocess.check_call(['cc', '-O2', '-w', *inc, '-DJIT', '-DJT_RANDO', *(['-DJT_SLOG'] if os.environ.get('EB_SLOG') or os.environ.get('EB_WATCH') else []), '-DEB_ENGINE_MODULE', *rt,
                            R + '/native/test/jittest.c', R + '/native/test/v3soft.c', R + '/native/test/ax_model.c', '-o', exe, '-lm'])
     return exe
 

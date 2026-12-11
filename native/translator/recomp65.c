@@ -274,6 +274,42 @@ static void change_levels(prog_t *p, const tr_out_t *out)
     if (out->log) out->log(out->user, "levels: past 99 possible (New Game+)");
 }
 
+/* A fix to the game itself: DO_ALL_PALETTES_FADE_STEP fades 16 palettes
+ * from palette 2 (DO_PALETTE_FADE_STEP writes PALETTES + 0x40 + n * 32), so
+ * its last two go past the 256 colours into the first 64 bytes after them:
+ * the DMA queue's first eight entries (7E0400). On the console the live
+ * entries are usually elsewhere in the queue by then; when they are not,
+ * the frame's copies to the screen's memory become 64 KB of zeros from low
+ * RAM and the screen fills with junk tiles (when Mum sends Ness to bed,
+ * before "Later that night..."). The loop stops at the last palette there
+ * is (14 of them: 2 to 15); what is faded is the same. */
+#define FADE_LOOP_AT   0xC47489u                   /* CPY #16 in DO_ALL_PALETTES_FADE_STEP */
+#define FADE_LOOP_HASH 0x258C20A6u                 /* FNV-1a of JSR DO_PALETTE_FADE_STEP ... CPY #16 (11 bytes from C47481) */
+
+static void fix_fade_overflow(prog_t *p, const tr_out_t *out)
+{
+    uint32_t h = 2166136261u;
+    if (p->rom_len != 0x300000 || p->size[FADE_LOOP_AT] != 3) {
+        if (out->log) out->log(out->user, "fades: the palette fade is not where expected, left as it is");
+        return;
+    }
+    for (uint32_t k = 0; k < 11; k++) h = (h ^ rom8(p, FADE_LOOP_AT - 8 + k)) * 16777619u;
+    if (h != FADE_LOOP_HASH) {
+        if (out->log) out->log(out->user, "fades: the palette fade's code is not as expected, left as it is");
+        return;
+    }
+    if (!p->changed) {
+        p->changed = (uint8_t *)malloc(p->rom_len);
+        if (!p->changed) return;
+        memcpy(p->changed, p->rom, p->rom_len);
+        p->rom = p->changed;
+    }
+    uint32_t o = canon(FADE_LOOP_AT) & 0x3FFFFF;
+    p->changed[o + 1] = 14;
+    p->changed[o + 2] = 0;
+    if (out->log) out->log(out->user, "fades: palette fades stay within the palettes");
+}
+
 /* The splash after the game's logos (Nintendo, APE, HALKEN): a hook where
  * LOGO_SCREEN returns (both ways out of it meet there; A says which). The
  * place is checked against the bytes the USA ROM has there (LDA #0 for the
@@ -646,6 +682,7 @@ int tr_translate_65816(const uint8_t *rom, size_t rom_len, const uint8_t *codema
     find_entries(&p);
     find_hooks(&p, oam ? canon(oam) : 0, out);
     change_levels(&p, out);
+    fix_fade_overflow(&p, out);
     find_logos_done(&p, out);
     find_goods_hooks(&p, out);
 
@@ -800,6 +837,7 @@ int tr_build_65816_mc(const uint8_t *rom, size_t rom_len, const uint8_t *codemap
     find_entries(&p);
     find_hooks(&p, oam ? canon(oam) : 0, out);
     change_levels(&p, out);
+    fix_fade_overflow(&p, out);
     find_logos_done(&p, out);
     find_goods_hooks(&p, out);
     for (uint32_t a = 0; a < SPACE; a++) {

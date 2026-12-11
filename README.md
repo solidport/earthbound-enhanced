@@ -150,6 +150,49 @@ way for those PCs, and Android is on the list too.
   put in place when the game closes (from 0.4.22 with launcher 5 or later).
   Older setups: copy the launcher from the latest Wii U ZIP once.
 
+## Playing online over the internet 🌐
+Friends on the same Wi-Fi or network as you need nothing at all: host, and
+your game shows up for them under **Join a game**. For friends somewhere
+else, the one who hosts lets them in through their router, once.
+
+**Hosting (the one whose router lets everyone in)**
+1. Load your save, open Enhanced Options > **Online (preview)** (or press the
+   **left stick button** while you play) and choose **Host a game**. Name it,
+   or keep "Ness's game".
+2. While you host, the top of the Online page shows two addresses: your
+   console's address **on your network** (like `192.168.1.23`) and your
+   address **on the internet**. Note the first one.
+3. Give the console that address for good, so the next step keeps working:
+   in your router's settings, look for **DHCP reservation**, **static lease**
+   or **address reservation** and reserve the address for your Wii U (or PC).
+4. Forward the game's port to it. In your router's settings (usually at
+   `192.168.0.1` or `192.168.1.1` in a web browser; the address and password
+   are often on a sticker on the router), find **Port forwarding** (also
+   called **Virtual server**, **NAT** or **Applications**) and add a rule:
+
+   | Setting | Value |
+   |---|---|
+   | Protocol | **UDP** |
+   | External (public) port | **52525** |
+   | Internal (private) port | **52525** |
+   | Internal IP / device | your console's address from step 2 |
+
+   Save, and that's it. Hosting on PC? Also allow EarthBound Enhanced
+   through the firewall when Windows asks (tick both private and public
+   networks), or on Linux open UDP 52525 (for example
+   `sudo ufw allow 52525/udp`).
+5. Host again. Your game is listed on the internet by itself while you
+   host, so friends see it under **Join a game**, marked "(internet)".
+
+**Joining** needs no setup at all: Online (preview) > **Join a game**, pick
+the game, and off you go. Everyone needs the same version of EarthBound
+Enhanced (Updates gets you the newest).
+
+**Nobody can join?**
+- Check the rule says **UDP** (not only TCP) and port **52525** both ways,
+  and points at the address the Online page shows.
+- Restarting the router after adding the rule helps on some models.
+
 ## What's inside 🎁
 - The original adventure, 1:1, at 60 fps with native sound and saves.
 - **Enhanced Options** (right stick button, or **-** and **+** together; a frame at the bottom explains whatever the cursor is on; Camera and Online show while you're in a game):
@@ -251,8 +294,10 @@ way for those PCs, and Android is on the list too.
   - Up to 16 players. Everyone needs the same version. On your network
     nothing needs setting up (on PC, allow the game through the firewall
     when asked). To host for friends over the internet, forward UDP port
-    52525 on your router; joining needs nothing. The PC game lists network
-    games only for now.
+    52525 on your router (step by step:
+    [Playing online over the internet](#playing-online-over-the-internet-)
+    below); joining needs nothing. The PC game lists network games only for
+    now.
 - If something ever goes wrong, the game shows where instead of freezing.
 - Releases: one ZIP per platform (Wii U, Windows x64 / x86 / ARM64, Linux
   x64), each with a `rom` folder for your ROM. Windows x64 and Linux x64
