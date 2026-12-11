@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="wiiu/art/tv.png" alt="EarthBound Enhanced: a native Wii U port" width="760">
+</p>
+
 # EarthBound Enhanced ✨
 
 **EarthBound Enhanced is a native Wii U port of EarthBound**, the SNES classic
@@ -108,7 +112,9 @@ and a ROM backup of your own EarthBound (USA) cartridge.
    (with or without a copier header; SHA-1 without header
    `d67a8ef36ef616bc39306aa1b486e1bd3047815a`).
 4. Put the SD card in the Wii U and open **EarthBound Enhanced** from the
-   Wii U Menu.
+   Wii U Menu. Look for this little fellow:
+
+   <img src="wiiu/art/icon.png" alt="The EarthBound Enhanced icon on the Wii U Menu" width="96">
 
 The very first time (and after an update), you'll see **"Preparing
 EarthBound..."** for a couple of seconds while the game builds itself from
