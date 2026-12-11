@@ -12,6 +12,7 @@
 #include "eb_items.h"
 #include "inventory.h"
 #include "rematch.h"
+#include "../common/rematch.h"      /* (eb_rm_facing) */
 #include "upnp.h"
 #include "relay.h"
 #include "chatlayer.h"
