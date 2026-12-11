@@ -75,6 +75,7 @@ static void script_selected(int cancel_ok)
         int d = g_eb_goods(6, r, cancel_ok);
         if (d >= 0) { cpu.A = (uint16_t)d; return; }
         if (cpu.PB != 0xC1) { cpu.A = 0; return; }     /* (can't happen: the hooks are in bank C1) */
+        wr16(PAD_PRESS, (uint16_t)(rd16(PAD_PRESS) & ~0x80B0u));   /* (the turn's B, A, L, R: not again) */
         if (d == -1) {                                    /* the other page: the list again */
             int w = g_eb_goods(7, 0, 0);
             cpu.A = (uint16_t)(w & 0xFF);

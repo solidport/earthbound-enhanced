@@ -175,6 +175,32 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       store's walls), camera turned all the way round: he is never hidden
       by the building's wall (0.9.6).
 
+## 0.9.7 checklist
+- [ ] A shop's Sell (Twoson department store): R turns the list to page 2
+      ("Goods page 2"), L back; sell a good from page 2: the right good and
+      price, "... now on page 1" (or "... went to page 2"); B on page 2: no
+      sale, page 1 again.
+- [ ] Escargo Express: storing a good from page 2 the same way.
+- [ ] Page 2 with nothing on it in a shop: "Nothing on page 2", page 1 stays.
+- [ ] Goods on page 2 and a free slot on page 1 (use or sell something):
+      once no window is open, "... back on page 1"; nothing lost (count).
+- [ ] Left stick button in a game: Enhanced Options at Online (preview);
+      on the title or file screen: nothing. Camera and Online don't show in
+      Enhanced Options on the title or file screen.
+- [ ] Rumble on: a short shake on switching it on; SMAAAASH!! shakes the
+      GamePad, a Pro Controller and a Wii Remote (+ Classic Controller).
+      The log says "their motors were ... now on".
+- [ ] Online: open the game's menu (A): people and enemies on the map keep
+      walking; Talk to someone: the world waits while they talk.
+- [ ] Online chat: a party member knocked out, a game over, level 10/20...,
+      Big League Bat found (not when bought).
+- [ ] GPU 3D view: GamePad on the town map: the perf line's 2D picture is
+      much faster; GamePad "Same as TV" or "Original 2D": its 2D picture
+      still has the whole map; a battle's swirl still shows the map; the
+      Enhanced Options background has the map.
+- [ ] Peaceful Rest Valley's purple river lies flat in 3D (log: "3d: water
+      tiles", "3d: solid tiles seen most").
+
 ## Testing in the Cemu emulator (development)
 Cemu 2.6 in portable mode (a `portable` folder beside Cemu.exe): the app
 from the Wii U ZIP, `modules/engine.elf`, the ROM and saves go in

@@ -107,7 +107,7 @@ way for those PCs, and Android is on the list too.
 
 ## What's inside 🎁
 - The original adventure, 1:1, at 60 fps with native sound and saves.
-- **Enhanced Options** (right stick button, or **-** and **+** together; a frame at the bottom explains whatever the cursor is on):
+- **Enhanced Options** (right stick button, or **-** and **+** together; a frame at the bottom explains whatever the cursor is on; Camera and Online show while you're in a game):
   - Back to the game
   - Graphics: native TV resolution (1080p), 4:3, pixel perfect, square pixels,
     16:9 stretch and **true 16:9 widescreen** (more of the world on the
@@ -130,7 +130,7 @@ way for those PCs, and Android is on the list too.
   - Controls: remap every game button, left stick on/off, and **rumble**
     on SMAAAASH!! hits (off at first; GamePad, Pro Controller, Wii Remote
     with or without a Nunchuk or Classic Controller, any rumbling
-    controller on PC)
+    controller on PC; switching it on gives a short shake)
   - Game Session: the save page and slot you're playing, play time (as
     of your last save), game mode (Original or New Game+), randomizer
     mode and seed, **Save when closing** (off at first): Exit,
@@ -171,12 +171,16 @@ way for those PCs, and Android is on the list too.
   come in and something else moves to page 2 to make room. In the menu's
   Goods, press **L** or **R** to look in page 2: you can use, give or drop
   goods from there. Using one brings it to page 1 first, so to equip
-  something from page 2, use it, then equip it. What's equipped, key items
-  and teddy bears always stay on page 1, and nothing is ever on both
-  pages. Page 2 is kept with your save.
+  something from page 2, use it, then equip it. **L** and **R** work too
+  wherever someone asks for one of your goods (selling in a shop, Escargo
+  Express, giving something to someone): what you pick from page 2 moves to
+  page 1 first. When page 1 has room again, goods come back up from page 2
+  by themselves. What's equipped, key items and teddy bears always stay on
+  page 1, and nothing is ever on both pages. Page 2 is kept with your save.
 - **Online (preview)** 🌐: play alongside friends, on your network or over
   the internet.
-  - Enhanced Options > **Online (preview)** > **Host a game**, give it a
+  - Enhanced Options > **Online (preview)** (or the **left stick button**
+    while you play) > **Host a game**, give it a
     name (or keep "Ness's game"), and your friends pick it under **Join a
     game**: games on your network and on the internet show up by themselves.
   - Everyone plays their own save. You see each other walking around the
@@ -187,11 +191,15 @@ way for those PCs, and Android is on the list too.
     too. On PC, press T and type. A small see-through chat window in the
     bottom-left corner keeps the last lines (Online > Chat window to show
     it only for new lines, or hide it). Pick a player on the Online page to
-    talk to them only. While you're online, the menu doesn't pause your
-    game.
+    talk to them only. While you're online, neither Enhanced Options nor
+    the game's own menu stops the world: everyone else on the map keeps
+    going.
   - **Trade**: Online > Trade to swap goods and money with another player
-    (both agree first; key items stay put). Find something rare and
-    everyone hears about it!
+    (both agree first; key items stay put). Find something rare (sold
+    nowhere, or worth $1000 and more) and everyone hears about it! The chat
+    also tells everyone when someone is knocked out, when a whole party is
+    down, when someone reaches a level ending in 0, and when a friend joins
+    a party.
   - Up to 16 players. Everyone needs the same version. On your network
     nothing needs setting up (on PC, allow the game through the firewall
     when asked). To host for friends over the internet, forward UDP port
