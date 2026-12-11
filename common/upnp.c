@@ -7,6 +7,8 @@
 #include <string.h>
 
 /* ---- the text ----------------------------------------------------------- */
+/* (no strncmp or memchr: the engine module only gets what launcher 3 has) */
+static int starts(const char *s, const char *p) { size_t n = strlen(p); return strlen(s) >= n && !memcmp(s, p, n); }
 static int lower(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
 static const char *find_ci(const char *s, int n, const char *what)
 {
@@ -57,7 +59,7 @@ int eb_upnp_location(const char *resp, int n, char *url, int cap)
 
 int eb_upnp_split_url(const char *url, uint32_t *ip, uint16_t *port, char *path, int cap)
 {
-    if (strncmp(url, "http://", 7) && strncmp(url, "HTTP://", 7)) return 0;
+    if (!starts(url, "http://") && !starts(url, "HTTP://")) return 0;
     const char *h = url + 7, *e = h;
     while (*e && *e != ':' && *e != '/') e++;
     char host[32];
@@ -111,11 +113,11 @@ int eb_upnp_control(const char *xml, int n, const char *location, char *url, int
             if (tag_text(svc, len, "serviceType", type, sizeof type) && strstr(type, want[w]) &&
                 tag_text(svc, len, "controlURL", ctl, sizeof ctl)) {
                 if (snprintf(service, (size_t)scap, "%s", type) >= scap) return 0;
-                if (!strncmp(ctl, "http://", 7)) return snprintf(url, (size_t)ucap, "%s", ctl) < ucap;
+                if (starts(ctl, "http://")) return snprintf(url, (size_t)ucap, "%s", ctl) < ucap;
                 /* relative: to URLBase if there is one, else to where the description came from */
                 char base[160];
                 if (!tag_text(xml, n, "URLBase", base, sizeof base)) snprintf(base, sizeof base, "%s", location);
-                const char *hp = strncmp(base, "http://", 7) ? base : base + 7;
+                const char *hp = starts(base, "http://") ? base + 7 : base;
                 const char *slash = strchr(hp, '/');
                 int keep = slash ? (int)(slash - base) : (int)strlen(base);
                 while (keep > 0 && base[keep - 1] == '/') keep--;
@@ -177,8 +179,9 @@ int eb_upnp_entry_args(char *out, int cap, uint16_t port) { return eb_upnp_delet
 
 int eb_upnp_status(const char *resp, int n)
 {
-    if (n < 12 || strncmp(resp, "HTTP/1.", 7)) return 0;
-    const char *sp = memchr(resp, ' ', (size_t)n);
+    if (n < 12 || memcmp(resp, "HTTP/1.", 7)) return 0;
+    const char *sp = NULL;
+    for (int i = 0; i < n && !sp; i++) if (resp[i] == ' ') sp = resp + i;
     if (!sp || sp + 4 > resp + n) return 0;
     int c = 0;
     for (int i = 1; i <= 3; i++) { if (sp[i] < '0' || sp[i] > '9') return 0; c = c * 10 + sp[i] - '0'; }
