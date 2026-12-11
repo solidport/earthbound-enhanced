@@ -1569,6 +1569,15 @@ int eb_menu_check_notes(int *versions, int *lines, int top, uint16_t *shot, void
 
 /* where the menu window, its rows and the explanation frame are (a: how
  * far it has slid in, 8 at rest) */
+/* A page longer than the room above the explanation frame shows as many
+ * options as fit, scrolled to keep the cursor in sight (arrows say there
+ * is more); menu_first: the first option shown, menu_shown: how many. */
+static int scroll_top[P_COUNT];
+static int menu_shown_n(const page_t *p, int row, int fh)
+{
+    int fit = (EB_SCR_H - fh - 2 - 1 - 24 - 4) / row;
+    return p->n < fit ? p->n : fit;
+}
 static void menu_layout(const page_t *p, int a, int *x, int *w, int *row, int *y, int *h, int *fy, int *fh)
 {
     *x = 20; *w = 216; *row = p->n > 9 ? 12 : 14;
@@ -1576,9 +1585,23 @@ static void menu_layout(const page_t *p, int a, int *x, int *w, int *row, int *y
     for (int i = 0; i < p->n; i++) if (p->items[i].kind == K_CHOICE && p->items[i].value_help) page_values = 1;
     *fh = page_values ? 60 : 48;                         /* the explanation frame */
     *fy = EB_SCR_H - *fh - 2 + (8 - a) * 2;
-    *h = 24 + p->n * *row + (p->n > 11 ? 4 : 8);
+    int n = menu_shown_n(p, *row, *fh);
+    *h = 24 + n * *row + (n > 11 || n < p->n ? 4 : 8);
     *y = (EB_SCR_H - *fh - 2 - *h) / 2 - (8 - a) * 2;
     if (*y < 1) *y = 1;
+}
+/* the first option shown on the current page, the cursor kept in sight */
+static int menu_first(const page_t *p, int row, int fh)
+{
+    int n = menu_shown_n(p, row, fh), *top = &scroll_top[page], c = cursor[page];
+    if (n >= p->n) return *top = 0;
+    if (c < *top) *top = c;
+    if (c >= *top + n) *top = c - n + 1;
+    if (*top == 1 && p->items[0].kind == K_TEXT) *top = 0;   /* (a heading line just above: shown too) */
+    if (c >= *top + n) *top = c - n + 1;
+    if (*top > p->n - n) *top = p->n - n;
+    if (*top < 0) *top = 0;
+    return *top;
 }
 
 /* a tap on the GamePad: an option is picked as if the cursor went there
@@ -1591,8 +1614,10 @@ void eb_menu_touch(int tx, int ty)
     const page_t *p = &pages[page];
     int x, w, row, y, h, fy, fh;
     menu_layout(p, 8, &x, &w, &row, &y, &h, &fy, &fh);
-    if (tx >= x && tx < x + w && ty >= y + 25 && ty < y + 25 + p->n * row) {
-        int i = (ty - (y + 25)) / row;
+    int first = menu_first(p, row, fh), shown = menu_shown_n(p, row, fh);
+    if (tx >= x && tx < x + w && ty >= y + 25 && ty < y + 25 + shown * row) {
+        int i = (ty - (y + 25)) / row + first;
+        if (i >= p->n) return;
         const item_t *it = &p->items[i];
         if (editing) {
             if (i == cursor[page] && it->kind == K_CHOICE) {
@@ -1617,8 +1642,9 @@ void eb_menu_hover(int tx, int ty)
     const page_t *p = &pages[page];
     int x, w, row, y, h, fy, fh;
     menu_layout(p, 8, &x, &w, &row, &y, &h, &fy, &fh);
-    if (!(tx >= x && tx < x + w && ty >= y + 25 && ty < y + 25 + p->n * row)) return;
-    int i = (ty - (y + 25)) / row;
+    int first = menu_first(p, row, fh), shown = menu_shown_n(p, row, fh);
+    if (!(tx >= x && tx < x + w && ty >= y + 25 && ty < y + 25 + shown * row)) return;
+    int i = (ty - (y + 25)) / row + first;
     if (i >= 0 && i < p->n && !unselectable(&p->items[i])) cursor[page] = i;
 }
 /* the mouse wheel (up > 0): up and down the options, or a value while it
@@ -1662,8 +1688,13 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
     eb_draw_text(out, x + 12, y + 7, p->title, C_GOLD);
     fill(out, x + 8, y + 21, w - 16, 1, C_DIM);
 
+    int first = menu_first(p, row, fh), shown = menu_shown_n(p, row, fh);
+    if (first > 0)                                       /* more above, more below: little arrows at the right */
+        for (int i = 0; i < 4; i++) fill(out, x + w - 14 + 3 - i, y + 11 + i, 1 + 2 * i, 1, C_GREY);
+    if (first + shown < p->n)
+        for (int i = 0; i < 4; i++) fill(out, x + w - 14 + 3 - i, y + h - 4 - i, 1 + 2 * i, 1, C_GREY);
     int ty = y + 26;
-    for (int i = 0; i < p->n; i++, ty += row) {
+    for (int i = first; i < first + shown; i++, ty += row) {
         const item_t *it = &p->items[i];
         int sel = i == cursor[page];
         if (sel) {
