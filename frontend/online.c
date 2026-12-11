@@ -670,7 +670,8 @@ static void tr_send_to(int peer, uint32_t tid, int kind, int why)   /* to someon
 static int tr_leader(void) { return np_my_id(np) < tr.peer; }
 static int tr_my_ready(void) { return tr.on && tr.i_ready && tr.ready_mine == tr.my_ver && tr.ready_theirs == tr.their_ver; }
 static int tr_their_ready(void) { return tr.on && tr.they_ready && tr.they_mine == tr.their_ver && tr.they_theirs == tr.my_ver; }
-static void tr_end(void) { memset(&tr, 0, sizeof tr); }
+static int tr_picks_reset;             /* a trade ended: the page's picks go back to nothing */
+static void tr_end(void) { if (tr.on) tr_picks_reset = 1; memset(&tr, 0, sizeof tr); }
 static void tr_close(int why) { if (tr.on) tr_send(T_CLOSE, 0, 0, 0, why); tr_end(); }
 
 /* where you and they stand: on the screen together? */
@@ -978,6 +979,7 @@ static void trade_lines(void)
         if (tr.have_theirs) describe_short(what, sizeof what, tr.their_item, tr.their_money);
         snprintf(theirs, sizeof theirs, "%s gives: %s", peer, tr.have_theirs ? what : "...");
     }
+    if (tr_picks_reset && !tr.on) { item_sel = 0; money_sel = 0; tr_picks_reset = 0; }
     eb_trade_info t = {
         status, theirs, with_p, tr_nwith_ids, item_p, tr_nitem_ids, money_p, tr_nmoney_vals,
         tr.on ? with_sel : -1, item_sel, money_sel,

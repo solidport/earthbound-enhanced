@@ -1804,7 +1804,7 @@ int eb_chat_touch(int tx, int ty, int width)
         }
     for (int a = 0; a < KB_ACTIONS; a++) {
         int px = x + 10 + a * 58, py = y + 24 + KB_ROWS * 13 + 3;
-        if (tx >= px - 4 && tx < px + 54 && ty >= py - 2 && ty < py + 13) { chat_row = KB_ROWS; chat_col = a; return chat_press_key(); }
+        if (tx >= px - 4 && tx < px + 54 && ty >= py - 2 && ty < y + CHAT_BH) { chat_row = KB_ROWS; chat_col = a; return chat_press_key(); }   /* (down to the box's edge) */
     }
     return 0;
 }
