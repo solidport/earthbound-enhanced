@@ -2188,8 +2188,15 @@ static void overworld(int M, int lines)
     float cp = v3_cos(pitch), spch = v3_sin(pitch);
     float camx = eyex - fx * cm->back, camy = eyey - fy * cm->back, H = cm->height;
     v3_lead_d = cm->back > 16.0f ? cm->back : 16.0f; v3_lead_side = 0.0f;
-    if (lead >= 0) {                                  /* where Ness is drawn: his feet */
-        float lx = (float)(hofs + gr[lead].bx) - camx, ly = (float)(vofs + gr[lead].by + g_foot(&gr[lead])) - camy;
+    {   /* where Ness is drawn: his feet. A frame with no sprites (the
+         * game's own flicker): from where the game has him, with the last
+         * feet seen */
+        static int lead_foot = 8;
+        float lx = tx - camx, ly = ty + (float)lead_foot - camy;
+        if (lead >= 0) {
+            lead_foot = g_foot(&gr[lead]);
+            lx = (float)(hofs + gr[lead].bx) - camx; ly = (float)(vofs + gr[lead].by + lead_foot) - camy;
+        }
         float d = lx * fx + ly * fy;
         if (d > 16.0f && d < cm->back + 40.0f) { v3_lead_d = d; v3_lead_side = lx * rx + ly * ry; }
     }
