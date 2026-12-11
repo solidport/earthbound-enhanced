@@ -189,7 +189,11 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] Close the app while hosting, open it again within the hour and host:
       the door opens again (the log: "opened port", not "already comes").
 - [ ] Online page while in a game: Leave the game is second last, above
-      Back; not shown when not in a game.
+      Back; not shown when not in a game. Open router port sits just under
+      Host a game, On on a fresh settings file.
+- [ ] While hosting with the door open, Open router port Off: "door is shut
+      again", the router's entry is gone (the log: "closed port 52525
+      again"). On again: "opened the door".
 
 ## 0.9.12 checklist
 - [ ] Online (hosting is enough), a save with a Your Sanctuary guardian

@@ -160,8 +160,9 @@ else, the one who hosts lets them in through their router.
 
 **Most routers do it by themselves**: when you host, the game asks your
 router to open the door (UPnP). The chat tells you how it went: "Your
-router opened the door" means you're done, friends can join. (Online >
-**Open router port** turns this off.) If your router has UPnP switched
+router opened the door" means you're done, friends can join. (**Open
+router port**, just under Host a game, is On to start with; turning it
+off, even while hosting, shuts the door again.) If your router has UPnP switched
 off, or says no, set it up by hand, once:
 
 **Hosting by hand (the one whose router lets everyone in)**

@@ -407,9 +407,11 @@ static void hook_host(void)
     eb_chat_open_as("Game name:", game);
     ignore_text = 1;
 }
+static int upnp_on;      /* hosting asked the router to open the door (Open router port, as it was then or since) */
 static void host_named(const char *game)
 {
     addr_note[0] = 0;
+    upnp_on = g_settings.upnp;
     char name[16];
     hero_name(name, sizeof name);
     if (np_host(np, NP_PORT, name, game, MAX_PLAYERS_HOSTED) == 0) {
@@ -1233,6 +1235,15 @@ static void tick(int in_game)
         if (st == NP_OFFLINE || st == NP_FAILED) eb_chat_close();
         if (was_state == NP_HOSTING && st != NP_HOSTING) eb_upnp_close(SDL_GetTicks());   /* the router's door shut again */
         was_state = st;
+    }
+    /* Open router port changed while hosting: the door opens or shuts now */
+    if (st == NP_HOSTING && g_settings.upnp != upnp_on) {
+        upnp_on = g_settings.upnp;
+        if (upnp_on) eb_upnp_open(NP_PORT, local_ip(), SDL_GetTicks());
+        else {
+            if (eb_upnp_state() == EB_UPNP_OPEN) log_add("Your router's door is shut again. Players on your network can still join.");
+            eb_upnp_close(SDL_GetTicks());
+        }
     }
 }
 

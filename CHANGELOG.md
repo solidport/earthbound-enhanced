@@ -11,7 +11,9 @@ section here.
   closes it again when you stop. The chat says how it went: "Your router
   opened the door" means friends can join, no router settings needed. If
   UPnP is off on your router, set the port up by hand as before (the
-  README shows how). Online > Open router port turns it off.
+  README shows how). **Open router port**, just under Host a game, is On
+  to start with; switch it off or on while hosting and the door shuts or
+  opens right away.
 - **Online: key items make the news.** Get the Franklin badge ("Lightning,
   you're grounded!"), the Sound Stone, the Pencil eraser or any other key
   item, and the chat tells everyone, each in EarthBound style.
