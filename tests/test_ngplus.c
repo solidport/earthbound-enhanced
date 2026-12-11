@@ -74,8 +74,10 @@ int main(void)
     eb_ngplus_capture(&c, wram, 1);
     static uint8_t fresh[0x20000];
     fresh[EB_WR_PARTY_CHARS + 5] = 1;
+    fresh[EB_WR_GAME_STATE + EB_GS_PARTY_PSI] = 0x55;   /* (as if memory held Teleport) */
     c.gear = 1;
     eb_ngplus_apply(&c, fresh, rom);
+    CHECK((fresh[EB_WR_GAME_STATE + EB_GS_PARTY_PSI] & EB_PARTY_PSI_STORY) == 0, "no Teleport or Starstorm at the start");
     uint8_t *d = fresh + EB_WR_PARTY_CHARS;
     CHECK(d[5] == 42 && (d[69] | d[70] << 8) == 300, "level and full HP carried");
     CHECK(d[35] == normal && d[36] == 0 && d[49] == 1, "key item dropped, equipment follows its item");

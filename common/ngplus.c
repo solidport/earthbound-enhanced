@@ -109,6 +109,9 @@ void eb_ngplus_apply(const eb_ngplus_carry *c, uint8_t *wram, const uint8_t *rom
         memset(d + CS_PP_FRAC, 0, 2);
         memset(d + 14, 0, 7);                                    /* no afflictions */
     }
+    /* Teleport and Starstorm come from the story (game_state::party_psi), not
+     * from levels: never at the start of a new cycle, whatever was in memory */
+    wram[EB_WR_GAME_STATE + EB_GS_PARTY_PSI] &= (uint8_t)~EB_PARTY_PSI_STORY;
     if (c->gear) {
         wr32(wram + EB_WR_GAME_STATE + EB_GS_MONEY, c->money);
         wr32(wram + EB_WR_GAME_STATE + EB_GS_BANK, c->bank);

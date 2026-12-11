@@ -17,6 +17,8 @@
 #define EB_WR_GAME_STATE  0x97F5u    /* GAME_STATE */
 #define EB_GS_MONEY       60u        /* game_state::money_carried (dword) */
 #define EB_GS_BANK        64u        /* game_state::bank_balance (dword) */
+#define EB_GS_PARTY_PSI   68u        /* game_state::party_psi: PSI the story teaches (Teleport, Starstorm) */
+#define EB_PARTY_PSI_STORY 0x0Fu    /* Teleport alpha and beta, Starstorm alpha and omega */
 #define EB_NGP_CHARS      4u         /* Ness, Paula, Jeff, Poo */
 
 #define EB_NGP_MAGIC 0x4E47502Bu     /* "NGP+" */
@@ -42,7 +44,8 @@ int  eb_ngplus_scale_enemies(uint8_t *rom, size_t len, int cycle);
 void eb_ngplus_capture(eb_ngplus_carry *c, const uint8_t *wram, int next_cycle);
 /* Into work RAM right after a new game was set up. rom (headerless) tells
  * key items apart. Names, story progress and the new game's own items stay
- * as they are unless gear is set. */
+ * as they are unless gear is set. PSI the story teaches (Teleport,
+ * Starstorm) is never there at the start: the story teaches it again. */
 void eb_ngplus_apply(const eb_ngplus_carry *c, uint8_t *wram, const uint8_t *rom);
 
 #endif
