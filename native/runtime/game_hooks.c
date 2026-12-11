@@ -152,6 +152,9 @@ void eb_hook(uint32_t id)
     case EB_HOOK_SCRIPT_SELECTED1:       /* after 1A 09 (cancel allowed) */
         if (g_eb_goods) script_selected(1);
         break;
+    case EB_HOOK_SCRIPT_SELECTED_WIN:    /* after the selection in a given window: dp $10 cancel allowed */
+        if (g_eb_goods) script_selected(dp16(0x10) ? 1 : 0);
+        break;
     default:
         break;
     }

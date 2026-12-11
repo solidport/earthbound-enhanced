@@ -49,6 +49,10 @@ enum {
     EB_HOOK_SELECT_PAD,
     EB_HOOK_SCRIPT_SELECTED0,
     EB_HOOK_SCRIPT_SELECTED1,
+    /* after the selection in a given window (text 18 09, and its twin that
+     * can't be cancelled), A: the choice, dp $10: cancel allowed. The goods
+     * pickers in scripts (selling, returning, Escargo Express) use it */
+    EB_HOOK_SCRIPT_SELECTED_WIN,
     EB_HOOK_COUNT
 };
 

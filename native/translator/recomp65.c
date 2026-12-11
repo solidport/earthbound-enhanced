@@ -334,6 +334,7 @@ static void find_goods_hooks(prog_t *p, const tr_out_t *out)
         { 0xC17BE3, 2, EB_HOOK_SCRIPT_SELECTED0 },    /* 1A 08 */
         { 0xC17BFA, 2, EB_HOOK_SCRIPT_SELECTED1 },    /* 1A 09 */
         { 0xC18A95, 2, EB_HOOK_SCRIPT_SELECTED1 },    /* DISPLAY_TEXT's CC 11 (a choice, cancel allowed): the STA after JSR SELECTION_MENU */
+        { 0xC19A34, 1, EB_HOOK_SCRIPT_SELECTED_WIN }, /* UNKNOWN_C19A11 (text 18 09 / its twin): the TAX after JSR SELECTION_MENU */
     };
     const int nt = (int)(sizeof TRADE_HOOKS / sizeof TRADE_HOOKS[0]);
     h = 2166136261u;
@@ -341,7 +342,7 @@ static void find_goods_hooks(prog_t *p, const tr_out_t *out)
         if (p->size[TRADE_HOOKS[i].at] != TRADE_HOOKS[i].n) { if (out->log) out->log(out->user, "goods: no second page in shops and trades (code not where expected)"); return; }
         for (int k = 0; k < TRADE_HOOKS[i].n; k++) h = (h ^ rom8(p, TRADE_HOOKS[i].at + (uint32_t)k)) * 16777619u;
     }
-    if (h != 0x36DA6F69u) { if (out->log) out->log(out->user, "goods: no second page in shops and trades (code not as expected)"); return; }
+    if (h != 0x1CDDEFF9u) { if (out->log) out->log(out->user, "goods: no second page in shops and trades (code not as expected)"); return; }
     for (int i = 0; i < nt; i++) add_hook(p, TRADE_HOOKS[i].at, TRADE_HOOKS[i].hook);
     if (out->log) out->log(out->user, "goods: second page in shops and trades");
 }

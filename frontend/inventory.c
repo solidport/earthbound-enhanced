@@ -283,8 +283,10 @@ static int script_goods(int what, int a, int x)
         sc_seen = g_hw.frame;
         if (!(a & (P_L | P_R))) return 0;
         sc_turn = 1;
+        eb_log("goods: %s in a script's list of goods (window %d)", (a & P_R) ? "R" : "L", sc_win);
         return 1;
     case 6: {                                           /* chosen: a (0 none, else the 1-based place in the list) */
+        if (sc_turn || pages.shown) eb_log("goods: a script's list of goods answered %d%s", a, sc_turn ? " (page turn)" : "");
         if (sc_turn) {
             sc_turn = 0;
             if (pages.shown) {
