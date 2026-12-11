@@ -175,6 +175,17 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       store's walls), camera turned all the way round: he is never hidden
       by the building's wall (0.9.6).
 
+## 0.9.10 checklist
+- [ ] Happy Happy Village, the hall full of blue cultists, third person and
+      first person: each cultist stands as a flat figure where it kneels,
+      rows of them one behind another (no towers, no blocks); the floor
+      shows between and under them; walking up to them, Ness still can't
+      pass, and the camera isn't stopped by them.
+- [ ] Same hall with the original view and the tilted overhead view:
+      unchanged.
+- [ ] Elsewhere in 3D (a town, a cliff, a building inside): walls, trees
+      and rivers look as before.
+
 ## 0.9.9 checklist
 - [ ] Join a game while someone hosts on another version (on the internet):
       their game shows "Name (internet, needs 0.9.x)"; picking it: "The host is

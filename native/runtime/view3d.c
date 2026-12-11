@@ -333,6 +333,7 @@ static int16_t wbot[TW * TW];                    /* bottom (south) tile row of t
 static uint8_t wrun[TW * TW];                    /* solid tiles in the run (its depth on the ground) */
 static uint8_t wcrown[TW * TW];                  /* walk-behind tiles above the run (a tree's crown) */
 static uint32_t wstamp[TW * TW];
+static uint8_t wfig[TW * TW];                    /* 1: a figure painted into the map (see figure_tile) */
 static int w_indoors;
 static int inroom_tile(int tx, int ty);
 static int person_in_room(float wx, float wy);
@@ -491,6 +492,45 @@ static int coll_solid(int tx, int ty)
     return 1;
 }
 
+/* People painted into the map: a few crowds (the blue cultists in Happy
+ * Happy Village's hall) are part of the room's art, not characters, and the
+ * game marks them solid. Stood up like walls, figures one behind another
+ * joined into tall towers. Each stands instead as a flat card at its own
+ * feet, FIG_STEP rows of art tall (the next one behind starts that far
+ * back), its floor colours see-through, with the floor under it. By tile
+ * set: the tiles that draw them, and which colours of a palette row are
+ * the floor showing around them. */
+#define FIG_STEP 2
+#define FIG_H    (FIG_STEP * 8)
+#define FIG_FLOOR_SHADE 200                      /* the floor under one: a soft shadow */
+static const struct { uint16_t tileset, lo, hi, floor; } painted[] = {
+    { 16, 0x001, 0x01C, 0x7000 },                /* the cult's hall: colours 12-14 are the floor */
+};
+#define WR_TILESET 0x4372                        /* LOADED_MAP_TILESET */
+static int fig_set = -1;                         /* the loaded tile set's entry in painted[], -1 none */
+static int figure_tile(int tx, int ty)
+{
+    if (fig_set < 0) return 0;
+    int ok;
+    uint16_t e = world_entry(0, tx, ty, &ok);
+    int t = e & 0x3FF;
+    return ok && t >= painted[fig_set].lo && t <= painted[fig_set].hi;
+}
+/* the open floor nearest a painted figure in its column (the floor's
+ * pattern goes by column): its row, or -1 */
+static int figure_floor(int tx, int ty)
+{
+    for (int d = 1; d <= 8; d++) {
+        int y = ty + d;
+        if (!coll_solid(tx, y) && !figure_tile(tx, y)) return y;
+    }
+    for (int d = 1; d <= 8; d++) {
+        int y = ty - d;
+        if (!coll_solid(tx, y) && !figure_tile(tx, y)) return y;
+    }
+    return -1;
+}
+
 static uint32_t wkey[TW * TW];
 static uint32_t wcur;                            /* this frame's stamp: outdoors the map's epoch (walls last
                                                   * while the map does), indoors the frame (the room decides) */
@@ -498,7 +538,18 @@ static int wall_fill(int tx, int ty, int n)
 {
     wkey[n] = tile_key(tx, ty);
     wstamp[n] = wcur;
-    wh[n] = 0; wbot[n] = (int16_t)ty; wrun[n] = 0;
+    wh[n] = 0; wbot[n] = (int16_t)ty; wrun[n] = 0; wfig[n] = 0;
+    if (coll_solid(tx, ty) && figure_tile(tx, ty)) {
+        /* a painted figure: the run of them in this column, cut every
+         * FIG_STEP rows from the front; this tile's figure stands at sb */
+        int b = ty;
+        while (b - ty < 16 && coll_solid(tx, b + 1) && figure_tile(tx, b + 1)) b++;
+        int sb = b - ((b - ty) / FIG_STEP) * FIG_STEP, t = ty;
+        while (t > sb - FIG_STEP + 1 && coll_solid(tx, t - 1) && figure_tile(tx, t - 1)) t--;
+        wrun[n] = (uint8_t)(sb - t + 1);
+        wh[n] = FIG_H; wbot[n] = (int16_t)sb; wcrown[n] = 0; wfig[n] = 1;
+        return wh[n];
+    }
     if (coll_solid(tx, ty)) {
         int b = ty, t = ty;
         while (b - ty < 16 && coll_solid(tx, b + 1)) b++;
@@ -1081,6 +1132,16 @@ static void ground_ray(float yf, float *t, float *dist)
     *dist = *t * along;
 }
 
+/* the ground's art at a tile: a painted figure's is the floor of its column
+ * (the figure stands up as a card) */
+static const uint8_t *ground_pixels(int tx, int ty)
+{
+    if (fig_set >= 0 && figure_tile(tx, ty) && coll_solid(tx, ty)) {
+        int fy = figure_floor(tx, ty);
+        if (fy >= 0) return tile_pixels(tx, fy);
+    }
+    return tile_pixels(tx, ty);
+}
 /* one row of ground: screen row yf (may be between rows), starting xoff
  * of a pixel to the right */
 static void ground_row(uint16_t *out, float yf, float xoff)
@@ -1105,7 +1166,7 @@ static void ground_row(uint16_t *out, float yf, float xoff)
             int wx = gx >> 16, ctx2 = wx >> 3;
             if (ctx2 != last_tx) {
                 last_tx = ctx2;
-                tp = tile_pixels(ctx2, cty2);
+                tp = ground_pixels(ctx2, cty2);
                 if (indoors) inroom = inroom_tile(ctx2, cty2);
                 if (!inroom) tp = NULL;
             }
@@ -1116,7 +1177,7 @@ static void ground_row(uint16_t *out, float yf, float xoff)
             int wx = gx >> 16, wy = gy >> 16, ctx2 = wx >> 3, cty2 = wy >> 3;
             if (ctx2 != last_tx || cty2 != last_ty) {        /* a new tile */
                 last_tx = ctx2; last_ty = cty2;
-                tp = tile_pixels(ctx2, cty2);
+                tp = ground_pixels(ctx2, cty2);
                 if (indoors) inroom = inroom_tile(ctx2, cty2);
                 if (!inroom) tp = NULL;
             }
@@ -1157,13 +1218,14 @@ static inline uint32_t texel(uint16_t c, int opaque) { return opaque ? to8888(c)
 static uint32_t wt_key[TW * TW], wt_sig[TW * TW];
 static uint8_t wt_rows[TW * TW];               /* palette rows the tile uses */
 static int16_t wt_akey[TW * TW];               /* colour index made see-through (wall art), -1 none */
+static uint16_t wt_amask[TW * TW];             /* also see-through: these colours of any palette row (a painted figure's floor) */
 static uint32_t wt_akey_key[TW * TW], wt_akey_epoch[TW * TW];
 static uint32_t row_sig[8];
 
 static uint32_t chunk_stamp;                   /* outdoors the map, indoors the frame (the room) */
 static uint32_t mix32(uint32_t h, uint32_t v) { h ^= v + 0x9E3779B9u + (h << 6) + (h >> 2); return h; }
 
-static void wt_write(int tx, int ty, int n, const uint8_t *p, int ak, int inroom, const uint16_t *pal, uint16_t land)
+static void wt_write(int tx, int ty, int n, const uint8_t *p, int ak, int am, int inroom, const uint16_t *pal, uint16_t land)
 {
     const v3backend *b = g_v3_backend;
     int x0 = (tx & (TW - 1)) * 8, y0 = (ty & (TW - 1)) * 8;
@@ -1173,7 +1235,7 @@ static void wt_write(int tx, int ty, int n, const uint8_t *p, int ak, int inroom
         if (!p) { t[k] = inroom ? texel(land, 1) : texel(0, 1); continue; }   /* (land: the haze, steady) */
         int ci = p[k];
         rows |= (uint8_t)(1u << ((ci >> 4) & 7));
-        t[k] = texel(pal[ci], ci != ak);
+        t[k] = texel(pal[ci], ci != ak && !((am >> (ci & 15)) & 1));
     }
     wt_rows[n] = rows;
     /* level 0, then each smaller level averaged from the one above */
@@ -1287,8 +1349,10 @@ static void world_texture(const scene_in *in)
             uint32_t key = tile_key(tx, ty);
             const uint8_t *p = tile_pixels(tx, ty);
             int inroom = in->indoors ? inroom_tile(tx, ty) : 1;
-            int ak = (wt_akey_key[n] == key && akey_valid(wt_akey_epoch[n])) ? wt_akey[n] : -1;
+            int av = wt_akey_key[n] == key && akey_valid(wt_akey_epoch[n]);
+            int ak = av ? wt_akey[n] : -1, am = av ? wt_amask[n] : 0;
             uint32_t sig = mix32(mix32(key, (uint32_t)(uintptr_t)p), (uint32_t)(ak + 1) | (uint32_t)inroom << 16);
+            if (am) sig = mix32(sig, (uint32_t)am);
             if (p) {
                 const dtile_t *d = (const dtile_t *)(p - offsetof(dtile_t, pix));
                 sig = mix32(mix32(sig, d->key), (uint32_t)d->gen1 << 16 | d->gen2);
@@ -1300,7 +1364,7 @@ static void world_texture(const scene_in *in)
             }
             if (wt_key[n] == key && wt_sig[n] == sig) continue;
             if (g_v3_turn_test == 5) V3_DEBUG("F%u wt %d,%d %s p=%d ak=%d sig %08x was %08x land %04x inroom %d\n", (unsigned)g_hw.frame, tx, ty, wt_key[n] == key ? "CHANGED" : "new", p != NULL, ak, sig, wt_sig[n], in->land, inroom);
-            wt_write(tx, ty, n, p, ak, inroom, in->pal, in->land);
+            wt_write(tx, ty, n, p, ak, am, inroom, in->pal, in->land);
             if (p && wt_key[n] != key) {                  /* the rows are known now: sign with them */
                 for (int r = 0; r < 8; r++) if (wt_rows[n] & (1u << r)) sig = mix32(sig, row_sig[r]);
             }
@@ -1372,6 +1436,33 @@ static int build_chunk(chunk_t *c, int cx, int cy)
             c->fo[j * CH + i] = (uint16_t)nf; c->ro[j * CH + i] = (uint16_t)nr;
             int h = wall_at(tx, ty, &bot);
             if (h <= 0) continue;
+            if (wfig[slot(tx, ty)]) {
+                v3vert q[4];
+                if (ty == bot) {
+                    /* its art: the floor around it see-through */
+                    for (int k = 0; k < h / 8; k++) {
+                        int n = slot(tx, bot - k);
+                        wt_akey[n] = -1; wt_amask[n] = painted[fig_set].floor; wt_akey_key[n] = tile_key(tx, bot - k);
+                        wt_akey_epoch[n] = (uint32_t)(c - chunks) << 24 | (c->gen & 0xFFFFFF);
+                    }
+                    /* one upright card at its feet (seen from both sides) */
+                    float x0 = (float)(tx * 8), y1 = (float)(ty * 8 + 8), vb = (float)(bot * 8 + 8), top = (float)h;
+                    vtx(&q[0], x0, y1, 0, x0, vb, 256); vtx(&q[1], x0 + 8, y1, 0, x0 + 8, vb, 256);
+                    vtx(&q[2], x0 + 8, y1, top, x0 + 8, vb - top, 256); vtx(&q[3], x0, y1, top, x0, vb - top, 256);
+                    quad4(&face[nf], &q[0], &q[1], &q[2], &q[3]); nf += 6;
+                }
+                /* the floor under it: the nearest open floor of its column, in its shadow */
+                int fy = figure_floor(tx, ty);
+                if (fy >= 0 && nl + 6 <= (int)(sizeof floor_ / sizeof floor_[0])) {
+                    float px0 = (float)(tx * 8), py0 = (float)(ty * 8), dv = (float)((fy - ty) * 8);
+                    vtx(&q[0], px0, py0, 0.05f, px0, py0 + dv, FIG_FLOOR_SHADE);
+                    vtx(&q[1], px0 + 8, py0, 0.05f, px0 + 8, py0 + dv, FIG_FLOOR_SHADE);
+                    vtx(&q[2], px0 + 8, py0 + 8, 0.05f, px0 + 8, py0 + 8 + dv, FIG_FLOOR_SHADE);
+                    vtx(&q[3], px0, py0 + 8, 0.05f, px0, py0 + 8 + dv, FIG_FLOOR_SHADE);
+                    quad4(&floor_[nl], &q[0], &q[1], &q[2], &q[3]); nl += 6;
+                }
+                continue;
+            }
             int base = bot * 8 + 7, bt;
             /* the art above this run is wall art: its ground colour shows through */
             if (ty == bot) {
@@ -1393,7 +1484,7 @@ static int build_chunk(chunk_t *c, int cx, int cy)
                             if (m < OPAQUE_FEW) ak = -1;
                         }
                     }
-                    wt_akey[n] = (int16_t)ak; wt_akey_key[n] = tile_key(tx, bot - k);
+                    wt_akey[n] = (int16_t)ak; wt_amask[n] = 0; wt_akey_key[n] = tile_key(tx, bot - k);
                     wt_akey_epoch[n] = (uint32_t)(c - chunks) << 24 | (c->gen & 0xFFFFFF);   /* valid while this build of the chunk is */
                     /* the art above the solid part (a tree's crown, a sign's
                      * face) now stands up. The ground under it continues
@@ -1435,6 +1526,12 @@ static int build_chunk(chunk_t *c, int cx, int cy)
             }
             float x0 = (float)(tx * 8), x1 = x0 + 8, y0 = (float)(ty * 8), y1 = y0 + 8, top = (float)h;
             int hs = wall_at(tx, ty + 1, &bt), hn = wall_at(tx, ty - 1, &bt), hw = wall_at(tx - 1, ty, &bt), he = wall_at(tx + 1, ty, &bt);
+            if (fig_set >= 0) {                                 /* (a painted figure beside is a card, not a block) */
+                if (hs && wfig[slot(tx, ty + 1)]) hs = 0;
+                if (hn && wfig[slot(tx, ty - 1)]) hn = 0;
+                if (hw && wfig[slot(tx - 1, ty)]) hw = 0;
+                if (he && wfig[slot(tx + 1, ty)]) he = 0;
+            }
             v3vert a, b, cc, d;
             float vb = (float)(base + 1);
             if (hs < h) {                                       /* front (south) */
@@ -2039,6 +2136,9 @@ static void overworld(int M, int lines)
     }
     tw_x0 = ((int)tx >> 3) - TW / 2;
     tw_y0 = ((int)ty >> 3) - TW / 2;
+    fig_set = -1;                                  /* painted figures in this tile set? */
+    for (int i = 0; i < (int)(sizeof painted / sizeof painted[0]); i++)
+        if (painted[i].tileset == wram16(WR_TILESET)) fig_set = i;
     int indoors = g_wide_indoors;
     {   /* A few interiors have stretches the game's sector table marks as
          * outdoors (by the Twoson department store's counters): walked into,
@@ -2481,6 +2581,7 @@ static void overworld(int M, int lines)
                         uint16_t c = tp ? pal[tp[(wy & 7) * 8 + (wx & 7)]] : blank;
                         if (arq > D0q) c = mix565(c, fog, arq >= D1q ? 0 : (D1q - arq) * 256 / (D1q - D0q));
                         int pi = r * W + x;
+                        if (zw[pi] < (uint16_t)(arq >> 4)) { yb = r; continue; }   /* (a nearer card) */
                         g_v3_frame[pi] = c; zw[pi] = (uint16_t)(arq >> 4);
                         yb = r;
                     }
@@ -2496,6 +2597,41 @@ static void overworld(int M, int lines)
                 if (side) { ctx3 += stx; tmx += tdx; } else { cty3 += sty; tmy += tdy; }
                 int hn = wall_at(ctx3, cty3, &bot);
                 if (a < cut) hn = 0;                   /* (right at the camera) */
+                if (fig_set >= 0 && a >= cut) {
+                    /* a painted figure is a card standing at its bottom
+                     * tile's south edge: drawn when the ray crosses that edge,
+                     * either way; otherwise the ground */
+                    if (hn && wfig[slot(ctx3, cty3)]) hn = 0;
+                    int north = sty < 0 ? cty3 : cty3 - 1, nb;
+                    if (!side && a > 1.0f && wall_at(ctx3, north, &nb) > 0 && wfig[slot(ctx3, north)] && nb == north) {
+                        float ybot = cy - (a * spch - H * cp) * F / (a * cp + H * spch);
+                        float ytop = cy - (a * spch - (H - FIG_H) * cp) * F / (a * cp + (H - FIG_H) * spch);
+                        int r1 = (int)ybot; if (r1 > yb - 1) r1 = yb - 1;
+                        int r0 = (int)ytop; if (r0 < 0) r0 = 0;
+                        int base = north * 8 + 7, ux = ifloor(camx + a * gxd), uc = ux >> 3, ui = ux & 7;
+                        int hz = haze_k(a, D0, D1), last_ty = 1 << 30;
+                        unsigned fm = painted[fig_set].floor;
+                        const uint8_t *tp = NULL;
+                        const uint16_t *fp = sty > 0 ? pal_back : pal;   /* (from behind: a little darker) */
+                        int32_t aq = (int32_t)(a * 16.0f);
+                        uint16_t za = (uint16_t)(aq >> 4);
+                        uint16_t *fo = g_v3_frame + (size_t)r1 * W + x, *zo = zw + (size_t)r1 * W + x;
+                        for (int r = r1; r >= r0; r--, fo -= W, zo -= W) {
+                            int zi = Hi + ((aq * rmq[r]) >> 16);
+                            if (zi < 0) zi = 0;
+                            if (zi >= FIG_H) zi = FIG_H - 1;
+                            int wy = base - zi;
+                            if ((wy >> 3) != last_ty) { last_ty = wy >> 3; tp = tile_pixels(uc, last_ty); }
+                            int ci = tp ? tp[(wy & 7) * 8 + ui] : -1;
+                            if (ci < 0 || ((fm >> (ci & 15)) & 1)) continue;   /* the floor around it: see through */
+                            if (*zo <= za) continue;                     /* (a nearer card) */
+                            uint16_t c = fp[ci];
+                            if (hz < 256) c = mix565(c, fog, hz);
+                            *fo = c; *zo = za;
+                        }
+                        /* (yb stays: what is behind shows between its edges) */
+                    }
+                }
                 if (hn && soft_cut > 0 && a < v3_lead_d + 8.0f && (v3_in_wall || wrun[slot(ctx3, cty3)] < HARD_RUN)) {   /* third person: small walls covering Ness (and any, from in a building) */
                     float ox = (float)(ctx3 * 8 + 4) - camx, oy = (float)(cty3 * 8 + 4) - camy, oa = ox * fx + oy * fy;
                     if (oa + TILE_HALF < v3_lead_d - 1.0f && covers_ness(oa, ox * rx + oy * ry, TILE_HALF)
@@ -2543,6 +2679,7 @@ static void overworld(int M, int lines)
                         if ((wy >> 3) != last_ty) { last_ty = wy >> 3; tp = tile_pixels(uc, last_ty); }
                         int ci = tp ? tp[(wy & 7) * 8 + ui] : -2;
                         if (ci == key) continue;                  /* the ground around it: see through */
+                        if (*zo < za) continue;                   /* (a nearer card) */
                         uint16_t c = ci >= 0 ? fp[ci] : fc;
                         if (hz < 256) c = mix565(c, fog, hz);
                         *fo = c; *zo = za;

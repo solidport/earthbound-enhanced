@@ -4,6 +4,13 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.10] - 2026-12-12
+### Fixed
+- **3D view: the blue cultists in Happy Happy Village's hall no longer
+  stand as tall towers.** That crowd is drawn into the room itself rather
+  than as characters; each cultist now stands as its own flat figure where
+  it kneels, with the floor showing around and under it.
+
 ## [0.9.9] - 2026-12-11
 ### Fixed
 - **Internet games now show up in Join a game on PC.** The PC game had no
