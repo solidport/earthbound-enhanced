@@ -175,6 +175,25 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       store's walls), camera turned all the way round: he is never hidden
       by the building's wall (0.9.6).
 
+## 0.9.12 checklist
+- [ ] Online (hosting is enough), a save with a Your Sanctuary guardian
+      beaten (the Titanic Ant at Giant Step's end): a figure with "Rematch!"
+      over it stands where the boss stood. Offline: nothing there.
+- [ ] Talk to it (A, or Talk to): "<boss> is back, and it wants a
+      rematch!", Yes/No. No (or B): "You decided to come back later.",
+      nothing else happens; talk again: asked again.
+- [ ] Yes: the boss's own battle, its HP about twice the usual (PSI
+      Magnet/Check, or how long it lasts); the EXP and money at the end
+      twice the usual. After it: "You beat <boss> again!", the figure is
+      gone. No story scene, no flag changes (the sanctuary still works).
+- [ ] Save (phone), quit, load: still gone. Don't save, Restart: it's
+      back.
+- [ ] Lose the rematch: the usual game over; continue: the boss still
+      there.
+- [ ] Beat a boss of the story while playing this version: online, it's
+      back 24 hours later (log: "rematch: boss N beaten").
+- [ ] Third person view: the figure stands there too.
+
 ## 0.9.11 checklist
 - [ ] Trade (two consoles, or two players): standing apart, Trade lists
       nobody ("Nobody's close"); on the screen together, the other player is

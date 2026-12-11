@@ -383,6 +383,28 @@ static void find_goods_hooks(prog_t *p, const tr_out_t *out)
     if (out->log) out->log(out->user, "goods: second page in shops and trades");
 }
 
+/* Boss rematches (common/rematch.h): where the game looks for someone to
+ * talk to, and a script's battle, before and after. Checked against the
+ * USA ROM's bytes there; if any differs, no hooks (and no rematches). */
+static void find_rematch_hooks(prog_t *p, const tr_out_t *out)
+{
+    static const struct { uint32_t at; uint8_t n; int hook; } RM_HOOKS[] = {
+        { 0xC13231, 2, EB_HOOK_TALK_TEXT },           /* TALK_TO: LDA dp $0A (the text found), then return it */
+        { 0xC17018, 4, EB_HOOK_SCRIPT_BATTLE },       /* CC_1F_23: JSL INIT_BATTLE_SCRIPTED */
+        { 0xC1701C, 3, EB_HOOK_SCRIPT_BATTLE_DONE },  /* the CMP #0 after it */
+    };
+    const int n = (int)(sizeof RM_HOOKS / sizeof RM_HOOKS[0]);
+    uint32_t h = 2166136261u;
+    if (p->rom_len != 0x300000) { if (out->log) out->log(out->user, "rematches: not the 3 MiB USA ROM, no rematches"); return; }
+    for (int i = 0; i < n; i++) {
+        if (p->size[RM_HOOKS[i].at] != RM_HOOKS[i].n) { if (out->log) out->log(out->user, "rematches: the game's code is not where expected, no rematches"); return; }
+        for (int k = 0; k < RM_HOOKS[i].n; k++) h = (h ^ rom8(p, RM_HOOKS[i].at + (uint32_t)k)) * 16777619u;
+    }
+    if (h != 0x3741A960u) { if (out->log) out->log(out->user, "rematches: the game's code is not as expected, no rematches"); return; }
+    for (int i = 0; i < n; i++) add_hook(p, RM_HOOKS[i].at, RM_HOOKS[i].hook);
+    if (out->log) out->log(out->user, "rematches: hooks in place");
+}
+
 /* ------------------------------------------------------------- emitting */
 static const char *mode_ea(const char *mode, uint32_t o, char *b, size_t n)
 {
@@ -685,6 +707,7 @@ int tr_translate_65816(const uint8_t *rom, size_t rom_len, const uint8_t *codema
     fix_fade_overflow(&p, out);
     find_logos_done(&p, out);
     find_goods_hooks(&p, out);
+    find_rematch_hooks(&p, out);
 
     int nent = 0, unknown = 0;
     for (uint32_t a = 0; a < SPACE; a++) if (p.fl[a] & F_ENTRY) nent++;
@@ -840,6 +863,7 @@ int tr_build_65816_mc(const uint8_t *rom, size_t rom_len, const uint8_t *codemap
     fix_fade_overflow(&p, out);
     find_logos_done(&p, out);
     find_goods_hooks(&p, out);
+    find_rematch_hooks(&p, out);
     for (uint32_t a = 0; a < SPACE; a++) {
         if (!(p.fl[a] & F_ENTRY)) continue;
         if (gen_function(&p, a, NULL, out, be, helper) < 0) goto done;

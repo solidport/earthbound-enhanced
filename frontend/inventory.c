@@ -44,6 +44,8 @@ static void path(int page, int slot, char *out, size_t cap)
 
 const ei_pages_t *inv_pages(void) { return &pages; }
 
+void (*inv_save_news)(int what, int page, int slot, int from);
+
 static void log_pages(void)
 {   /* for replays: what the bag held at the start */
     char hex[2 * EI_PAGES_FILE + 1];
@@ -56,6 +58,7 @@ void inv_slot(int page, int slot, int in_use)
 {
     memset(&pages, 0, sizeof pages);
     cur_page = page; cur_slot = slot;
+    if (inv_save_news) inv_save_news(0, page, slot, in_use);
     if (!in_use || page < 1 || page > 8 || slot < 1 || slot > 3) { log_pages(); return; }   /* a new game: an empty second page */
     char p[256];
     path(page, slot, p, sizeof p);
@@ -125,8 +128,10 @@ void inv_watch(int page, int in_game)
             pending[page][sl] = 1;
             pending_pages[page][sl] = pages;
             if (pages.shown) eb_log("goods: ERROR the game saved with page 2 shown");
+            if (inv_save_news) inv_save_news(1, page, sl, 0);
         } else if (!slot_used(g_sram, sl)) {
             pending[page][sl] = 2;                                         /* erased */
+            if (inv_save_news) inv_save_news(2, page, sl, 0);
         } else {
             /* copied on the file screen: from the slot with the same save */
             for (int from = 1; from <= 3; from++) {
@@ -141,6 +146,7 @@ void inv_watch(int page, int in_game)
                     if (f) { if (fread(buf, 1, sizeof buf, f) == sizeof buf && !memcmp(buf, "EBG1", 4)) memcpy(&pg, buf + 4, EI_PAGES_FILE); fclose(f); }
                     pending[page][sl] = 1;
                     pending_pages[page][sl] = pg;
+                    if (inv_save_news) inv_save_news(3, page, sl, from);
                     break;
                 }
             }
@@ -151,6 +157,7 @@ void inv_watch(int page, int in_game)
 
 void inv_flush(void)
 {
+    if (inv_save_news) inv_save_news(4, 0, 0, 0);
     for (int pg = 1; pg <= 8; pg++)
         for (int sl = 1; sl <= 3; sl++) {
             if (!pending[pg][sl]) continue;

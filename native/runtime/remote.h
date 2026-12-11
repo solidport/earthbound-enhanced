@@ -15,7 +15,7 @@
 
 #include <stdint.h>
 
-#define EB_REMOTE_MAX 15
+#define EB_REMOTE_MAX 18   /* 15 other players, and bosses waiting for a rematch (frontend/rematch.h) */
 
 typedef struct {
     int16_t  x, y;          /* world position (the game's leader_x/y_coord) */

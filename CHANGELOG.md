@@ -4,6 +4,18 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.12] - 2026-12-12
+### Added
+- **Online: boss rematches!** While you're in an online game, a boss your
+  party has beaten waits at its old spot again, a day (24 hours) after you
+  last beat it; each boss keeps its own clock. Talk to it and say Yes: it's
+  twice as tough as before (on top of New Game+), and worth twice the EXP
+  and money. Its story scene never plays again. Back for more: the eight
+  Your Sanctuary guardians, Master Belch, the Guardian Diggers, the Clumsy
+  Robot, Master Barf, Mini Barf, Starman Deluxe, the Guardian General and
+  the Krakens. When you last beat each one is kept with your save (bosses
+  beaten before this version are ready for a rematch right away).
+
 ## [0.9.11] - 2026-12-12
 ### Changed
 - **Online: trading is a proper swap now.** Stand near a friend (on the

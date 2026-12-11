@@ -18,6 +18,12 @@ int (*g_eb_logos_done)(int skipped);
  * replaces the one named below. None: the game as it was. */
 int (*g_eb_goods)(int what, int a, int x);
 
+/* Boss rematches (frontend/rematch.c): 0, when no one was found to talk
+ * to, may give a text to show instead (its address, 0 none); 1 and 2, a
+ * script's battle begins (a: the battle) and is over (a: 0 won). None: the
+ * game as it was. */
+uint32_t (*g_eb_rematch)(int what, uint32_t a);
+
 enum { PARTY_CHARACTERS = 0x99CE, CHAR_SIZE = 0x5F, MAX_HP = 10, MAX_PP = 12, BASE_STATS = 28 };
 
 static uint16_t dp16(unsigned o) { return rd16((uint16_t)(cpu.D + o)); }
@@ -154,6 +160,18 @@ void eb_hook(uint32_t id)
         break;
     case EB_HOOK_SCRIPT_SELECTED_WIN:    /* after the selection in a given window: dp $10 cancel allowed */
         if (g_eb_goods) script_selected(dp16(0x10) ? 1 : 0);
+        break;
+    case EB_HOOK_TALK_TEXT:              /* TALK_TO: dp $0A/$0C the text to show, 0 if no one is there */
+        if (g_eb_rematch && !dp16(0x0A) && !dp16(0x0C)) {
+            uint32_t t = g_eb_rematch(0, 0);
+            if (t) { dp16_set(0x0A, (uint16_t)t); dp16_set(0x0C, (uint16_t)(t >> 16)); }
+        }
+        break;
+    case EB_HOOK_SCRIPT_BATTLE:          /* CC_1F_23 about to start it: A the battle */
+        if (g_eb_rematch) g_eb_rematch(1, cpu.A);
+        break;
+    case EB_HOOK_SCRIPT_BATTLE_DONE:     /* A: 0 won, else lost */
+        if (g_eb_rematch) g_eb_rematch(2, cpu.A);
         break;
     default:
         break;

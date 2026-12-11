@@ -53,6 +53,14 @@ enum {
      * can't be cancelled), A: the choice, dp $10: cancel allowed. The goods
      * pickers in scripts (selling, returning, Escargo Express) use it */
     EB_HOOK_SCRIPT_SELECTED_WIN,
+    /* boss rematches (common/rematch.h): TALK_TO's end (the LDA of dp $0A,
+     * where every way out meets), dp $0A/$0C the text found to show (0: no
+     * one there); CC_1F_23 (a script's battle) at its JSL
+     * INIT_BATTLE_SCRIPTED (A: the battle) and at the CMP after it (A: 0
+     * won, else lost) */
+    EB_HOOK_TALK_TEXT,
+    EB_HOOK_SCRIPT_BATTLE,
+    EB_HOOK_SCRIPT_BATTLE_DONE,
     EB_HOOK_COUNT
 };
 

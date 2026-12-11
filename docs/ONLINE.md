@@ -33,8 +33,8 @@ split into two parts:
   items, money). Your offline world is untouched: no story flags or key items
   carry over, so nothing can skip or repeat an event.
 - **Story triggers** (cutscenes, event bosses, puzzles) are run by the host;
-  other players see the result in sync. Repeatable boss fights after the
-  respawn timer are open to everyone.
+  other players see the result in sync. Boss rematches (0.9.12) are open to
+  everyone online, each player against the bosses of their own save.
 - **Inventory overflow**: if host key items don't fit beside your items, the
   extras go to a temporary online storage box and come back when you leave.
 
@@ -44,7 +44,6 @@ split into two parts:
 | Game name / password | - | password optional |
 | Max players | 16 | 2-16 |
 | Visibility | LAN + direct connect | add "Internet list" if enabled |
-| Boss respawn interval | 30 min | off, 10-120 min |
 | Free-text chat | on | quick-chat and emotes always available |
 | Profile mode matching | Same mode | Same mode / Same mode and seed / Any mode (see RANDOMIZER.md) |
 
@@ -55,9 +54,9 @@ split into two parts:
 - **Trading**: two players can trade money and items. Both see the offer
   and both confirm before anything changes hands. Key items can't be
   traded.
-- **Bosses**: when a player beats a boss, the host records it. After the
-  respawn interval the boss appears again as a repeatable fight **without
-  replaying its story event**, so cutscenes and flags are never re-run.
+- **Bosses**: a beaten boss waits at its old spot again a day after it was
+  last beaten, as a rematch **without replaying its story event**, so
+  cutscenes and flags are never re-run (0.9.12, below).
 - **Puzzles and map blocks** (e.g. the Pencil and Eraser obstacles, road
   blocks, doors) follow the host's flags for everyone, in sync.
 - Chat (game/whisper), emotes, player list with ping.
@@ -78,7 +77,7 @@ split into two parts:
 - **Live server browser (Among Us style)**: when you host you choose
   Public, Friends (room code) or Private. Public games appear in a live list
   on everyone's Join screen: host name, game name, players 2/16, ping, mode
-  (Original / randomizer + seed lock), boss respawn setting, version, and
+  (Original / randomizer + seed lock), version, and
   whether it is joinable now. The list refreshes by itself; pick one and join.
   A 6-letter room code joins Friends games directly.
   Behind it is a tiny listing service: hosts send a heartbeat every few
@@ -106,14 +105,15 @@ split into two parts:
 - Profanity filter, mute, and session ban for hosts.
 
 ## Risks
-- **Boss respawns**: many EarthBound bosses are tied to scripted events. Respawned
-  bosses run their battle only; if any boss proves unsafe to repeat, it is
-  excluded rather than risking a broken save.
+- **Boss rematches**: many EarthBound bosses are tied to scripted events.
+  Rematches run their battle only, and only bosses that stand on the map
+  until beaten (their own flag set by their own fight) are included; the
+  rest are left out rather than risking a broken save.
 - **Cheating**: characters are saved locally, so they can be edited. Fine for
   friends; there is no anti-cheat.
 - **NAT**: some connections (many mobile networks) cannot accept incoming
   connections. Those players can join but not host over the internet.
-- **Online changes gameplay** (boss respawns, trading): it only applies
+- **Online changes gameplay** (boss rematches, trading): it only applies
   while online, but EXP, money and items earned online stay with the
   character.
 - **Save splitting** relies on ebsrc's map of the save data; every field will
@@ -126,7 +126,7 @@ split into two parts:
   rare-find news
 - M7c: direct connect by address, UPnP / hole punching, kick
 - M7d: host-synced world flags, puzzles, map blocks
-- M7e: boss respawn timers, polish
+- M7e: boss rematches (0.9.12), polish
 
 ## What 0.8.0 does (M7a)
 - **Menu**: Enhanced Options > Online (preview): Host a game, Join a game
@@ -254,3 +254,34 @@ split into two parts:
   port 52525 open?" when the host can't be reached over the internet.
 - (0.9.9 also warned a host whose internet address changed; 0.9.10 took
   that out, as it could be wrong.)
+
+## What 0.9.12 changes
+- **Boss rematches** (common/rematch.c, frontend/rematch.c). The bosses
+  are the characters (npc_config) that stand on the map until their fight
+  sets their own event flag, with a battle from the boss range (448 on):
+  the eight Your Sanctuary guardians, Master Belch, the five Guardian
+  Diggers, the Clumsy Robot, Master Barf, Mini Barf, Starman Deluxe, the
+  Guardian General and the three Krakens. Their spot is the character's
+  place in the sprite placement table (areas of 256 x 256 pixels, 32
+  across); how they look is the character's sprite. All read from the
+  player's ROM.
+- While online, a boss whose flag is set and that was beaten at least a
+  day ago (or before times were kept) is drawn at its spot like another
+  player (native/runtime/remote.c), with a "Rematch!" tag.
+- Three hooks (native/translator/hooks.h): where TALK_TO returns what was
+  found to talk to (nothing: the frontend may give the rematch text), and
+  CC_1F_23's call of INIT_BATTLE_SCRIPTED, before (the battle) and after
+  (won or lost). Checked against the USA ROM's bytes, like the others.
+- The rematch text is written in the game's own text codes (a question,
+  Yes/No, close the windows, 1F 23 the boss's battle, 1B 03 to the end if
+  lost, a line when won) into the unused space at the end of bank EF
+  (EFF600, after a 4-byte marker) of the copy of the ROM image the game
+  reads (main_native.c makes one if the game was reading the original).
+- For the battle, its enemies' HP, PP, offense and defense are doubled,
+  and their EXP and money, in that copy (capped as New Game+ caps them),
+  and put back as soon as the battle is over.
+- A boss's time is kept when its battle is won: a rematch, or the story's
+  own fight (the nearest boss with that battle). The times go with each
+  save, written when the game saves (saves/rematch-page<P>-slot<S>.bin,
+  "EBR1", then a time for each boss), copied and erased with it on the
+  file screen (inventory.c tells: inv_save_news).

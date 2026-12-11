@@ -24,4 +24,10 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle);
 int  inv_has_overlay(void);
 void inv_draw(uint16_t *buf, int width);
 const ei_pages_t *inv_pages(void);
+/* Others that keep a file with each save (frontend/rematch.c) hear about
+ * it here: what 0, a save is about to be played (slot 0: none; in_use 0: a
+ * new game); 1, the game saved that slot; 2, it was erased; 3, it was
+ * copied from slot `from` on the file screen; 4, the save file was just
+ * written (inv_flush). NULL: no one to tell. */
+extern void (*inv_save_news)(int what, int page, int slot, int from);
 #endif

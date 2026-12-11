@@ -317,6 +317,13 @@ the host's internet address (the second one on their Online page, like
     Teddy bear), each with a line of their own.
   - **The GamePad's touch screen** works in Enhanced Options (tap an option;
     tap the arrows to change a value) and on the chat keyboard.
+  - **Boss rematches** 👊: while you're online, a boss you've beaten is
+    back at its old spot a day after you last beat it (a "Rematch!" tag
+    floats over it). Talk to it for another round: twice as tough, twice
+    the EXP and money, and no story scene again. The eight Your Sanctuary
+    guardians, Master Belch, the Guardian Diggers, the Clumsy Robot, Master
+    Barf, Mini Barf, Starman Deluxe, the Guardian General and the Krakens
+    are all up for it; each keeps its own clock, saved with your game.
   - Up to 16 players. Everyone needs the same version. On your network
     nothing needs setting up (on PC, allow the game through the firewall
     when asked). To host for friends over the internet, forward UDP port
@@ -329,8 +336,8 @@ the host's internet address (the second one on their Online page, like
   include the PC game; every PC ZIP has the tools (`ebpatch`, `ebtranslate`).
 
 Being built now (M7): online co-op. 0.9.0 brings internet games, a chat
-window, private lines, trading and rare-find news; shared world progress
-and boss rematches come next. Peek at [docs/ROADMAP.md](docs/ROADMAP.md) for the full
+window, private lines, trading and rare-find news, and 0.9.12 boss
+rematches; shared world progress comes next. Peek at [docs/ROADMAP.md](docs/ROADMAP.md) for the full
 adventure map.
 
 ## On the SD card

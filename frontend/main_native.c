@@ -31,6 +31,7 @@ extern uint8_t g_wram[0x20000];          /* the game's RAM (cpu65.h, included fu
 #include "splash.h"
 #include "online.h"
 #include "inventory.h"
+#include "rematch.h"
 extern int g_wide_battle;              /* widescreen.c: a battle on screen */
 #include "walk3d.h"
 
@@ -1184,6 +1185,24 @@ static void apply_slot(const eb_rando_settings *r, int ngplus)
         eb_log("new game+: cycle %d, %d enemies x%d.%d", ngplus, n, f / 10, f % 10);
     }
     g_rom = rando_rom;
+}
+
+/* Boss rematches (rematch.h) put their text and their tougher enemies into
+ * the image the game reads: a copy of it, so the original stays as it is.
+ * With the original layout that copy is made now; with the randomizer or
+ * New Game+ the game already reads one. */
+uint8_t *eb_rom_writable(size_t *len)
+{
+    if (!orig_rom) return NULL;
+    if (!rando_rom || g_rom != rando_rom) {
+        if (!rando_rom) rando_rom = malloc(orig_img_len);
+        if (!rando_rom) return NULL;
+        memcpy(rando_rom, orig_rom, orig_img_len);       /* (the game was reading the original: the same) */
+        g_rom = rando_rom;
+        eb_log("rematch: the game reads a copy of the ROM image now");
+    }
+    *len = orig_len;
+    return rando_rom;
 }
 
 static void refresh_game_info(void)
@@ -2735,6 +2754,7 @@ static int engine_body(int argc, char **argv)
             eb_log("ROM: verified");
             if (!eb_menu_init(rom + info.offset, info.size)) eb_log("menu: font not found");
             online_init(EB_VERSION_STRING);
+            rematch_init();
             g_eb_logos_done = splash_run;
             int self_built = 0;
             if (!g_game) {

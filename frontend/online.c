@@ -11,6 +11,7 @@
 #include "lobby.h"
 #include "eb_items.h"
 #include "inventory.h"
+#include "rematch.h"
 #ifdef EB_HAVE_LOBBY
 #include "net.h"
 #include "updater.h"
@@ -56,6 +57,7 @@ static int want_menu;                                      /* show the Online pa
 static int whisper_to = -1;                                /* the chat box is for one player (their id) */
 static int line_player[4];                                 /* the Online page's player lines: ids, -1 none */
 static int was_state = NP_OFFLINE, in_game_now, scanning, ignore_text;
+static int my_prio = 2;                                    /* the sprite priority the game gave our leader */
 static uint32_t frames;
 
 /* the others on the map, smoothed between the 20 updates a second */
@@ -286,6 +288,21 @@ static void update_remotes(void)
         }
         rp[k].battle = shown && (p->flags & NP_PF_BATTLE);   /* (stands where the battle began: the tag says so) */
         r->shown = (uint8_t)shown;
+        k++;
+    }
+    /* bosses waiting for a rematch nearby (rematch.h), drawn as the players are */
+    for (int f = 0; k < EB_REMOTE_MAX; f++) {
+        eb_remote_t b;
+        if (!rematch_figure(f, &b)) break;
+        if (!rp[k].used || rp[k].id != (uint8_t)(0xF0 + f)) {
+            memset(&rp[k], 0, sizeof rp[k]);
+            rp[k].used = 1;
+            rp[k].id = (uint8_t)(0xF0 + f);
+        }
+        snprintf(rp[k].name, sizeof rp[k].name, "Rematch!");
+        rp[k].battle = 0;
+        b.prio = (uint8_t)my_prio;
+        g_remote[k] = b;
         k++;
     }
     for (int i = k; i < EB_REMOTE_MAX; i++) rp[i].used = 0;
@@ -1268,9 +1285,14 @@ void online_frame(int in_game)
     frames++;
     ignore_text = 0;
     tick(in_game);
+    {
+        int st = np ? np_state(np) : NP_OFFLINE;
+        rematch_frame(in_game, st == NP_HOSTING || st == NP_CONNECTED);
+    }
     if (!np) return;
     np_presence_t p;
     int have = leader_presence(&p);
+    if (have) my_prio = p.reserved & 3;
 #ifdef NP_TRACE
     if (frames % 120 == 0 && (np_state(np) == NP_HOSTING || np_state(np) == NP_CONNECTED)) {
         np_player_t pl[NP_MAX_PLAYERS];
