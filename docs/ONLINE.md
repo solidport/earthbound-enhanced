@@ -232,3 +232,8 @@ split into two parts:
   address is kept in settings.ini (`join_address`) and offered next time.
   The Online page opens to show how the join goes; "No answer from ...:
   is UDP 52525 let in?" when the host can't be reached over the internet.
+- **A changing internet address is spotted.** A home's public address
+  stays the same for days; when the list sees a host's address change
+  twice in one hosting, it isn't the home's own address, and port
+  forwarding can't let players in. The host is told in the chat window,
+  and the Online page marks the address "(changing)".

@@ -20,9 +20,8 @@ section here.
   it isn't 52525. The last address is remembered for next time, and the
   Online page shows how the join goes.
 - Hosting: if your internet address keeps changing while you host, the
-  game tells you players outside your network can't reach you, which
-  stops players outside your network reaching you, and the Online page
-  marks the address "(shared)".
+  game tells you players outside your network can't reach you, and the
+  Online page marks the address "(changing)".
 - No answer from a host over the internet: "is UDP 52525 let in?" on the
   Online page, a reminder to check the host's port forwarding.
 

@@ -105,7 +105,7 @@ enum { LJ_NONE, LJ_REGISTER, LJ_UNREGISTER, LJ_LIST };
 static int lobby_job, lobby_listing, lobby_failed;
 static uint32_t lobby_next_register, lobby_next_list;
 static char lobby_id[33], public_ip[16];
-static int addr_changes;                   /* hosting: times your internet address changed (a shared one changes often) */
+static int addr_changes;                   /* hosting: times your internet address changed (it should stay put) */
 static int joined_far;                     /* the last join was over the internet (by the list or an address) */
 
 #ifdef EB_HAVE_LOBBY
@@ -156,10 +156,11 @@ static void lobby_tick(void)
                 if (strcmp(ip, public_ip) != 0) {
                     eb_log("online: listed on the internet; your public address is %s", ip);
                     /* a home's address stays put for days; one that changes from
-                     * one heartbeat to the next isn't the home's own, and players outside can't reach this game */
+                     * one heartbeat to the next isn't the home's own, and players
+                     * outside can't reach this game */
                     if (public_ip[0] && ++addr_changes == 2) {
-                        log_add("Your internet address keeps changing: so players outside your network can't reach your game.");
-                        log_add("Players outside your network can't reach your game. They can host for you to join.");
+                        log_add("Your internet address keeps changing, so players outside your network can't reach your game.");
+                        log_add("They can host for you to join instead.");
                     }
                 }
                 snprintf(public_ip, sizeof public_ip, "%s", ip);
@@ -318,7 +319,7 @@ static void menu_lines(void)
             if (me) eb_udp_format_ip(me, ip);
             /* the address on your network, and the one the internet sees */
             snprintf(status, sizeof status, "%s: %s%s%s%s", np_game_name(np), ip[0] ? ip : "?", public_ip[0] ? " / " : "", public_ip,
-                     addr_changes >= 2 ? " (shared)" : "");
+                     addr_changes >= 2 ? " (changing)" : "");
         } else snprintf(status, sizeof status, "%s: %s", np_game_name(np), np_status(np));
         np_player_t pl[NP_MAX_PLAYERS];
         int n = np_players(np, pl, NP_MAX_PLAYERS);
