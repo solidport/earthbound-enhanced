@@ -28,8 +28,8 @@
 #include "remote.h"
 
 #include <string.h>
-#ifndef __WIIU__
 #include <stdio.h>
+#ifndef __WIIU__
 #define V3_DEBUG(...) fprintf(stderr, __VA_ARGS__)       /* tests only (EB_TURNTEST) */
 #else
 #define V3_DEBUG(...) ((void)0)
