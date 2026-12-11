@@ -40,6 +40,7 @@ extern int g_wide_battle;
 #define ENT_FIRST       0x0A50                     /* FIRST_ENTITY */
 #define WR_WINDOW_HEAD  0x88E0                     /* WINDOW_HEAD: 0xFFFF no window open */
 #define WR_OPEN_WINDOWS 0x88E4                     /* OPEN_WINDOW_TABLE */
+#define WIN_COMMAND     0x00                       /* the pause menu's commands (Talk to, Goods...) */
 #define WIN_TEXT        0x01
 #define FROZEN          0xC000
 #define MAX_PLAYERS_HOSTED 16
@@ -909,13 +910,16 @@ static void tick(int in_game)
 }
 
 /* ---- the world goes on under the game's own menus (online) -------------------
- * Opening the pause menu (or the HP and money display) freezes everyone on
- * the map until it closes. Online the world goes on, as under Enhanced
- * Options: everyone but your own party keeps walking. Whatever was still
- * before the menu stays still, and while someone talks (a text window) the
- * world waits, as in the original. */
-static uint16_t ent_was[ENT_MAX];
-static int ent_known;
+ * Opening the pause menu freezes everyone on the map until it closes.
+ * Online the world goes on, as under Enhanced Options: everyone who was
+ * walking before the menu, except your own party, walks on while your menu
+ * (the commands: Talk to, Goods...) is open. As soon as anything is said (a
+ * text window: you talked to someone, or a scene began) they are paused
+ * again just as the game had them, and from then on the game alone decides
+ * who moves: a scene's people walk to their places as in the original. */
+static uint16_t ent_was[ENT_MAX];      /* their pause bits before the menu */
+static uint16_t ent_ours[ENT_MAX];     /* the pause bits taken off here, to give back */
+static int ent_known, ent_any_ours;
 static int is_party_ent(int slot)
 {
     for (int i = 0; i < 6; i++) if (wram16(GS_PARTY_ENTS + i * 2) == slot) return 1;
@@ -924,30 +928,59 @@ static int is_party_ent(int slot)
     uint32_t tick = (uint32_t)(wram16(ENT_TICK_HIGH + (uint32_t)slot * 2) & 0x00FF) << 16 | wram16(ENT_TICK_LOW + (uint32_t)slot * 2);
     return tick == (PARTY_LEADER_TICK & 0xFFFFFF) || tick == (PARTY_LEADER_TICK & 0x3FFFFF);
 }
+static void give_back(void)            /* paused again, as the game had them */
+{
+    for (int s = 0; s < ENT_MAX; s++)
+        if (ent_ours[s]) {
+            uint32_t a = ENT_TICK_HIGH + (uint32_t)s * 2;
+            uint16_t v = (uint16_t)(wram16(a) | ent_ours[s]);
+            g_wram[a] = (uint8_t)v; g_wram[a + 1] = (uint8_t)(v >> 8);
+            ent_ours[s] = 0;
+        }
+    ent_any_ours = 0;
+}
+static void forget_ours(void)          /* the game let everyone go itself */
+{
+    memset(ent_ours, 0, sizeof ent_ours);
+    ent_any_ours = 0;
+}
 static void world_live(void)
 {
     int st = np_state(np);
-    if ((st != NP_HOSTING && st != NP_CONNECTED) || !in_game_now || g_wide_battle) { ent_known = 0; return; }
+    int windows = wram16(WR_WINDOW_HEAD) != 0xFFFF;
+    if ((st != NP_HOSTING && st != NP_CONNECTED) || !in_game_now || g_wide_battle) {
+        if (ent_any_ours) { if (windows && in_game_now && !g_wide_battle) give_back(); else forget_ours(); }
+        ent_known = 0;
+        return;
+    }
     int lead = wram16(GS_PARTY_ENTS);
-    if (lead < 0 || lead >= ENT_MAX) { ent_known = 0; return; }
+    if (lead < 0 || lead >= ENT_MAX) { forget_ours(); ent_known = 0; return; }
     int lead_frozen = (wram16(ENT_TICK_HIGH + lead * 2) & FROZEN) != 0;
-    if (wram16(WR_WINDOW_HEAD) == 0xFFFF) {           /* no window: how everyone is now */
+    if (!windows) {                                   /* no window: how everyone is now */
+        forget_ours();
         if (!lead_frozen) {
             for (int s = 0; s < ENT_MAX; s++) ent_was[s] = wram16(ENT_TICK_HIGH + s * 2) & FROZEN;
             ent_known = 1;
         }
         return;
     }
-    /* a menu: windows open, the party frozen, no one talking */
-    if (!ent_known || !lead_frozen) return;
-    int talking = wram16(WR_OPEN_WINDOWS + WIN_TEXT * 2) != 0xFFFF;
+    /* your menu: the commands open, nothing being said, the party paused */
+    int menu = wram16(WR_OPEN_WINDOWS + WIN_COMMAND * 2) != 0xFFFF && wram16(WR_OPEN_WINDOWS + WIN_TEXT * 2) == 0xFFFF;
+    if (!menu || !ent_known || !lead_frozen) {        /* talking, a scene, or not your menu: the game's own way */
+        if (ent_any_ours) give_back();
+        return;
+    }
     int x = (int16_t)wram16(ENT_FIRST), guard = 0;
     while (x >= 0 && x < ENT_MAX * 2 && guard++ < ENT_MAX) {
         int s = x / 2;
         if (!is_party_ent(s)) {
             uint32_t a = ENT_TICK_HIGH + (uint32_t)x;
-            uint16_t v = wram16(a), want = talking ? (uint16_t)(v | FROZEN) : (uint16_t)((v & ~FROZEN) | ent_was[s]);
-            if (want != v) { g_wram[a] = (uint8_t)want; g_wram[a + 1] = (uint8_t)(want >> 8); }
+            uint16_t v = wram16(a), want = (uint16_t)((v & ~FROZEN) | ent_was[s]);
+            if (want != v) {
+                ent_ours[s] |= (uint16_t)(v & ~want & FROZEN);
+                if (ent_ours[s]) ent_any_ours = 1;
+                g_wram[a] = (uint8_t)want; g_wram[a + 1] = (uint8_t)(want >> 8);
+            }
         }
         x = (int16_t)wram16(ENT_NEXT + (uint32_t)x);
     }
