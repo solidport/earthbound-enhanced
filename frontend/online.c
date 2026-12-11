@@ -53,7 +53,7 @@ static int was_state = NP_OFFLINE, in_game_now, scanning, ignore_text;
 static uint32_t frames;
 
 /* the others on the map, smoothed between the 20 updates a second */
-static struct { int used; uint8_t id; float x, y; char name[NP_NAME_MAX + 1]; } rp[EB_REMOTE_MAX];
+static struct { int used; uint8_t id; float x, y; char name[NP_NAME_MAX + 1]; int battle; } rp[EB_REMOTE_MAX];
 
 /* this console's address on its network: asked of the system now and
  * then, not every frame (the menu shows it) */
@@ -269,6 +269,7 @@ static void update_remotes(void)
             r->step = p->frame & 1;
             r->prio = p->reserved & 3;
         }
+        rp[k].battle = shown && (p->flags & NP_PF_BATTLE);   /* (stands where the battle began: the tag says so) */
         r->shown = (uint8_t)shown;
         k++;
     }
@@ -963,12 +964,28 @@ void online_frame(int in_game)
         for (int i = 0; i < n; i++) eb_log("trace:  %s you %d pres %d flags %u at %u,%u | remote %d shown %d tag %d", pl[i].name, pl[i].is_you, pl[i].has_presence, pl[i].presence.flags, pl[i].presence.x, pl[i].presence.y, g_nremote, g_nremote ? g_remote[0].shown : -1, g_remote_tag[0].drawn);
     }
 #endif
-    if (have) np_set_presence(np, &p);
-    else {
+    /* In a battle the party stays where it was on the map for everyone
+     * else: the last place, standing, marked as in a battle. Just as one
+     * starts (the swirl, the map gone), and for a moment at a door, the
+     * last place too, so nobody flickers out and back */
+    static np_presence_t last_p;
+    static int last_ok;
+    static uint32_t last_at;
+    if (have) {
+        np_set_presence(np, &p);
+        last_p = p; last_ok = 1; last_at = frames;
+    } else if (last_ok && in_game_now && (g_wide_battle || frames - last_at < 90)) {
+        np_presence_t stay = last_p;
+        stay.frame = 0;                                  /* (standing) */
+        stay.flags = NP_PF_SHOWN | (g_wide_battle ? NP_PF_BATTLE : 0);
+        np_set_presence(np, &stay);
+        if (g_wide_battle) last_at = frames;             /* (the moment after a battle, too) */
+    } else {
         np_presence_t hidden;
         memset(&hidden, 0, sizeof hidden);
         hidden.flags = g_wide_battle ? NP_PF_BATTLE : 0;
         np_set_presence(np, &hidden);
+        last_ok = 0;
     }
     update_remotes();
     world_live();
@@ -1094,7 +1111,9 @@ void online_draw(uint16_t *buf, int width, int showing_3d)
         for (int i = 0; i < g_nremote; i++)
             if (g_remote_tag[i].drawn && rp[i].used) {
                 int x = g_remote_tag[i].x - (width == 256 ? g_wide_margin : 0) + (width > 256 && !g_wide_margin ? (width - 256) / 2 : 0);
-                eb_draw_name_tag(buf, width, x, g_remote_tag[i].y, rp[i].name);
+                char tag[NP_NAME_MAX + 16];
+                snprintf(tag, sizeof tag, rp[i].battle ? "%s (battle!)" : "%s", rp[i].name);
+                eb_draw_name_tag(buf, width, x, g_remote_tag[i].y, tag);
             }
     /* the chat window, in the bottom-left corner while in a game; while
      * typing, more lines just above the keyboard */

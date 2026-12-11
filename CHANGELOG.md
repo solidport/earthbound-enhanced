@@ -28,6 +28,9 @@ section here.
 - **Online, the game's own menus don't stop the world.** With the menu (or
   the HP and money display) open, everyone else on the map keeps going, as
   under Enhanced Options. Conversations still wait, as in the original.
+- **Online, you stay on the map during a battle.** Everyone else sees you
+  standing where the battle began, with "(battle!)" on your name tag,
+  instead of you vanishing until it's over.
 - **Rumble on every controller.** The controllers' motors are switched on
   for the game, so Pro Controllers and Wii Remotes (also with a Nunchuk or
   Classic Controller) shake on SMAAAASH!! hits, as the GamePad does.

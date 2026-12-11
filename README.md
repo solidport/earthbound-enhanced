@@ -240,7 +240,8 @@ way for those PCs, and Android is on the list too.
     it only for new lines, or hide it). Pick a player on the Online page to
     talk to them only. While you're online, neither Enhanced Options nor
     the game's own menu stops the world: everyone else on the map keeps
-    going.
+    going. In a battle you stay on the map for everyone else, with
+    "(battle!)" on your name tag.
   - **Trade**: Online > Trade to swap goods and money with another player
     (both agree first; key items stay put). Find something rare (sold
     nowhere, or worth $1000 and more) and everyone hears about it! The chat

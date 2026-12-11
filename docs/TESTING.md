@@ -195,6 +195,9 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       The log says "their motors were ... now on".
 - [ ] Online: open the game's menu (A): people and enemies on the map keep
       walking; Talk to someone: the world waits while they talk.
+- [ ] Online, two players: one starts a battle; the other still sees them
+      standing where it began, tag "Name (battle!)"; after it, they walk
+      on from there (no flicker at the start or end).
 - [ ] Online chat: a party member knocked out (a whisper to you only), a
       game over (to everyone), level 10/20..., Big League Bat found (not
       when bought).
