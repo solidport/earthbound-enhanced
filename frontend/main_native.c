@@ -166,6 +166,13 @@ static int leaving;               /* exiting or restarting the app: no more noti
 static int cur_page = 1;                        /* save page, 1..EB_SAVE_PAGES */
 static uint16_t view3d_input(uint16_t pad);
 static int in_game;                              /* a save is being played (out on the map once since the file screen) */
+/* the player's own game is on the map: started or loaded from the file
+ * screen in this run, and no title or demo scene since (the title's demo
+ * scenes run on the map too, with a party of their own) */
+static int playing, seen_file_screen;
+#define WR_MUSIC_TRACK   0xB53B          /* CURRENT_MUSIC_TRACK */
+#define MUSIC_ATTRACT    157             /* MUSIC::ATTRACT_MODE: the title's demo scenes */
+#define MUSIC_TITLE      175             /* MUSIC::TITLE_SCREEN */
 static void refresh_game_info(void);
 #define WR_FOCUS_WINDOW  0x8958          /* CURRENT_FOCUS_WINDOW */
 #define WR_SAVE_SLOT     0xB4A1          /* CURRENT_SAVE_SLOT, 1..3 */
@@ -1849,7 +1856,7 @@ static void rumble_frame(void)
 static int can_save_here(void)
 {
     int slot = g_wram[WR_SAVE_SLOT];
-    if (slot < 1 || slot > 3 || !g_wide_overworld) return 0;
+    if (slot < 1 || slot > 3 || !g_wide_overworld || !playing) return 0;   /* (not the title's demo scenes) */
     if (wram16(WR_FOCUS_WINDOW) != 0xFFFF) return 0;
     static const uint16_t zero[] = { 0x4DC2 /* BATTLE_MODE */, 0x5D60 /* BATTLE_SWIRL_COUNTDOWN */,
         0x4DBA /* ENEMY_HAS_BEEN_TOUCHED */, 0x5D74 /* INPUT_DISABLE_FRAME_COUNTER */,
@@ -2019,8 +2026,13 @@ static uint16_t saves_frame(uint16_t pad)
     uint16_t pressed = (uint16_t)(pad & ~prev_pad);
     {
         int sl = g_wram[WR_SAVE_SLOT];
+        int was_in = in_game;
         if (focus == WIN_FILE_MAIN || sl < 1 || sl > 3) in_game = 0;      /* file screen, title, restart */
         else if (g_wide_overworld) in_game = 1;
+        if (focus == WIN_FILE_MAIN) seen_file_screen = 1;
+        uint16_t music = wram16(WR_MUSIC_TRACK);
+        if (music == MUSIC_ATTRACT || music == MUSIC_TITLE || !in_game) playing = 0;
+        else if (!was_in && in_game && seen_file_screen) { playing = 1; seen_file_screen = 0; }
     }
     prev_pad = pad;
     uint16_t prev_real = last_real;
