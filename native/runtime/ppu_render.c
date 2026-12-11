@@ -440,7 +440,8 @@ void ppu_render_line(int y)
         cap_layer = g_v3_layer + (size_t)(y - 1) * (size_t)W;
         g_v3_rowtop[y - 1] = 0;
         uint8_t *own = g_v3_owner + (size_t)(y - 1) * (size_t)W;
-        for (int x = 0; x < W; x++) own[x] = obj_col[x] ? obj_idx[x] : 0xFF;
+        uint8_t *objc = g_v3_objc + (size_t)(y - 1) * (size_t)W;
+        for (int x = 0; x < W; x++) { own[x] = obj_col[x] ? obj_idx[x] : 0xFF; objc[x] = obj_col[x]; }
         /* 3D: only for effects that change what is seen (the game can
          * leave maths set up but prevented everywhere, as after a battle
          * won without fighting: that must not keep the map in 2D) */

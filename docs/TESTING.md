@@ -154,8 +154,12 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       Restart, load: as at the save.
 - [ ] File screen: copy the slot, load the copy: the same two pages. Erase
       a slot, start a new game there: page 2 is empty.
-- [ ] With several party members: L/R in a member's goods; the character
-      choice comes back with the turned page.
+- [ ] With several party members: L/R in a member's goods list: the same
+      member's list comes back on the turned page (0.9.4). L/R at the
+      "Who?" choice: the choice comes back (on the first member),
+      and the next list opened is the turned page.
+- [ ] 3D view, menu open: people behind the menu windows look like
+      themselves (no letters on them) (0.9.4).
 - (development) `test_goods` (with `EB_ROM`) checks saving, copying and
   erasing; `test_items` the turning itself. Replays carry the turns
   ("replay: goods page flip").

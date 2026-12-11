@@ -2585,6 +2585,23 @@ static int engine_body(int argc, char **argv)
                 } else { orig_rom = rom + info.offset; orig_img_len = info.size; }
             }
             orig_len = info.size;
+#ifdef EB_DEV_TESTS
+            {   /* development builds only: EB_DEV_PATCH="offset=bytes;..." (hex) changes the
+                 * game's data in memory after the ROM was checked, to set up a test (a
+                 * line of text that adds party members, say) */
+                const char *pp = getenv("EB_DEV_PATCH");
+                while (pp && *pp) {
+                    unsigned long off = strtoul(pp, (char **)&pp, 16);
+                    if (*pp++ != '=') break;
+                    while (pp[0] && pp[1] && pp[0] != ';' && off < orig_img_len) {
+                        unsigned v; sscanf(pp, "%2x", &v);
+                        ((uint8_t *)orig_rom)[off++] = (uint8_t)v; pp += 2;
+                    }
+                    if (*pp == ';') pp++;
+                    eb_log("dev: ROM patched up to %lX", off);
+                }
+            }
+#endif
             {
                 int moved = saves_init();
                 if (moved) eb_log("saves: %d randomizer profile(s) from 0.4.23 are now save pages", moved);

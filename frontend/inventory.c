@@ -25,6 +25,7 @@ static ei_pages_t pending_pages[9][4];
 static uint8_t sram_prev[0x2000];
 static int sram_known;
 static int redraw;                     /* frames into closing and opening Goods again */
+static int redraw_to;                  /* where the player was: see goods_state */
 static int note_frames;
 static char note[48];
 
@@ -156,6 +157,22 @@ void inv_flush(void)
         }
 }
 
+/* where in the pause menu the player is: 0 choosing a command, 1 choosing
+ * whose goods (several in the party), 2 in a goods list; -1 elsewhere. The
+ * small "Who?"/"Which?" window (0x28) tells the last two apart: its text
+ * ends a tile further on for "Which?" */
+#define WIN_WHO_WHICH 0x28
+static int goods_state(void)
+{
+    if (!win_open(WIN_COMMAND) || win_open(WIN_TEXT) || win_open(WIN_GOODS_MENU)) return -1;
+    uint16_t focus = w16(WR_FOCUS_WINDOW);
+    if (!win_open(WIN_GOODS)) return focus == WIN_COMMAND ? 0 : -1;
+    if (focus != WIN_GOODS) return -1;
+    uint16_t e = w16(WR_OPEN_WINDOWS + WIN_WHO_WHICH * 2);
+    if (e >= 8) return 2;                                   /* (one in the party: straight to the list) */
+    return w16(WR_WINDOW_STATS + e * WIN_STATS_SIZE + 14) >= 4 ? 2 : 1;
+}
+
 /* the pause menu, choosing a command or browsing goods (the window in
  * focus is one of those two): where L and R flip. Not with an item's own
  * menu, Equip, PSI or anything else open over it, whose lists would no
@@ -179,12 +196,22 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
     prev = pad;
     if (note_frames > 0) note_frames--;
     if (redraw) {
-        /* Goods again, so the list shows the other page: B closes it (to the
-         * commands, or the character choice), A opens it again */
-        int f = redraw++;
-        if (f >= 20) redraw = 0;
-        if (f < 2) return P_B;
-        if (f >= 10 && f < 12 && win_open(WIN_COMMAND) && !win_open(WIN_TEXT)) return P_A;   /* (the menu takes a few frames before it listens again) */
+        /* Goods again, so the list shows the other page: B closes it, then A
+         * (once or twice: the commands, the choice of character) brings back
+         * where the player was, each once the menu has settled and listens */
+        static int settle, presses, last;
+        int f = redraw++, st = goods_state();
+        if (f < 2) { settle = 0; presses = 0; last = -9; return P_B; }
+        if (redraw > 200 || win_open(WIN_TEXT)) { redraw = 0; return 0; }      /* (gave up: the player carries on) */
+        if (f < 6) return 0;
+        if (st == redraw_to && presses > 0) { redraw = 0; return 0; }           /* back where they were */
+        if (st == redraw_to && f > 30) { redraw = 0; return 0; }                /* (B wasn't taken: nothing to do) */
+        if (st != last) { last = st; settle = 0; return 0; }
+        settle++;
+        if (st >= 0 && st < redraw_to && presses < 4) {
+            if (settle == 10 || settle == 11) { if (settle == 11) presses++; return P_A; }
+            if (settle >= 40) settle = 0;                                        /* not listening yet: again */
+        } else if (settle > 60) redraw = 0;                                      /* somewhere else: leave it */
         return 0;
     }
     int list;
@@ -203,7 +230,7 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
             snprintf(t, sizeof t, "Goods page %d", pages.shown + 1);
             say(t);
             eb_log("replay: goods page flip (frame %u)", g_hw.frame);
-            if (list) redraw = 1;
+            if (list) { redraw_to = goods_state(); if (redraw_to < 1) redraw_to = 2; redraw = 1; }
         }
     }
     return (uint16_t)(pad & ~(P_L | P_R));      /* (L would choose an item, as A does) */

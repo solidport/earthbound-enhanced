@@ -57,6 +57,7 @@ int g_v3_ready;                /* g_v3_frame holds this frame's 3D picture */
 int g_v3_leader_x, g_v3_leader_y, g_v3_have_leader;   /* last camera target (world), for the frontend */
 uint8_t g_v3_layer[PPU_WIDE_MAX * 224];
 uint8_t g_v3_owner[PPU_WIDE_MAX * 224];
+uint8_t g_v3_objc[PPU_WIDE_MAX * 224];
 uint16_t g_v3_frame[PPU_WIDE_MAX * 224];
 uint8_t g_v3_rowtop[224];      /* a row has text, windows (BG3) or a sprite in front */
 /* colour effects on the 2D picture (the battle swirl, flashes) carried over
@@ -1687,8 +1688,10 @@ static void scene_build(const scene_in *in)
                     if (ci) c = to8888(in->pal[128 + ci]);
                 } else if (sy >= 0 && sy < in->lines) {
                     int sx = bx0 + x;
-                    uint8_t o = g_v3_owner[(size_t)sy * in->W + sx];
-                    if (o != 0xFF && in->gid[o] == g) c = to8888(in->src[(size_t)sy * in->W + sx]);
+                    size_t i = (size_t)sy * in->W + sx;
+                    uint8_t o = g_v3_owner[i];
+                    /* (under a window, the sprite's own colour: not the window's) */
+                    if (o != 0xFF && in->gid[o] == g) c = to8888(g_v3_layer[i] == 2 ? in->pal[g_v3_objc[i]] : in->src[i]);
                 }
                 row[x] = c;
             }
@@ -2469,6 +2472,7 @@ static void overworld(int M, int lines)
             if (syy < G->y0 || syy > G->y1) continue;
             const uint8_t *own = g_v3_owner + (size_t)syy * W;
             const uint16_t *srow = src + (size_t)syy * W;
+            const uint8_t *slay = g_v3_layer + (size_t)syy * W, *sobj = g_v3_objc + (size_t)syy * W;
             uint16_t *out = g_v3_frame + (size_t)y * W;
             const uint16_t *zrow = zw + (size_t)y * W;
             uint16_t za = (uint16_t)(G->ahead > 0 ? G->ahead : 0);
@@ -2497,7 +2501,7 @@ static void overworld(int M, int lines)
                 uint8_t o = own[ix];
                 if (o == 0xFF || gid[o] != order[k]) continue;
                 if (walls && zrow[x] < za) continue;   /* behind a wall */
-                out[x] = srow[ix];
+                out[x] = slay[ix] == 2 ? pal[sobj[ix]] : srow[ix];   /* (under a window: the sprite's own colour) */
             }
         }
     }

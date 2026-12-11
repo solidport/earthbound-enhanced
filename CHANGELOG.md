@@ -4,6 +4,17 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.4] - 2026-12-11
+### Fixed
+- **Turning a goods page with several in the party.** Pressing L or R in
+  someone's goods list now comes straight back to that list on the new
+  page; before, it could stop at the "Who?" choice. Turning the page at
+  the "Who?" choice brings that choice back.
+- **3D: people standing behind a menu.** With a window open (the menu,
+  Goods), someone who was behind it on the flat screen showed the
+  window's letters on their body in the 3D view. They now look like
+  themselves.
+
 ## [0.9.3] - 2026-12-11
 ### Added
 - **Twice the goods.** Every character now has a second page of goods.

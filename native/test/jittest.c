@@ -694,6 +694,16 @@ int main(int argc, char **argv)
     if (!rom) return 1;
     eb_rom_info info;
     if (!eb_rom_identify(rom, n, &info)) return 1;
+    {   /* tests: EB_ROM_PATCH="offset=bytes;..." (hex, image offsets) after the ROM was checked,
+         * to set a test up (a line of text that adds party members, say) */
+        const char *pp = getenv("EB_ROM_PATCH");
+        while (pp && *pp) {
+            unsigned long off = strtoul(pp, (char **)&pp, 16);
+            if (*pp++ != '=') break;
+            while (pp[0] && pp[1] && pp[0] != ';' && off < info.size) { unsigned v; sscanf(pp, "%2x", &v); rom[info.offset + off++] = (uint8_t)v; pp += 2; }
+            if (*pp == ';') pp++;
+        }
+    }
     max_frames = atoi(argv[3]);
     if (getenv("EB_REPLAY")) {
         FILE *ef = fopen(getenv("EB_REPLAY"), "r");

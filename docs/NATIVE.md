@@ -67,9 +67,14 @@ own code never sees a gap or a missing key item.
 - Where: the pause menu with the commands or the goods list in focus
   (OPEN_WINDOW_TABLE at 7E88E4, CURRENT_FOCUS_WINDOW at 7E8958), never with
   an item's menu, Equip, PSI, a text window or a battle.
-- Redrawing: after a flip in the goods list the frontend presses B (the
-  list closes) and, ten frames later, A (Goods opens again), the game's own
-  way of building the list. Logged as inputs, so replays match.
+- Redrawing: after a flip the frontend presses B (the list closes), then A
+  until the menu is back where the player was: the commands, the "Who?"
+  choice, or the list (window 0x28's text end tells "Who?" from "Which?").
+  Each A waits until the menu has been still for ten frames; it gives up
+  after 200 frames or if a text window opens. The game builds the list
+  itself. Logged as inputs, so replays match.
+- 3D: a sprite pixel under a window (BG3) takes the sprite's own colour
+  (g_v3_objc) on its billboard, not the window's.
 - Saving: every frame the save RAM is compared with the last; a change to
   the slot being played is the game saving, and the second page as it is
   then is written next to the save (saves/goods-page<p>-slot<s>.bin) when

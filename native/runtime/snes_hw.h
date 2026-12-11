@@ -112,6 +112,7 @@ static inline int fx_exact8(int v, int d, uint32_t e)
 extern uint32_t g_v3_math_regs;           /* clock ticks spent drawing the 2D picture */
 extern int g_v3_leader_x, g_v3_leader_y, g_v3_have_leader;
 extern uint8_t g_v3_layer[PPU_WIDE_MAX * 224], g_v3_owner[PPU_WIDE_MAX * 224];
+extern uint8_t g_v3_objc[PPU_WIDE_MAX * 224];   /* the sprite's own colour (CGRAM index) where g_v3_owner has one */
 extern uint16_t g_v3_frame[PPU_WIDE_MAX * 224];
 extern uint8_t g_v3_rowtop[224];
 void view3d_frame_start(void);
