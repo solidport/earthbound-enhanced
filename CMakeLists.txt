@@ -27,7 +27,7 @@ file(WRITE ${CMAKE_BINARY_DIR}/eb_abi.txt "${EB_ABI_HEX}\n")
 
 # Development only (Cemu tests of boss rematches): a boss to rematch next
 # to the party. Never on in a release.
-option(EB_REMATCH_TEST "development: a boss to rematch next to the party" ON)
+option(EB_REMATCH_TEST "development: a boss to rematch next to the party" OFF)
 if(EB_REMATCH_TEST)
     add_compile_definitions(EB_REMATCH_TEST)
 endif()
