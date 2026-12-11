@@ -482,10 +482,12 @@ static int tile_liquid(int tx, int ty)
     return ok && liquid[e & 0x3FF];
 }
 
+static int bare_floor(int tx, int ty);
 static int coll_solid(int tx, int ty)
 {
     int c = world_collision(tx, ty);
     if (c < 0 || !(c & 0x80)) return 0;
+    if (bare_floor(tx, ty)) return 0;            /* (an invisible fence between painted figures: the ground) */
     if (c & 0x08) return 0;                      /* water (shallow or deep): the ground, not a wall */
     if (tile_liquid(tx, ty)) return 0;           /* a river the game marks solid */
     if (w_indoors && !inroom_tile(tx, ty)) return 0;
@@ -515,6 +517,17 @@ static int figure_tile(int tx, int ty)
     uint16_t e = world_entry(0, tx, ty, &ok);
     int t = e & 0x3FF;
     return ok && t >= painted[fig_set].lo && t <= painted[fig_set].hi;
+}
+/* With painted figures: a solid tile drawn as nothing but the floor (the
+ * game fences the crowd in with plain floor tiles) */
+static int bare_floor(int tx, int ty)
+{
+    if (fig_set < 0) return 0;
+    const uint8_t *p = tile_pixels(tx, ty);
+    if (!p) return 0;
+    unsigned m = painted[fig_set].floor;
+    for (int k = 0; k < 64; k++) if (!((m >> (p[k] & 15)) & 1)) return 0;
+    return 1;
 }
 /* the open floor nearest a painted figure in its column (the floor's
  * pattern goes by column): its row, or -1 */
@@ -552,8 +565,8 @@ static int wall_fill(int tx, int ty, int n)
     }
     if (coll_solid(tx, ty)) {
         int b = ty, t = ty;
-        while (b - ty < 16 && coll_solid(tx, b + 1)) b++;
-        while (b - t < 16 && coll_solid(tx, t - 1)) t--;
+        while (b - ty < 16 && coll_solid(tx, b + 1) && !figure_tile(tx, b + 1)) b++;
+        while (b - t < 16 && coll_solid(tx, t - 1) && !figure_tile(tx, t - 1)) t--;
         wrun[n] = (uint8_t)(b - t + 1);
         int t_solid = t;
         for (int k = 0; k < 8; k++) {              /* walk-behind art above (a tree's crown) */

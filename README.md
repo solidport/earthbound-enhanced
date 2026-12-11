@@ -355,8 +355,9 @@ SD:/wiiu/apps/earthbound-enhanced/
 | M5 Wii U hardware engine: a real 3D engine on the graphics chip, sound on the sound chip, with a Hardware / CPU choice | done (0.6.0 to 0.6.8) |
 | M6 3D camera rebuilt on the hardware engine | done (0.7.0 to 0.7.4): GPU 3D at 60 fps, story scenes and battle swirls in 3D; New Game+ to x32 and levels to 255 in 0.7.4 |
 | M7 Online co-op | in progress: 0.9.0 internet games, up to 16 players, chat, trading (preview) ([docs/ONLINE.md](docs/ONLINE.md)) |
-| M8 WUP installer | planned |
-| M9 PC and Android | Windows x64 + Linux x64 playable; x86, ARM64 and Android on the way |
+| M8 PC version (Windows, Linux) | done: Windows x64 and Linux x64 playable, with online play |
+| M9 Android | planned |
+| M10 Raised ground in 3D (bonus): cliff tops and hills at their own height, ramps and stairs between | planned |
 
 Changes per version: [CHANGELOG.md](CHANGELOG.md).
 

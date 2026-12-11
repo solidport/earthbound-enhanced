@@ -26,7 +26,7 @@ ARM64). Nothing interprets SNES instructions at runtime.
    (`recomp_spc.py`, ~8,200 instructions) and runs on a native S-DSP
    (`dsp.c`): 8 voices, BRR, ADSR/GAIN, echo FIR, noise, pitch modulation. GX2 renderer for higher resolutions later. These are console chips, not game code, so they
    are written natively; this is where widescreen, resolution and 3D hook in.
-6. **Compile** with the toolchain bundled in the patcher and package WUHB/WUP,
+6. **Compile** with the toolchain bundled in the patcher and package the WUHB,
    Windows, Linux, Android.
 
 ## Why the translation happens on the user's PC

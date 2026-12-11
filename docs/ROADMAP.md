@@ -19,23 +19,19 @@ it are patch releases (0.5.1, 0.5.2, ...). M5 (hardware engine) starts 0.6.0; M6
 | **M5** | **Wii U hardware engine** (0.6.0 to 0.6.8, done): the picture drawn by the Latte GPU and the sound played by the Wii U's audio DSP, each with an Enhanced Menu choice: **Hardware** or **CPU (exact, as today)**. Picture: a real 3D engine on GX2 (found at runtime like rumble, no plugin): depth buffer, perspective-correct textures, mipmaps (no shimmer or "blinds" in the distance, so buildings can be drawn much further away), full TV resolution, fog and shadows in shaders, the map's tiles kept on the GPU as textures; the 2D picture's scaling, filters and colours as shaders; the CPU freed for the game. Sound: each of the 8 SNES voices played by its own AX voice on the DSP (samples converted from BRR as the game loads them, pitch and volume per voice); what the DSP cannot do (the SNES's sample smoothing, pitch modulation, echo) stays on the CPU, so Hardware may sound slightly different and CPU stays the default. Both keep sound and picture in sync. See HARDWARE.md. As built: the echo is played by extra AX voices (the auxiliary-bus callback would run on another core) | done |
 | **M6** | 3D camera, rebuilt on the hardware engine (0.7.0): third and first person drawn by the GPU at 60 fps, long-range buildings, street signs and lamp posts standing up, vehicles and people as proper billboards; the battle swirl played over the 3D view (0.7.0); a steady 60 in the densest areas | done (0.7.0 to 0.7.4): GPU 3D at 60 fps with the indoor cost cut 3-5x (0.7.2), DSP sound by default (0.7.2), story scenes and every battle swirl in 3D (0.7.3); also New Game+ to x32 and levels to 255 (0.7.4) |
 | **M7** | Online Mode: host/join, LAN, direct connect, Diablo II style (see ONLINE.md) | in progress: 0.8.0 (preview) network games, other players on the map in 2D and 3D, name tags, chat; then M7b-M7e |
-| **M8** | WUP for WUP Installer GX2 | planned |
-| **M9** | PC (Windows, Linux) and Android versions: the self-building engine on PC and Android | Windows x64 + Linux x64 built; x86, ARM64 (Windows/Linux/Android) planned |
+| **M8** | PC version (Windows, Linux): the self-building engine on PC | done: Windows x64 and Linux x64 play the game, online included (0.9.9: on the internet game list too); Windows x86 and ARM64 ZIPs carry the tools |
+| **M9** | Android version | planned |
+| **M10** | Raised ground in 3D (bonus): the map's oblique art fakes height, so cliff tops, hills and ledges sit at ground level in 3D (things on top look flat). Work out each raised area's height from its cliff faces, raise it with everyone and everything on it, and make ramps and stairs slopes. Checked against the 2D map with the map checker | planned |
 
 ## Patcher (Windows)
 Patching happens only on the PC; the Wii U just installs and plays.
 The patcher verifies your ROM, converts it into a data pack, then combines that
 with the prebuilt engine for each platform you tick:
-- **Wii U**: `.wuhb` (copy to SD) and **WUP** folder for WUP Installer GX2
+- **Wii U**: `.wuhb` (copy to SD; runs under Aroma)
 - **Windows**: ready-to-run folder
 - **Linux**: ready-to-run folder / AppImage
 - **Android**: `.apk`
 Engine downloads come from GitHub Releases; game data comes only from your ROM.
-
-WUP note: building a WUP (NUSPacker-style) requires the Wii U common key,
-which cannot be shipped. The patcher will ask you to supply it once from your
-own console (it is stored locally). Installing WUPs needs Aroma's signature
-patches, which Aroma provides.
 
 ## Architecture
 - **Game logic** is EarthBound's own code translated ahead of time to C
