@@ -1622,8 +1622,8 @@ void online_draw(uint16_t *buf, int width, int showing_3d)
     if (glass_shown() && log_n && !naming) {
         const char *lines[LOG_LINES];
         for (int i = 0; i < log_n; i++) lines[i] = log_text[i];
-        if (eb_chat_active()) eb_draw_chat_glass(buf, width, lines, log_kind, log_n, GLASS_ROWS_TYPING, (width - 248) / 2, EB_SCR_H - 124);
-        else eb_draw_chat_glass(buf, width, lines, log_kind, log_n, GLASS_ROWS, 3, EB_SCR_H - 3);
+        if (eb_chat_active()) eb_draw_chat_glass(buf, width, lines, log_kind, log_n, GLASS_ROWS_TYPING, (width - 248) / 2, EB_SCR_H - 124, 0);
+        else eb_draw_chat_glass(buf, width, lines, log_kind, log_n, GLASS_ROWS, 3, EB_SCR_H - 3, g_settings.chat_size);
     }
     eb_chat_draw(buf, width);
 }

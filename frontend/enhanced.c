@@ -29,6 +29,7 @@ static const char *const border_names[EB_BORDER_COUNT] = { "Black", "Ambient" };
 static const char *const onoff_names[2] = { "Off", "On" };
 static const char *const view_names[EB_VIEW_COUNT] = { "Original", "Third person", "First person" };
 static const char *const chatwin_names[EB_CHATWIN_COUNT] = { "Shown", "New lines", "Hidden" };
+static const char *const chatsize_names[3] = { "Small", "Medium", "Large" };
 static const char *const chatwin_help[EB_CHATWIN_COUNT] = {
     "Always (in battles, just briefly).",
     "Briefly, when something new comes in.",
@@ -143,6 +144,7 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "rumble",       offsetof(eb_settings, rumble),       2 },
     { "save_on_exit", offsetof(eb_settings, save_on_exit), 2 },
     { "chat_window",  offsetof(eb_settings, chat_window),  EB_CHATWIN_COUNT },
+    { "chat_size",    offsetof(eb_settings, chat_size),    3 },
     { "trade_news",   offsetof(eb_settings, trade_news),   2 },
     { "upnp",         offsetof(eb_settings, upnp),         2 },
 };
@@ -698,10 +700,11 @@ static void build_pages(void)
         { K_CHOICE, "UPnP", &s->upnp, 2, onoff_names, 0, "Automatic port forwarding if your router supports it." },
         { K_PAGE, "Join a game", 0, 0, 0, P_ONLINE_LAN, "Games on your network and over the internet." },
         { K_CHOICE, "Chat window", &s->chat_window, EB_CHATWIN_COUNT, chatwin_names, 0, "The chat lines in the bottom-left corner.", chatwin_help },
+        { K_CHOICE, "Chat size", &s->chat_size, 3, chatsize_names, 0, "How big the chat window is; its letters grow with it." },
         { K_CHOICE, "Trade news", &s->trade_news, 2, onoff_names, 0, "Your trades cheered in the chat for everyone (both players need it on)." },
         { K_ACTION, "Leave the game", 0, 0, 0, A_ON_LEAVE, "Stop playing online. Your game carries on as it is." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 14 };
+    }, 15 };
     pages[P_ONLINE] = online_all;
 
     p = &lan_all;
@@ -2013,19 +2016,20 @@ void eb_draw_chat_log(uint16_t *buf, int width, const char *const *lines, const 
 /* the small font, monospaced: 6 pixels a letter, 9 a line */
 #define TINY_W 6
 #define TINY_H 9
-static void tiny_text(uint16_t *buf, int width, int x, int y, const char *s, uint16_t colour, uint16_t shadow)
+/* the small letters, `scale` times as big (each dot a square) */
+static void tiny_text_x(uint16_t *buf, int width, int x, int y, const char *s, uint16_t colour, uint16_t shadow, int scale)
 {
     if (!tiny_gfx) return;
-    for (; *s; s++, x += TINY_W) {
+    for (; *s; s++, x += TINY_W * scale) {
         int g = (unsigned char)*s - 0x20;
         if (g <= 0 || g >= 96) continue;
         const uint8_t *gl = tiny_gfx + g * 8;
-        for (int r = 0; r < 8; r++) {
+        for (int r = 0; r < 8 * scale; r++) {
             int yy = y + r;
             if ((unsigned)yy >= EB_SCR_H) continue;
-            uint8_t bits = (uint8_t)~gl[r];
-            for (int c = 0; bits && c < 6; c++, bits <<= 1) {
-                if (!(bits & 0x80)) continue;
+            uint8_t bits = (uint8_t)~gl[r / scale];
+            for (int c = 0; c < 6 * scale; c++) {
+                if (!((bits << (c / scale)) & 0x80)) continue;
                 int xx = x + c;
                 if ((unsigned)xx < (unsigned)width) buf[yy * width + xx] = colour;
                 if ((unsigned)(xx + 1) < (unsigned)width && yy + 1 < EB_SCR_H) {   /* a shadow below right, under no ink */
@@ -2035,6 +2039,10 @@ static void tiny_text(uint16_t *buf, int width, int x, int y, const char *s, uin
             }
         }
     }
+}
+static void tiny_text(uint16_t *buf, int width, int x, int y, const char *s, uint16_t colour, uint16_t shadow)
+{
+    tiny_text_x(buf, width, x, y, s, colour, shadow, 1);
 }
 /* one line cut to lines of `cols` letters, at spaces where it can */
 static int tiny_wrap(const char *s, int cols, char out[][48], int max)
@@ -2072,22 +2080,37 @@ int eb_chat_glass_hit(int x, int y)
 {
     return glass_w && x >= glass_x && x < glass_x + glass_w && y >= glass_y && y < glass_y + glass_h;
 }
-void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, const int *kinds, int n, int rows,
-                        int x, int bottom)
+/* one chat line cut to fit: small letters by count, the game's own by width */
+static int glass_wrap(const char *s, int size, int cols, int pw, char out[][64], int max)
 {
-    enum { COLS = 26, PW = COLS * TINY_W + 6 };
-    char wrapped[24][48];
+    if (size == 1) return wrap_text(s, pw - 8, out, max);
+    char part[4][48];
+    int k = tiny_wrap(s, cols, part, max < 4 ? max : 4);
+    for (int j = 0; j < k; j++) memcpy(out[j], part[j], sizeof part[j]);
+    return k;
+}
+void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, const int *kinds, int n, int rows,
+                        int x, int bottom, int size)
+{
+    /* the letters grow with the window: the small ones; the game's own;
+     * the small ones twice as big (fewer lines then, as they are taller) */
+    int scale = size == 2 ? 2 : 1;
+    int cols = size == 2 ? 20 : 26;
+    int PW = size == 1 ? 200 : cols * TINY_W * scale + 6;
+    int RH = size == 1 ? 12 : TINY_H * scale;
+    if (size == 2 && rows > 4) rows = 4;
+    char wrapped[24][64];
     int wkind[24], nw = 0;
     if (rows > 24) rows = 24;
     /* from the newest line back, only as many as fit */
     int first = n;
     for (int got = 0; first > 0 && got < rows; ) {
-        char part[4][48];
-        got += tiny_wrap(lines[--first], COLS, part, 4);
+        char part[4][64];
+        got += glass_wrap(lines[--first], size, cols, PW, part, 4);
     }
     for (int i = first; i < n; i++) {
-        char part[4][48];
-        int k = tiny_wrap(lines[i], COLS, part, 4);
+        char part[4][64];
+        int k = glass_wrap(lines[i], size, cols, PW, part, 4);
         for (int j = 0; j < k; j++) {
             if (nw == 24) { memmove(wrapped, wrapped + 1, sizeof wrapped[0] * 23); memmove(wkind, wkind + 1, sizeof wkind[0] * 23); nw--; }
             memcpy(wrapped[nw], part[j], sizeof wrapped[nw]);
@@ -2096,7 +2119,7 @@ void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, cons
     }
     if (rows > nw) rows = nw;
     if (rows <= 0) return;
-    int h = rows * TINY_H + 4, y = bottom - h;
+    int h = rows * RH + 4, y = bottom - h;
     glass_x = x; glass_y = y; glass_w = PW; glass_h = h;   /* (for a tap or a click on it) */
     /* the glass: half the picture behind, half a deep blue; over the
      * GPU's 3D view (V3_SEE_THROUGH there) the graphics chip blends it */
@@ -2114,7 +2137,11 @@ void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, cons
     const uint16_t shadow = RGB(8, 8, 24);
     for (int i = 0; i < rows; i++) {
         int w = nw - rows + i;
-        tiny_text(buf, width, x + 3, y + 2 + i * TINY_H, wrapped[w], colours[wkind[w] & 3], shadow);
+        if (size == 1) {
+            draw_w = width;
+            eb_draw_text(buf, x + 4, y + 3 + i * RH, wrapped[w], colours[wkind[w] & 3]);
+            draw_w = EB_SCR_W;
+        } else tiny_text_x(buf, width, x + 3, y + 2 + i * RH, wrapped[w], colours[wkind[w] & 3], shadow, scale);
     }
 }
 

@@ -50,6 +50,7 @@ typedef struct {
     int rumble;         /* SMAAAASH hits shake the controllers, 0/1 (off at first) */
     int save_on_exit;   /* Exit / Restart / closing the app saves the game where you stand, 0/1 (off at first) */
     int chat_window;    /* online: EB_CHATWIN_* */
+    int chat_size;      /* online: the chat window, and its letters: 0 small, 1 medium, 2 large */
     int trade_news;     /* online: the chat tells everyone about your trades, 0/1 (on at first) */
     int upnp;           /* online: hosting asks the router to open the game's port (UPnP), 0/1 (on at first) */
     char join_address[64]; /* online: the last address typed in Join by address ("" none) */
@@ -214,8 +215,9 @@ void eb_draw_name_tag(uint16_t *buf, int width, int cx, int bottom, const char *
  * (x, bottom) */
 /* a short line in the game's small font on a dark tag, at (x, y) */
 void eb_draw_tag(uint16_t *buf, int width, int x, int y, const char *text);
+/* size: 0 small letters, 1 the game's own, 2 the small ones twice as big */
 void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, const int *kinds, int n, int rows,
-                        int x, int bottom);
+                        int x, int bottom, int size);
 
 extern const char *const eb_size_names[EB_SIZE_COUNT];
 extern const char *const eb_smooth_names[EB_SMOOTH_COUNT];
