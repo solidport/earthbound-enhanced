@@ -13,6 +13,7 @@
 #include "inventory.h"
 #include "rematch.h"
 #include "upnp.h"
+#include "relay.h"
 #ifdef EB_HAVE_LOBBY
 #include "net.h"
 #include "updater.h"
@@ -108,6 +109,7 @@ enum { LJ_NONE, LJ_REGISTER, LJ_UNREGISTER, LJ_LIST };
 static int lobby_job, lobby_listing, lobby_failed;
 static uint32_t lobby_next_register, lobby_next_list;
 static char lobby_id[33], public_ip[16];
+static eb_relay_t *relay;                  /* the internet relay (see below) */
 static int joined_far;                     /* the last join was over the internet (by the list or an address) */
 static char joined_addr[24];               /* the host's address, as joined (Game Session) */
 static void note_joined(uint32_t ip, uint16_t port)
@@ -186,8 +188,9 @@ static void lobby_tick(void)
         char local[16] = "", body[384];
         uint32_t me = local_ip();
         if (me) eb_udp_format_ip(me, local);
+        const char *code = relay && eb_relay_state(relay) == EB_RELAY_OPEN && eb_relay_is_host(relay) ? eb_relay_code(relay) : "";
         if (lobby_register_body(body, sizeof body, lobby_id, np_game_name(np), pl[0].name, EB_VERSION_STRING,
-                                NP_PORT, players < 1 ? 1 : players, MAX_PLAYERS_HOSTED, local) < 0) return;
+                                NP_PORT, players < 1 ? 1 : players, MAX_PLAYERS_HOSTED, local, code, eb_upnp_state() == EB_UPNP_OPEN) < 0) return;
         lobby_post(LJ_REGISTER, "/register", body);
         lobby_next_register = now + 60000;
     } else if (lobby_listing && st != NP_HOSTING && (int32_t)(now - lobby_next_list) >= 0) {
@@ -209,6 +212,102 @@ static void lobby_unlist(void)
 static void lobby_tick(void) {}
 static void lobby_unlist(void) {}
 #endif
+
+/* ---- the internet relay (relay.h) ------------------------------------------
+ * A host opens a room on the relay as well (Online > Relay, on at first),
+ * and lists its code with the game; a player who can't reach the host
+ * directly in a few seconds goes through the relay instead. A friend can
+ * also type the code in Join by address (it shows in Game Session). */
+static uint32_t relay_ip, relay_resolved_at;
+static int relay_said;                     /* the host's room: its code told (or the failure) */
+static uint32_t relay_retry_at;
+static char join_code[8];                  /* the game joined has a room: the way in if direct doesn't answer */
+static uint32_t join_started;
+static int join_via_relay;
+static int relay_on;                       /* hosting asked the relay for a room (the setting, as it was then or since) */
+static int relay_address(void)
+{
+    uint32_t now = SDL_GetTicks();
+    if (relay_ip && now - relay_resolved_at < 30u * 60u * 1000u) return 1;
+    uint32_t ip;
+    if (eb_udp_resolve(EB_RELAY_NAME, &ip) != 0) { eb_log("online: relay: couldn't find it (%s)", eb_udp_error()); return 0; }
+    relay_ip = ip;
+    relay_resolved_at = now;
+    return 1;
+}
+static void relay_stop(void)
+{
+    if (relay) eb_relay_close(relay);
+    if (np) np_set_relay(np, NULL);
+    join_code[0] = 0;
+    join_via_relay = 0;
+    relay_said = 0;
+}
+static int relay_open_room(void)
+{
+    if (!relay) relay = eb_relay_create();
+    if (!relay || !relay_address()) return -1;
+    if (eb_relay_host(relay, relay_ip, EB_RELAY_PORT, EB_RELAY_NAME, SDL_GetTicks()) != 0) return -1;
+    np_set_relay(np, relay);
+    return 0;
+}
+static int relay_join_room(const char *code, const char *name)
+{
+    if (!relay) relay = eb_relay_create();
+    if (!relay || !relay_address()) return -1;
+    if (eb_relay_join(relay, relay_ip, EB_RELAY_PORT, EB_RELAY_NAME, code, SDL_GetTicks()) != 0) return -1;
+    np_set_relay(np, relay);
+    join_via_relay = 1;
+    snprintf(joined_addr, sizeof joined_addr, "the relay (%s)", eb_relay_code(relay));
+    return np_join(np, NP_RELAY_IP(0), NP_RELAY_PORT, name);
+}
+/* joining: straight to the host (ip, port; 0 none known), or through its
+ * room (code; "" none). relay_first: the room before the host itself (its
+ * router keeps players out); the other way is tried if the first fails. */
+static uint32_t join_direct_ip;
+static uint16_t join_direct_port;
+static char join_name[16];
+static int join_tried_other;
+static void start_join(uint32_t ip, uint16_t port, const char *name, const char *code, int relay_first)
+{
+    relay_stop();
+    join_direct_ip = ip;
+    join_direct_port = port;
+    snprintf(join_name, sizeof join_name, "%s", name);
+    snprintf(join_code, sizeof join_code, "%s", code ? code : "");
+    join_tried_other = 0;
+    join_started = SDL_GetTicks();
+    if (join_code[0] && (relay_first || !ip)) {
+        if (relay_join_room(join_code, name) == 0) { eb_log("online: joining through the relay (room %s) as %s", join_code, name); return; }
+        eb_log("online: the relay can't be reached; straight to the host");
+        join_tried_other = 1;
+        np_set_relay(np, NULL);
+        join_via_relay = 0;
+    }
+    if (!ip) { snprintf(addr_note, sizeof addr_note, "The relay can't be reached just now."); return; }
+    note_joined(ip, port);
+    char a[16];
+    eb_udp_format_ip(ip, a);
+    if (np_join(np, ip, port, name) == 0) eb_log("online: joining %s:%u as %s", a, (unsigned)port, name);
+}
+/* every frame while joining: the other way in, if the first didn't work */
+static void join_tick(void)
+{
+    if (!join_code[0] || join_tried_other) return;
+    int st = np_state(np);
+    if (!join_via_relay && st == NP_CONNECTING && SDL_GetTicks() - join_started > 3000) {
+        eb_log("online: no answer from the host directly; through the relay (room %s)", join_code);
+        join_tried_other = 1;
+        np_leave(np);
+        if (relay_join_room(join_code, join_name) != 0) { relay_stop(); snprintf(addr_note, sizeof addr_note, "No answer, and the relay can't be reached."); }
+    } else if (join_via_relay && st == NP_FAILED && join_direct_ip) {
+        eb_log("online: through the relay didn't work (%s); straight to the host", relay ? eb_relay_error(relay) : "");
+        join_tried_other = 1;
+        relay_stop();
+        note_joined(join_direct_ip, join_direct_port);
+        np_join(np, join_direct_ip, join_direct_port, join_name);
+    }
+}
 
 /* the hero's name, from the game's own letters (ASCII + 0x30) */
 static void hero_name(char *out, int cap)
@@ -332,7 +431,7 @@ static void menu_lines(void)
         if (st != NP_HOSTING) {                                   /* Game Session: the game, and where its host is */
             char addr[48];
             snprintf(addr, sizeof addr, "Host's address: %s", joined_addr[0] ? joined_addr : "?");
-            eb_menu_set_online_session(np_game_name(np), addr);
+            eb_menu_set_online_session(np_game_name(np), addr, "");
         }
         if (st == NP_HOSTING) {
             char ip[16] = "";
@@ -342,7 +441,14 @@ static void menu_lines(void)
             snprintf(status, sizeof status, "%s: %s%s%s", np_game_name(np), ip[0] ? ip : "?", public_ip[0] ? " / " : "", public_ip);
             char addr[48];
             snprintf(addr, sizeof addr, "Address: %s%s%s", ip[0] ? ip : "?", public_ip[0] ? " / " : "", public_ip);
-            eb_menu_set_online_session(np_game_name(np), addr);
+            char room[40] = "";                                   /* the relay room's code, for a friend to type */
+            if (relay_on && relay && eb_relay_is_host(relay)) {
+                int rs = eb_relay_state(relay);
+                if (rs == EB_RELAY_OPEN) snprintf(room, sizeof room, "Relay code: %s", eb_relay_code(relay));
+                else if (rs == EB_RELAY_CONNECTING) snprintf(room, sizeof room, "Relay code: (asking...)");
+                else snprintf(room, sizeof room, "Relay: can't be reached just now");
+            }
+            eb_menu_set_online_session(np_game_name(np), addr, room);
         } else if (np_game_name(np)[0]) snprintf(status, sizeof status, "%s: %s", np_game_name(np), np_status(np));
         else snprintf(status, sizeof status, "%s", np_status(np));   /* (the name comes when the host answers) */
         np_player_t pl[NP_MAX_PLAYERS];
@@ -410,7 +516,7 @@ static void menu_lines(void)
             ngames++;
         }
     }
-    if (state != EB_ONLINE_IN_GAME) eb_menu_set_online_session("", "");
+    if (state != EB_ONLINE_IN_GAME) eb_menu_set_online_session("", "", "");
     eb_menu_online_info(state, status, pp, nplayers, gp, ngames);
 }
 
@@ -434,6 +540,9 @@ static void host_named(const char *game)
     if (np_host(np, NP_PORT, name, game, MAX_PLAYERS_HOSTED) == 0) {
         eb_log("online: hosting \"%s\" on port %d as %s", np_game_name(np), NP_PORT, name);
         if (g_settings.upnp) eb_upnp_open(NP_PORT, local_ip(), SDL_GetTicks());   /* the router: let the internet in */
+        relay_on = g_settings.relay;
+        relay_said = 0;
+        if (relay_on && relay_open_room() != 0) { relay_said = 2; relay_retry_at = SDL_GetTicks() + 60000; eb_log("online: relay: couldn't be reached"); }
         lobby_next_register = SDL_GetTicks();            /* on the internet's list now */
         lobby_id[0] = 0;
         public_ip[0] = 0;
@@ -468,8 +577,9 @@ static void hook_join(int i)
         np_lan_stop(np);
         scanning = 0; lobby_listing = 0;
         joined_far = !g->local[0];
-        note_joined(a, g->port);
-        if (np_join(np, a, g->port, name) == 0) eb_log("online: joining %s at %s:%u as %s", g->name, addr, g->port, name);
+        eb_log("online: joining %s at %s:%u%s%s", g->name, addr, g->port, joined_far && g->relay[0] ? ", room " : "", joined_far ? g->relay : "");
+        /* over the internet with a room: through it first, unless the host's router is known to let players in */
+        start_join(a, g->port, name, joined_far ? g->relay : "", !g->open);
         menu_lines();
         return;
     }
@@ -480,6 +590,7 @@ static void hook_join(int i)
     np_lan_stop(np);
     scanning = 0; lobby_listing = 0;
     joined_far = 0;
+    relay_stop();
     note_joined(g[i].ip, g[i].port);
     if (np_join(np, g[i].ip, g[i].port, name) == 0) eb_log("online: joining %s at %s:%u as %s", g[i].game, ip, g[i].port, name);
     menu_lines();
@@ -511,6 +622,16 @@ static void join_typed(const char *text)
     want_menu = 1;                                   /* the Online page shows how it goes */
     snprintf(g_settings.join_address, sizeof g_settings.join_address, "%s", host);
     if (eb_settings_save(EB_SETTINGS_FILE) != 0) eb_log("online: couldn't save the address in %s", EB_SETTINGS_FILE);
+    char code[8];
+    if (eb_relay_is_code(host, code)) {              /* a relay code (a friend's Game Session shows it) */
+        char name[16];
+        hero_name(name, sizeof name);
+        np_lan_stop(np);
+        scanning = 0; lobby_listing = 0;
+        joined_far = 1;
+        start_join(0, 0, name, code, 1);
+        return;
+    }
     char *colon = strrchr(host, ':');
     if (colon) {
         char *end;
@@ -535,6 +656,7 @@ static void join_typed(const char *text)
     np_lan_stop(np);
     scanning = 0; lobby_listing = 0;
     joined_far = !private_ip(ip);
+    relay_stop();
     note_joined(ip, (uint16_t)port);
     if (np_join(np, ip, (uint16_t)port, name) == 0) eb_log("online: joining %s:%lu by its address as %s", a, port, name);
 }
@@ -562,6 +684,7 @@ static void hook_leave(void)
 {
     lobby_unlist();
     np_leave(np);
+    relay_stop();
     log_add("You left the game.");
     menu_lines();
 }
@@ -580,7 +703,7 @@ static const eb_online_hooks hooks = { hook_host, hook_scan, hook_join, hook_lea
  * done; then the first swaps too. Only goods that can be traded (no key
  * items, nothing equipped) and money up to what the game lets you carry.
  * Nothing changes during a battle. Finished trades are cheered in the chat
- * when both players have Trade news on. */
+ * when both players have Trade announcements on. */
 enum { T_OFFER = 1, T_READY, T_COMMIT, T_DONE, T_CLOSE };
 enum { WHY_NO, WHY_GONE, WHY_ROOM, WHY_RICH, WHY_LEFT, WHY_FAR, WHY_BUSY, WHY_CHANGED, WHY_BATTLE, WHY_QUIET };
 #define TRADE_DX 192                   /* "on the screen together": this far apart at most */
@@ -1208,10 +1331,13 @@ static void events_tick(void)
         }
     }
     if (boss_beaten) {                                  /* a boss down */
-        char boss[40] = "", t[NP_CHAT_MAX + 32];
+        char boss[40] = "", named[52], t[NP_CHAT_MAX + 32];
+        int cycle = eb_game_ngplus();
         ei_enemy_name(g_rom, boss_beaten, boss, sizeof boss);
-        ei_boss_line(t, sizeof t, hero, boss, frames / 7);
-        np_note(np, t);
+        if (cycle > 0 && boss[0]) snprintf(named, sizeof named, "%s (NG+%d)", boss, cycle);   /* New Game+: which round, in its own colour */
+        else snprintf(named, sizeof named, "%s", boss);
+        ei_boss_line(t, sizeof t, hero, named, frames / 7);
+        np_note_tier(np, t, cycle);
         boss_beaten = 0;
     }
     teleport_news(0);
@@ -1307,6 +1433,33 @@ static void upnp_news(void)
     else log_add("Your router didn't open the door by itself. Players on your network can still join.");
 }
 
+/* the host's relay room: its code once it is open (and the list told),
+ * or why not; tried again now and then */
+static void relay_news(void)
+{
+    if (np_state(np) != NP_HOSTING || !relay_on || !relay) return;
+    uint32_t now = SDL_GetTicks();
+    int rs = eb_relay_state(relay);
+    if (rs == EB_RELAY_OPEN && eb_relay_is_host(relay) && relay_said != 1) {
+        relay_said = 1;
+        eb_log("online: relay: room %s", eb_relay_code(relay));
+        char t[NP_CHAT_MAX + 1];
+        snprintf(t, sizeof t, "Friends anywhere can join you through the relay (code %s).", eb_relay_code(relay));
+        log_add(t);
+        lobby_next_register = now;
+    } else if ((rs == EB_RELAY_FAILED || rs == EB_RELAY_OFF) && relay_said != 2 && relay_said != 3) {
+        relay_said = relay_said == 1 ? 3 : 2;            /* (3: it was open, and closed) */
+        eb_log("online: relay: %s", eb_relay_error(relay)[0] ? eb_relay_error(relay) : "closed");
+        log_add(relay_said == 3 ? "The relay room closed. Opening a new one in a minute..."
+                                : "The relay can't be reached just now. Players on your network can still join.");
+        relay_retry_at = now + 60000;
+        lobby_next_register = now;
+    } else if ((rs == EB_RELAY_FAILED || rs == EB_RELAY_OFF) && (int32_t)(now - relay_retry_at) >= 0) {
+        relay_retry_at = now + 60000;
+        relay_open_room();                                 /* (a new room: said once it is open) */
+    }
+}
+
 static void tick(int in_game)
 {
     if (!np) return;
@@ -1320,8 +1473,10 @@ static void tick(int in_game)
     }
     if (scanning && !eb_menu_active()) { np_lan_stop(np); scanning = 0; lobby_listing = 0; }
     np_tick(np, SDL_GetTicks());
+    join_tick();
     eb_upnp_tick(SDL_GetTicks());
     upnp_news();
+    relay_news();
     lobby_tick();
     np_chat_t c;
     while (np_chat_next(np, &c)) log_kind_add(c.text, c.kind);
@@ -1329,16 +1484,28 @@ static void tick(int in_game)
     st = np_state(np);
     if (st != was_state) {
         if (st == NP_FAILED) log_add(np_status(np));
+        if (st == NP_OFFLINE || st == NP_FAILED) relay_stop();   /* (out of the game: out of the room) */
         if (st == NP_CONNECTED) {
             log_add("You joined the game.");
             eb_menu_close();                                 /* joined: straight back into the game */
         }
         if (st == NP_HOSTING && was_state != NP_HOSTING) log_add("You are hosting. Others can join from Online.");
         if (st == NP_OFFLINE || st == NP_FAILED) eb_chat_close();
-        if (was_state == NP_HOSTING && st != NP_HOSTING) eb_upnp_close(SDL_GetTicks());   /* the router's door shut again */
+        if (was_state == NP_HOSTING && st != NP_HOSTING) { eb_upnp_close(SDL_GetTicks()); relay_stop(); }   /* the router's door shut again, the room closed */
         was_state = st;
     }
-    /* Open router port changed while hosting: the door opens or shuts now */
+    /* Relay changed while hosting: the room opens or closes now */
+    if (st == NP_HOSTING && g_settings.relay != relay_on) {
+        relay_on = g_settings.relay;
+        relay_said = 0;
+        if (relay_on) { if (relay_open_room() != 0) { relay_said = 2; relay_retry_at = SDL_GetTicks() + 60000; } }
+        else {
+            relay_stop();
+            log_add("Your relay room is closed. Players on your network can still join.");
+        }
+        lobby_next_register = SDL_GetTicks();                /* (the list learns of it) */
+    }
+    /* UPnP changed while hosting: the door opens or shuts now */
     if (st == NP_HOSTING && g_settings.upnp != upnp_on) {
         upnp_on = g_settings.upnp;
         if (upnp_on) eb_upnp_open(NP_PORT, local_ip(), SDL_GetTicks());

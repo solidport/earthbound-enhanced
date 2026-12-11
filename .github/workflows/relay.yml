@@ -1,0 +1,65 @@
+# Deploys the internet relay (tools/relay) to Cloudflare Workers, then plays
+# a short game through it. Uses the same two repository secrets as the game
+# list: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+name: relay
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, cemu-test]
+    paths: ['tools/relay/**', 'common/relay.*', 'tests/test_relay.c', '.github/workflows/relay.yml']
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Deploy
+        working-directory: tools/relay
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "Add the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets first."; exit 1; fi
+          npx --yes wrangler@4 deploy
+      - name: Check it answers
+        run: |
+          sleep 5
+          curl -sf http://eb-relay.solidport.workers.dev/ && echo
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://eb-relay.solidport.workers.dev/nope)" = 404
+      - name: A room, two players, both ways (WebSockets from Node)
+        run: |
+          cat > check.mjs <<'JS'
+          const U = "ws://eb-relay.solidport.workers.dev";
+          const open = (url) => new Promise((ok, bad) => {
+            const ws = new WebSocket(url); ws.binaryType = "arraybuffer";
+            const q = []; let wait = null;
+            ws.onmessage = (e) => { if (wait) { const w = wait; wait = null; w(e.data); } else q.push(e.data); };
+            ws.next = () => q.length ? Promise.resolve(q.shift()) : new Promise((r) => { wait = r; });
+            ws.onopen = () => ok(ws); ws.onerror = (e) => bad(new Error("no connection to " + url));
+          });
+          const host = await open(U + "/host");
+          const room = await host.next();
+          if (!/^room [A-Z2-9]{6}$/.test(room)) throw new Error("no room: " + room);
+          const code = room.slice(5); console.log("room", code);
+          const p = await open(U + "/join/" + code.toLowerCase());
+          const j = await host.next(); if (j !== "join 1") throw new Error("host not told: " + j);
+          p.send(new Uint8Array([0, 3, 7, 8, 9]));
+          const got = new Uint8Array(await host.next());
+          if (got.join() !== "1,0,3,7,8,9") throw new Error("host got " + got.join());
+          host.send(new Uint8Array([1, 0, 2, 5, 6, 2, 0, 1, 9]));      // to player 1, and to a player 2 who isn't there
+          const back = new Uint8Array(await p.next());
+          if (back.join() !== "0,2,5,6") throw new Error("player got " + back.join());
+          const r404 = await fetch("http://eb-relay.solidport.workers.dev/join/ZZZZZ9", { headers: { upgrade: "websocket" } });
+          if (r404.status !== 404) throw new Error("unknown room: " + r404.status);
+          p.close(); const left = await host.next(); if (left !== "left 1") throw new Error("host not told of leaving: " + left);
+          host.close();
+          console.log("relay works both ways");
+          process.exit(0);
+          JS
+          timeout 60 node check.mjs
+      - name: The game's own client, a whole game through it
+        run: |
+          cc -Wall -Icommon tests/test_relay.c common/relay.c common/netplay.c common/udp.c -o test_relay
+          EB_RELAY_TEST=eb-relay.solidport.workers.dev:80 timeout 120 ./test_relay

@@ -22,5 +22,6 @@ int rematch_figure(int i, eb_remote_t *out);
 /* main_native.c: the ROM image the game reads, made writable (a copy of
  * it, the same until changed); its length. NULL if there's no room */
 uint8_t *eb_rom_writable(size_t *len);
+int eb_game_ngplus(void);                 /* the save being played: its New Game+ cycle (0: the original) */
 
 #endif

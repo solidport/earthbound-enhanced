@@ -45,7 +45,7 @@ jobs:
           trap 'curl -sf -X POST "$U/unregister" -H "content-type: application/json" -d "{\"id\":\"$ID\"}"; echo' EXIT
           curl -sf "$U/list?version=0.0.0-check" > list.json && cat list.json && echo
           EB_LOBBY_LIST=list.json ./test_lobby | tee out.txt
-          grep -q 'Check "quotes" {game} by Ness (0.0.0-check) at .*:52525 1/16' out.txt
+          grep -q 'Check "quotes" {game} by Ness (0.0.0-check) at .*:52525 1/16 relay K7Q2PX' out.txt
       - name: Check a game stays listed between heartbeats
         run: |
           U=https://eb-lobby.solidport.workers.dev

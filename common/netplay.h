@@ -21,6 +21,10 @@
 #define NP_CHAT_MAX    80      /* one chat line */
 #define NP_VERSION_MAX 15
 #define NP_PLATFORM_MAX 11    /* "Wii U", "Windows", "Linux"... */
+/* players through the internet relay (relay.h) have addresses of their own:
+ * 0.0.1.N (N their number in the relay's room; 0 the host), port 1 */
+#define NP_RELAY_IP(n) (0x00000100u | (uint32_t)(n))
+#define NP_RELAY_PORT  1
 
 enum { NP_OFFLINE, NP_HOSTING, NP_CONNECTING, NP_CONNECTED, NP_FAILED };
 
@@ -49,7 +53,8 @@ typedef struct {
     int      is_you;
 } np_player_t;
 
-enum { NP_LINE_CHAT, NP_LINE_GAME, NP_LINE_WHISPER, NP_LINE_NOTE };
+enum { NP_LINE_CHAT, NP_LINE_GAME, NP_LINE_WHISPER, NP_LINE_NOTE,
+       NP_LINE_NOTE_NG };     /* NP_LINE_NOTE_NG + 0..3: news from New Game+ 1, 2, 3, and 4 or later */
 typedef struct {
     uint8_t from;              /* player id, or 0xFF for game messages */
     uint8_t kind;              /* NP_LINE_*: said to all, the game's own, said to you alone (or by you), news */
@@ -74,6 +79,11 @@ np_t *np_create(const char *version);       /* this game's version string */
 void  np_destroy(np_t *np);                 /* leaves any game first */
 /* what this device is, for the others' "joined from..." line ("" not said) */
 void  np_set_platform(np_t *np, const char *platform);
+/* the internet relay to use (its packets come and go as above), or NULL;
+ * the caller keeps it and opens it (host a room, or join one: then join
+ * NP_RELAY_IP(0):NP_RELAY_PORT); np_tick drives it */
+struct eb_relay;
+void  np_set_relay(np_t *np, struct eb_relay *relay);
 
 /* Host a game on port (0 = NP_PORT). Returns 0 or -1 (see np_status). */
 int   np_host(np_t *np, uint16_t port, const char *player_name, const char *game_name, int max_players);
@@ -104,6 +114,8 @@ int   np_chat_next(np_t *np, np_chat_t *out);
 int   np_whisper(np_t *np, int to, const char *text);
 /* news everyone sees as a line of its own (someone found something) */
 int   np_note(np_t *np, const char *text);
+/* the same, from a New Game+ cycle (0: the original game): its own colour */
+int   np_note_tier(np_t *np, const char *text, int cycle);
 /* trading: a message to one player, and the next one that came for you */
 int   np_trade_send(np_t *np, int to, const uint8_t *data, int len);
 int   np_trade_next(np_t *np, int *from, uint8_t *data, int *len);

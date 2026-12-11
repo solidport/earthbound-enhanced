@@ -4,10 +4,11 @@
 // Nothing about the games themselves passes through: players connect to
 // the host directly. A game not heard from for 150 seconds drops off.
 //
-//   POST /register  {"name","host","version","port","players","max","local"}
+//   POST /register  {"name","host","version","port","players","max","local","relay","open"}
 //                   -> {"ok":true,"ip":"<your public address>","id":"..."}
 //   POST /unregister {"id"}
-//   GET  /list?version=0.9.0 -> {"games":[{"name","host","version","ip","port","players","max","local","age"}]}
+//   GET  /list?version=0.9.0 -> {"games":[{"name","host","version","ip","port","players","max","local","relay","open","age"}]}
+//                   (relay: the game's room on the internet relay, tools/relay, "" none)
 //   GET  /ip        -> {"ip":"<your public address>"}
 //
 // One Durable Object keeps the list, in its storage as well as in memory:
@@ -62,7 +63,8 @@ export class Lobby {
       for (const g of this.games.values())
         if (!want || g.version === want)
           games.push({ name: g.name, host: g.host, version: g.version, ip: g.ip, port: g.port,
-                       players: g.players, max: g.max, local: g.ip === ip ? g.local : "", age: Math.round((now - g.seen) / 1000) });
+                       players: g.players, max: g.max, local: g.ip === ip ? g.local : "", relay: g.relay || "", open: g.open ? 1 : 0,
+                       age: Math.round((now - g.seen) / 1000) });
       games.sort((a, b) => b.players - a.players || a.name.localeCompare(b.name));
       return json({ games: games.slice(0, 100) });
     }
@@ -82,6 +84,8 @@ export class Lobby {
         name: clean(body.name, 24) || "A game", host: clean(body.host, 16) || "Player",
         version: clean(body.version, 15), ip, port, players, max,
         local: clean(body.local, 15), seen: now,
+        relay: /^[A-Za-z0-9]{6}$/.test(String(body.relay ?? "")) ? String(body.relay).toUpperCase() : "",
+        open: Number(body.open) === 1,
       };
       this.games.set(id, g);
       await this.state.storage.put("g:" + id, g);

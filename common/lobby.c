@@ -16,13 +16,13 @@ static void esc(char *out, size_t cap, const char *s)
 }
 
 int lobby_register_body(char *out, size_t cap, const char *id, const char *name, const char *host,
-                        const char *version, int port, int players, int max, const char *local)
+                        const char *version, int port, int players, int max, const char *local, const char *relay, int open)
 {
-    char eid[66], ename[52], ehost[36], ever[34], elocal[34];
+    char eid[66], ename[52], ehost[36], ever[34], elocal[34], erelay[18];
     esc(eid, sizeof eid, id); esc(ename, sizeof ename, name); esc(ehost, sizeof ehost, host);
-    esc(ever, sizeof ever, version); esc(elocal, sizeof elocal, local);
+    esc(ever, sizeof ever, version); esc(elocal, sizeof elocal, local); esc(erelay, sizeof erelay, relay ? relay : "");
     int n = snprintf(out, cap, "{\"id\":\"%s\",\"name\":\"%s\",\"host\":\"%s\",\"version\":\"%s\",\"port\":%d,"
-                     "\"players\":%d,\"max\":%d,\"local\":\"%s\"}", eid, ename, ehost, ever, port, players, max, elocal);
+                     "\"players\":%d,\"max\":%d,\"local\":\"%s\",\"relay\":\"%s\",\"open\":%d}", eid, ename, ehost, ever, port, players, max, elocal, erelay, open ? 1 : 0);
     return n < 0 || (size_t)n >= cap ? -1 : n;
 }
 
@@ -101,6 +101,8 @@ int lobby_parse_list(const char *body, lobby_game_t *games, int max)
         str_field(obj, "ip", g->ip, sizeof g->ip);
         str_field(obj, "local", g->local, sizeof g->local);
         str_field(obj, "version", g->version, sizeof g->version);
+        str_field(obj, "relay", g->relay, sizeof g->relay);
+        g->open = int_field(obj, "open") == 1;
         long port = int_field(obj, "port");
         g->port = (uint16_t)(port > 0 && port < 65536 ? port : 0);
         g->players = (int)int_field(obj, "players");

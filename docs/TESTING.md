@@ -230,7 +230,7 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       Both ready: the goods and money change hands on both sides, once,
       and the chat cheers the trade for everyone. Call it off: nothing
       changes. Walk apart while ready: not ready any more.
-- [ ] Trade news off on either side: the trade happens, no cheer.
+- [ ] Trade announcements off on either side: the trade happens, no cheer.
 - [ ] A knockout in a battle while online: everyone sees "Bonk! <name> got
       knocked out by <enemy>..." (with the PSI move when it was one). The
       whole party down: one game over line naming the enemy.

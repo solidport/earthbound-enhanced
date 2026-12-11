@@ -302,6 +302,13 @@ static void test_platform(void)
     CHECK(strstr(log, "Ann hopped in from Wii U!") && strstr(log, "Bob arrived from Windows."), "host's log: %s", log);
     drain(ann, log, sizeof log);
     CHECK(strstr(log, "Bob arrived from Windows. Say hi, everybody!"), "ann's log: %s", log);
+    /* news from New Game+: its cycle comes along, for its colour */
+    CHECK(np_note_tier(ann, "Ann beat Frank (NG+2)!", 2) == 0, "note sent");
+    run(all, 3, 100);
+    np_chat_t c;
+    int got = 0;
+    while (np_chat_next(bob, &c)) if (strstr(c.text, "Frank (NG+2)")) got = c.kind;
+    CHECK(got == NP_LINE_NOTE_NG + 1, "bob got it as New Game+ 2 news (%d)", got);
     for (int i = 0; i < 3; i++) np_destroy(all[i]);
 }
 

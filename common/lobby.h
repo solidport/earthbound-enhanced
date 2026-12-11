@@ -14,13 +14,15 @@
 typedef struct {
     char name[25], host[17], ip[16], local[16];   /* local: only for players behind the host's own public address */
     char version[16];                              /* the host's version of the game */
+    char relay[8];                                 /* its room on the internet relay ("" none) */
+    int open;                                      /* its router lets players in (it opened its port): try it directly first */
     uint16_t port;
     int players, max;
 } lobby_game_t;
 
-/* {"id","name","host","version","port","players","max","local"}; returns the length, or -1 if it didn't fit */
+/* {"id","name","host","version","port","players","max","local","relay","open"}; returns the length, or -1 if it didn't fit */
 int lobby_register_body(char *out, size_t cap, const char *id, const char *name, const char *host,
-                        const char *version, int port, int players, int max, const char *local);
+                        const char *version, int port, int players, int max, const char *local, const char *relay, int open);
 int lobby_unregister_body(char *out, size_t cap, const char *id);
 /* the register reply: your public address and the game's id; 1 if it was a yes */
 int lobby_parse_register(const char *body, char ip[16], char id[33]);

@@ -17,6 +17,7 @@
  * from the sender's queue; the rest is sent again after a short wait. */
 #include "netplay.h"
 #include "udp.h"
+#include "relay.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -43,7 +44,7 @@
 
 enum { P_LAN_QUERY = 1, P_LAN_INFO, P_CONNECT, P_ACCEPT, P_REJECT, P_DATA, P_BYE };
 enum { M_PRESENCE = 1, M_PING, M_PONG, M_PINGS, M_CHAT = 0x80 | 1, M_JOINED = 0x80 | 2, M_LEFT = 0x80 | 3,
-       M_WHISPER = 0x80 | 4, M_NOTE = 0x80 | 5, M_TRADE = 0x80 | 6 };
+       M_WHISPER = 0x80 | 4, M_NOTE = 0x80 | 5, M_TRADE = 0x80 | 6, M_NOTE_NG = 0x80 | 7 };
 #define M_RELIABLE 0x80
 enum { R_VERSION = 1, R_FULL, R_CLOSED };
 enum { LEFT_QUIT = 0, LEFT_TIMEOUT = 1, LEFT_SLOW = 2 };
@@ -108,6 +109,7 @@ struct np {
     int      nlan;
     int      loss;
     uint32_t rng;
+    eb_relay_t *relay;                    /* the internet relay, when there is one (np_set_relay) */
 };
 
 /* ---- bytes ---------------------------------------------------------------- */
@@ -188,10 +190,15 @@ static void head(wb_t *w, uint8_t *buf, int type)
     w8(w, 'E'); w8(w, 'B'); w8(w, NP_PROTO); w8(w, type);
 }
 
+static int relay_addr(uint32_t ip) { return (ip & 0xFFFFFF00u) == NP_RELAY_IP(0); }
 static void send_to(np_t *np, int sock, uint32_t ip, uint16_t port, const wb_t *w)
 {
     if (w->bad || sock < 0) return;
     if (np->loss && (int)(rnd(np) % 100) < np->loss) return;
+    if (relay_addr(ip)) {                                  /* through the relay: to that player (or the host) */
+        if (np->relay) eb_relay_send(np->relay, (int)(ip & 0xFF), w->p, w->n);
+        return;
+    }
     eb_udp_send(sock, ip, port, w->p, w->n);
 }
 
@@ -354,24 +361,27 @@ static void on_msg(np_t *np, conn_t *c, uint8_t kind, const uint8_t *d, int len)
         log_kind(np, (uint8_t)from, NP_LINE_WHISPER, "%s (to you): %s", pname(np, from), text);
         break;
     }
-    case M_NOTE: {
-        unsigned from = r8(&r);
+    case M_NOTE:
+    case M_NOTE_NG: {                                      /* [from] ([tier]) text */
+        unsigned from = r8(&r), tier = kind == M_NOTE_NG ? r8(&r) : 0;
+        int skip = kind == M_NOTE_NG ? 2 : 1;
         char raw[256], text[NP_CHAT_MAX + 1];
-        int n = len - 1;
-        if (r.bad || n <= 0 || from >= NP_MAX_PLAYERS) return;
-        memcpy(raw, d + 1, n);
+        int n = len - skip;
+        if (r.bad || n <= 0 || from >= NP_MAX_PLAYERS || tier > 4) return;
+        memcpy(raw, d + skip, n);
         raw[n] = 0;
         clean(text, raw, NP_CHAT_MAX);
         if (!text[0]) return;
         if (np->is_host) {
             if (from != c->id) return;
-            uint8_t b[1 + NP_CHAT_MAX];
+            uint8_t b[2 + NP_CHAT_MAX];
             b[0] = (uint8_t)from;
+            b[1] = (uint8_t)tier;
             int tl = (int)strlen(text);
-            memcpy(b + 1, text, tl);
-            queue_all(np, c->id, M_NOTE, b, 1 + tl);
+            memcpy(b + skip, text, tl);
+            queue_all(np, c->id, kind, b, skip + tl);
         }
-        log_kind(np, (uint8_t)from, NP_LINE_NOTE, "%s%s", text, "");
+        log_kind(np, (uint8_t)from, tier ? NP_LINE_NOTE_NG + (int)tier - 1 : NP_LINE_NOTE, "%s%s", text, "");
         break;
     }
     case M_TRADE: {
@@ -729,6 +739,8 @@ np_t *np_create(const char *version)
     return np;
 }
 
+void np_set_relay(np_t *np, eb_relay_t *relay) { np->relay = relay; }
+
 void np_set_platform(np_t *np, const char *platform)
 {
     clean(np->platform, platform ? platform : "", NP_PLATFORM_MAX);
@@ -840,12 +852,35 @@ void np_tick(np_t *np, uint32_t now_ms)
     for (int guard = 0; guard < 256 && np->sock >= 0 && (n = eb_udp_recv(np->sock, buf, sizeof buf, &ip, &port)) > 0; guard++)
         on_packet(np, buf, n, ip, port);
     if (np->sock < 0) return;
+    if (np->relay) {                                       /* the relay's packets: from its players' own addresses */
+        int peer, ev;
+        eb_relay_tick(np->relay, np->now);
+        for (int guard = 0; guard < 256 && np->sock >= 0 && (n = eb_relay_recv(np->relay, &peer, buf, sizeof buf)) > 0; guard++)
+            on_packet(np, buf, n, NP_RELAY_IP((uint32_t)peer), NP_RELAY_PORT);
+        while ((ev = eb_relay_event(np->relay, &peer)) != 0)
+            if (ev == EB_RELAY_LEFT && np->is_host)       /* gone from the room: gone from the game */
+                for (int i = 1; i < NP_MAX_PLAYERS; i++)
+                    if (np->conn[i].used && np->conn[i].ip == NP_RELAY_IP((uint32_t)peer)) drop_conn(np, i, LEFT_TIMEOUT);
+        if (np->sock < 0) return;
+        if (!np->is_host && relay_addr(np->join_ip) && eb_relay_state(np->relay) == EB_RELAY_FAILED
+            && (np->state == NP_CONNECTING || np->state == NP_CONNECTED)) {
+            char msg[96];
+            const char *why = eb_relay_error(np->relay);
+            snprintf(msg, sizeof msg, "%c%s.", why[0] >= 'a' && why[0] <= 'z' ? why[0] - 'a' + 'A' : why[0], why[0] ? why + 1 : "");
+            eb_udp_close(np->sock);
+            np->sock = -1;
+            np->conn[0].used = 0;
+            set_status(np, NP_FAILED, why[0] ? msg : "The relay closed the connection.");
+            return;
+        }
+    }
 
     if (np->state == NP_CONNECTING) {
         if (np->now - np->connect_start >= CONNECT_GIVEUP_MS) {
             char a[16], msg[96];
             eb_udp_format_ip(np->join_ip, a);
-            snprintf(msg, sizeof msg, "No answer from %s.", a);
+            if (relay_addr(np->join_ip)) snprintf(msg, sizeof msg, "No answer from the host through the relay.");
+            else snprintf(msg, sizeof msg, "No answer from %s.", a);
             eb_udp_close(np->sock);
             np->sock = -1;
             set_status(np, NP_FAILED, msg);
@@ -953,21 +988,25 @@ int np_whisper(np_t *np, int to, const char *text)
     return 0;
 }
 
-int np_note(np_t *np, const char *text)
+int np_note_tier(np_t *np, const char *text, int cycle)
 {
     if (np->state != NP_HOSTING && np->state != NP_CONNECTED) return -1;
     char t[NP_CHAT_MAX + 1];
     clean(t, text, NP_CHAT_MAX);
     if (!t[0]) return -1;
-    uint8_t b[1 + NP_CHAT_MAX];
+    int tier = cycle <= 0 ? 0 : cycle > 4 ? 4 : cycle;
+    uint8_t b[2 + NP_CHAT_MAX], kind = tier ? M_NOTE_NG : M_NOTE;
+    int skip = tier ? 2 : 1;
     b[0] = np->my_id;
+    b[1] = (uint8_t)tier;
     int tl = (int)strlen(t);
-    memcpy(b + 1, t, tl);
-    if (np->is_host) queue_all(np, -1, M_NOTE, b, 1 + tl);
-    else if (queue(&np->conn[0], M_NOTE, b, 1 + tl) != 0) return -1;
-    log_kind(np, np->my_id, NP_LINE_NOTE, "%s%s", t, "");
+    memcpy(b + skip, t, tl);
+    if (np->is_host) queue_all(np, -1, kind, b, skip + tl);
+    else if (queue(&np->conn[0], kind, b, skip + tl) != 0) return -1;
+    log_kind(np, np->my_id, tier ? NP_LINE_NOTE_NG + tier - 1 : NP_LINE_NOTE, "%s%s", t, "");
     return 0;
 }
+int np_note(np_t *np, const char *text) { return np_note_tier(np, text, 0); }
 
 int np_trade_send(np_t *np, int to, const uint8_t *data, int len)
 {

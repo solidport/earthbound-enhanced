@@ -52,7 +52,7 @@ if(EB_NATIVE_GEN AND NOT EB_WIIU)
 endif()
 
 add_library(ebcommon STATIC common/sha1.c common/rominfo.c common/randomizer.c common/ngplus.c common/levels.c
-            common/udp.c common/netplay.c common/lobby.c common/eb_items.c common/rematch.c common/upnp.c)
+            common/udp.c common/netplay.c common/lobby.c common/eb_items.c common/rematch.c common/upnp.c common/relay.c)
 target_include_directories(ebcommon PUBLIC common)
 # the release notes the Enhanced menu shows (Updates > View release notes)
 add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/notes_data.c
@@ -106,7 +106,7 @@ if(EB_WIIU)
                 native/translator/sbuf.c native/translator/mc.c native/translator/mc_ppc.c
                 ${CMAKE_BINARY_DIR}/codemap_data.c ${CMAKE_BINARY_DIR}/notes_data.c
                 common/sha1.c common/rominfo.c common/randomizer.c common/ngplus.c common/levels.c
-                common/udp.c common/netplay.c common/lobby.c common/eb_items.c common/rematch.c common/upnp.c)
+                common/udp.c common/netplay.c common/lobby.c common/eb_items.c common/rematch.c common/upnp.c common/relay.c)
     target_include_directories(eb_engine_obj PRIVATE frontend common native/runtime native/translator)
     target_compile_definitions(eb_engine_obj PRIVATE EB_ENGINE_MODULE EB_HAVE_NET EB_HAVE_LOBBY)
     target_compile_options(eb_engine_obj PRIVATE ${EB_MODULE_FLAGS} -Wall)
@@ -216,6 +216,9 @@ else()
     add_executable(test_upnp tests/test_upnp.c)
     target_link_libraries(test_upnp PRIVATE ebcommon)
     add_test(NAME upnp COMMAND test_upnp)
+    add_executable(test_relay tests/test_relay.c)
+    target_link_libraries(test_relay PRIVATE ebcommon)
+    add_test(NAME relay COMMAND test_relay)
     add_executable(test_goods tests/test_goods.c frontend/inventory.c)
     target_include_directories(test_goods PRIVATE frontend native/runtime native/translator)
     target_link_libraries(test_goods PRIVATE ebcommon)

@@ -1175,6 +1175,7 @@ static void replay_snapshot_page(int page)
 /* Make the ROM the game reads match the slot being played: its randomizer
  * layout and, in New Game+, tougher enemies. */
 static int applied_ngplus;
+int eb_game_ngplus(void) { return applied_ngplus; }   /* the save being played: its New Game+ cycle (0: the original game) */
 static void apply_slot(const eb_rando_settings *r, int ngplus)
 {
     /* levels past 99 in New Game+ (levels.h); the original stops at 99 */
@@ -1795,12 +1796,11 @@ static void mouse_poll(void)
     if (pr & 1) pointer_button(0);
     if (pr & 2) pointer_button(1);
 }
-/* the pointer, drawn over the picture: only with a USB mouse plugged in,
- * and while a menu or the chat box is open, or a moment after it moved */
+/* the pointer, drawn over the picture whenever a USB mouse is plugged in
+ * (in the game, to click the chat window; in the menus) and never without one */
 static int pointer_shown(void)
 {
-    if (!mouse_handle) return 0;
-    return eb_menu_active() || online_chat_open() || SDL_GetTicks() - ptr_moved_at < 3000;
+    return mouse_handle != 0;
 }
 static void pointer_draw(uint16_t *buf, int width)
 {

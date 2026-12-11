@@ -52,7 +52,8 @@ typedef struct {
     int chat_window;    /* online: EB_CHATWIN_* */
     int chat_size;      /* online: the chat window, and its letters: 0 small, 1 medium, 2 large */
     int trade_news;     /* online: the chat tells everyone about your trades, 0/1 (on at first) */
-    int upnp;           /* online: hosting asks the router to open the game's port (UPnP), 0/1 (on at first) */
+    int upnp;           /* online: hosting asks the router to open the game's port (UPnP), 0/1 (off at first: less secure) */
+    int relay;          /* online: hosting opens a room on the internet relay too, 0/1 (on at first) */
     char join_address[64]; /* online: the last address typed in Join by address ("" none) */
 } eb_settings;
 enum { EB_CHATWIN_SHOWN, EB_CHATWIN_NEW, EB_CHATWIN_HIDDEN, EB_CHATWIN_COUNT };
@@ -108,8 +109,8 @@ enum { EB_REQ_NONE, EB_REQ_RESTART, EB_REQ_EXIT };
 int  eb_menu_take_request(void);
 /* "Game Session" page: five lines about the save being played */
 void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3, const char *l4, const char *l5);
-/* Game Session while online: the game's name and its address ("" none) */
-void eb_menu_set_online_session(const char *game, const char *address);
+/* Game Session while online: the game's name, its address and its relay room ("" none) */
+void eb_menu_set_online_session(const char *game, const char *address, const char *room);
 void eb_menu_show_game_info(int show);   /* "Game Session" in the menu: only while playing */
 /* Questions asked in the game's own new-game setup, as a modal window (no
  * way out except answering). Run them like the menu: eb_menu_update and

@@ -105,7 +105,8 @@ void eb_settings_defaults(eb_settings *s)
     s->v3_shadows = 1;
     s->renderer = 1;
     s->trade_news = 1;
-    s->upnp = 1;
+    s->upnp = 0;                     /* (less secure: the relay is the way in) */
+    s->relay = 1;
 #ifdef __WIIU__
     s->sound_engine = 1;            /* the DSP: no crackle, and the processor's time back for the game */
 #endif
@@ -146,7 +147,8 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "chat_window",  offsetof(eb_settings, chat_window),  EB_CHATWIN_COUNT },
     { "chat_size",    offsetof(eb_settings, chat_size),    3 },
     { "trade_news",   offsetof(eb_settings, trade_news),   2 },
-    { "upnp",         offsetof(eb_settings, upnp),         2 },
+    { "upnp_on",      offsetof(eb_settings, upnp),         2 },   /* (a new name: off for everyone at first, as 0.9.14 has it) */
+    { "relay",        offsetof(eb_settings, relay),        2 },
 };
 #define NKEYS (int)(sizeof keys / sizeof keys[0])
 
@@ -378,7 +380,7 @@ static int can_save, save_slot;
 static int confirm_action, request, can_relaunch;
 /* "Game Session" page and the questions asked in the game's own new-game setup */
 static char game_line1[48] = "", game_line2[48] = "", game_line3[48] = "", game_line4[48] = "", game_line5[48] = "";
-static char gs_online_game[48] = "", gs_online_addr[48] = "";   /* Game Session, while online */
+static char gs_online_game[48] = "", gs_online_addr[48] = "", gs_online_room[48] = "";   /* Game Session, while online */
 static int modal, ng_mode = -1, ng_gear = -1, ngp_slot = -1;
 /* Online pages: lines from the frontend */
 static const eb_online_hooks *on_hooks;
@@ -434,10 +436,11 @@ void eb_menu_set_can_save(int yes, int slot)
     save_slot = slot;
 }
 
-void eb_menu_set_online_session(const char *game, const char *address)
+void eb_menu_set_online_session(const char *game, const char *address, const char *room)
 {
     snprintf(gs_online_game, sizeof gs_online_game, "%s%s", game && game[0] ? "Online: " : "", game ? game : "");
     snprintf(gs_online_addr, sizeof gs_online_addr, "%s", address ? address : "");
+    snprintf(gs_online_room, sizeof gs_online_room, "%s", room ? room : "");
 }
 
 void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3, const char *l4, const char *l5)
@@ -581,7 +584,8 @@ static void filter_online(void) { filter_page(P_ONLINE, &online_all, hide_online
 static page_t gameinfo_all;
 static int hide_gameinfo(const item_t *it)
 {
-    if (it->kind == K_TEXT && (it->label == gs_online_game || it->label == gs_online_addr)) return !it->label[0] || on_state != EB_ONLINE_IN_GAME;
+    if (it->kind == K_TEXT && (it->label == gs_online_game || it->label == gs_online_addr || it->label == gs_online_room))
+        return !it->label[0] || on_state != EB_ONLINE_IN_GAME;
     return 0;
 }
 static void filter_gameinfo(void) { filter_page(P_GAMEINFO, &gameinfo_all, hide_gameinfo); }
@@ -697,14 +701,15 @@ static void build_pages(void)
         { K_ACTION, on_player[2], 0, 0, 0, A_ON_PLAYER0 + 2, "Say something to this player only." },
         { K_ACTION, on_player[3], 0, 0, 0, A_ON_PLAYER0 + 3, "Say something to this player only." },
         { K_ACTION, "Host a game", 0, 0, 0, A_ON_HOST, "Name your game, and others can join it. Everyone plays their own save." },
-        { K_CHOICE, "UPnP", &s->upnp, 2, onoff_names, 0, "Automatic port forwarding if your router supports it." },
+        { K_CHOICE, "Relay", &s->relay, 2, onoff_names, 0, "Friends anywhere join you through a relay on the internet. No router setup." },
+        { K_CHOICE, "UPnP (less secure)", &s->upnp, 2, onoff_names, 0, "Automatic port forwarding if your router supports it." },
         { K_PAGE, "Join a game", 0, 0, 0, P_ONLINE_LAN, "Games on your network and over the internet." },
         { K_CHOICE, "Chat window", &s->chat_window, EB_CHATWIN_COUNT, chatwin_names, 0, "The chat lines in the bottom-left corner.", chatwin_help },
         { K_CHOICE, "Chat size", &s->chat_size, 3, chatsize_names, 0, "How big the chat window is; its letters grow with it." },
-        { K_CHOICE, "Trade news", &s->trade_news, 2, onoff_names, 0, "Your trades cheered in the chat for everyone (both players need it on)." },
+        { K_CHOICE, "Trade announcements", &s->trade_news, 2, onoff_names, 0, "Your trades cheered in the chat for everyone (both players need it on)." },
         { K_ACTION, "Leave the game", 0, 0, 0, A_ON_LEAVE, "Stop playing online. Your game carries on as it is." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 15 };
+    }, 16 };
     pages[P_ONLINE] = online_all;
 
     p = &lan_all;
@@ -856,8 +861,9 @@ static void build_pages(void)
         { K_TEXT, game_line5, 0, 0, 0, 0, "" },
         { K_TEXT, gs_online_game, 0, 0, 0, 0, "" },
         { K_TEXT, gs_online_addr, 0, 0, 0, 0, "" },
+        { K_TEXT, gs_online_room, 0, 0, 0, 0, "" },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Play time is as of your last save." },
-    }, 8 };
+    }, 9 };
     gameinfo_all = pages[P_GAMEINFO];
 
     p = &pages[P_NEWGAME];
@@ -2133,15 +2139,16 @@ void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, cons
             *p = *p == V3_SEE_THROUGH || *p == V3_GLASS ? V3_GLASS : (uint16_t)(((*p & 0xF7DE) >> 1) + ((navy & 0xF7DE) >> 1));
         }
     }
-    static const uint16_t colours[4] = { C_WHITE, RGB(184, 184, 200), RGB(255, 168, 216) /* to one player */, C_GOLD /* news */ };
+    static const uint16_t colours[8] = { C_WHITE, RGB(184, 184, 200), RGB(255, 168, 216) /* to one player */, C_GOLD /* news */,
+        RGB(152, 232, 120), RGB(120, 200, 248), RGB(208, 160, 248), RGB(248, 128, 96) /* news from New Game+ 1, 2, 3, 4 and on */ };
     const uint16_t shadow = RGB(8, 8, 24);
     for (int i = 0; i < rows; i++) {
         int w = nw - rows + i;
         if (size == 1) {
             draw_w = width;
-            eb_draw_text(buf, x + 4, y + 3 + i * RH, wrapped[w], colours[wkind[w] & 3]);
+            eb_draw_text(buf, x + 4, y + 3 + i * RH, wrapped[w], colours[wkind[w] & 7]);
             draw_w = EB_SCR_W;
-        } else tiny_text_x(buf, width, x + 3, y + 2 + i * RH, wrapped[w], colours[wkind[w] & 3], shadow, scale);
+        } else tiny_text_x(buf, width, x + 3, y + 2 + i * RH, wrapped[w], colours[wkind[w] & 7], shadow, scale);
     }
 }
 

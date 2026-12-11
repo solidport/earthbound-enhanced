@@ -222,7 +222,7 @@ split into two parts:
   a go-ahead; the other checks its side, swaps and says done; then the
   first swaps (after a battle, if one started). Messages go through
   np_trade_send (16 bytes). Finished trades are cheered by the lower id
-  when both have Trade news on.
+  when both have Trade announcements on.
 - **Knockout news** (0.9.11): in a battle, CURRENT_ATTACKER and
   CURRENT_TARGET (battler addresses) tell which enemy last went after each
   of the four; its name comes from the enemy table (with "the" when the

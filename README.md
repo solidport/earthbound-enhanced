@@ -320,7 +320,7 @@ the host's internet address (the second one on their Online page, like
     and see what they put up. When you both say **Ready**, the swap happens;
     change anything and you both say ready again. Key items and what you
     have on stay put. Finished trades are cheered in the chat (Online >
-    Trade news turns that off for yours).
+    Trade announcements turns that off for yours).
   - **The chat cheers you on**: find something rare (sold nowhere, or worth
     $1000 and more) and everyone hears about it! The chat also tells
     everyone about knockouts (and which enemy did it, with which PSI move
