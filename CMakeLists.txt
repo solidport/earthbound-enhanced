@@ -101,7 +101,7 @@ if(EB_WIIU)
         DEPENDS data/codemap.bin cmake/embed_codemap.cmake)
     add_library(eb_engine_obj OBJECT ${EB_RT_SOURCES}
                 frontend/main_native.c frontend/enhanced.c frontend/looks.c frontend/townmap.c frontend/log.c frontend/updater.c frontend/gpu_wiiu.c frontend/hwsnd_wiiu.c
-                frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c frontend/online.c frontend/inventory.c frontend/rematch.c frontend/walk3d.c frontend/splash.c native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
+                frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c frontend/online.c frontend/chatlayer.c frontend/inventory.c frontend/rematch.c frontend/walk3d.c frontend/splash.c native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
                 native/translator/recomp65.c native/translator/recomp_spc.c native/translator/optables.c
                 native/translator/sbuf.c native/translator/mc.c native/translator/mc_ppc.c
                 ${CMAKE_BINARY_DIR}/codemap_data.c ${CMAKE_BINARY_DIR}/notes_data.c
@@ -219,6 +219,9 @@ else()
     add_executable(test_savefix tests/test_savefix.c)
     target_link_libraries(test_savefix PRIVATE ebcommon)
     add_test(NAME savefix COMMAND test_savefix)
+    add_executable(test_chatlayer tests/test_chatlayer.c frontend/chatlayer.c)
+    target_include_directories(test_chatlayer PRIVATE frontend)
+    add_test(NAME chatlayer COMMAND test_chatlayer)
     add_executable(test_relay tests/test_relay.c)
     target_link_libraries(test_relay PRIVATE ebcommon)
     add_test(NAME relay COMMAND test_relay)
@@ -267,7 +270,7 @@ else()
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_codemap.cmake
             DEPENDS data/codemap.bin cmake/embed_codemap.cmake)
         add_executable(earthbound-enhanced WIN32 ${EB_RT_SOURCES}
-            frontend/main_native.c frontend/enhanced.c frontend/looks.c frontend/townmap.c frontend/log.c frontend/updater.c frontend/gpu_wiiu.c frontend/hwsnd_wiiu.c frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c frontend/online.c frontend/inventory.c frontend/rematch.c frontend/walk3d.c frontend/splash.c
+            frontend/main_native.c frontend/enhanced.c frontend/looks.c frontend/townmap.c frontend/log.c frontend/updater.c frontend/gpu_wiiu.c frontend/hwsnd_wiiu.c frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c frontend/online.c frontend/chatlayer.c frontend/inventory.c frontend/rematch.c frontend/walk3d.c frontend/splash.c
             native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
             ${EB_TRANSLATOR_SOURCES} native/translator/mc.c native/translator/mc_x64.c
             ${CMAKE_BINARY_DIR}/codemap_data.c ${CMAKE_BINARY_DIR}/notes_data.c

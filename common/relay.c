@@ -21,7 +21,7 @@ enum { ST_OFF, ST_TCP, ST_ASK, ST_OPEN, ST_FAILED };
 struct eb_relay {
     int state, host, tcp;
     uint32_t t0, last_flush, last_ping, rng;
-    char code[EB_RELAY_CODE_LEN + 1], error[64], name[64], path[32];
+    char code[EB_RELAY_CODE_LEN + 1], error[128], name[64], path[32];
     uint8_t out[OUT_MAX]; int out_n, out_at;
     uint8_t in[IN_MAX]; int in_n;
     uint8_t msg[IN_MAX]; int msg_n, msg_op;          /* a message in pieces (continuation frames) */
@@ -170,7 +170,7 @@ static int start(eb_relay_t *r, uint32_t ip, uint16_t port, const char *name, co
     snprintf(r->name, sizeof r->name, "%s", name ? name : EB_RELAY_NAME);
     snprintf(r->path, sizeof r->path, "%s", path);
     r->tcp = eb_tcp_open(ip, port ? port : EB_RELAY_PORT);
-    if (r->tcp < 0) { fail(r, "no connection to the relay"); return -1; }
+    if (r->tcp < 0) { char why[128]; snprintf(why, sizeof why, "no connection to the relay (%s)", eb_udp_error()); fail(r, why); return -1; }
     r->state = ST_TCP;
     return 0;
 }
@@ -362,7 +362,7 @@ void eb_relay_tick(eb_relay_t *r, uint32_t now)
     if (r->state != ST_OPEN && now - r->t0 > CONNECT_MS) { fail(r, "the relay didn't answer"); return; }
     if (r->state == ST_TCP) {
         int k = eb_tcp_ready(r->tcp);
-        if (k < 0) { fail(r, "no connection to the relay"); return; }
+        if (k < 0) { char why[128]; snprintf(why, sizeof why, "no connection to the relay (%s)", eb_udp_error()); fail(r, why); return; }
         if (k == 0) return;
         uint8_t key[16];
         for (int i = 0; i < 16; i += 4) { uint32_t v = next_rand(r); memcpy(key + i, &v, 4); }

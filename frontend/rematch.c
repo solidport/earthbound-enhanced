@@ -200,6 +200,16 @@ static uint32_t game_hook(int what, uint32_t a)
             asked = i; asked_quiet = 0; fighting = 0;
             return EB_RM_SCRIPT + 4;
         }
+        if (online_talk_to_faced()) {                      /* another player: the Online page on them, the game says nothing */
+            size_t len;
+            uint8_t *rom = eb_rom_writable(&len);
+            if (!rom || len < 0x300000 || !eb_rm_space_ok(rom, len)) return 0;
+            uint8_t *at = rom + (EB_RM_SCRIPT & 0x3FFFFFu);
+            memcpy(at, EB_RM_MARK, 4);
+            at[4] = 0x02;                                  /* (the end: no text) */
+            found_for = g_rom;
+            return EB_RM_SCRIPT + 4;
+        }
         return 0;
     }
     case 1:                                                /* a script's battle begins */

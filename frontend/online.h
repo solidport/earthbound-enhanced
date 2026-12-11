@@ -7,6 +7,8 @@
 #ifndef EB_ONLINE_H
 #define EB_ONLINE_H
 
+#include "chatlayer.h"
+
 #include <stdint.h>
 
 void online_init(const char *version);
@@ -21,12 +23,19 @@ void online_paused(int in_game);
 int  online_chat_open(void);
 void online_chat_input(uint16_t menu_pad);
 void online_text(const char *utf8);          /* typed letters (real keyboard) */
-void online_touch(int x, int y, int width);  /* a tap on the chat box, in a picture `width` wide */
+void online_touch(int screen, int x, int y, int width);  /* a tap on the chat box, in a picture `width` wide (screen: 0 TV, 1 GamePad) */
 int  online_key(int eb_key);                 /* EB_KEY_*: 1 if the chat box took it */
 int  online_can_chat(void);                  /* in a game: Enter (or T) on a keyboard opens the box */
 void online_open_chat(void);
-int  online_glass_tap(int x, int y);         /* a tap or click on the chat window: the box opens (1) */
+int  online_glass_tap(int screen, int x, int y);   /* a tap or click on the chat window: the box opens (1) */
 int  online_player_tap(int x, int y, int width);   /* a tap or click on another player: Online opens on them (1) */
+uint16_t online_talk_input(uint16_t pad);    /* A on another player: Online on them; the pad the game gets */
+int  online_talk_to_faced(void);             /* Talk to found no one: another player there? (1: Online on them) */
+void online_chat_scroll(int more);           /* back through the chat (more > 0: older lines) */
+int  online_chat_wheel(int x, int y, int dy);   /* the wheel over the TV's chat window: back (up) or on; 1 if it was there */
+/* the chat window, for the layer over the picture (chatlayer.h): 0 none
+ * now; version changes whenever it would look different */
+int  online_chat_view(eb_chat_view *v, unsigned *version);
 void online_battle_done(int won);            /* a battle a script started is over (a boss: news) */
 /* name tags, the chat log, the chat box, over the picture shown */
 int  online_has_overlay(void);

@@ -37,6 +37,8 @@ uint32_t eb_udp_local_ip(void);
  * the network's name server, so it can take a moment (blocking). Returns 0
  * on success, -1 if not found (error text in eb_udp_error()). */
 int  eb_udp_resolve(const char *name, uint32_t *ip);
+/* every address a name has (up to max; a dotted address is its own): how many */
+int  eb_udp_resolve_all(const char *name, uint32_t *ips, int max);
 
 /* TCP, for short plain requests on the home network (the router, UPnP):
  * everything non-blocking, polled once a frame. eb_tcp_open starts

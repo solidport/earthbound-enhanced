@@ -87,7 +87,8 @@ int  eb_settings_save(const char *path);          /* 0 on success */
 /* SNES pad bits (same layout as $4218) used to drive the menu. */
 enum { EBM_R = 0x0010, EBM_L = 0x0020, EBM_X = 0x0040, EBM_A = 0x0080,
        EBM_RIGHT = 0x0100, EBM_LEFT = 0x0200, EBM_DOWN = 0x0400, EBM_UP = 0x0800,
-       EBM_START = 0x1000, EBM_SELECT = 0x2000, EBM_Y = 0x4000, EBM_B = 0x8000 };
+       EBM_START = 0x1000, EBM_SELECT = 0x2000, EBM_Y = 0x4000, EBM_B = 0x8000,
+       EBM_ZR = 0x0001, EBM_ZL = 0x0002 };          /* (ZL, ZR: not the SNES's; the chat box's own) */
 
 /* rom: the verified, headerless ROM image. Returns 0 if the font is missing. */
 int  eb_menu_init(const uint8_t *rom, size_t size);
@@ -156,6 +157,7 @@ typedef struct {
     void (*whisper)(int player);     /* one of the player lines: say something to them only (the menu closes) */
     void (*trade)(int action, int with, int item, int money);   /* EB_TRADE_*, with the Trade page's picks */
     void (*join_address)(void);      /* type a host's address and join it (the menu closes) */
+    void (*join_code)(void);         /* type a relay code and join through it (the menu closes) */
 } eb_online_hooks;
 enum { EB_TRADE_PICK, EB_TRADE_READY, EB_TRADE_CANCEL };   /* a pick changed; ready (or not); call it off */
 void eb_menu_set_online(const eb_online_hooks *h);

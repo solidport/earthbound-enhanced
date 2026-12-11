@@ -656,6 +656,56 @@ static SDL_Rect picture_rect(int width)
     return r;
 }
 
+/* The online chat window: drawn at the screen's own resolution on a layer
+ * of its own over the picture (chatlayer.c), so its letters can be smaller
+ * than the game's and stay sharp. Drawn again only when it changes. */
+static uint32_t *ui_px;
+static int ui_px_cap;
+static SDL_Texture *ui_tex[2];                /* the TV's, the GamePad's */
+static int ui_tw[2], ui_th[2];
+static uint32_t ui_sig[2];
+static void ui_layer(SDL_Renderer *r, int screen, SDL_Rect dst, int pic_w)
+{
+    eb_chat_view v;
+    unsigned version = 0;
+    eb_chat_rect rc;
+    int older = 0, newer = 0;
+    if (!r || !online_chat_view(&v, &version) || !eb_chat_layer(&v, pic_w, dst.w, dst.h, NULL, &rc, &older, &newer)
+        || rc.w <= 0 || rc.h <= 0) {
+        eb_chat_layer_remember(screen, NULL, pic_w, dst.w, dst.h, 0, 0);
+        return;
+    }
+    eb_chat_layer_remember(screen, &rc, pic_w, dst.w, dst.h, older, newer);
+    if (!ui_tex[screen] || ui_tw[screen] < rc.w || ui_th[screen] < rc.h) {
+        if (ui_tex[screen]) SDL_DestroyTexture(ui_tex[screen]);
+        int tw = (rc.w + 63) & ~63, th = (rc.h + 63) & ~63;
+        ui_tex[screen] = SDL_CreateTexture(r, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STREAMING, tw, th);
+        if (!ui_tex[screen]) { ui_tw[screen] = ui_th[screen] = 0; return; }
+        SDL_SetTextureBlendMode(ui_tex[screen], SDL_BLENDMODE_BLEND);
+        ui_tw[screen] = tw; ui_th[screen] = th;
+        ui_sig[screen] = 0;
+    }
+    uint32_t sig = 2166136261u;
+    uint32_t parts[6] = { version, (uint32_t)rc.w, (uint32_t)rc.h, (uint32_t)dst.w, (uint32_t)dst.h, (uint32_t)pic_w };
+    for (int i = 0; i < 6; i++) sig = (sig ^ parts[i]) * 16777619u;
+    sig |= 1;
+    if (sig != ui_sig[screen]) {
+        int need = rc.w * rc.h;
+        if (need > ui_px_cap) {                     /* (malloc, not realloc: the launcher's own) */
+            uint32_t *p = (uint32_t *)malloc((size_t)need * 4);
+            if (!p) return;
+            free(ui_px);
+            ui_px = p; ui_px_cap = need;
+        }
+        eb_chat_layer(&v, pic_w, dst.w, dst.h, ui_px, &rc, NULL, NULL);
+        SDL_Rect area = { 0, 0, rc.w, rc.h };
+        if (SDL_UpdateTexture(ui_tex[screen], &area, ui_px, rc.w * 4) != 0) return;
+        ui_sig[screen] = sig;
+    }
+    SDL_Rect src = { 0, 0, rc.w, rc.h }, to = { dst.x + rc.x, dst.y + rc.y, rc.w, rc.h };
+    SDL_RenderCopy(r, ui_tex[screen], &src, &to);
+}
+
 static void present_drc(const uint16_t *px, int width)
 {
     int wide = width == EB_WIDE_W;
@@ -673,6 +723,10 @@ static void present_drc(const uint16_t *px, int width)
     SDL_SetRenderDrawColor(ren_drc, 0, 0, 0, 255);
     SDL_RenderClear(ren_drc);
     SDL_RenderCopy(ren_drc, t, NULL, &dst);
+#ifdef __WIIU__
+    if (gp_mirrors_tv) ui_layer(ren_drc, 1, dst, width);   /* the chat window too, where it is the TV's picture */
+    else eb_chat_layer_remember(1, NULL, width, dst.w, dst.h, 0, 0);
+#endif
     SDL_RenderPresent(ren_drc);
 }
 
@@ -862,6 +916,7 @@ static int present_hw3d(const uint16_t *px, int width)
         SDL_SetTextureAlphaMod(tex_scan, g_settings.scanlines == EB_SCAN_LIGHT ? 70 : 140);
         SDL_RenderCopy(ren, tex_scan, NULL, &dst);
     }
+    ui_layer(ren, 0, dst, width);                               /* the chat window */
     Uint64 q3 = SDL_GetPerformanceCounter();
     SDL_RenderPresent(ren);
     Uint64 fl = SDL_GetPerformanceCounter() - q3;
@@ -1047,6 +1102,7 @@ static void present(const uint16_t *px, int width)
         SDL_SetTextureAlphaMod(tex_scan, g_settings.scanlines == EB_SCAN_LIGHT ? 70 : 140);
         SDL_RenderCopy(ren, tex_scan, NULL, &dst);
     }
+    ui_layer(ren, 0, dst, wide ? EB_WIDE_W : 256);                 /* the chat window */
     SDL_RenderPresent(ren);            /* vsync paces the game at 60 Hz */
 }
 
@@ -1571,13 +1627,15 @@ static void rumble_stop_check(int now)
  * at run time). The same keys on both: while a chat line is being typed,
  * they type it; otherwise Enter opens the chat (online), Tab the Online
  * page (Tab again: closes the menu), Esc or F1 the menu. */
-enum { KEY_ENTER = 1, KEY_ESC, KEY_BACKSPACE, KEY_TAB, KEY_F1 };
+enum { KEY_ENTER = 1, KEY_ESC, KEY_BACKSPACE, KEY_TAB, KEY_F1, KEY_PGUP, KEY_PGDN };
 static void key_pressed(int key, int *want_menu)
 {
     if (online_chat_open()) {
         if (key == KEY_ENTER) online_key(EB_KEY_RETURN);
         else if (key == KEY_BACKSPACE) online_key(EB_KEY_BACKSPACE);
         else if (key == KEY_ESC) online_key(EB_KEY_ESCAPE);
+        else if (key == KEY_PGUP) online_chat_scroll(4);      /* back through the chat */
+        else if (key == KEY_PGDN) online_chat_scroll(-4);
         return;
     }
     if (key == KEY_ENTER && in_game && !live_menu && !eb_menu_active() && online_can_chat()) { online_open_chat(); return; }
@@ -1638,6 +1696,8 @@ static void kbd_poll(int *want_menu)
         case 0x29: key_pressed(KEY_ESC, want_menu); continue;
         case 0x2A: key_pressed(KEY_BACKSPACE, want_menu); continue;
         case 0x2B: key_pressed(KEY_TAB, want_menu); continue;
+        case 0x4B: key_pressed(KEY_PGUP, want_menu); continue;   /* Page Up, Page Down */
+        case 0x4E: key_pressed(KEY_PGDN, want_menu); continue;
         case 0x3A: key_pressed(KEY_F1, want_menu); continue;
         default: break;
         }
@@ -1654,8 +1714,8 @@ static void touched(float fx, float fy)
     if (tx < gp_dst.x || tx >= gp_dst.x + gp_dst.w || gp_dst.w <= 0) return;
     int px = (tx - gp_dst.x) * gp_pic_w / gp_dst.w, py = ty * 224 / 480;
     if (eb_menu_active()) eb_menu_touch(px - (gp_pic_w == EB_WIDE_W ? EB_WIDE_MARGIN : 0), py);
-    else if (online_chat_open()) online_touch(px, py, gp_pic_w);
-    else if (gp_mirrors_tv && !online_glass_tap(px, py)) online_player_tap(px, py, gp_pic_w);   /* the chat window: the box opens; a player: Online, on them (not on the town map) */
+    else if (online_chat_open()) online_touch(1, px, py, gp_pic_w);
+    else if (gp_mirrors_tv && !online_glass_tap(1, px, py)) online_player_tap(px, py, gp_pic_w);   /* the chat window: the box opens; a player: Online, on them (not on the town map) */
 }
 #endif
 
@@ -1685,12 +1745,14 @@ static void pointer_button(int right)
     int m = pic_margin(tv_pic_w);
     if (eb_menu_active()) { if (right) eb_menu_back_press(); else eb_menu_touch(ptr_x, ptr_y); return; }
     if (right) return;
-    if (online_chat_open()) online_touch(ptr_x + m, ptr_y, tv_pic_w);
-    else if (!online_glass_tap(ptr_x + m, ptr_y)) online_player_tap(ptr_x + m, ptr_y, tv_pic_w);
+    if (online_chat_open()) online_touch(0, ptr_x + m, ptr_y, tv_pic_w);
+    else if (!online_glass_tap(0, ptr_x + m, ptr_y)) online_player_tap(ptr_x + m, ptr_y, tv_pic_w);
 }
 static void pointer_wheel(int dy)
 {
+    int m = pic_margin(tv_pic_w);
     if (eb_menu_active()) eb_menu_wheel(dy);
+    else if (online_chat_wheel(ptr_x + m, ptr_y, dy)) return;   /* over the chat window: back through it, or on */
     else if (online_chat_open()) eb_chat_wheel(dy);
 }
 #ifndef __WIIU__
@@ -2240,6 +2302,8 @@ void hw_frame_hook(void)
             else if (sc == SDL_SCANCODE_BACKSPACE) key_pressed(KEY_BACKSPACE, &want_menu);
             else if (sc == SDL_SCANCODE_TAB) key_pressed(KEY_TAB, &want_menu);
             else if (sc == SDL_SCANCODE_F1) key_pressed(KEY_F1, &want_menu);
+            else if (sc == SDL_SCANCODE_PAGEUP) key_pressed(KEY_PGUP, &want_menu);
+            else if (sc == SDL_SCANCODE_PAGEDOWN) key_pressed(KEY_PGDN, &want_menu);
             else if (sc == SDL_SCANCODE_T && !online_chat_open() && online_can_chat() && in_game && !live_menu) online_open_chat();
             break;
         }
@@ -2303,10 +2367,15 @@ void hw_frame_hook(void)
         if (raw & EB_PBIT(EB_PB_A)) cp |= J_A;
         if (raw & EB_PBIT(EB_PB_B)) cp |= J_B;
         if (raw & EB_PBIT(EB_PB_PLUS)) cp |= J_START;
+        if (raw & EB_PBIT(EB_PB_L)) cp |= J_L;          /* the phrases' pages */
+        if (raw & EB_PBIT(EB_PB_R)) cp |= J_R;
+        if (raw & EB_PBIT(EB_PB_ZL)) cp |= EBM_ZL;      /* back through the chat, and on */
+        if (raw & EB_PBIT(EB_PB_ZR)) cp |= EBM_ZR;
         online_chat_input(cp);
         pad = 0;
         if (!online_chat_open()) input_hold = 1;      /* buttons held to send or close don't reach the game */
     }
+    if (in_game && !live_menu && !eb_menu_active()) pad = online_talk_input(pad);   /* A on another player: Online on them */
     pad = saves_frame(pad);
     pad = view3d_input(pad);
     inv_watch(cur_page, in_game);

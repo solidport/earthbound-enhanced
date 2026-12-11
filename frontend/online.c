@@ -14,6 +14,7 @@
 #include "rematch.h"
 #include "upnp.h"
 #include "relay.h"
+#include "chatlayer.h"
 #ifdef EB_HAVE_LOBBY
 #include "net.h"
 #include "updater.h"
@@ -23,6 +24,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 extern int g_wide_battle;
 
@@ -78,24 +80,30 @@ static uint32_t local_ip(void)
 
 /* the chat history: the last lines, shown in the glass window while in a
  * game (more of them while typing); kinds as np_chat_t's (NP_LINE_*) */
-#define LOG_LINES 24
-#define GLASS_ROWS 5
-#define GLASS_ROWS_TYPING 10
+#define LOG_LINES 100
 static char log_text[LOG_LINES][NP_CHAT_MAX + NP_NAME_MAX + 32];
 static int log_kind[LOG_LINES];
+static long long log_time[LOG_LINES];   /* when each came (the console's clock) */
 static int log_n;
 static uint32_t log_last;               /* when the newest line came (frames) */
+static unsigned log_version;            /* changes whenever the window would look different */
+static int log_scroll;                  /* the newest lines left out: looking back (0: the newest shown) */
+static uint32_t log_scrolled_at;        /* when it was last scrolled (SDL ticks) */
 
 static void log_kind_add(const char *text, int kind)
 {
     if (log_n == LOG_LINES) {
         memmove(log_text, log_text + 1, sizeof log_text[0] * (LOG_LINES - 1));
         memmove(log_kind, log_kind + 1, sizeof log_kind[0] * (LOG_LINES - 1));
+        memmove(log_time, log_time + 1, sizeof log_time[0] * (LOG_LINES - 1));
         log_n--;
     }
     snprintf(log_text[log_n], sizeof log_text[log_n], "%s", text);
+    log_time[log_n] = (long long)time(NULL);
     log_kind[log_n++] = kind;
+    if (log_scroll > 0 && log_scroll < log_n - 1) log_scroll++;   /* looking back: the same lines stay in view */
     log_last = frames;
+    log_version++;
     eb_log("online: %s", text);
 }
 static void log_add(const char *text) { log_kind_add(text, NP_LINE_GAME); }
@@ -219,22 +227,42 @@ static void lobby_unlist(void) {}
  * and lists its code with the game; a player who can't reach the host
  * directly in a few seconds goes through the relay instead. A friend can
  * also type the code in Join by address (it shows in Game Session). */
-static uint32_t relay_ip, relay_resolved_at;
-static int relay_said;                     /* the host's room: its code told (or the failure) */
+#define RELAY_IPS 4
+static uint32_t relay_ips[RELAY_IPS], relay_resolved_at;
+static int relay_nips, relay_next_ip;      /* the relay's addresses (its name has a few): tried in turn */
+static int relay_said;                     /* the host's room: its code told (1), the failure (2), closed after being open (3) */
 static uint32_t relay_retry_at;
+static int relay_trying;                   /* a try to open the room is under way (not yet counted) */
+static int relay_fails;                    /* tries in a row that didn't work */
+/* soon, then less often: 2, 4, 8, 15 and 30 seconds, then every minute */
+static uint32_t relay_wait(int fails)
+{
+    static const uint32_t w[] = { 2000, 4000, 8000, 15000, 30000 };
+    return fails >= 1 && fails <= 5 ? w[fails - 1] : 60000;
+}
 static char join_code[8];                  /* the game joined has a room: the way in if direct doesn't answer */
 static uint32_t join_started;
 static int join_via_relay;
 static int relay_on;                       /* hosting asked the relay for a room (the setting, as it was then or since) */
-static int relay_address(void)
+/* the address to try next (looked up again every half hour, or after a
+ * failed try asked for it: relay_resolved_at = 0) */
+static uint32_t relay_address(void)
 {
     uint32_t now = SDL_GetTicks();
-    if (relay_ip && now - relay_resolved_at < 30u * 60u * 1000u) return 1;
-    uint32_t ip;
-    if (eb_udp_resolve(EB_RELAY_NAME, &ip) != 0) { eb_log("online: relay: couldn't find it (%s)", eb_udp_error()); return 0; }
-    relay_ip = ip;
-    relay_resolved_at = now;
-    return 1;
+    if (!relay_nips || !relay_resolved_at || now - relay_resolved_at >= 30u * 60u * 1000u) {
+        uint32_t ips[RELAY_IPS];
+        int n = eb_udp_resolve_all(EB_RELAY_NAME, ips, RELAY_IPS);
+        if (n <= 0) {
+            eb_log("online: relay: couldn't find it (%s)", eb_udp_error());
+            if (!relay_nips) return 0;                     /* (the addresses known before, if any) */
+        } else {
+            memcpy(relay_ips, ips, sizeof ips[0] * (size_t)n);
+            if (n != relay_nips) relay_next_ip = 0;
+            relay_nips = n;
+            relay_resolved_at = now ? now : 1;
+        }
+    }
+    return relay_ips[relay_next_ip++ % relay_nips];
 }
 static void relay_stop(void)
 {
@@ -243,20 +271,33 @@ static void relay_stop(void)
     join_code[0] = 0;
     join_via_relay = 0;
     relay_said = 0;
+    relay_trying = 0;
+    relay_fails = 0;
 }
 static int relay_open_room(void)
 {
     if (!relay) relay = eb_relay_create();
-    if (!relay || !relay_address()) return -1;
-    if (eb_relay_host(relay, relay_ip, EB_RELAY_PORT, EB_RELAY_NAME, SDL_GetTicks()) != 0) return -1;
+    if (!relay) return -1;
+    relay_trying = 1;                                      /* (counted by relay_news if it doesn't open) */
+    uint32_t ip = relay_address();
+    if (!ip) { eb_relay_close(relay); return -1; }
+    char a[16];
+    eb_udp_format_ip(ip, a);
+    eb_log("online: relay: opening a room (%s, try %d)", a, relay_fails + 1);
+    if (eb_relay_host(relay, ip, EB_RELAY_PORT, EB_RELAY_NAME, SDL_GetTicks()) != 0) return -1;
     np_set_relay(np, relay);
     return 0;
 }
 static int relay_join_room(const char *code, const char *name)
 {
     if (!relay) relay = eb_relay_create();
-    if (!relay || !relay_address()) return -1;
-    if (eb_relay_join(relay, relay_ip, EB_RELAY_PORT, EB_RELAY_NAME, code, SDL_GetTicks()) != 0) return -1;
+    if (!relay) return -1;
+    uint32_t ip = relay_address();
+    if (!ip) return -1;
+    if (eb_relay_join(relay, ip, EB_RELAY_PORT, EB_RELAY_NAME, code, SDL_GetTicks()) != 0) {
+        eb_log("online: relay: %s", eb_relay_error(relay));
+        return -1;
+    }
     np_set_relay(np, relay);
     join_via_relay = 1;
     snprintf(joined_addr, sizeof joined_addr, "the relay (%s)", eb_relay_code(relay));
@@ -269,9 +310,16 @@ static uint32_t join_direct_ip;
 static uint16_t join_direct_port;
 static char join_name[16];
 static int join_tried_other;
+/* joining through the relay alone (a code, no other way in): a connection
+ * that didn't get through is tried again twice, after 2 and 5 seconds */
+static int join_retries;
+static uint32_t join_retry_at;
+static char retry_code[8], retry_name[16];
 static void start_join(uint32_t ip, uint16_t port, const char *name, const char *code, int relay_first)
 {
     relay_stop();
+    if (!join_retry_at) join_retries = 0;                /* (a new join, not a try again) */
+    join_retry_at = 0;
     join_direct_ip = ip;
     join_direct_port = port;
     snprintf(join_name, sizeof join_name, "%s", name);
@@ -291,9 +339,34 @@ static void start_join(uint32_t ip, uint16_t port, const char *name, const char 
     eb_udp_format_ip(ip, a);
     if (np_join(np, ip, port, name) == 0) eb_log("online: joining %s:%u as %s", a, (unsigned)port, name);
 }
+/* a relay failure worth trying again: not getting through (not "no such
+ * room" or "full", which the relay itself said) */
+static int relay_failure_passing(void)
+{
+    const char *e = relay ? eb_relay_error(relay) : "";
+    return !strncmp(e, "no connection", 13) || !strncmp(e, "the relay didn't answer", 23) || !strncmp(e, "the connection to the relay broke", 33);
+}
 /* every frame while joining: the other way in, if the first didn't work */
 static void join_tick(void)
 {
+    if (join_retry_at && (int32_t)(SDL_GetTicks() - join_retry_at) >= 0) {   /* the relay again */
+        join_retry_at = 1;                                 /* (start_join: a try again) */
+        eb_log("online: joining through the relay again (room %s, try %d)", retry_code, join_retries + 1);
+        joined_far = 1;
+        start_join(0, 0, retry_name, retry_code, 1);
+        return;
+    }
+    int st0 = np_state(np);
+    if (join_via_relay && !join_direct_ip && st0 == NP_FAILED && join_retries < 2 && relay_failure_passing()) {
+        eb_log("online: the relay wasn't reached (%s); trying again", eb_relay_error(relay));
+        join_retries++;
+        snprintf(retry_code, sizeof retry_code, "%s", join_code);
+        snprintf(retry_name, sizeof retry_name, "%s", join_name);
+        join_retry_at = SDL_GetTicks() + (join_retries == 1 ? 2000u : 5000u);
+        snprintf(addr_note, sizeof addr_note, "Reaching the relay... (try %d of 3)", join_retries + 1);
+        np_leave(np);                                      /* (offline until then: quietly) */
+        return;
+    }
     if (!join_code[0] || join_tried_other) return;
     int st = np_state(np);
     if (!join_via_relay && st == NP_CONNECTING && SDL_GetTicks() - join_started > 3000) {
@@ -540,6 +613,7 @@ static int upnp_on;      /* hosting asked the router to open the door (Open rout
 static void host_named(const char *game)
 {
     addr_note[0] = 0;
+    join_retry_at = 0;                                   /* (a join waiting to try the relay again: not now) */
     upnp_on = g_settings.upnp;
     char name[16];
     hero_name(name, sizeof name);
@@ -548,7 +622,8 @@ static void host_named(const char *game)
         if (g_settings.upnp) eb_upnp_open(NP_PORT, local_ip(), SDL_GetTicks());   /* the router: let the internet in */
         relay_on = g_settings.relay;
         relay_said = 0;
-        if (relay_on && relay_open_room() != 0) { relay_said = 2; relay_retry_at = SDL_GetTicks() + 60000; eb_log("online: relay: couldn't be reached"); }
+        relay_fails = 0;
+        if (relay_on) relay_open_room();                 /* (relay_news tells how it went, and tries again if it must) */
         lobby_next_register = SDL_GetTicks();            /* on the internet's list now */
         lobby_id[0] = 0;
         public_ip[0] = 0;
@@ -666,6 +741,33 @@ static void join_typed(const char *text)
     note_joined(ip, (uint16_t)port);
     if (np_join(np, ip, (uint16_t)port, name) == 0) eb_log("online: joining %s:%lu by its address as %s", a, port, name);
 }
+/* Join by relay code: the six letters typed in the chat box */
+static void hook_join_code(void)
+{
+    naming = 0;
+    whisper_to = -1;
+    addressing = 2;
+    addr_note[0] = 0;
+    eb_chat_open_as("Relay code:", "");
+    ignore_text = 1;
+}
+static void join_code_typed(const char *text)
+{
+    char t[24], code[8], name[16];
+    while (*text == ' ') text++;
+    snprintf(t, sizeof t, "%s", text);
+    size_t L = strlen(t);
+    while (L && t[L - 1] == ' ') t[--L] = 0;
+    if (!t[0]) return;
+    want_menu = 1;                                   /* the Online page shows how it goes */
+    if (!eb_relay_is_code(t, code)) { snprintf(addr_note, sizeof addr_note, "A relay code is six letters and numbers."); return; }
+    hero_name(name, sizeof name);
+    np_lan_stop(np);
+    scanning = 0; lobby_listing = 0;
+    joined_far = 1;
+    eb_log("online: joining by relay code %s as %s", code, name);
+    start_join(0, 0, name, code, 1);
+}
 int online_take_menu_request(void)
 {
     int w = want_menu;
@@ -688,6 +790,7 @@ static void hook_whisper(int line)
 }
 static void hook_leave(void)
 {
+    join_retry_at = 0;
     lobby_unlist();
     np_leave(np);
     relay_stop();
@@ -697,7 +800,7 @@ static void hook_leave(void)
 static void hook_chat(void) { online_open_chat(); }
 
 static void hook_trade(int action, int with, int item, int money);
-static const eb_online_hooks hooks = { hook_host, hook_scan, hook_join, hook_leave, hook_chat, hook_whisper, hook_trade, hook_join_address };
+static const eb_online_hooks hooks = { hook_host, hook_scan, hook_join, hook_leave, hook_chat, hook_whisper, hook_trade, hook_join_address, hook_join_code };
 
 
 /* ---- trading --------------------------------------------------------------
@@ -1446,22 +1549,42 @@ static void relay_news(void)
     if (np_state(np) != NP_HOSTING || !relay_on || !relay) return;
     uint32_t now = SDL_GetTicks();
     int rs = eb_relay_state(relay);
-    if (rs == EB_RELAY_OPEN && eb_relay_is_host(relay) && relay_said != 1) {
-        relay_said = 1;
-        eb_log("online: relay: room %s", eb_relay_code(relay));
-        char t[NP_CHAT_MAX + 1];
-        snprintf(t, sizeof t, "Friends anywhere can join you through the relay (code %s).", eb_relay_code(relay));
-        log_add(t);
+    if (rs == EB_RELAY_OPEN && eb_relay_is_host(relay)) {
+        relay_trying = 0;
+        relay_fails = 0;
+        if (relay_said != 1) {
+            relay_said = 1;
+            eb_log("online: relay: room %s", eb_relay_code(relay));
+            char t[NP_CHAT_MAX + 1];
+            snprintf(t, sizeof t, "Friends anywhere can join you through the relay (code %s).", eb_relay_code(relay));
+            log_add(t);
+            lobby_next_register = now;
+        }
+        return;
+    }
+    if (rs != EB_RELAY_FAILED && rs != EB_RELAY_OFF) return;   /* (connecting) */
+    if (relay_said == 1) {                                 /* it was open, and closed: a new one soon */
+        relay_said = 3;
+        relay_trying = 0;
+        relay_fails = 1;
+        eb_log("online: relay: the room closed (%s)", eb_relay_error(relay)[0] ? eb_relay_error(relay) : "no reason given");
+        log_add("The relay room closed. Opening a new one...");
+        relay_retry_at = now + relay_wait(relay_fails);
         lobby_next_register = now;
-    } else if ((rs == EB_RELAY_FAILED || rs == EB_RELAY_OFF) && relay_said != 2 && relay_said != 3) {
-        relay_said = relay_said == 1 ? 3 : 2;            /* (3: it was open, and closed) */
-        eb_log("online: relay: %s", eb_relay_error(relay)[0] ? eb_relay_error(relay) : "closed");
-        log_add(relay_said == 3 ? "The relay room closed. Opening a new one in a minute..."
-                                : "The relay can't be reached just now. Players on your network can still join.");
-        relay_retry_at = now + 60000;
-        lobby_next_register = now;
-    } else if ((rs == EB_RELAY_FAILED || rs == EB_RELAY_OFF) && (int32_t)(now - relay_retry_at) >= 0) {
-        relay_retry_at = now + 60000;
+    } else if (relay_trying) {                             /* a try that didn't work: again, a little later each time */
+        relay_trying = 0;
+        relay_fails++;
+        uint32_t wait = relay_wait(relay_fails);
+        eb_log("online: relay: %s (try %d; again in %u s)", eb_relay_error(relay)[0] ? eb_relay_error(relay) : "not reached",
+               relay_fails, (unsigned)(wait / 1000));
+        if (relay_fails == 5 && relay_said == 0) {         /* (about half a minute of tries) */
+            relay_said = 2;
+            log_add("The relay can't be reached just now; trying again every minute. Players on your network can still join.");
+            lobby_next_register = now;
+        }
+        if (relay_fails % 2 == 0) relay_resolved_at = 0;   /* (its addresses looked up again too) */
+        relay_retry_at = now + wait;
+    } else if ((int32_t)(now - relay_retry_at) >= 0) {
         relay_open_room();                                 /* (a new room: said once it is open) */
     }
 }
@@ -1504,7 +1627,8 @@ static void tick(int in_game)
     if (st == NP_HOSTING && g_settings.relay != relay_on) {
         relay_on = g_settings.relay;
         relay_said = 0;
-        if (relay_on) { if (relay_open_room() != 0) { relay_said = 2; relay_retry_at = SDL_GetTicks() + 60000; } }
+        relay_fails = 0;
+        if (relay_on) relay_open_room();
         else {
             relay_stop();
             log_add("Your relay room is closed. Players on your network can still join.");
@@ -1682,7 +1806,7 @@ static void send_line(void)
 {
     const char *line = eb_chat_line();
     if (naming) { naming = 0; host_named(line); return; }
-    if (addressing) { addressing = 0; join_typed(line); return; }
+    if (addressing) { int a = addressing; addressing = 0; if (a == 2) join_code_typed(line); else join_typed(line); return; }
     if (whisper_to >= 0) {
         int to = whisper_to;
         whisper_to = -1;
@@ -1709,14 +1833,23 @@ static void send_line(void)
 void online_chat_input(uint16_t menu_pad)
 {
     if (!eb_chat_active()) return;
-    int r = eb_chat_update(menu_pad);
+    /* ZL and ZR: back through the chat, and on (held: on and on) */
+    static uint16_t zprev;
+    static int zheld;
+    uint16_t z = menu_pad & (EBM_ZL | EBM_ZR);
+    if (z && z == zprev) { if (++zheld > 18 && zheld % 4 == 0) online_chat_scroll(z & EBM_ZL ? 1 : -1); }
+    else { zheld = 0; if (z) online_chat_scroll(z & EBM_ZL ? 1 : -1); }
+    zprev = z;
+    int r = eb_chat_update((uint16_t)(menu_pad & ~(EBM_ZL | EBM_ZR)));
     if (r == 1) send_line();
     else if (r == -1) naming = 0, addressing = 0, whisper_to = -1;   /* hosting, joining or the private line called off */
 }
 
-void online_touch(int x, int y, int width)
+void online_touch(int screen, int x, int y, int width)
 {
     if (!eb_chat_active()) return;
+    int h = eb_chat_layer_hit(screen, x, y);
+    if (h == 2 || h == 3) { online_chat_scroll(h == 2 ? 3 : -3); return; }   /* the lines above: further back, or on */
     int r = eb_chat_touch(x, y, width);
     if (r == 1) send_line();
     else if (r == -1) naming = 0, addressing = 0, whisper_to = -1;
@@ -1763,11 +1896,52 @@ static int glass_shown(void)
 }
 /* a tap or a click on the chat window (x, y in that picture): the chat box
  * opens, to type */
-int online_glass_tap(int x, int y)
+int online_glass_tap(int screen, int x, int y)
 {
     if (eb_chat_active() || eb_menu_active() || !online_can_chat() || naming || !log_n || !glass_shown()) return 0;
-    if (!eb_chat_glass_hit(x, y)) return 0;
-    online_open_chat();
+    int h = eb_chat_layer_hit(screen, x, y);
+    if (!h) return 0;
+    if (h == 2 || h == 3) online_chat_scroll(h == 2 ? 3 : -3);   /* its arrows: further back, or on */
+    else online_open_chat();
+    return 1;
+}
+/* looking back through the chat (more > 0: older lines) */
+void online_chat_scroll(int more)
+{
+    if (!log_n || !more) return;
+    int s0 = log_scroll;
+    log_scroll += more;
+    if (log_scroll > log_n - 1) log_scroll = log_n - 1;
+    if (log_scroll < 0) log_scroll = 0;
+    log_scrolled_at = SDL_GetTicks();
+    if (log_scroll != s0) log_version++;
+}
+/* the mouse wheel over the chat window (up > 0: further back); 1 if it was there */
+int online_chat_wheel(int x, int y, int dy)
+{
+    if (eb_menu_active() || !log_n || !glass_shown() || !eb_chat_layer_hit(0, x, y)) return 0;
+    online_chat_scroll(dy > 0 ? 1 : -1);
+    return 1;
+}
+/* the chat window for the layer over the picture (chatlayer.h); 0: none now */
+int online_chat_view(eb_chat_view *v, unsigned *version)
+{
+    static const char *lines[LOG_LINES];
+    static int was_typing;
+    int typing = eb_chat_active();
+    if (was_typing && !typing && log_scroll) { log_scroll = 0; log_version++; }   /* the box closed: the newest again */
+    was_typing = typing;
+    if (!typing && log_scroll && SDL_GetTicks() - log_scrolled_at > 15000) { log_scroll = 0; log_version++; }   /* (back to the newest by itself) */
+    if (eb_menu_active() || !glass_shown() || !log_n || naming) return 0;
+    for (int i = 0; i < log_n; i++) lines[i] = log_text[i];
+    v->lines = lines;
+    v->kinds = log_kind;
+    v->times = log_time;
+    v->n = log_n;
+    v->scroll = log_scroll;
+    v->typing = typing;
+    v->size = g_settings.chat_size;
+    *version = log_version;
     return 1;
 }
 /* a tap or a click on another player on the map (x, y in a picture this
@@ -1792,10 +1966,58 @@ int online_player_tap(int x, int y, int width)
     eb_log("online: %s picked on the map", rp[best].name);
     return 1;
 }
+/* the player your hero is facing, right next to you (their id, or -1):
+ * pressing A on them, or Talk to, opens the Online page on them */
+static int faced_player(int windows_ok)
+{
+    if (!online_can_chat() || !in_game_now || !g_wide_overworld || g_wide_battle || eb_chat_active()) return -1;
+    if (!windows_ok && wram16(WR_WINDOW_HEAD) != 0xFFFF) return -1;   /* (A: only while walking around) */
+    int lead = wram16(GS_PARTY_ENTS);
+    if (lead < 0 || lead >= ENT_MAX) return -1;
+    int mx = (int16_t)wram16(GS_LEADER_X), my = (int16_t)wram16(GS_LEADER_Y), dir = g_wram[ENT_DIRECTION + lead * 2] & 7;
+    np_player_t pl[NP_MAX_PLAYERS];
+    int n = np_players(np, pl, NP_MAX_PLAYERS), best = -1, bd = 0;
+    for (int i = 0; i < n; i++) {
+        if (pl[i].is_you || !pl[i].has_presence || !(pl[i].presence.flags & NP_PF_SHOWN) || (pl[i].presence.flags & NP_PF_BATTLE)) continue;
+        int px = (int16_t)pl[i].presence.x, py = (int16_t)pl[i].presence.y, dx = px - mx, dy = py - my;
+        if (dx < -28 || dx > 28 || dy < -28 || dy > 28) continue;    /* (closer than the rematch bosses: one step) */
+        if (!eb_rm_facing(mx, my, dir, px, py)) continue;
+        int d = dx * dx + dy * dy;
+        if (best < 0 || d < bd) { best = pl[i].id; bd = d; }
+    }
+    return best;
+}
+static int talk_to(int id, const char *how)
+{
+    if (id < 0) return 0;
+    np_player_t pl[NP_MAX_PLAYERS];
+    int n = np_players(np, pl, NP_MAX_PLAYERS);
+    for (int i = 0; i < n; i++) if (pl[i].id == id) eb_log("online: talking to %s (%s)", pl[i].name, how);
+    pending_player = id;
+    want_menu = 1;
+    return 1;
+}
+/* A, just pressed, facing another player: the Online page on them (the
+ * game doesn't see that A); the pad the game gets */
+uint16_t online_talk_input(uint16_t pad)
+{
+    static uint16_t prev;
+    static int swallow;
+    uint16_t a = pad & EBM_A;
+    if (a && !(prev & EBM_A) && !swallow && talk_to(faced_player(0), "A")) swallow = 1;
+    prev = pad;
+    if (swallow) {
+        if (a) pad &= (uint16_t)~EBM_A;
+        else swallow = 0;
+    }
+    return pad;
+}
+/* Talk to (or L) found no one in the game itself: another player there? */
+int online_talk_to_faced(void) { return talk_to(faced_player(1), "Talk to"); }
+
 int online_has_overlay(void)
 {
-    if (eb_chat_active()) return 1;
-    if (log_n && glass_shown()) return 1;                   /* the chat window */
+    if (eb_chat_active()) return 1;                         /* (the chat window itself is on a layer of its own) */
     for (int i = 0; i < g_nremote; i++) if (g_remote_tag[i].drawn) return 1;
     return 0;
 }
@@ -1813,14 +2035,7 @@ void online_draw(uint16_t *buf, int width, int showing_3d)
                 snprintf(tag, sizeof tag, rp[i].battle ? "%s (battle!)" : "%s", rp[i].name);
                 eb_draw_name_tag(buf, width, x, g_remote_tag[i].y, tag);
             }
-    /* the chat window, in the bottom-left corner while in a game; while
-     * typing, more lines just above the keyboard */
-    if (glass_shown() && log_n && !naming) {
-        const char *lines[LOG_LINES];
-        for (int i = 0; i < log_n; i++) lines[i] = log_text[i];
-        if (eb_chat_active()) eb_draw_chat_glass(buf, width, lines, log_kind, log_n, GLASS_ROWS_TYPING, (width - 248) / 2, EB_SCR_H - 124, 0);
-        else eb_draw_chat_glass(buf, width, lines, log_kind, log_n, GLASS_ROWS, 3, EB_SCR_H - 3, g_settings.chat_size);
-    }
+    /* (the chat window: a layer of its own over the picture, online_chat_view) */
     eb_chat_draw(buf, width);
 }
 

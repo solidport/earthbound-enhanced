@@ -48,6 +48,9 @@ extern int OSDynLoad_FindExport(void *module, int is_data, const char *name, voi
 #define NSN_SO_NONBLOCK  0x1016
 #define NSN_MSG_DONTWAIT 0x0020
 #define NSN_EWOULDBLOCK  6
+#define NSN_SO_ERROR     0x1007     /* getsockopt: the connection's own error */
+#define NSN_EALREADY     10
+#define NSN_EINPROGRESS  22
 
 struct nsn_sin {                /* PowerPC is big-endian: fields as stored */
     uint16_t family, port;
@@ -71,6 +74,7 @@ static struct {
     int (*send)(int, const void *, int, int);
     int (*recv)(int, void *, int, int);
     int (*select)(int, uint32_t *, uint32_t *, uint32_t *, void *);
+    int (*getsockopt)(int, int, int, void *, int *);   /* (to learn how a connection went) */
 } nsn;
 
 static void *find(void *m, const char *name)
@@ -106,6 +110,7 @@ static int load(void)
     nsn.send = find(m, "send");
     nsn.recv = find(m, "recv");
     nsn.select = find(m, "select");
+    nsn.getsockopt = find(m, "getsockopt");
     if (OSDynLoad_Acquire("nn_ac.rpl", &ac) == 0 && ac)
         nsn.ac_address = find(ac, "ACGetAssignedAddress");
     nsn.ok = nsn.socket && nsn.bind && nsn.sendto && nsn.recvfrom && nsn.setsockopt &&
@@ -211,14 +216,33 @@ int eb_udp_resolve(const char *name, uint32_t *ip)
     return 0;
 }
 
+int eb_udp_resolve_all(const char *name, uint32_t *ips, int max)
+{
+    if (max < 1) return 0;
+    if (eb_udp_parse_ip(name, ips) == 0) return 1;
+    if (!load()) return 0;
+    if (!nsn.gethostbyname) { snprintf(err, sizeof err, "can't look up names here"); return 0; }
+    const struct nsn_hostent *h = nsn.gethostbyname(name);
+    if (!h || h->addrtype != NSN_AF_INET || h->length != 4 || !h->addr_list || !h->addr_list[0]) {
+        snprintf(err, sizeof err, "no such name");
+        return 0;
+    }
+    int n = 0;
+    for (int i = 0; n < max && h->addr_list[i] && i < 16; i++) {
+        const uint8_t *b = (const uint8_t *)h->addr_list[i];
+        ips[n++] = (uint32_t)b[0] << 24 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 8 | b[3];
+    }
+    return n;
+}
+
 /* TCP: nsysnet's select takes 32-bit masks (sockets below 32) */
 struct nsn_tv { long sec, usec; };
 int eb_tcp_open(uint32_t ip, uint16_t port)
 {
     if (!load() || !nsn.connect || !nsn.send || !nsn.recv || !nsn.select) { snprintf(err, sizeof err, "no TCP here"); return -1; }
     int s = nsn.socket(NSN_AF_INET, NSN_SOCK_STREAM, NSN_IPPROTO_TCP);
-    if (s < 0) { set_err("socket failed", nsn.lasterr()); return -1; }
-    if (s >= 32) { nsn.close(s); snprintf(err, sizeof err, "too many sockets"); return -1; }
+    if (s < 0) { set_err("no socket", nsn.lasterr()); return -1; }
+    if (s >= 32) { nsn.close(s); snprintf(err, sizeof err, "socket %d: too many in use", s); return -1; }
     int one = 1;
     nsn.setsockopt(s, NSN_SOL_SOCKET, NSN_SO_NONBLOCK, &one, sizeof one);
     struct nsn_sin a;
@@ -226,19 +250,41 @@ int eb_tcp_open(uint32_t ip, uint16_t port)
     a.family = NSN_AF_INET;
     a.port = port;
     a.addr = ip;
-    nsn.connect(s, &a, sizeof a);                 /* (under way: eb_tcp_ready says how it went) */
+    err[0] = 0;
+    if (nsn.connect(s, &a, sizeof a) < 0) {       /* (under way: eb_tcp_ready says how it went) */
+        int e = nsn.lasterr();
+        if (e != NSN_EINPROGRESS && e != NSN_EWOULDBLOCK && e != NSN_EALREADY) set_err("connect said", e);   /* (logged if it fails) */
+    }
     return s;
 }
 
+/* how a connection under way went: select says the socket is writable (or
+ * has an exception), then the socket's own error says which */
 int eb_tcp_ready(int h)
 {
-    if (h < 0 || h >= 32 || !nsn.ok) return -1;
+    if (h < 0 || h >= 32 || !nsn.ok) { snprintf(err, sizeof err, "no such socket (%d)", h); return -1; }
     uint32_t w = 1u << h, e = 1u << h;
     struct nsn_tv tv = { 0, 0 };
     int n = nsn.select(h + 1, NULL, &w, &e, &tv);
-    if (n < 0) return -1;
-    if (e & (1u << h)) return -1;
-    return (w & (1u << h)) ? 1 : 0;
+    if (n < 0) {
+        int le = nsn.lasterr();
+        if (le == NSN_EWOULDBLOCK || le == NSN_EINPROGRESS || le == NSN_EALREADY) return 0;   /* (not yet) */
+        set_err("select failed", le);
+        return -1;
+    }
+    int writable = (w & (1u << h)) != 0, broken = (e & (1u << h)) != 0;
+    if (!writable && !broken) return 0;
+    if (nsn.getsockopt) {
+        int so = 0, len = sizeof so;
+        if (nsn.getsockopt(h, NSN_SOL_SOCKET, NSN_SO_ERROR, &so, &len) == 0) {
+            if (so == 0) return writable ? 1 : 0;
+            if (so == NSN_EINPROGRESS || so == NSN_EALREADY || so == NSN_EWOULDBLOCK) return 0;
+            set_err("connection failed", so);
+            return -1;
+        }
+    }
+    if (broken) { snprintf(err, sizeof err, "connection failed (no reason given)"); return -1; }
+    return 1;
 }
 
 int eb_tcp_send(int h, const void *buf, int len)
@@ -446,6 +492,30 @@ int eb_udp_resolve(const char *name, uint32_t *ip)
     return 0;
 }
 
+int eb_udp_resolve_all(const char *name, uint32_t *ips, int max)
+{
+    if (max < 1) return 0;
+    if (eb_udp_parse_ip(name, ips) == 0) return 1;
+    if (!start()) return 0;
+    struct addrinfo hints, *res = NULL;
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(name, NULL, &hints, &res) != 0 || !res) {
+        snprintf(err, sizeof err, "no such name");
+        return 0;
+    }
+    int n = 0;
+    for (struct addrinfo *ai = res; ai && n < max; ai = ai->ai_next) {
+        uint32_t ip = ntohl(((const struct sockaddr_in *)ai->ai_addr)->sin_addr.s_addr);
+        int dup = 0;
+        for (int i = 0; i < n; i++) dup |= ips[i] == ip;
+        if (!dup) ips[n++] = ip;
+    }
+    freeaddrinfo(res);
+    return n;
+}
+
 /* TCP */
 int eb_tcp_open(uint32_t ip, uint16_t port)
 {
@@ -475,12 +545,13 @@ int eb_tcp_ready(int h)
     FD_SET(socks[h], &w); FD_SET(socks[h], &e);
     struct timeval tv = { 0, 0 };
     int n = select((int)socks[h] + 1, NULL, &w, &e, &tv);
-    if (n < 0) return -1;
-    if (FD_ISSET(socks[h], &e)) return -1;
-    if (!FD_ISSET(socks[h], &w)) return 0;
+    if (n < 0) { set_err("select failed", last_error()); return -1; }
+    int writable = FD_ISSET(socks[h], &w) != 0, broken = FD_ISSET(socks[h], &e) != 0;
+    if (!writable && !broken) return 0;
     int so = 0;
     socklen_t_ len = sizeof so;
-    if (getsockopt(socks[h], SOL_SOCKET, SO_ERROR, (char *)&so, &len) == 0 && so) return -1;
+    if (getsockopt(socks[h], SOL_SOCKET, SO_ERROR, (char *)&so, &len) == 0 && so) { set_err("connection failed", so); return -1; }
+    if (broken) { snprintf(err, sizeof err, "connection failed"); return -1; }
     return 1;
 }
 

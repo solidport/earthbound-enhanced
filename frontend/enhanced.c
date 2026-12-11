@@ -345,10 +345,10 @@ void eb_dim(uint16_t *px, size_t n)
 
 /* ----------------------------------------------------------------- menu */
 enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
-enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGGEAR, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_NOTES, P_COUNT };
+enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGGEAR, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_NOTES, P_HOSTNET, P_COUNT };
 enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE, A_RESTART, A_EXIT,
        A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_GEAR_YES, A_GEAR_NO, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER, A_UPD_NOW, A_GPU_TEST, A_SND_TEST,
-       A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5, A_ON_PLAYER0, A_ON_PLAYER3 = A_ON_PLAYER0 + 3, A_TR_READY, A_TR_CANCEL, A_ON_JOINADDR };
+       A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5, A_ON_PLAYER0, A_ON_PLAYER3 = A_ON_PLAYER0 + 3, A_TR_READY, A_TR_CANCEL, A_ON_JOINADDR, A_ON_JOINCODE };
 
 typedef struct {
     int kind;
@@ -558,7 +558,7 @@ static int hide_online(const item_t *it)
         return on_state != EB_ONLINE_IN_GAME || it->target - A_ON_PLAYER0 >= on_nplayers;
     if (it->kind == K_ACTION && (it->target == A_ON_CHAT || it->target == A_ON_LEAVE)) return on_state != EB_ONLINE_IN_GAME;
     if (it->kind == K_PAGE && it->target == P_TRADE) return on_state != EB_ONLINE_IN_GAME || !tr_others;
-    if ((it->kind == K_ACTION && it->target == A_ON_HOST) || (it->kind == K_PAGE && it->target == P_ONLINE_LAN))
+    if (it->kind == K_PAGE && (it->target == P_HOSTNET || it->target == P_ONLINE_LAN))
         return on_state != EB_ONLINE_OFF;
     return 0;
 }
@@ -710,17 +710,24 @@ static void build_pages(void)
         { K_ACTION, on_player[1], 0, 0, 0, A_ON_PLAYER0 + 1, "Say something to this player only." },
         { K_ACTION, on_player[2], 0, 0, 0, A_ON_PLAYER0 + 2, "Say something to this player only." },
         { K_ACTION, on_player[3], 0, 0, 0, A_ON_PLAYER0 + 3, "Say something to this player only." },
-        { K_ACTION, "Host a game", 0, 0, 0, A_ON_HOST, "Name your game, and others can join it. Everyone plays their own save." },
-        { K_CHOICE, "Relay", &s->relay, 2, onoff_names, 0, "Friends anywhere join you through a relay on the internet. No router setup." },
-        { K_CHOICE, "UPnP (less secure)", &s->upnp, 2, onoff_names, 0, "Automatic port forwarding if your router supports it." },
+        { K_PAGE, "Host a game", 0, 0, 0, P_HOSTNET, "Choose how friends reach you, then name your game. Everyone plays their own save." },
         { K_PAGE, "Join a game", 0, 0, 0, P_ONLINE_LAN, "Games on your network and over the internet." },
         { K_CHOICE, "Chat window", &s->chat_window, EB_CHATWIN_COUNT, chatwin_names, 0, "The chat lines in the bottom-left corner.", chatwin_help },
         { K_CHOICE, "Chat size", &s->chat_size, 3, chatsize_names, 0, "How big the chat window is; its letters grow with it." },
         { K_CHOICE, "Trade announcements", &s->trade_news, 2, onoff_names, 0, "Your trades cheered in the chat for everyone (both players need it on)." },
         { K_ACTION, "Leave the game", 0, 0, 0, A_ON_LEAVE, "Stop playing online. Your game carries on as it is." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 16 };
+    }, 14 };
     pages[P_ONLINE] = online_all;
+
+    /* before hosting: how friends reach the game (then its name) */
+    pages[P_HOSTNET] = (page_t){ "Host Network Options", {
+        { K_TEXT, "How friends reach your game:", 0, 0, 0, 0, "" },
+        { K_CHOICE, "Relay", &s->relay, 2, onoff_names, 0, "Friends anywhere join you through a relay on the internet. No router setup." },
+        { K_CHOICE, "UPnP (less secure)", &s->upnp, 2, onoff_names, 0, "Automatic port forwarding if your router supports it." },
+        { K_ACTION, "Continue", 0, 0, 0, A_ON_HOST, "Next, name your game. Then others can join it." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
+    }, 5 };
 
     p = &lan_all;
     *p = (page_t){ "Join a game", {
@@ -731,9 +738,10 @@ static void build_pages(void)
         { K_ACTION, on_game[3], 0, 0, 0, A_ON_JOIN0 + 3, "Join this game." },
         { K_ACTION, on_game[4], 0, 0, 0, A_ON_JOIN0 + 4, "Join this game." },
         { K_ACTION, on_game[5], 0, 0, 0, A_ON_JOIN0 + 5, "Join this game." },
+        { K_ACTION, "Join by relay code", 0, 0, 0, A_ON_JOINCODE, "Type the six-letter code the host sees in Game Session (like K7Q2PX)." },
         { K_ACTION, "Join by address", 0, 0, 0, A_ON_JOINADDR, "Type the host's IP (like 203.0.113.7) or name; add :port if not 52525." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 9 };
+    }, 10 };
     pages[P_ONLINE_LAN] = lan_all;
 
     p = &trade_all;
@@ -1044,6 +1052,7 @@ static void back(void)
     else if (page == P_INTERFACE || page == P_ABOUT) go_page(P_ADVANCED);   /* pages inside Advanced */
     else if (page == P_UPDREADY || page == P_NOTES) go_page(P_UPDATES);
     else if (page == P_ONLINE_LAN) { lan_scan(0); go_page(P_ONLINE); }
+    else if (page == P_HOSTNET) go_page(P_ONLINE);
     else go_page(P_MAIN);
 }
 
@@ -1349,6 +1358,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
     if (page == P_DISPLAY) filter_display();
     if (page == P_VIEW3D) filter_view3d();
     if (page == P_ONLINE_LAN && on_state != EB_ONLINE_OFF) { lan_scan(0); go_page(P_ONLINE); }   /* joined (or can't) */
+    if (page == P_HOSTNET && on_state != EB_ONLINE_OFF) go_page(P_ONLINE);
     if (page == P_ONLINE) filter_online();
     if (page == P_GAMEINFO) filter_gameinfo();
     if (page == P_ONLINE_LAN) filter_lan();
@@ -1402,6 +1412,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
             if (it->target == P_GAMEINFO) filter_gameinfo();
             if (it->target == P_ONLINE_LAN) { filter_lan(); lan_scan(1); }
             if (it->target == P_TRADE) filter_page(P_TRADE, &trade_all, hide_trade);
+            if (it->target == P_HOSTNET) cursor[P_HOSTNET] = 3;     /* on Continue: A again hosts as set */
             go_page(it->target);
             if (it->target == P_UPDATES) auto_check();
             if (it->target == P_NOTES) notes_top = 0;                /* the newest version first */
@@ -1467,6 +1478,10 @@ int eb_menu_update(uint16_t pad, int close_pressed)
                 lan_scan(0);
                 if (on_hooks && on_hooks->join_address) on_hooks->join_address();
                 active = 0;                                 /* the address is typed in the chat box */
+            } else if (it->target == A_ON_JOINCODE) {
+                lan_scan(0);
+                if (on_hooks && on_hooks->join_code) on_hooks->join_code();
+                active = 0;                                 /* (the code too) */
             } else if (it->target >= A_ON_JOIN0 && it->target <= A_ON_JOIN5) {
                 if (on_hooks && on_hooks->join) on_hooks->join(it->target - A_ON_JOIN0);   /* (before the list goes) */
                 lan_scan(0);
