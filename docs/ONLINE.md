@@ -310,3 +310,38 @@ split into two parts:
   party's goods (as the rare finds are watched) gets a line for everyone,
   a few with lines of their own; once each while online, and nothing when
   a whole inventory appears at once (a load).
+
+## What 0.9.14 changes
+- **The relay** (tools/relay, common/relay.c): a Cloudflare Worker with one
+  Durable Object per room, using WebSocket hibernation. `GET /host`
+  (WebSocket) opens a room and names it (six letters and digits, no I, O,
+  0 or 1); `GET /join/CODE` joins it (404 no such room, 409 full). Over
+  plain HTTP on port 80, like the game list: the console then needs no
+  TLS for it. Messages: from a player, one or more packets (2-byte length,
+  then the packet); to the host, the player's number (1..15) and those
+  packets; from the host, packets for players (number, length, packet);
+  text to the host, "join N" and "left N"; "ping" is answered "pong"
+  without waking the room. Nothing is stored; a room ends with its host.
+  The game's client is a small WebSocket client over common/udp.c's TCP,
+  gathering packets and sending them about 20 times a second (the relay's
+  work, and the free plan's daily allowance, scale with messages, not
+  bytes). `.github/workflows/relay.yml` deploys it and plays a short game
+  through it with the game's own code (tests/test_relay.c).
+- **netplay**: a relay player has an address of its own, 0.0.1.N port 1
+  (N its number in the room; 0.0.1.0 is the host, for a player), so the
+  rest of the session code is unchanged. np_tick drives the relay; a
+  player leaving the room leaves the game at once; a player whose relay
+  fails (no such room, the host left) fails with its reason.
+- **Hosting**: a room is opened when Online > Relay is on (on at first) and
+  listed with the game (`relay` in the game list, with `open` when UPnP
+  opened the router). **Joining** an internet game: through the room first,
+  or straight to the host when `open`, and the other way after 3 seconds
+  without an answer (or when the relay fails). Join by address takes a
+  code as well.
+- **UPnP** is "UPnP (less secure)", off at first (its setting has a new
+  name, `upnp_on`, so it is off for everyone until switched on).
+- **News**: a boss beaten (a battle a script started, with an enemy marked
+  as a boss), sent as `M_NOTE_NG` with the New Game+ round for its colour;
+  PSI Teleport (PSI_TELEPORT_STATE going to 1 there, 2 crashed, for the
+  party's own styles); joining with the device (`platform` in CONNECT and
+  JOINED); a private line when another player comes within trading range.

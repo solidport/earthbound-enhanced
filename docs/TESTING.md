@@ -175,6 +175,30 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       store's walls), camera turned all the way round: he is never hidden
       by the building's wall (0.9.6).
 
+## 0.9.14 checklist
+- [ ] Host (Relay on): "Friends anywhere can join you through the relay
+      (code ......)"; Game Session shows the code. Another console joins by
+      typing the code in Join by address: in, walking, chatting both ways.
+- [ ] From the internet list (host's UPnP off): the player goes through the
+      relay at once; host leaves: the player is told.
+- [ ] Relay off while hosting: "Your relay room is closed"; on again: a new code.
+- [ ] UPnP (less secure) is Off on a fresh settings file and after updating.
+- [ ] Teleport (alpha, beta): "Whoosh! ... teleported to ...!" for everyone;
+      a crash: the smoke line.
+- [ ] A story boss beaten online: the boss line; in New Game+ with "(NG+n)"
+      in that round's colour.
+- [ ] Joining: "... joined from Wii U! ..." on every screen.
+- [ ] Walk up to another player: "Psst! ... You can trade now" (once).
+- [ ] Chat size Small, Medium, Large: the window and letters grow; a tap or
+      click on it opens the chat box.
+- [ ] Chat phrases: L/R turn the four pages; Down from the last row goes on.
+- [ ] A USB mouse on the Wii U: pointer shown only while plugged in; hover,
+      click, right-click, wheel in Enhanced Options. PC: the same with the
+      computer's mouse.
+- [ ] Advanced: no Save when closing; Exit says progress since the last
+      save is lost; nothing saved on closing.
+- [ ] New Game+ start: no Teleport for Ness.
+
 ## 0.9.13 checklist
 - [ ] Host with a UPnP router: the chat says "Your router opened the door";
       the router's UPnP list shows UDP 52525 to the console, "EarthBound

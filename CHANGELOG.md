@@ -4,6 +4,47 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.14] - 2026-12-12
+### Added
+- **Online: the relay** 🛰️. Hosting opens a room on the EarthBound
+  Enhanced relay, a little helper on the internet that passes the game's
+  messages along, so friends anywhere can join with no router settings at
+  all. The game list shows it by itself; friends can also type the room's
+  six-letter code in Join by address (Game Session shows it while you
+  host). Online > **Relay** is On to start with. Joining tries the relay
+  first, or the host directly when their door is open, and the other way
+  if the first doesn't answer.
+- **Online: more news in the chat.** Bosses beaten ("SMAAAASH!! Ness's
+  party beat Frank!"), with the New Game+ round, "(NG+2)", in its own
+  colour; PSI Teleport ("Whoosh! Ness teleported to Onett!", or the crash
+  when it goes wrong); and everyone who joins, with what they play on
+  ("Paula joined from Wii U! Welcome to Eagleland!"). When someone comes
+  close enough to trade, you get a "Psst!" of your own.
+- **Online: Chat size** (Small, Medium, Large): the chat window and its
+  letters grow together. Tap or click the chat window to start typing.
+- **Chat phrases**: four pages (hello, meeting up, trading, out
+  adventuring); L and R turn the page.
+- **The mouse**, on PC and plugged into the Wii U: point at an option,
+  click to choose, right-click to go back, the wheel scrolls. On the Wii U
+  its pointer shows only while a mouse is plugged in.
+- **Game Session** shows the online game, its address and its relay code
+  while you're online.
+- The GitHub page has the Wii U artwork.
+
+### Changed
+- **UPnP is now "UPnP (less secure)"**, under Relay, and Off to start with
+  (for everyone, also if it was on): it opens a port on your router while
+  you host, and the relay does the job without one.
+- "Trade news" is now **Trade announcements**.
+- **New Game+** never starts with PSI Teleport (or Starstorm): the story
+  teaches them again.
+- Online: Leave the game sits just above Back.
+
+### Fixed
+- **Save when closing is off for now** and gone from the menu: a save made
+  that way could bring back a party member who had left (like Buzz Buzz)
+  when the slot was loaded. Saving at phones works as always.
+
 ## [0.9.13] - 2026-12-12
 ### Added
 - **Online: hosting opens your router's door by itself.** When you host,

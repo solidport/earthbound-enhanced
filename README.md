@@ -161,15 +161,26 @@ way for those PCs, and Android is on the list too.
 
 ## Playing online over the internet 🌐
 Friends on the same Wi-Fi or network as you need nothing at all: host, and
-your game shows up for them under **Join a game**. For friends somewhere
-else, the one who hosts lets them in through their router.
+your game shows up for them under **Join a game**. Friends somewhere else
+need nothing either: 🛰️
 
-**Most routers do it by themselves**: when you host, the game asks your
-router to open the door (UPnP). The chat tells you how it went: "Your
-router opened the door" means you're done, friends can join. (**Open
-router port**, just under Host a game, is On to start with; turning it
-off, even while hosting, shuts the door again.) If your router has UPnP switched
-off, or says no, set it up by hand, once:
+**The relay does it for you.** When you host, your game opens a room on
+the EarthBound Enhanced relay, a little helper on the internet that passes
+your game's messages along. The chat says "Friends anywhere can join you
+through the relay (code K7Q2PX)", your game shows up for everyone under
+**Join a game**, and they're in. No router settings, no ports. Friends can
+also type the six-letter **code** in **Join by address** (it's shown in
+Enhanced Options > Game Session while you host). **Relay** on the Online
+page is On to start with; turning it off, even while hosting, closes the
+room. Nothing about your game is kept on the relay: the room is gone when
+you stop hosting.
+
+**UPnP (less secure)**: if you'd rather your friends reached you directly,
+the game can ask your router to open its door by itself (UPnP). It's Off to
+start with, as it opens a port on your router while you host; switch it on
+under the Relay setting. The chat tells you how it went: "Your router opened
+the door" means friends connect straight to you (the relay stays as a
+fallback). Prefer to open the door by hand? Here's how, once:
 
 **Hosting by hand (the one whose router lets everyone in)**
 1. Load your save, open Enhanced Options > **Online (preview)** (or press the
@@ -202,12 +213,14 @@ off, or says no, set it up by hand, once:
    "(internet)".
 
 **Joining** needs no setup at all: Online (preview) > **Join a game**, pick
-the game, and off you go. Everyone needs the same version of EarthBound
+the game, and off you go (through the relay, or straight to the host when
+their door is open; if one way doesn't answer, the game tries the other). Everyone needs the same version of EarthBound
 Enhanced (Updates gets you the newest); a game on another version shows
 "(needs 0.9.8)" or "(internet, needs 0.9.8)".
 
 **Join by address**: on the same page, choose **Join by address** and type
-the host's internet address (the second one on their Online page, like
+the host's **relay code** (like `K7Q2PX`, in their Game Session), or their
+internet address (the second one on their Online page, like
 `203.0.113.7`) or a name that points to it (like a free dynamic DNS name,
 `mygame.example.com`). Add `:port` if they host on a port other than
 52525. The game remembers the last address you typed.
@@ -249,10 +262,8 @@ the host's internet address (the second one on their Online page, like
     controller on PC; switching it on gives a short shake)
   - Game Session: the save page and slot you're playing, play time (as
     of your last save), game mode (Original or New Game+), randomizer
-    mode and seed, **Save when closing** (off at first): Exit,
-    Restart or closing the app saves where you stand, if you are walking
-    around freely (otherwise saving stays the game's own: phones, and the
-    end-of-game save for New Game+)
+    mode and seed, and while you're online the game's name, its address
+    and its relay code
   - Updates: checks for a new version as soon as you open it; Download
     and install, then choose **Restart now** in the window that asks
     (and see your launcher version); **View release notes** for every
@@ -300,17 +311,21 @@ the host's internet address (the second one on their Online page, like
     or **Tab** on a keyboard, while you play) > **Host a game**, give it a
     name (or keep "Ness's game"), and your friends pick it under **Join a
     game**: games on your network and on the internet show up by themselves,
-    or type the host's address with **Join by address**.
+    or type the host's relay code or address with **Join by address**.
+    Friends anywhere can join through the relay, with nothing to set up.
   - Everyone plays their own save. You see each other walking around the
     map, in the original view and the 3D views, with a name tag over each
     head (the name you gave your hero).
   - **Chat**: Online > Chat opens an on-screen keyboard in the game's style
     (D-pad and A to type, B to delete, + to send, or tap the letters on the
-    GamePad) with ready-made phrases too. With a keyboard (on PC, or a USB
+    GamePad) with four pages of ready-made phrases too (hello, meeting up,
+    trading, out adventuring: L and R turn the page). With a keyboard (on PC, or a USB
     keyboard plugged into the Wii U), press **Enter**, type, and **Enter**
     again to send (**Esc** closes it). A small see-through chat window in the
     bottom-left corner keeps the last lines (Online > Chat window to show
-    it only for new lines, or hide it). Pick a player on the Online page to
+    it only for new lines, or hide it; **Chat size** makes it Small, Medium
+    or Large, its letters growing with it). Tap or click it to start typing.
+    Pick a player on the Online page to
     talk to them only. While you're online, neither Enhanced Options nor
     the game's own menu stops the world: everyone else on the map keeps
     going. In a battle you stay on the map for everyone else, with
@@ -327,12 +342,21 @@ the host's internet address (the second one on their Online page, like
     when it was one), a game over, a level ending in 0, and everyone who
     joins a party (Paula, Jeff and Poo, and those who tag along: Pokey,
     Picky, King, Tony, Bubble Monkey, Dungeon Man, the Flying Men, even a
-    Teddy bear), each with a line of their own.
+    Teddy bear), each with a line of their own. It cheers every **boss**
+    beaten (with the New Game+ round, "(NG+2)", in its own colour), every
+    **PSI Teleport** ("Whoosh! Ness teleported to Onett!"), and everyone who
+    joins the game, with what they play on ("Paula joined from Wii U!
+    Welcome to Eagleland!"). When someone is close enough to trade, you
+    get a little "Psst!" of your own.
   - **Key items** 🗝️: get the Franklin badge, the Sound Stone, the Pencil
     eraser or any other key item, and the chat tells everyone, each in
     EarthBound style.
   - **The GamePad's touch screen** works in Enhanced Options (tap an option;
     tap the arrows to change a value) and on the chat keyboard.
+  - **A mouse** 🖱️ works too, on PC and plugged into the Wii U (its pointer
+    shows only while one is plugged in): point at an option, click to
+    choose it, right-click to go back, and the wheel scrolls (or turns the
+    phrases' pages).
   - **Boss rematches** 👊: while you're online, a boss you've beaten is
     back at its old spot a day after you last beat it (a "Rematch!" tag
     floats over it). Talk to it for another round: twice as tough, twice
@@ -342,9 +366,9 @@ the host's internet address (the second one on their Online page, like
     are all up for it; each keeps its own clock, saved with your game.
   - Up to 16 players. Everyone needs the same version. On your network
     nothing needs setting up (on PC, allow the game through the firewall
-    when asked). To host for friends over the internet, the game asks your
-    router to open UDP port 52525 by itself (UPnP); if your router won't,
-    forward it by hand (step by step:
+    when asked). Over the internet the relay takes care of it; UPnP (less
+    secure, off at first) or a port forward by hand let friends connect
+    straight to you instead (step by step:
     [Playing online over the internet](#playing-online-over-the-internet-)
     below); joining needs nothing.
 - If something ever goes wrong, the game shows where instead of freezing.
