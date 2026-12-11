@@ -11,8 +11,12 @@ section here.
   something to them alone, or on to Trade.
 
 ### Fixed
-- Save when closing (still off for now) can't store the title screen's
-  demo party in your slot any more.
+- **Save when closing is back** (Advanced, off to start with). It wrote the
+  game's story progress a few bytes out of place, so a slot saved that way
+  could load with things mixed up (Buzz Buzz back in the party). It now
+  saves exactly as the game does, and **a slot saved the old way is put
+  right by itself** when the game loads it. It also never saves while the
+  title screen's demo plays.
 
 ## [0.9.14] - 2026-12-12
 ### Added

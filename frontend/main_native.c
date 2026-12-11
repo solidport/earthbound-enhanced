@@ -25,6 +25,7 @@ extern uint8_t g_wram[0x20000];          /* the game's RAM (cpu65.h, included fu
 #include "rominfo.h"
 #include "saves.h"
 #include "ngplus.h"
+#include "savefix.h"
 #include "levels.h"
 #include "randomizer.h"
 #include "version.h"
@@ -179,7 +180,6 @@ static void refresh_game_info(void);
 static int can_save_here(void);
 static int save_here(void);
 static void save_on_leave(const char *why);
-#define EB_SAVE_ON_CLOSE_OFF 1           /* "Save when closing" is off until its party bug is fixed */
 static void text_options(int in_game);
 static void rumble_frame(void);
 static void rumble_now(void);
@@ -207,6 +207,8 @@ static void sram_load(void)
         memset(g_sram, 0, sizeof g_sram);        /* new profile: empty save slots */
         eb_log("save: no save file yet (%s)", sram_path);
     }
+    int fixed = eb_save_fix_shifted(g_sram, sizeof g_sram);     /* (before 0.9.15, Save when closing put the flags 6 bytes early) */
+    if (fixed) eb_log("save: %d save(s) had the story's flags 6 bytes early (Save when closing before 0.9.15): put right", fixed);
     memcpy(sram_copy, g_sram, sizeof g_sram);
 }
 
@@ -1850,9 +1852,9 @@ static void rumble_frame(void)
 #define WR_PARTY_CHARS     0x99CE
 #define WR_EVENT_FLAGS     0x9C08
 #define WR_TIMER           0x00A7
-#define SAVE_GS_SIZE       473              /* USA GAME_STATE, up to text_flavour */
-#define SAVE_CHARS_SIZE    564
-#define SAVE_FLAGS_SIZE    128
+#define SAVE_GS_SIZE       EB_SAVE_GS_SIZE     /* USA GAME_STATE, up to text_flavour (savefix.h) */
+#define SAVE_CHARS_SIZE    EB_SAVE_CHARS_SIZE  /* six char_structs of 95 bytes, as the game saves them */
+#define SAVE_FLAGS_SIZE    EB_SAVE_FLAGS_SIZE
 static int can_save_here(void)
 {
     int slot = g_wram[WR_SAVE_SLOT];
@@ -1880,10 +1882,7 @@ static int save_here(void)
         memcpy(b + 32, &g_wram[WR_GAME_STATE], SAVE_GS_SIZE);
         memcpy(b + 32 + SAVE_GS_SIZE, &g_wram[WR_PARTY_CHARS], SAVE_CHARS_SIZE);
         memcpy(b + 32 + SAVE_GS_SIZE + SAVE_CHARS_SIZE, &g_wram[WR_EVENT_FLAGS], SAVE_FLAGS_SIZE);
-        unsigned add = 0, xo = 0;
-        for (int i = 32; i < 0x500; i += 2) { add += b[i] + b[i + 1]; xo ^= (unsigned)(b[i] | b[i + 1] << 8); }
-        b[28] = (uint8_t)add; b[29] = (uint8_t)(add >> 8);
-        b[30] = (uint8_t)xo; b[31] = (uint8_t)(xo >> 8);
+        eb_save_checksum(b);
     }
     sram_flush();
     eb_log("save: saved here (slot %d, %d,%d)", slot, (int16_t)wram16(WR_GAME_STATE + 130), (int16_t)wram16(WR_GAME_STATE + 134));
@@ -1896,9 +1895,7 @@ static int save_here(void)
 static void save_on_leave(const char *why)
 {
     static unsigned done_at = ~0u;
-    /* off for now, whatever the settings say: a save made this way could
-     * bring back a party member who had left (Buzz Buzz) when loaded */
-    if (EB_SAVE_ON_CLOSE_OFF || !g_settings.save_on_exit || done_at == g_hw.frame) return;
+    if (!g_settings.save_on_exit || done_at == g_hw.frame) return;
     done_at = g_hw.frame;
     if (save_here()) eb_log("save: saved on %s", why);
     else if (current_slot() >= 1 && current_slot() <= 3) eb_log("save: not saved on %s (not walking around freely)", why);
