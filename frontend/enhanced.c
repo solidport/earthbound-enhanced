@@ -1420,6 +1420,8 @@ int eb_menu_update(uint16_t pad, int close_pressed)
                     snprintf(confirm_line1, sizeof confirm_line1, "Your game is saved here first (slot %d).", save_slot);
                 else if (g_settings.save_on_exit && save_slot >= 1 && save_slot <= 3)
                     snprintf(confirm_line1, sizeof confirm_line1, "Not saved: only while walking around.");
+                else if (!game_info_shown)                /* (the title or file screens: nothing to lose) */
+                    snprintf(confirm_line1, sizeof confirm_line1, "%s", restart ? "Back to the title screen." : "The app closes.");
                 else
                     snprintf(confirm_line1, sizeof confirm_line1, "Progress since your last save is lost.");
                 if (restart && inst && !can_relaunch)

@@ -1773,9 +1773,10 @@ int online_glass_tap(int x, int y)
 /* a tap or a click on another player on the map (x, y in a picture this
  * wide): the Online page opens with them picked, to say something to them
  * alone (or trade, from there) */
+static int tags_shown;          /* the name tags were drawn on the picture last shown */
 int online_player_tap(int x, int y, int width)
 {
-    if (eb_chat_active() || eb_menu_active() || !online_can_chat()) return 0;
+    if (eb_chat_active() || eb_menu_active() || !online_can_chat() || !tags_shown) return 0;
     int best = -1, bd = 0;
     for (int i = 0; i < g_nremote; i++) {
         if (!g_remote_tag[i].drawn || !rp[i].used || rp[i].id >= 0xF0) continue;   /* (not a boss waiting for a rematch) */
@@ -1802,7 +1803,8 @@ int online_has_overlay(void)
 void online_draw(uint16_t *buf, int width, int showing_3d)
 {
     /* name tags, if they are for the picture being shown */
-    if (g_remote_tags_3d == showing_3d)
+    tags_shown = g_remote_tags_3d == showing_3d;
+    if (tags_shown)
         for (int i = 0; i < g_nremote; i++)
             if (g_remote_tag[i].drawn && rp[i].used) {
                 if (rp[i].id >= 0xF0 && wram16(WR_WINDOW_HEAD) != 0xFFFF) continue;   /* a boss's tag: not over the game's windows */

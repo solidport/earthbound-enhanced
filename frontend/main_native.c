@@ -109,6 +109,7 @@ static const uint16_t *drc_px;            /* this frame's GamePad picture (NULL:
 #ifdef __WIIU__
 static int gp_pic_w = 256;                  /* the GamePad's picture: its width (256, or EB_WIDE_W) and where it sits (touch) */
 static SDL_Rect gp_dst = { 107, 0, 640, 480 };
+static int gp_mirrors_tv = 1;          /* the GamePad shows the TV's picture (not the town map or the plain 2D one) */
 static void touched(float fx, float fy);
 static void kbd_poll(int *want_menu);
 static void mouse_poll(void);
@@ -946,6 +947,9 @@ static void present(const uint16_t *px, int width)
     int next_2d = 0;                                 /* the next frame's 2D picture will be shown */
     if (ren_drc) {
         int flat = (g_settings.gamepad_view || hw3d_frame) && drc_px;   /* "Original 2D" while the TV shows 3D (always when the GPU draws it), or the town map */
+#ifdef __WIIU__
+        gp_mirrors_tv = !flat;                       /* (taps on players and the chat window: only where they are seen) */
+#endif
         Uint64 d0 = SDL_GetPerformanceCounter();
         /* while the TV shows the 3D view, the GamePad's 2D picture is sent
          * every other frame (30 a second): about 1.5 ms a frame for the game */
@@ -1651,7 +1655,7 @@ static void touched(float fx, float fy)
     int px = (tx - gp_dst.x) * gp_pic_w / gp_dst.w, py = ty * 224 / 480;
     if (eb_menu_active()) eb_menu_touch(px - (gp_pic_w == EB_WIDE_W ? EB_WIDE_MARGIN : 0), py);
     else if (online_chat_open()) online_touch(px, py, gp_pic_w);
-    else if (!online_glass_tap(px, py)) online_player_tap(px, py, gp_pic_w);   /* the chat window: the box opens; a player: Online, on them */
+    else if (gp_mirrors_tv && !online_glass_tap(px, py)) online_player_tap(px, py, gp_pic_w);   /* the chat window: the box opens; a player: Online, on them (not on the town map) */
 }
 #endif
 
