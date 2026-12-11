@@ -212,7 +212,7 @@ static struct {
     int state, step;
     uint16_t port;
     uint32_t client;
-    int udp, tcp, asked;
+    int udp, tcp, asked, heard;
     uint32_t t0, asked_at;
     char location[192];
     uint32_t cip; uint16_t cport;
@@ -318,6 +318,7 @@ void eb_upnp_open(uint16_t port, uint32_t local_ip, uint32_t now)
     u.step = ST_SSDP;
     u.t0 = now;
     u.asked = 0;
+    u.heard = 0;
     u.asked_at = now - SSDP_ASK_MS;
 }
 
@@ -344,9 +345,15 @@ void eb_upnp_tick(uint32_t now)
     case ST_SSDP: {
         if (now - u.asked_at >= SSDP_ASK_MS && u.asked < 3) {
             char q[256];
+            /* to everyone (the usual way), and straight to where routers
+             * usually are on a home network (x.x.x.1 and .254): some only
+             * hear one, and a firewall lets an answer through more readily
+             * from where the question went */
+            uint32_t to[3] = { ssdp_ip, (u.client & 0xFFFFFF00u) | 1u, (u.client & 0xFFFFFF00u) | 254u };
+            int nto = ssdp_ip == 0xEFFFFFFAu && u.client ? 3 : 1;
             for (int k = 0; k < 3; k++) {
                 int n = eb_upnp_msearch(k, q, sizeof q);
-                if (n > 0) eb_udp_send(u.udp, ssdp_ip, ssdp_port, q, n);
+                for (int t = 0; t < nto && n > 0; t++) eb_udp_send(u.udp, to[t], t ? 1900 : ssdp_port, q, n);
             }
             u.asked++;
             u.asked_at = now;
@@ -358,6 +365,7 @@ void eb_upnp_tick(uint32_t now)
         while ((n = eb_udp_recv(u.udp, buf, sizeof buf - 1, &from, &fport)) > 0) {
             buf[n] = 0;
             char path[160];
+            u.heard++;
             if (!eb_upnp_location(buf, n, u.location, sizeof u.location)) continue;
             uint32_t ip; uint16_t port;
             if (!eb_upnp_split_url(u.location, &ip, &port, path, sizeof path)) continue;
@@ -367,7 +375,8 @@ void eb_upnp_tick(uint32_t now)
             http_start(ST_DESC, ip, port, now);
             return;
         }
-        if (now - u.t0 > SSDP_WAIT_MS) finish(EB_UPNP_NONE, "UPnP: no router answered (UPnP may be off)");
+        if (now - u.t0 > SSDP_WAIT_MS)
+            finish(EB_UPNP_NONE, u.heard ? "UPnP: answers came, but none from a router" : "UPnP: no router answered (UPnP may be off)");
         return;
     }
     default:
