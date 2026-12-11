@@ -181,6 +181,9 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       price, "... now on page 1" (or "... went to page 2"); B on page 2: no
       sale, page 1 again.
 - [ ] Escargo Express: storing a good from page 2 the same way.
+- [ ] Fourside department store, returns counter: R shows page 2 in the
+      list; a good from page 2 is returned (the right money); after the
+      talk, what went to page 2 to make room comes back to page 1.
 - [ ] Page 2 with nothing on it in a shop: "Nothing on page 2", page 1 stays.
 - [ ] Goods on page 2 and a free slot on page 1 (use or sell something):
       once no window is open, "... back on page 1"; nothing lost (count).
@@ -199,8 +202,13 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       much faster; GamePad "Same as TV" or "Original 2D": its 2D picture
       still has the whole map; a battle's swirl still shows the map; the
       Enhanced Options background has the map.
-- [ ] Peaceful Rest Valley's purple river lies flat in 3D (log: "3d: water
-      tiles", "3d: solid tiles seen most").
+- [ ] The purple river on the way to Peaceful Rest Valley lies flat in 3D,
+      also after a battle there (log: "3d: water tiles", "3d: solid tiles
+      seen most"); towns' blue roofs still stand.
+- [ ] Enhanced Options: Online (preview) second, under Back to the game.
+- [ ] Updates > View release notes: every version with a heading; the
+      D-pad scrolls, L/R jump a version, B back to Updates; "Updates /
+      View release notes" (no stray quote marks).
 
 ## Testing in the Cemu emulator (development)
 Cemu 2.6 in portable mode (a `portable` folder beside Cemu.exe): the app
