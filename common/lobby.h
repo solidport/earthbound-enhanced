@@ -6,7 +6,10 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define LOBBY_URL "https://eb-lobby.solidport.workers.dev"
+/* plain HTTP: the list is public, and a secure connection costs the console
+ * a fifth of a second of work each time (the certificate list and the
+ * handshake), felt as a stutter while playing */
+#define LOBBY_URL "http://eb-lobby.solidport.workers.dev"
 
 typedef struct {
     char name[25], host[17], ip[16], local[16];   /* local: only for players behind the host's own public address */

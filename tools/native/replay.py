@@ -72,7 +72,7 @@ def main():
           f'starting on save page {seg["page"]}')
     os.makedirs(o.out, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
-        exe = build(tmp)
+        exe = os.environ.get('EB_JITTEST') or build(tmp)   # (a ready build, to compare two)
         evf = os.path.join(tmp, 'events.txt')
         logdir = os.path.dirname(os.path.abspath(o.log))
         pad = 0

@@ -163,6 +163,12 @@ Two Wii Us (or a Wii U and a PC), both on 0.9.0, each with a save loaded.
       line about it. Buying from a shop or moving goods to Escargo Express
       says nothing.
 
+### Drawing only some frames (development)
+In jittest, `EB_SKIPRENDER=n` draws the picture only one frame in n (as the
+PC and Wii U game do behind Enhanced Options while online). The game must
+end in the same state: the 60,000-frame regression gives identical RAM with
+`EB_SKIPRENDER=2` (checked for 0.9.2).
+
 ### Online 0.9.0 (PC, development)
 `test_lobby` checks the game list's request and reply text; the lobby
 workflow sends a real one to the live list and reads it back with the same

@@ -1863,6 +1863,10 @@ void hw_frame_hook(void)
         pad = 0;
         if (!eb_menu_active()) { live_menu = 0; menu_end(); }
     }
+    /* behind the menu the game's picture is dimmed and half hidden: drawn
+     * every other frame (the game itself plays every frame, the same as
+     * when its picture is drawn) */
+    g_hw.skip_render = live_menu && eb_menu_active() && (g_hw.frame & 1);
     if (want_menu) {
         if (online_can_chat()) { live_menu = 1; menu_begin(MENU_OPTIONS); }
         else open_menu_kind(MENU_OPTIONS);
@@ -2437,6 +2441,20 @@ static int engine_body(int argc, char **argv)
     eb_log("native build: translated game code, no emulation");
 #ifdef __WIIU__
     eb_log("stack: %s (the app thread has %u KB)", on_fiber ? "4 MB of its own" : "the app thread's", app_stack_kb);
+#ifdef __WIIU__
+    {   /* which core and priority the game runs at (other threads, the network's, must not crowd it) */
+        void *ci = NULL;
+        uint32_t (*core_id)(void) = NULL;
+        void *(*cur)(void) = NULL;
+        int32_t (*prio)(void *) = NULL;
+        if (OSDynLoad_Acquire && OSDynLoad_FindExport && OSDynLoad_Acquire("coreinit.rpl", &ci) == 0 && ci) {
+            OSDynLoad_FindExport(ci, 0, "OSGetCoreId", (void **)&core_id);
+            OSDynLoad_FindExport(ci, 0, "OSGetCurrentThread", (void **)&cur);
+            OSDynLoad_FindExport(ci, 0, "OSGetThreadPriority", (void **)&prio);
+            if (core_id && cur && prio) eb_log("threads: the game runs on core %u at priority %d", (unsigned)core_id(), (int)prio(cur()));
+        }
+    }
+#endif
 #endif
     if (eb_launcher_version)
         eb_log("modules: engine + game code (built %s), launcher v%d", g_game ? g_game->built : "?", eb_launcher_version);

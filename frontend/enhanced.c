@@ -1433,11 +1433,9 @@ int eb_chat_update(uint16_t pad)
     return 0;
 }
 
-void eb_chat_draw(uint16_t *buf, int width)
+static void chat_box_draw(uint16_t *buf, int width, int x, int y, int w, int h, int cursor_on)
 {
-    if (!chat_on) return;
     draw_w = width;
-    int w = 248, h = 120, x = (width - w) / 2, y = EB_SCR_H - h - 2;
     window(buf, x, y, w, h);
     /* the line being typed: its end, if it is too long to show */
     const char *t = chat_buf;
@@ -1446,10 +1444,7 @@ void eb_chat_draw(uint16_t *buf, int width)
     while (*t && eb_text_width(t) > room) t++;
     eb_draw_text(buf, x + 10, y + 7, chat_prompt, C_GOLD);
     eb_draw_text(buf, x + 10 + pw, y + 7, t, C_WHITE);
-    {   /* the cursor: a thin line after the text, blinking */
-        static unsigned blink;
-        if ((blink++ / 20) % 2 == 0) fill(buf, x + 11 + pw + eb_text_width(t), y + 7, 1, 11, C_WHITE);
-    }
+    if (cursor_on) fill(buf, x + 11 + pw + eb_text_width(t), y + 7, 1, 11, C_WHITE);   /* the cursor: a thin line, blinking */
     if (chat_phrases) {
         for (int i = 0; i < 10; i++) {
             int px = x + 12 + (i & 1) * 116, py = y + 26 + (i / 2) * 15;
@@ -1477,6 +1472,35 @@ void eb_chat_draw(uint16_t *buf, int width)
         eb_draw_text(buf, px + (48 - eb_text_width(kb_action_names[a])) / 2, py, kb_action_names[a], sel ? C_GOLD : C_WHITE);
     }
     draw_w = EB_SCR_W;
+}
+
+/* The box is the same picture from frame to frame until something in it
+ * changes (a letter, the cursor moving or blinking): drawn once, then
+ * copied. It is opaque but for its rounded corners, which are left alone. */
+void eb_chat_draw(uint16_t *buf, int width)
+{
+    if (!chat_on) return;
+    enum { BW = 248, BH = 120 };
+    int x = (width - BW) / 2, y = EB_SCR_H - BH - 2;
+    static unsigned blink;
+    int cursor_on = (blink++ / 20) % 2 == 0;
+    static uint16_t cache[BW * BH];
+    static char key[CHAT_MAX + 96], had[CHAT_MAX + 96];
+    static int had_x = -1;
+    snprintf(key, sizeof key, "%s|%s|%d,%d,%d,%d,%d", chat_prompt, chat_buf, chat_row, chat_col, chat_phrases, chat_pick, cursor_on);
+    if (x != had_x || strcmp(key, had) != 0 || x < 0 || x + BW > width) {
+        chat_box_draw(buf, width, x, y, BW, BH, cursor_on);
+        if (x >= 0 && x + BW <= width) {
+            for (int j = 0; j < BH; j++) memcpy(cache + j * BW, buf + (y + j) * width + x, BW * sizeof cache[0]);
+            memcpy(had, key, sizeof had);
+            had_x = x;
+        } else had_x = -1;
+        return;
+    }
+    for (int j = 0; j < BH; j++) {
+        int c0 = j == 0 || j == BH - 1 ? 2 : j == 1 || j == BH - 2 ? 1 : 0;   /* the corners, as window() leaves them */
+        memcpy(buf + (y + j) * width + x + c0, cache + j * BW + c0, (size_t)(BW - 2 * c0) * sizeof cache[0]);
+    }
 }
 
 void eb_draw_chat_log(uint16_t *buf, int width, const char *const *lines, const int *fade, int n, int bottom)

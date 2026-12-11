@@ -4,6 +4,24 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.2] - 2026-12-11
+### Fixed
+- **3D: the darkness around rooms stays dark.** In some interiors (the
+  Twoson department store), walking up to a counter turned the darkness
+  around the room into sky blue, with stripes. It now stays dark until you
+  leave through a door.
+- **Smoother menu and chat while online.** Behind Enhanced Options the
+  game's picture is drawn every other frame (the game itself still runs
+  every frame), and the chat keyboard is drawn once and reused until
+  something in it changes.
+- **Online: no stutter when the game is listed on the internet.** The
+  game list is reached without a secure connection now (it holds nothing
+  private), which cost the console a fifth of a second each minute.
+
+### Changed
+- The log says which core and priority the game runs at, and how long
+  starting a request to the game list took if it was slow.
+
 ## [0.9.1] - 2026-12-11
 ### Fixed
 - **3D: buildings are solid.** Parts of a building's front that happened to

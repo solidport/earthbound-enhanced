@@ -114,7 +114,10 @@ static void lobby_post(int job, const char *path, const char *body)
 #endif
     char url[128];
     snprintf(url, sizeof url, "%s%s", LOBBY_URL, path);
+    uint32_t t0 = SDL_GetTicks();
     if (eb_net_post(url, body, strlen(body), "application/json", LOBBY_CA, LOBBY_UA) == 0) lobby_job = job;
+    uint32_t took = SDL_GetTicks() - t0;
+    if (took > 20) eb_log("online: starting a request to the game list took %u ms", (unsigned)took);
 }
 static void lobby_tick(void)
 {

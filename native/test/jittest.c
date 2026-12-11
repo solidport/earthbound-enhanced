@@ -258,6 +258,9 @@ static void sound_hook(void)
 void hw_frame_hook(void)
 {
     if (getenv("EB_WAV") || getenv("EB_SNDHW")) sound_hook();
+    /* tests: draw only one frame in n (as the frontend does behind its menu
+     * while online): the game must play the same */
+    if (getenv("EB_SKIPRENDER")) { int n = atoi(getenv("EB_SKIPRENDER")); g_hw.skip_render = n > 1 && (g_hw.frame % (unsigned)n) != 0; }
     /* tests: another player (online play) near the party leader, from a
      * frame on: "from,dx,dy,sprite,dir,step,prio" (-1: the leader's own) */
     if (getenv("EB_REMOTE")) {

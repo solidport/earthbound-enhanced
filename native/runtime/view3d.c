@@ -1918,6 +1918,20 @@ static void overworld(int M, int lines)
     tw_x0 = ((int)tx >> 3) - TW / 2;
     tw_y0 = ((int)ty >> 3) - TW / 2;
     int indoors = g_wide_indoors;
+    {   /* A few interiors have stretches the game's sector table marks as
+         * outdoors (by the Twoson department store's counters): walked into,
+         * the room's darkness turned into sky for a moment. Once indoors,
+         * the same map stays indoors until the party is taken somewhere
+         * (a door: another map, or a jump), not by a step. */
+        static int was_in;
+        static uint32_t in_map;
+        static float last_x, last_y;
+        float jump = (tx > last_x ? tx - last_x : last_x - tx) + (ty > last_y ? ty - last_y : last_y - ty);
+        if (indoors) { was_in = 1; in_map = w_map; }
+        else if (was_in && w_map == in_map && jump < 48.0f) indoors = 1;
+        else was_in = 0;
+        last_x = tx; last_y = ty;
+    }
     if (indoors) build_room((int)tx >> 3, (int)ty >> 3);
     /* the walls as they are now: the camera keeps out of them */
     w_indoors = indoors;
@@ -2145,10 +2159,18 @@ static void overworld(int M, int lines)
     }
     g_remote_tags_3d = 1;
     int dark = indoors;
-    if (!dark) {                                        /* a dark place (night, a house without the indoor flag) */
+    {   /* a dark place (night, a house without the indoor flag: the Twoson
+         * department store is one): a quarter of the 2D picture black. Once
+         * dark, it stays dark on the same map while any of it is black, so
+         * walking up to a counter (less darkness on screen) doesn't turn
+         * the room's darkness into sky */
+        static int was_dark;
+        static uint32_t dark_map;
         int black = 0, n = 0;
         for (int i = 0; i < W * lines; i += 7, n++) black += src[i] == 0;
-        dark = black * 4 > n;
+        int now = black * 4 > n || (was_dark && dark_map == w_map && black * 20 > n);
+        if (!dark) dark = now;
+        was_dark = now; dark_map = w_map;
     }
     /* daylight haze: a pale sky blue; at night or in the dark: black */
     uint16_t fog = dark ? 0 : conv[(31 << 10) | (26 << 5) | 21];

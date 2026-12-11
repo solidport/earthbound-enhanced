@@ -176,3 +176,11 @@ settings; its `<` and `>` keys turn the first-person view.
 - Indoors, a tile outside the room (not reached by the room's flood fill)
   stops the camera like a wall, so the third-person camera stays in the
   room and the first-person eye never backs out of it.
+
+## Dark places stay dark (0.9.2)
+- A place is dark (black haze and sky) when it has the indoor flag, or
+  when a quarter of the 2D picture is black (a house without the flag, such
+  as the Twoson department store; night). Once dark, the same map stays
+  dark while at least a twentieth of the picture is black, so walking up
+  to a counter, where less darkness is on screen, no longer turns it into
+  daylight. A door (another map) starts afresh.
