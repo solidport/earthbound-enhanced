@@ -588,6 +588,8 @@ static int dominant(int tx, int ty, int *count)
  * tree, a hedge) are not: the camera passes them, and between it and Ness
  * they are not drawn, as before. */
 #define HARD_RUN 4
+#define OPAQUE_RUN 3                       /* a wall this deep is drawn solid below its top row */
+#define OPAQUE_FEW 12                      /* art with fewer ground-coloured pixels than this is drawn solid */
 static inline int wall_hard(int tx, int ty)
 {
     int bot, h = wall_at(tx, ty, &bot);
@@ -652,6 +654,7 @@ static int wall_near(float x, float y, float top, int hard_only)
     int y0 = ifloor((y - CAM_ROOM) * 0.125f), y1 = ifloor((y + CAM_ROOM) * 0.125f);
     for (int ty = y0; ty <= y1; ty++)
         for (int tx = x0; tx <= x1; tx++) {
+            if (w_indoors && !inroom_tile(tx, ty)) return 1;   /* indoors: the camera stays in the room */
             int bot, h = wall_at(tx, ty, &bot);
             if (h > 0 && (float)h >= top && (!hard_only || wall_hard(tx, ty))) {
                 if (g_v3_turn_test == 9) V3_DEBUG("F%u camera stopped by %d,%d (height %d, run %d) at %.0f,%.0f\n", (unsigned)g_hw.frame, tx, ty, h, wrun[slot(tx, ty)], x, y);
@@ -1266,10 +1269,25 @@ static int build_chunk(chunk_t *c, int cx, int cy)
             int base = bot * 8 + 7, bt;
             /* the art above this run is wall art: its ground colour shows through */
             if (ty == bot) {
-                int key = ground_key(tx, bot + 1);
+                int key = ground_key(tx, bot + 1), run = wrun[slot(tx, bot)];
                 for (int k = 0; k < h / 8; k++) {
                     int n = slot(tx, bot - k);
-                    wt_akey[n] = (int16_t)key; wt_akey_key[n] = tile_key(tx, bot - k);
+                    /* opaque: the body of a building or a cliff (below its
+                     * top row, whose outline meets the sky), and art that
+                     * only here and there has the ground's colour (brick
+                     * mortar, a sign's letters); see-through where the art
+                     * is mostly ground (a fence's gaps, around a crown) */
+                    int ak = key;
+                    if (key >= 0) {
+                        if (run >= OPAQUE_RUN && k < run - 1) ak = -1;
+                        else {
+                            const uint8_t *tp = tile_pixels(tx, bot - k);
+                            int m = 0;
+                            if (tp) for (int q = 0; q < 64; q++) m += tp[q] == key;
+                            if (m < OPAQUE_FEW) ak = -1;
+                        }
+                    }
+                    wt_akey[n] = (int16_t)ak; wt_akey_key[n] = tile_key(tx, bot - k);
                     wt_akey_epoch[n] = (uint32_t)(c - chunks) << 24 | (c->gen & 0xFFFFFF);   /* valid while this build of the chunk is */
                     /* the art above the solid part (a tree's crown, a sign's
                      * face) now stands up. The ground under it continues

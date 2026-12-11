@@ -1,5 +1,6 @@
 /* Enhanced Options: settings file and the in-game options menu. */
 #include "enhanced.h"
+#include "v3scene.h"
 #define NP_TRADE_PLAYERS 16
 #include "version.h"
 #include "updater.h"
@@ -27,6 +28,12 @@ static const char *const scan_names[EB_SCAN_COUNT] = { "Off", "Light", "Strong" 
 static const char *const border_names[EB_BORDER_COUNT] = { "Black", "Ambient" };
 static const char *const onoff_names[2] = { "Off", "On" };
 static const char *const view_names[EB_VIEW_COUNT] = { "Original", "Third person", "First person" };
+static const char *const chatwin_names[EB_CHATWIN_COUNT] = { "Shown", "New lines", "Hidden" };
+static const char *const chatwin_help[EB_CHATWIN_COUNT] = {
+    "Always (in battles, just briefly).",
+    "Briefly, when something new comes in.",
+    "Only while you type.",
+};
 static const char *const drawn_names[2] = { "CPU", "GPU" };
 static const char *const drawn_help[2] = {
     "CPU: the processor draws the 3D world.",
@@ -133,6 +140,7 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "quick_battle", offsetof(eb_settings, quick_battle), 2 },
     { "rumble",       offsetof(eb_settings, rumble),       2 },
     { "save_on_exit", offsetof(eb_settings, save_on_exit), 2 },
+    { "chat_window",  offsetof(eb_settings, chat_window),  EB_CHATWIN_COUNT },
 };
 #define NKEYS (int)(sizeof keys / sizeof keys[0])
 
@@ -183,7 +191,8 @@ int eb_settings_save(const char *path)
  * verified US ROM without a copier header. */
 #define FONT_GFX_OFF   0x210CDA
 #define FONT_WIDTH_OFF 0x210C7A
-static const uint8_t *font_gfx, *font_w;
+#define TINY_GFX_OFF   0x211F9A          /* the small font: 96 glyphs of 8x8, 1 bit per pixel (0 = ink), 6 wide */
+static const uint8_t *font_gfx, *font_w, *tiny_gfx;
 
 static int glyph_index(char c)
 {
@@ -649,8 +658,9 @@ static void build_pages(void)
         { K_ACTION, "Host a game", 0, 0, 0, A_ON_HOST, "Name your game, and others can join it. Everyone plays their own save." },
         { K_PAGE, "Join a game", 0, 0, 0, P_ONLINE_LAN, "Games on your network and over the internet." },
         { K_ACTION, "Leave the game", 0, 0, 0, A_ON_LEAVE, "Stop playing online. Your game carries on as it is." },
+        { K_CHOICE, "Chat window", &s->chat_window, EB_CHATWIN_COUNT, chatwin_names, 0, "The chat lines in the bottom-left corner.", chatwin_help },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 11 };
+    }, 12 };
     pages[P_ONLINE] = online_all;
 
     p = &lan_all;
@@ -867,6 +877,7 @@ int eb_menu_init(const uint8_t *rom, size_t size)
     if (!rom || size < FONT_GFX_OFF + 96 * 32) return 0;
     font_gfx = rom + FONT_GFX_OFF;
     font_w = rom + FONT_WIDTH_OFF;
+    if (size >= TINY_GFX_OFF + 96 * 8) tiny_gfx = rom + TINY_GFX_OFF;
     return 1;
 }
 
@@ -1304,7 +1315,7 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
  * B deletes (or closes an empty line), START sends. "Phrases" lists ready
  * lines that send with one press. A real keyboard types too. */
 static const char *const kb_rows[6] = {
-    "ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "abcdefghijklm", "nopqrstuvwxyz", "0123456789.,!", "?'-:&()+/;\"=",
+    "ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "abcdefghijklm", "nopqrstuvwxyz", "0123456789.,!", "?'-:*()+/;\"=",
 };
 enum { KB_ROWS = 6, KB_COLS = 13, KB_ACTIONS = 4 };
 static const char *const kb_action_names[KB_ACTIONS] = { "Space", "Delete", "Phrases", "Send" };
@@ -1429,14 +1440,16 @@ void eb_chat_draw(uint16_t *buf, int width)
     int w = 248, h = 120, x = (width - w) / 2, y = EB_SCR_H - h - 2;
     window(buf, x, y, w, h);
     /* the line being typed: its end, if it is too long to show */
-    char shown[CHAT_MAX + 8];
-    snprintf(shown, sizeof shown, "%s_", chat_buf);
-    const char *t = shown;
+    const char *t = chat_buf;
     int pw = eb_text_width(chat_prompt) + eb_text_width(" ");
-    int room = w - 20 - pw;
+    int room = w - 24 - pw;
     while (*t && eb_text_width(t) > room) t++;
     eb_draw_text(buf, x + 10, y + 7, chat_prompt, C_GOLD);
     eb_draw_text(buf, x + 10 + pw, y + 7, t, C_WHITE);
+    {   /* the cursor: a thin line after the text, blinking */
+        static unsigned blink;
+        if ((blink++ / 20) % 2 == 0) fill(buf, x + 11 + pw + eb_text_width(t), y + 7, 1, 11, C_WHITE);
+    }
     if (chat_phrases) {
         for (int i = 0; i < 10; i++) {
             int px = x + 12 + (i & 1) * 116, py = y + 26 + (i / 2) * 15;
@@ -1497,21 +1510,65 @@ void eb_draw_chat_log(uint16_t *buf, int width, const char *const *lines, const 
 
 /* The glass chat window: a small see-through panel at the bottom left with
  * the latest lines, newest at the bottom, coloured by kind (EB_GLASS_*). */
-void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, const int *kinds, int n, int rows)
+/* the small font, monospaced: 6 pixels a letter, 9 a line */
+#define TINY_W 6
+#define TINY_H 9
+static void tiny_text(uint16_t *buf, int width, int x, int y, const char *s, uint16_t colour, uint16_t shadow)
 {
-    const int pw = 168;
-    char wrapped[24][64];
+    if (!tiny_gfx) return;
+    for (; *s; s++, x += TINY_W) {
+        int g = (unsigned char)*s - 0x20;
+        if (g <= 0 || g >= 96) continue;
+        const uint8_t *gl = tiny_gfx + g * 8;
+        for (int r = 0; r < 8; r++) {
+            int yy = y + r;
+            if ((unsigned)yy >= EB_SCR_H) continue;
+            uint8_t bits = (uint8_t)~gl[r];
+            for (int c = 0; bits && c < 6; c++, bits <<= 1) {
+                if (!(bits & 0x80)) continue;
+                int xx = x + c;
+                if ((unsigned)xx < (unsigned)width) buf[yy * width + xx] = colour;
+                if ((unsigned)(xx + 1) < (unsigned)width && yy + 1 < EB_SCR_H) {   /* a shadow below right, under no ink */
+                    uint16_t *sp = &buf[(yy + 1) * width + xx + 1];
+                    if (*sp != colour) *sp = shadow;
+                }
+            }
+        }
+    }
+}
+/* one line cut to lines of `cols` letters, at spaces where it can */
+static int tiny_wrap(const char *s, int cols, char out[][48], int max)
+{
+    int n = 0;
+    if (cols > 47) cols = 47;
+    while (*s && n < max) {
+        int len = (int)strlen(s);
+        if (len <= cols) { memcpy(out[n], s, (size_t)len + 1); n++; break; }
+        int cut = cols;
+        while (cut > cols / 2 && s[cut] != ' ') cut--;
+        if (s[cut] != ' ') cut = cols;
+        memcpy(out[n], s, (size_t)cut); out[n][cut] = 0; n++;
+        s += cut;
+        while (*s == ' ') s++;
+    }
+    return n;
+}
+void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, const int *kinds, int n, int rows,
+                        int x, int bottom)
+{
+    enum { COLS = 26, PW = COLS * TINY_W + 6 };
+    char wrapped[24][48];
     int wkind[24], nw = 0;
     if (rows > 24) rows = 24;
-    /* from the newest line back, only as many as fit (each frame: keep it cheap) */
+    /* from the newest line back, only as many as fit */
     int first = n;
     for (int got = 0; first > 0 && got < rows; ) {
-        char part[4][64];
-        got += wrap_text(lines[--first], pw - 10, part, 4);
+        char part[4][48];
+        got += tiny_wrap(lines[--first], COLS, part, 4);
     }
     for (int i = first; i < n; i++) {
-        char part[4][64];
-        int k = wrap_text(lines[i], pw - 10, part, 4);
+        char part[4][48];
+        int k = tiny_wrap(lines[i], COLS, part, 4);
         for (int j = 0; j < k; j++) {
             if (nw == 24) { memmove(wrapped, wrapped + 1, sizeof wrapped[0] * 23); memmove(wkind, wkind + 1, sizeof wkind[0] * 23); nw--; }
             memcpy(wrapped[nw], part[j], sizeof wrapped[nw]);
@@ -1520,24 +1577,25 @@ void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, cons
     }
     if (rows > nw) rows = nw;
     if (rows <= 0) return;
-    draw_w = width;
-    int x = (width - EB_SCR_W) / 2 + 4, h = rows * 11 + 6, y = EB_SCR_H - h - 4;
-    /* the glass: what is behind, darker and a little blue, with a light rim */
-    for (int j = y; j < y + h; j++)
-        for (int q = x; q < x + pw; q++) {
-            if ((unsigned)q >= (unsigned)width || (unsigned)j >= EB_SCR_H) continue;
-            uint16_t p = dim565(buf[j * width + q], 120);
-            int b = (p & 31) + 4; if (b > 31) b = 31;
-            p = (uint16_t)((p & ~31) | b);
-            if (j == y || j == y + h - 1 || q == x || q == x + pw - 1) p = dim565(0xFFFF, 150);
-            buf[j * width + q] = p;
+    int h = rows * TINY_H + 4, y = bottom - h;
+    /* the glass: half the picture behind, half a deep blue; over the
+     * GPU's 3D view (V3_SEE_THROUGH there) the graphics chip blends it */
+    const uint16_t navy = RGB(16, 24, 56);
+    for (int j = y; j < y + h; j++) {
+        if ((unsigned)j >= EB_SCR_H) continue;
+        for (int q = x; q < x + PW; q++) {
+            if ((unsigned)q >= (unsigned)width) continue;
+            if ((j == y || j == y + h - 1) && (q == x || q == x + PW - 1)) continue;   /* round the corners */
+            uint16_t *p = &buf[j * width + q];
+            *p = *p == V3_SEE_THROUGH || *p == V3_GLASS ? V3_GLASS : (uint16_t)(((*p & 0xF7DE) >> 1) + ((navy & 0xF7DE) >> 1));
         }
-    static const uint16_t colours[4] = { C_WHITE, C_GREY, RGB(248, 160, 208) /* to one player */, C_GOLD /* news */ };
+    }
+    static const uint16_t colours[4] = { C_WHITE, RGB(184, 184, 200), RGB(255, 168, 216) /* to one player */, C_GOLD /* news */ };
+    const uint16_t shadow = RGB(8, 8, 24);
     for (int i = 0; i < rows; i++) {
         int w = nw - rows + i;
-        eb_draw_text(buf, x + 5, y + 3 + i * 11, wrapped[w], colours[wkind[w] & 3]);
+        tiny_text(buf, width, x + 3, y + 2 + i * TINY_H, wrapped[w], colours[wkind[w] & 3], shadow);
     }
-    draw_w = EB_SCR_W;
 }
 
 void eb_draw_name_tag(uint16_t *buf, int width, int cx, int bottom, const char *name)

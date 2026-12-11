@@ -1,8 +1,8 @@
 // EarthBound Enhanced: the online game list.
 //
-// Hosts register their game here every 30 seconds; players fetch the list.
+// Hosts register their game here every 60 seconds; players fetch the list.
 // Nothing about the games themselves passes through: players connect to
-// the host directly. A game not heard from for 75 seconds drops off.
+// the host directly. A game not heard from for 150 seconds drops off.
 //
 //   POST /register  {"name","host","version","port","players","max","local"}
 //                   -> {"ok":true,"ip":"<your public address>","id":"..."}
@@ -10,10 +10,16 @@
 //   GET  /list?version=0.9.0 -> {"games":[{"name","host","version","ip","port","players","max","local","age"}]}
 //   GET  /ip        -> {"ip":"<your public address>"}
 //
-// One Durable Object keeps the whole list in memory (a list of a few
-// hundred games at most), so the free plan's limits are never near.
+// One Durable Object keeps the list, in its storage as well as in memory:
+// Cloudflare sends an object to sleep when nobody has asked for a while,
+// and the list must still be there when it wakes. A few hundred games at
+// most, so the free plan's limits are never near.
+//
+// A game's id (random, known only to its host) is what lets a host update
+// or remove its game; its address may change between heartbeats (some
+// home connections go out through a different address each time).
 
-const TTL_MS = 75_000;
+const TTL_MS = 150_000;
 const MAX_GAMES = 500;
 
 function clean(s, max) {
@@ -28,16 +34,27 @@ function json(obj, status = 200) {
 
 export class Lobby {
   constructor(state) {
+    this.state = state;
     this.games = new Map(); // id -> game
+    this.loaded = false;
   }
-  prune(now) {
-    for (const [id, g] of this.games) if (now - g.seen > TTL_MS) this.games.delete(id);
+  async load() {
+    if (this.loaded) return;
+    const all = await this.state.storage.list({ prefix: "g:" });
+    for (const [k, g] of all) this.games.set(k.slice(2), g);
+    this.loaded = true;
+  }
+  async prune(now) {
+    const gone = [];
+    for (const [id, g] of this.games) if (now - g.seen > TTL_MS) { this.games.delete(id); gone.push("g:" + id); }
+    if (gone.length) await this.state.storage.delete(gone);
   }
   async fetch(req) {
     const url = new URL(req.url);
     const ip = req.headers.get("cf-connecting-ip") || "";
     const now = Date.now();
-    this.prune(now);
+    await this.load();
+    await this.prune(now);
     if (url.pathname === "/ip") return json({ ip });
     if (url.pathname === "/list" && req.method === "GET") {
       const want = clean(url.searchParams.get("version"), 15);
@@ -60,17 +77,19 @@ export class Lobby {
       if (!id || !this.games.has(id)) {
         if (this.games.size >= MAX_GAMES) return json({ error: "list full" }, 503);
         id = crypto.randomUUID().replace(/-/g, "").slice(0, 24);
-      } else if (this.games.get(id).ip !== ip) return json({ error: "not yours" }, 403);
-      this.games.set(id, {
+      }
+      const g = {
         name: clean(body.name, 24) || "A game", host: clean(body.host, 16) || "Player",
         version: clean(body.version, 15), ip, port, players, max,
         local: clean(body.local, 15), seen: now,
-      });
+      };
+      this.games.set(id, g);
+      await this.state.storage.put("g:" + id, g);
       return json({ ok: true, ip, id });
     }
     if (url.pathname === "/unregister") {
-      const id = clean(body.id, 32), g = this.games.get(id);
-      if (g && g.ip === ip) this.games.delete(id);
+      const id = clean(body.id, 32);
+      if (id && this.games.has(id)) { this.games.delete(id); await this.state.storage.delete("g:" + id); }
       return json({ ok: true });
     }
     return json({ error: "not found" }, 404);

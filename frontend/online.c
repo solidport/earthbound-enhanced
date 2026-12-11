@@ -47,11 +47,21 @@ static uint32_t frames;
 /* the others on the map, smoothed between the 20 updates a second */
 static struct { int used; uint8_t id; float x, y; char name[NP_NAME_MAX + 1]; } rp[EB_REMOTE_MAX];
 
+/* this console's address on its network: asked of the system now and
+ * then, not every frame (the menu shows it) */
+static uint32_t local_ip(void)
+{
+    static uint32_t ip, at;
+    uint32_t now = SDL_GetTicks();
+    if (!at || now - at > 10000) { ip = eb_udp_local_ip(); at = now | 1; }
+    return ip;
+}
+
 /* the chat history: the last lines, shown in the glass window while in a
  * game (more of them while typing); kinds as np_chat_t's (NP_LINE_*) */
 #define LOG_LINES 24
 #define GLASS_ROWS 5
-#define GLASS_ROWS_TYPING 12
+#define GLASS_ROWS_TYPING 10
 static char log_text[LOG_LINES][NP_CHAT_MAX + NP_NAME_MAX + 32];
 static int log_kind[LOG_LINES];
 static int log_n;
@@ -137,12 +147,12 @@ static void lobby_tick(void)
         np_player_t pl[NP_MAX_PLAYERS];
         int players = np_players(np, pl, NP_MAX_PLAYERS);
         char local[16] = "", body[384];
-        uint32_t me = eb_udp_local_ip();
+        uint32_t me = local_ip();
         if (me) eb_udp_format_ip(me, local);
         if (lobby_register_body(body, sizeof body, lobby_id, np_game_name(np), pl[0].name, EB_VERSION_STRING,
                                 NP_PORT, players < 1 ? 1 : players, MAX_PLAYERS_HOSTED, local) < 0) return;
         lobby_post(LJ_REGISTER, "/register", body);
-        lobby_next_register = now + 30000;
+        lobby_next_register = now + 60000;
     } else if (lobby_listing && st != NP_HOSTING && (int32_t)(now - lobby_next_list) >= 0) {
         char url[128];
         snprintf(url, sizeof url, "%s/list?version=%s", LOBBY_URL, EB_VERSION_STRING);
@@ -268,7 +278,7 @@ static void menu_lines(void)
         state = EB_ONLINE_IN_GAME;
         if (st == NP_HOSTING) {
             char ip[16] = "";
-            uint32_t me = eb_udp_local_ip();
+            uint32_t me = local_ip();
             if (me) eb_udp_format_ip(me, ip);
             /* the address on your network, and the one the internet sees */
             snprintf(status, sizeof status, "%s: %s%s%s", np_game_name(np), ip[0] ? ip : "?", public_ip[0] ? " / " : "", public_ip);
@@ -836,6 +846,7 @@ void online_frame(int in_game)
     }
 #endif
     rare_tick();
+    if (eb_menu_active()) { menu_lines(); trade_lines(); }   /* the menu open over the running game */
 }
 
 void online_paused(int in_game)
@@ -919,10 +930,24 @@ void online_open_chat(void)
     if (online_can_chat()) { naming = 0; whisper_to = -1; eb_chat_open(); ignore_text = 1; }
 }
 
+/* the chat window: always (but in battles, where the game's windows sit
+ * low, only a while after a new line), only after new lines, or never;
+ * always while typing */
+static int glass_shown(void)
+{
+    if (eb_chat_active()) return 1;
+    if (!online_can_chat()) return 0;
+    int recent = frames - log_last < 8 * 60;
+    switch (g_settings.chat_window) {
+    case EB_CHATWIN_HIDDEN: return 0;
+    case EB_CHATWIN_NEW: return recent;
+    default: return !g_wide_battle || recent;
+    }
+}
 int online_has_overlay(void)
 {
     if (eb_chat_active()) return 1;
-    if (online_can_chat() && log_n && (!g_wide_battle || frames - log_last < 8 * 60)) return 1;   /* the glass chat window */
+    if (log_n && glass_shown()) return 1;                   /* the chat window */
     for (int i = 0; i < g_nremote; i++) if (g_remote_tag[i].drawn) return 1;
     return 0;
 }
@@ -936,19 +961,13 @@ void online_draw(uint16_t *buf, int width, int showing_3d)
                 int x = g_remote_tag[i].x - (width == 256 ? g_wide_margin : 0) + (width > 256 && !g_wide_margin ? (width - 256) / 2 : 0);
                 eb_draw_name_tag(buf, width, x, g_remote_tag[i].y, rp[i].name);
             }
-    /* the glass chat window, bottom left, while in a game (more lines while
-     * typing, above the keyboard) */
-    /* (in battles, where the game's own windows sit low, only for a while after a new line) */
-    int glass = online_can_chat() && (!g_wide_battle || frames - log_last < 8 * 60);
-    if ((glass || eb_chat_active()) && log_n && !naming) {
+    /* the chat window, in the bottom-left corner while in a game; while
+     * typing, more lines just above the keyboard */
+    if (glass_shown() && log_n && !naming) {
         const char *lines[LOG_LINES];
         for (int i = 0; i < log_n; i++) lines[i] = log_text[i];
-        if (eb_chat_active()) {
-            int fade[LOG_LINES];
-            for (int i = 0; i < log_n; i++) fade[i] = 256;
-            eb_draw_chat_log(buf, width, lines + (log_n > GLASS_ROWS_TYPING ? log_n - GLASS_ROWS_TYPING : 0), fade,
-                             log_n > GLASS_ROWS_TYPING ? GLASS_ROWS_TYPING : log_n, EB_SCR_H - 124);
-        } else eb_draw_chat_glass(buf, width, lines, log_kind, log_n, GLASS_ROWS);
+        if (eb_chat_active()) eb_draw_chat_glass(buf, width, lines, log_kind, log_n, GLASS_ROWS_TYPING, (width - 248) / 2, EB_SCR_H - 124);
+        else eb_draw_chat_glass(buf, width, lines, log_kind, log_n, GLASS_ROWS, 3, EB_SCR_H - 3);
     }
     eb_chat_draw(buf, width);
 }

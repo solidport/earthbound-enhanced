@@ -347,11 +347,14 @@ static int log_saving;
 static int audio_settle;         /* frames after a pause in which an empty audio buffer is expected */
 
 enum { MENU_OPTIONS, MENU_NEWGAME, MENU_GEAR, MENU_NGPLUS };
-static void open_menu_kind(int kind)
+static eb_settings menu_before;
+static int menu_combo_prev;
+static int live_menu;            /* the menu open over a running game (online: the game goes on) */
+static void menu_begin(int kind)
 {
-    eb_settings before = g_settings;
+    menu_before = g_settings;
     if (kind == MENU_OPTIONS) {
-        eb_log("menu: Enhanced Options opened");
+        eb_log("menu: Enhanced Options opened%s", live_menu ? " (the game goes on: online)" : "");
         refresh_game_info();
         eb_menu_set_can_save(can_save_here(), current_slot());
         eb_menu_show_game_info(in_game);
@@ -360,7 +363,59 @@ static void open_menu_kind(int kind)
     else if (kind == MENU_NEWGAME) { eb_log("new game: asking about the randomizer"); eb_menu_open_newgame(); }
     else if (kind == MENU_GEAR) { eb_log("new game+: asking about gear and money"); eb_menu_open_gear_question(); }
     else eb_log("new game+: offering it");                    /* opened by the caller with its labels */
-    int combo_prev = 1;
+    menu_combo_prev = 1;
+}
+/* one frame of the menu: its buttons, and what changing a setting needs at once */
+static void menu_step(int close)
+{
+    /* The menu uses the controller's own buttons, never the game's
+     * remapping: A is OK, B is back, + closes. Directions come from the
+     * D-pad, stick and keyboard as usual. */
+    uint16_t pad = read_input() & (uint16_t)(J_UP | J_DOWN | J_LEFT | J_RIGHT);
+    {
+        uint32_t raw = all_pads_raw();
+        if (raw & EB_PBIT(EB_PB_A)) pad |= J_A;
+        if (raw & EB_PBIT(EB_PB_B)) pad |= J_B;
+        if (raw & EB_PBIT(EB_PB_PLUS)) pad |= J_START;
+        const Uint8 *k = SDL_GetKeyboardState(NULL);
+        if (k[SDL_SCANCODE_X] || k[SDL_SCANCODE_RETURN]) pad |= J_A;
+        if (k[SDL_SCANCODE_Z] || k[SDL_SCANCODE_BACKSPACE]) pad |= J_B;
+    }
+    int combo = menu_combo(pad);
+    if (combo && !menu_combo_prev) close = 1;
+    menu_combo_prev = combo;
+    {   /* remapping: hand the first newly pressed button to the menu */
+        static uint32_t raw_prev;
+        uint32_t raw = all_pads_raw();
+        if (eb_menu_capturing()) {
+            uint32_t fresh = raw & ~raw_prev;
+            for (int pb = 0; pb < EB_PB_COUNT && fresh; pb++)
+                if (fresh & EB_PBIT(pb)) {
+                    eb_menu_capture(pb);
+                    if (!eb_menu_capturing()) { eb_log("controls: assigned button %d", pb); break; }
+                }
+            pad = 0;
+        }
+        raw_prev = raw;
+    }
+    if (eb_menu_update(combo ? 0 : pad, close) & EB_MENU_SAVE) {
+        if (eb_settings_save(EB_SETTINGS_FILE) == 0) eb_log("menu: setting saved");
+        else eb_log("menu: ERROR could not write %s", EB_SETTINGS_FILE);
+    }
+    {   /* picture size changed: show it now, behind the menu */
+        int m = g_settings.picture_size == EB_SIZE_WIDE ? EB_WIDE_MARGIN : 0;
+        if (m != g_wide_margin) {
+            g_wide_margin = m;
+            if (!live_menu) rerender_frame();          /* (running: the next frame has it) */
+            wide_wait = 0;
+        }
+    }
+    if (g_settings.save_logs != log_saving) { log_saving = g_settings.save_logs; eb_log_set_saving(log_saving); }
+}
+static void menu_end(void);
+static void open_menu_kind(int kind)
+{
+    menu_begin(kind);
     dsp_hw_pause();                               /* the sound chip's notes wait with the game */
     while (eb_menu_active()) {
         int close = 0;
@@ -378,53 +433,16 @@ static void open_menu_kind(int kind)
         }
         if (quit_requested) break;
         online_paused(in_game);
-        /* The menu uses the controller's own buttons, never the game's
-         * remapping: A is OK, B is back, + closes. Directions come from the
-         * D-pad, stick and keyboard as usual. */
-        uint16_t pad = read_input() & (uint16_t)(J_UP | J_DOWN | J_LEFT | J_RIGHT);
-        {
-            uint32_t raw = all_pads_raw();
-            if (raw & EB_PBIT(EB_PB_A)) pad |= J_A;
-            if (raw & EB_PBIT(EB_PB_B)) pad |= J_B;
-            if (raw & EB_PBIT(EB_PB_PLUS)) pad |= J_START;
-            const Uint8 *k = SDL_GetKeyboardState(NULL);
-            if (k[SDL_SCANCODE_X] || k[SDL_SCANCODE_RETURN]) pad |= J_A;
-            if (k[SDL_SCANCODE_Z] || k[SDL_SCANCODE_BACKSPACE]) pad |= J_B;
-        }
-        int combo = menu_combo(pad);
-        if (combo && !combo_prev) close = 1;
-        combo_prev = combo;
-        {   /* remapping: hand the first newly pressed button to the menu */
-            static uint32_t raw_prev;
-            uint32_t raw = all_pads_raw();
-            if (eb_menu_capturing()) {
-                uint32_t fresh = raw & ~raw_prev;
-                for (int pb = 0; pb < EB_PB_COUNT && fresh; pb++)
-                    if (fresh & EB_PBIT(pb)) {
-                        eb_menu_capture(pb);
-                        if (!eb_menu_capturing()) { eb_log("controls: assigned button %d", pb); break; }
-                    }
-                pad = 0;
-            }
-            raw_prev = raw;
-        }
-        if (eb_menu_update(combo ? 0 : pad, close) & EB_MENU_SAVE) {
-            if (eb_settings_save(EB_SETTINGS_FILE) == 0) eb_log("menu: setting saved");
-            else eb_log("menu: ERROR could not write %s", EB_SETTINGS_FILE);
-        }
-        {   /* picture size changed: show it now, behind the menu */
-            int m = g_settings.picture_size == EB_SIZE_WIDE ? EB_WIDE_MARGIN : 0;
-            if (m != g_wide_margin) {
-                g_wide_margin = m;
-                rerender_frame();
-                wide_wait = 0;
-            }
-        }
-        if (g_settings.save_logs != log_saving) { log_saving = g_settings.save_logs; eb_log_set_saving(log_saving); }
+        menu_step(close);
         upd_tick();
         eb_menu_draw(frame_buf, g_frame);
         present_game(frame_buf);
     }
+    menu_end();
+}
+static void menu_end(void)
+{
+    eb_settings before = menu_before;
     if (memcmp(&before, &g_settings, sizeof before) != 0) {
         eb_log("menu: settings changed (size %d, smoothing %d, scanlines %d, border %d, volume %d, fps %d)",
                g_settings.picture_size, g_settings.smoothing, g_settings.scanlines, g_settings.border,
@@ -691,7 +709,8 @@ static int present_hw3d(const uint16_t *px, int width)
     if (!lut && (lut = malloc(65536 * sizeof *lut)) != NULL)
         for (uint32_t c = 0; c < 65536; c++) {
             uint32_t r = c >> 11, g = (c >> 5) & 63, b = c & 31;
-            lut[c] = c == V3_SEE_THROUGH ? 0 : ((r << 3 | r >> 2) << 24) | ((g << 2 | g >> 4) << 16) | ((b << 3 | b >> 2) << 8) | 0xFF;
+            lut[c] = c == V3_SEE_THROUGH ? 0 : c == V3_GLASS ? 0x10183880u
+                   : ((r << 3 | r >> 2) << 24) | ((g << 2 | g >> 4) << 16) | ((b << 3 | b >> 2) << 8) | 0xFF;
         }
     void *pix; int pitch;
     int blend_fx = fx_textures(width), fx_used = 0;
@@ -1795,6 +1814,7 @@ static uint16_t saves_frame(uint16_t pad)
 }
 
 /* -------------------------------------------------------------- per frame */
+static Uint64 online_frame_ticks;         /* this frame: online play's own work (for slow-frame notes) */
 void hw_frame_hook(void)
 {
     stack_check();
@@ -1833,10 +1853,19 @@ void hw_frame_hook(void)
     static int combo_prev;
     uint16_t pad = read_input();
     int combo = menu_combo(pad);
-    if (combo && !combo_prev) want_menu = 1;
+    if (combo && !combo_prev && !live_menu) want_menu = 1;
     combo_prev = combo;
+    if (live_menu) {
+        /* online, the menu sits over the running game: the world (and
+         * everyone in it) goes on, the party just stands */
+        menu_step(want_menu);                  /* (F1 or Esc again: close) */
+        want_menu = 0;
+        pad = 0;
+        if (!eb_menu_active()) { live_menu = 0; menu_end(); }
+    }
     if (want_menu) {
-        open_menu_kind(MENU_OPTIONS);
+        if (online_can_chat()) { live_menu = 1; menu_begin(MENU_OPTIONS); }
+        else open_menu_kind(MENU_OPTIONS);
         pad = 0;
     }
     if (input_hold) {
@@ -1867,7 +1896,9 @@ void hw_frame_hook(void)
     }
     g_hw.pad[0] = pad;
     audio_frame();
+    Uint64 on0 = SDL_GetPerformanceCounter();
     online_frame(in_game);
+    online_frame_ticks = SDL_GetPerformanceCounter() - on0;
 
     /* updates: look once, a few seconds in (the network connects in the
      * background at start-up), and say so briefly if there is one */
@@ -1911,9 +1942,13 @@ void hw_frame_hook(void)
 #ifndef __WIIU__
     Uint64 pw0 = pace_waited;
 #endif
-    present_game(g_frame);
+    if (live_menu && eb_menu_active()) {            /* the menu over the running game */
+        eb_menu_draw(frame_buf, g_frame);
+        present_game(frame_buf);
+    } else present_game(g_frame);
     static Uint64 present_ticks;
-    present_ticks += SDL_GetPerformanceCounter() - p0;
+    Uint64 present_now = SDL_GetPerformanceCounter() - p0;
+    present_ticks += present_now;
 #ifndef __WIIU__
     present_ticks -= pace_waited - pw0;           /* waiting for the frame's turn is not drawing */
 #endif
@@ -1925,9 +1960,15 @@ void hw_frame_hook(void)
     {
         Uint64 tn = SDL_GetPerformanceCounter();
         if (frame_t && !perf_reset) {
-            Uint64 d = tn - frame_t;
+            Uint64 d = tn - frame_t, hz = SDL_GetPerformanceFrequency();
             if (d > worst) worst = d;
-            if (d > SDL_GetPerformanceFrequency() / 55) slow++;
+            if (d > hz / 55) slow++;
+            static Uint32 noted;                   /* a frame a tenth of a second long: where it went (now and then) */
+            if (d > hz / 10 && SDL_GetTicks() - noted > 5000) {
+                noted = SDL_GetTicks();
+                eb_log("perf: a slow frame, %.0f ms: to the screens %.1f ms, online %.1f ms, the rest the game",
+                       d * 1000.0 / hz, present_now * 1000.0 / hz, online_frame_ticks * 1000.0 / hz);
+            }
         }
         frame_t = tn;
     }

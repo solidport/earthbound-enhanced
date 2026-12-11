@@ -64,5 +64,8 @@ extern v3scene g_v3_scene;                  /* the last frame's scene */
 /* g_v3_frame then holds only what stays on top (text, windows, other
  * sprites); this colour marks "the 3D picture shows through here" */
 #define V3_SEE_THROUGH 0x0001
+/* ...and this one "the 3D picture shows through, half covered by glass"
+ * (the online chat window) */
+#define V3_GLASS       0x0002
 
 #endif

@@ -4,6 +4,33 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.1] - 2026-12-11
+### Fixed
+- **3D: buildings are solid.** Parts of a building's front that happened to
+  share the pavement's colour (brick mortar, window frames) were see-through,
+  so buildings looked broken up, with whatever was behind showing through.
+  Buildings, cliffs and signs are now solid; fences and the gaps around
+  tree tops stay see-through.
+- **3D: the camera stays inside rooms.** Indoors (the Twoson department
+  store, say) the camera could drift outside the room's walls and show it
+  from behind; it now stops at the room's edge, as it stops at buildings
+  outdoors.
+- **Online: the menu no longer pauses your game.** While you're in an
+  online game, Enhanced Options opens over the running game: the world
+  goes on (your party just stands still), as in other online games.
+- **Online: the internet game list keeps games listed.** A game could
+  vanish from the list between its host's check-ins; it now stays listed
+  while the host plays.
+
+### Changed
+- **Chat window:** smaller and see-through, in the game's small font, in
+  the very bottom-left corner of the screen. Online > **Chat window**:
+  Shown, New lines (only for a moment when something comes in) or Hidden.
+- **Chat box:** a proper blinking cursor, and `*` on the keyboard in place
+  of a sign the game's font doesn't have.
+- The host checks in with the internet game list every minute instead of
+  every 30 seconds.
+
 ## [0.9.0] - 2026-12-11
 ### Added
 - **Internet games.** Join a game now lists games on the internet as well

@@ -45,3 +45,17 @@ jobs:
           grep -q 'live list: 1 game(s); Check "quotes" {game} by Ness at .*:52525 1/16' out.txt
           ID=$(sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p' r.json)
           curl -sf -X POST "$U/unregister" -H 'content-type: application/json' -d "{\"id\":\"$ID\"}" && echo
+      - name: Check a game stays listed between heartbeats
+        run: |
+          U=https://eb-lobby.solidport.workers.dev
+          curl -sf -X POST "$U/register" -H 'content-type: application/json' \
+            -d '{"name":"Stays","host":"CI","version":"check2","port":52525,"players":1,"max":16}' | tee r.json && echo
+          ID=$(sed -n 's/.*"id":"\([0-9a-f]*\)".*/\1/p' r.json)
+          sleep 70
+          curl -sf "$U/list?version=check2" | tee l.json && echo
+          grep -q '"name":"Stays"' l.json && echo "still listed after 70 seconds"
+          curl -sf -X POST "$U/register" -H 'content-type: application/json' \
+            -d "{\"id\":\"$ID\",\"name\":\"Stays\",\"host\":\"CI\",\"version\":\"check2\",\"port\":52525,\"players\":2,\"max\":16}" | tee r2.json && echo
+          grep -q "\"id\":\"$ID\"" r2.json && echo "same game updated"
+          curl -sf -X POST "$U/unregister" -H 'content-type: application/json' -d "{\"id\":\"$ID\"}" && echo
+          curl -sf "$U/list?version=check2" | grep -q '"games":\[\]' && echo "removed again"

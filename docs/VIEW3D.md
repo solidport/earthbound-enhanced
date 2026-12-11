@@ -163,3 +163,16 @@ bytes and wall heights around the screen) and
 `EB_WORLDCHK=1` (checks the ROM map lookup against the game's own map
 cache). `tools/headless` runs the real frontend with `view3d = n` in its
 settings; its `<` and `>` keys turn the first-person view.
+
+## Solid walls and rooms (0.9.1)
+- Wall art keys out the colour of the ground in front of it, so the space
+  around a tree's crown or between a fence's boards shows what is behind.
+  Building fronts often use that same colour in their art (brick mortar,
+  window frames), which made them see-through in places. Now a tile's art
+  is drawn solid when it is part of the body of a wall at least
+  OPAQUE_RUN (3) tiles deep, below its top row (whose outline meets the
+  sky), or when fewer than OPAQUE_FEW (12) of its 64 pixels have the ground
+  colour. Fences and crowns, mostly ground colour, stay keyed.
+- Indoors, a tile outside the room (not reached by the room's flood fill)
+  stops the camera like a wall, so the third-person camera stays in the
+  room and the first-person eye never backs out of it.

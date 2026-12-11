@@ -179,9 +179,11 @@ way for those PCs, and Android is on the list too.
     head (the name you gave your hero).
   - **Chat**: Online > Chat opens an on-screen keyboard in the game's style
     (D-pad and A to type, B to delete, + to send) with ready-made phrases
-    too. On PC, press T and type. A small see-through chat window at the
-    bottom left keeps the last lines. Pick a player on the Online page to
-    talk to them only.
+    too. On PC, press T and type. A small see-through chat window in the
+    bottom-left corner keeps the last lines (Online > Chat window to show
+    it only for new lines, or hide it). Pick a player on the Online page to
+    talk to them only. While you're online, the menu doesn't pause your
+    game.
   - **Trade**: Online > Trade to swap goods and money with another player
     (both agree first; key items stay put). Find something rare and
     everyone hears about it!

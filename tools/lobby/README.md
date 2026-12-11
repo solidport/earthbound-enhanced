@@ -1,7 +1,7 @@
 # The online game list
 
 A tiny Cloudflare Worker that keeps the list of online games for the
-server browser. Hosts register every 30 seconds; players fetch the list
+server browser. Hosts register every 60 seconds; players fetch the list
 and then connect to the host directly. Nothing else goes through it.
 
 ## Deploying it (once)

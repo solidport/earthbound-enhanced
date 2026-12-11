@@ -162,8 +162,11 @@ split into two parts:
 ## What 0.9.0 does (M7b)
 - **Internet game list** (tools/lobby: a Cloudflare Worker). A host sends
   its game's name, its hero's name, the version, the port, the player count
-  and its address on its network every 30 seconds; a game not heard from
-  for 75 seconds drops off. The reply tells the host its public address,
+  and its address on its network every 60 seconds; a game not heard from
+  for 150 seconds drops off. The list is kept in the Durable Object's
+  storage (Cloudflare puts idle objects to sleep), and a game's random id,
+  not its address, lets its host update or remove it (some connections go
+  out through a different address each time). The reply tells the host its public address,
   shown on the Online page beside its network address. The Join page asks
   for the list every 8 seconds while open (games of the same version only)
   and shows it after the network games, leaving out any found both ways;
@@ -179,9 +182,18 @@ split into two parts:
 - **16 players**: the host relays positions, chat and the rest to up to 15
   others (protocol 3).
 - **Chat window**: the last 24 lines (chat white, game news grey, private
-  lines pink, finds gold), the newest 5 at the bottom left of the picture
-  over a dimmed, slightly blue panel; 12 while typing. In battles it shows
-  for 8 seconds after a new line, as the game's windows sit low there.
+  lines pink, finds gold), the newest 5 in the screen's bottom-left corner
+  in the game's small font (8x8, from the ROM) on half see-through deep
+  blue; 10 above the keyboard while typing. Over the GPU's 3D view the
+  panel is a colour of its own (V3_GLASS) that the overlay texture turns
+  into half-transparent blue, so the graphics chip blends it. Online >
+  Chat window: Shown (in battles only 8 seconds after a new line, as the
+  game's windows sit low there), New lines (8 seconds after each), Hidden
+  (only while typing).
+- **The menu while online**: Enhanced Options opens over the running game
+  (the game's frames go on with no buttons pressed, and the online page's
+  lines are refreshed every frame), so being in the menu never stops the
+  game or the session. Offline it still pauses the game, as before.
 - **Private lines**: the Online page's player lines open the chat box
   addressed to that player; the host passes the line to them only. Both
   sides see it in pink.

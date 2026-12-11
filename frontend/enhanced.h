@@ -49,7 +49,9 @@ typedef struct {
     int quick_battle;   /* battle messages move on sooner, 0/1 */
     int rumble;         /* SMAAAASH hits shake the controllers, 0/1 (off at first) */
     int save_on_exit;   /* Exit / Restart / closing the app saves the game where you stand, 0/1 (off at first) */
+    int chat_window;    /* online: EB_CHATWIN_* */
 } eb_settings;
+enum { EB_CHATWIN_SHOWN, EB_CHATWIN_NEW, EB_CHATWIN_HIDDEN, EB_CHATWIN_COUNT };
 
 enum { EB_COLOURS_ORIGINAL, EB_COLOURS_WARM, EB_COLOURS_VIVID, EB_COLOURS_PASTEL, EB_COLOURS_SEPIA,
        EB_COLOURS_GREY, EB_COLOURS_GAMEBOY, EB_COLOURS_COUNT };
@@ -174,7 +176,11 @@ void eb_draw_chat_log(uint16_t *buf, int width, const char *const *lines, const 
 void eb_draw_name_tag(uint16_t *buf, int width, int cx, int bottom, const char *name);
 /* the glass chat window, bottom left: the last `rows` lines; kinds: 0 said
  * to all, 1 the game's own, 2 said to one player, 3 news */
-void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, const int *kinds, int n, int rows);
+/* the online chat window: the newest `rows` lines (NP_LINE_* kinds) in the
+ * game's small font on half see-through glass, its bottom-left corner at
+ * (x, bottom) */
+void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, const int *kinds, int n, int rows,
+                        int x, int bottom);
 
 extern const char *const eb_size_names[EB_SIZE_COUNT];
 extern const char *const eb_smooth_names[EB_SMOOTH_COUNT];
