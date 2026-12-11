@@ -47,6 +47,12 @@ endif()
 add_library(ebcommon STATIC common/sha1.c common/rominfo.c common/randomizer.c common/ngplus.c common/levels.c
             common/udp.c common/netplay.c common/lobby.c common/eb_items.c)
 target_include_directories(ebcommon PUBLIC common)
+# the release notes the Enhanced menu shows (Updates > View release notes)
+add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/notes_data.c
+    COMMAND ${CMAKE_COMMAND} -DIN=${CMAKE_CURRENT_SOURCE_DIR}/CHANGELOG.md -DOUT=${CMAKE_BINARY_DIR}/notes_data.c
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_notes.cmake
+    DEPENDS CHANGELOG.md cmake/embed_notes.cmake)
+
 if(WIN32)
     target_link_libraries(ebcommon PUBLIC ws2_32)
 endif()
@@ -91,7 +97,7 @@ if(EB_WIIU)
                 frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c frontend/online.c frontend/inventory.c frontend/walk3d.c frontend/splash.c native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
                 native/translator/recomp65.c native/translator/recomp_spc.c native/translator/optables.c
                 native/translator/sbuf.c native/translator/mc.c native/translator/mc_ppc.c
-                ${CMAKE_BINARY_DIR}/codemap_data.c
+                ${CMAKE_BINARY_DIR}/codemap_data.c ${CMAKE_BINARY_DIR}/notes_data.c
                 common/sha1.c common/rominfo.c common/randomizer.c common/ngplus.c common/levels.c
                 common/udp.c common/netplay.c common/lobby.c common/eb_items.c)
     target_include_directories(eb_engine_obj PRIVATE frontend common native/runtime native/translator)
@@ -209,9 +215,9 @@ else()
     target_include_directories(test_splash PRIVATE frontend)
     add_test(NAME splash COMMAND test_splash)
     # the Enhanced Options' explanations fit their frames (with a ROM: EB_ROM)
-    add_executable(test_menu tests/test_menu.c frontend/enhanced.c)
+    add_executable(test_menu tests/test_menu.c frontend/enhanced.c ${CMAKE_BINARY_DIR}/notes_data.c)
     target_include_directories(test_menu PRIVATE frontend common native/runtime)
-    target_compile_definitions(test_menu PRIVATE EB_MENU_ALL)
+    target_compile_definitions(test_menu PRIVATE EB_MENU_ALL EB_CHANGELOG="${CMAKE_CURRENT_SOURCE_DIR}/CHANGELOG.md")
     target_link_libraries(test_menu PRIVATE ebcommon)
     add_test(NAME menu COMMAND test_menu)
     # translator: the player's ROM + data/codemap.bin -> game code (C)
@@ -245,7 +251,7 @@ else()
             frontend/main_native.c frontend/enhanced.c frontend/looks.c frontend/townmap.c frontend/log.c frontend/updater.c frontend/gpu_wiiu.c frontend/hwsnd_wiiu.c frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c frontend/online.c frontend/inventory.c frontend/walk3d.c frontend/splash.c
             native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
             ${EB_TRANSLATOR_SOURCES} native/translator/mc.c native/translator/mc_x64.c
-            ${CMAKE_BINARY_DIR}/codemap_data.c)
+            ${CMAKE_BINARY_DIR}/codemap_data.c ${CMAKE_BINARY_DIR}/notes_data.c)
         target_compile_definitions(earthbound-enhanced PRIVATE EB_SELFBUILD)
         target_include_directories(earthbound-enhanced PRIVATE frontend common native/runtime native/translator)
         if(TARGET SDL2::SDL2main)

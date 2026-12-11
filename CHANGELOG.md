@@ -20,6 +20,9 @@ section here.
   joins your party. When someone in your party is knocked out, the chat
   whispers it to you alone. Rare finds now also cover goods worth $1000 or
   more, like the Big League Bat (unless you just bought them).
+- **Release notes in Enhanced Options.** Updates > View release notes
+  shows every version's changes and fixes, newest first, with a heading
+  for each version. The D-pad scrolls; L and R jump a version at a time.
 
 ### Changed
 - **Online, the game's own menus don't stop the world.** With the menu (or

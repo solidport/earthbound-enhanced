@@ -42,8 +42,9 @@ enum {
      * (A: the character, X: the window); SELECTION_MENU's check for A or L
      * (L or R turn the page: B is pressed instead and cancelling allowed, so
      * the menu returns 0); and the STA after CC_1A_TREE's JSR SELECTION_MENU
-     * for 1A 04 and 1A 08 (cancel not allowed) and 1A 09 (allowed), A: the
-     * choice. There the list is drawn again and chosen from again as needed */
+     * for 1A 04 and 1A 08 (cancel not allowed) and 1A 09 (allowed), and
+     * after DISPLAY_TEXT's own for CC 11 (allowed), A: the choice. There the
+     * list is drawn again and chosen from again as needed */
     EB_HOOK_SCRIPT_GOODS_SHOWN,
     EB_HOOK_SELECT_PAD,
     EB_HOOK_SCRIPT_SELECTED0,

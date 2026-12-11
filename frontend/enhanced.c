@@ -328,7 +328,7 @@ void eb_dim(uint16_t *px, size_t n)
 
 /* ----------------------------------------------------------------- menu */
 enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
-enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGGEAR, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_COUNT };
+enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGGEAR, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_NOTES, P_COUNT };
 enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE, A_RESTART, A_EXIT,
        A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_GEAR_YES, A_GEAR_NO, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER, A_UPD_NOW, A_GPU_TEST, A_SND_TEST,
        A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5, A_ON_PLAYER0, A_ON_PLAYER3 = A_ON_PLAYER0 + 3, A_TR_SEND, A_TR_ACCEPT, A_TR_DECLINE };
@@ -774,8 +774,14 @@ static void build_pages(void)
         { K_ACTION, "Download and install", 0, 0, 0, A_INSTALL_UPDATE,
           "Gets the new version. Your game code, saves and settings are kept." },
         { K_CHOICE, "Check at start-up", &s->check_updates, 2, onoff_names, 0, "Look for a new version each time the game starts." },
+        { K_PAGE, "View release notes", 0, 0, 0, P_NOTES, "Every version's changes and fixes, newest first." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 7 };
+    }, 8 };
+
+    p = &pages[P_NOTES];                               /* (drawn and driven by notes_draw, notes_update) */
+    *p = (page_t){ "Release notes", {
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "" },
+    }, 1 };
 
     p = &pages[P_ADVANCED];
     *p = (page_t){ "Advanced", {
@@ -972,7 +978,7 @@ static void back(void)
     }
     if (page == P_MAIN) active = 0;
     else if (page == P_INTERFACE || page == P_ABOUT) go_page(P_ADVANCED);   /* pages inside Advanced */
-    else if (page == P_UPDREADY) go_page(P_UPDATES);
+    else if (page == P_UPDREADY || page == P_NOTES) go_page(P_UPDATES);
     else if (page == P_ONLINE_LAN) { lan_scan(0); go_page(P_ONLINE); }
     else go_page(P_MAIN);
 }
@@ -1008,6 +1014,207 @@ static void watch_install(void)
         prev_pad = 0xFFFF;                                /* a held button does not answer it */
     }
     last_state = st;
+}
+
+/* ---- release notes ---------------------------------------------------------
+ * The changelog (CHANGELOG.md, carried in the program: notes_data.c), every
+ * version newest first: a heading for each version, its sections (Added,
+ * Changed, Fixed) and their points, wrapped to the window, scrolled with
+ * the D-pad. */
+extern const unsigned char eb_release_notes[];
+extern const unsigned int eb_release_notes_size;
+enum { NL_TEXT, NL_VERSION, NL_SECTION };
+#define NOTES_X 8
+#define NOTES_W 240
+#define NOTES_TEXT_W (NOTES_W - 30)
+#define NOTES_ROW 11
+static char *notes_text;                 /* the lines, one after another, each ended by a 0 */
+static int *notes_at, notes_n, notes_cap, notes_top;
+static uint8_t *notes_kind, *notes_x;
+static size_t notes_used, notes_size;
+
+static void notes_line(const char *s, int len, int kind, int x)
+{
+    if (notes_n == notes_cap) {
+        int c = notes_cap ? notes_cap * 2 : 1024;
+        int *a = realloc(notes_at, sizeof *a * (size_t)c);
+        uint8_t *k = realloc(notes_kind, (size_t)c), *xs = realloc(notes_x, (size_t)c);
+        if (a) notes_at = a;
+        if (k) notes_kind = k;
+        if (xs) notes_x = xs;
+        if (!a || !k || !xs) return;
+        notes_cap = c;
+    }
+    if (notes_used + (size_t)len + 1 > notes_size) {
+        size_t c = notes_size ? notes_size * 2 : 65536;
+        while (c < notes_used + (size_t)len + 1) c *= 2;
+        char *t = realloc(notes_text, c);
+        if (!t) return;
+        notes_text = t; notes_size = c;
+    }
+    memcpy(notes_text + notes_used, s, (size_t)len);
+    notes_text[notes_used + (size_t)len] = 0;
+    notes_at[notes_n] = (int)notes_used;
+    notes_kind[notes_n] = (uint8_t)kind;
+    notes_x[notes_n] = (uint8_t)x;
+    notes_n++;
+    notes_used += (size_t)len + 1;
+}
+
+/* a point (or a plain paragraph), its markdown taken out, wrapped to the
+ * window: the first line with its dash, the rest under its words */
+static void notes_para(const char *p, int indent, int bullet)
+{
+    char t[2048];
+    int n = 0;
+    for (int i = 0; p[i] && n < (int)sizeof t - 1; i++) {
+        if (p[i] == '*' || p[i] == '`') continue;                 /* bold, code */
+        if (p[i] == '[') {                                         /* [text](link): the text */
+            const char *close = strchr(p + i, ']');
+            if (close && close[1] == '(' && strchr(close, ')')) {
+                for (const char *q = p + i + 1; q < close && n < (int)sizeof t - 1; q++) t[n++] = *q;
+                i = (int)(strchr(close, ')') - p);
+                continue;
+            }
+        }
+        t[n++] = p[i] == '\t' ? ' ' : p[i];
+    }
+    t[n] = 0;
+    int dash = bullet ? eb_text_width("- ") : 0;
+    int first = 1;
+    const char *s = t;
+    while (*s) {
+        while (*s == ' ') s++;
+        if (!*s) break;
+        int width = NOTES_TEXT_W - indent - dash, fit = 0, len = 0;
+        char buf[256];
+        for (;;) {
+            int end = len;
+            while (s[end] && s[end] != ' ') end++;
+            if (end >= (int)sizeof buf - 3) break;
+            memcpy(buf, s, (size_t)end); buf[end] = 0;
+            if (eb_text_width(buf) > width) break;
+            fit = end;
+            if (!s[end]) break;
+            len = end + 1;
+        }
+        if (!fit) { while (s[fit] && s[fit] != ' ' && fit < (int)sizeof buf - 3) fit++; }
+        if (first && bullet) {
+            char b[260];
+            snprintf(b, sizeof b, "- %.*s", fit, s);
+            notes_line(b, (int)strlen(b), NL_TEXT, indent);
+        } else notes_line(s, fit, NL_TEXT, indent + dash);
+        first = 0;
+        s += fit;
+    }
+}
+
+static void notes_build(void)
+{
+    if (notes_n || !eb_release_notes_size || !font_w) return;
+    static const char *const months[12] = { "January", "February", "March", "April", "May", "June", "July",
+                                            "August", "September", "October", "November", "December" };
+    const char *src = (const char *)eb_release_notes, *end = src + eb_release_notes_size;
+    char para[2048];
+    int plen = 0, pind = 0, pbul = 0, started = 0;
+#define FLUSH() do { if (plen) { para[plen] = 0; notes_para(para, pind, pbul); plen = 0; } } while (0)
+    while (src < end && *src) {
+        const char *nl = memchr(src, '\n', (size_t)(end - src));
+        int len = nl ? (int)(nl - src) : (int)(end - src);
+        char line[1024];
+        if (len > (int)sizeof line - 1) len = (int)sizeof line - 1;
+        memcpy(line, src, (size_t)len); line[len] = 0;
+        if (len && line[len - 1] == '\r') line[--len] = 0;
+        src = nl ? nl + 1 : end;
+        if (!strncmp(line, "## [", 4)) {                            /* a version: "## [0.9.7] - 2026-12-11" */
+            FLUSH();
+            started = 1;
+            char ver[32] = "", head[96];
+            const char *close = strchr(line + 4, ']');
+            int vl = close ? (int)(close - (line + 4)) : 0;
+            if (vl > 30) vl = 30;
+            memcpy(ver, line + 4, (size_t)vl); ver[vl] = 0;
+            int y = 0, mo = 0, d = 0;
+            const char *dash = close ? strstr(close, "- ") : NULL;
+            if (dash && sscanf(dash + 2, "%d-%d-%d", &y, &mo, &d) == 3 && mo >= 1 && mo <= 12)
+                snprintf(head, sizeof head, "Version %s   %d %s %d", ver, d, months[mo - 1], y);
+            else snprintf(head, sizeof head, "Version %s", ver);
+            if (notes_n) notes_line("", 0, NL_TEXT, 0);
+            notes_line(head, (int)strlen(head), NL_VERSION, 0);
+            continue;
+        }
+        if (!started) continue;                                     /* (the file's own introduction) */
+        if (!strncmp(line, "### ", 4)) { FLUSH(); notes_line(line + 4, (int)strlen(line + 4), NL_SECTION, 4); continue; }
+        const char *t = line;
+        int sp = 0;
+        while (*t == ' ') { t++; sp++; }
+        if (!*t) { FLUSH(); continue; }                             /* a blank line ends a point */
+        if ((t[0] == '-' || t[0] == '*') && t[1] == ' ') {          /* a point (nested by its indent) */
+            FLUSH();
+            pind = 10 + (sp / 2) * 10; pbul = 1;
+            t += 2;
+        } else if (!plen) { pind = 10; pbul = 0; }                  /* a paragraph of its own */
+        int tl = (int)strlen(t);
+        if (plen && plen < (int)sizeof para - 1) para[plen++] = ' ';
+        if (plen + tl > (int)sizeof para - 1) tl = (int)sizeof para - 1 - plen;
+        memcpy(para + plen, t, (size_t)tl); plen += tl;
+    }
+    FLUSH();
+#undef FLUSH
+}
+
+static int notes_rows(void) { return (EB_SCR_H - 8 - 26 - 22) / NOTES_ROW; }
+
+static int notes_update(uint16_t press)
+{
+    notes_build();
+    int rows = notes_rows(), max = notes_n - rows;
+    if (max < 0) max = 0;
+    if (press & EBM_UP) notes_top--;
+    if (press & EBM_DOWN) notes_top++;
+    if (press & EBM_LEFT) notes_top -= rows - 1;
+    if (press & (EBM_RIGHT | EBM_A)) notes_top += rows - 1;
+    if (press & (EBM_L | EBM_R)) {                                   /* the previous or next version */
+        int d = (press & EBM_R) ? 1 : -1, i = notes_top + d;
+        while (i > 0 && i < notes_n && notes_kind[i] != NL_VERSION) i += d;
+        notes_top = i;
+    }
+    if (notes_top > max) notes_top = max;
+    if (notes_top < 0) notes_top = 0;
+    if (press & (EBM_B | EBM_START)) back();
+    return 0;
+}
+
+static void notes_draw(uint16_t *out)
+{
+    notes_build();
+    const int x = NOTES_X, w = NOTES_W, y = 4, h = EB_SCR_H - 8;
+    window(out, x, y, w, h);
+    eb_draw_text(out, x + 12, y + 7, "Release notes", C_GOLD);
+    char pos[32];
+    int rows = notes_rows();
+    if (notes_n) {
+        snprintf(pos, sizeof pos, "%d%%", notes_n > rows ? notes_top * 100 / (notes_n - rows) : 100);
+        eb_draw_text(out, x + w - 14 - eb_text_width(pos), y + 7, pos, C_DIM);
+    }
+    fill(out, x + 8, y + 21, w - 16, 1, C_DIM);
+    int ty = y + 26;
+    if (!notes_n) eb_draw_text(out, x + 12, ty, "No release notes in this version.", C_GREY);
+    for (int i = 0; i < rows && notes_top + i < notes_n; i++, ty += NOTES_ROW) {
+        int l = notes_top + i, k = notes_kind[l];
+        uint16_t c = k == NL_VERSION ? C_GOLD : k == NL_SECTION ? C_WHITE : C_GREY;
+        eb_draw_text(out, x + 10 + notes_x[l], ty, notes_text + notes_at[l], c);
+    }
+    if (notes_n > rows) {                                           /* where in the notes */
+        int bh = h - 50, th = bh * rows / notes_n;
+        if (th < 6) th = 6;
+        int tyb = y + 26 + (bh - th) * notes_top / (notes_n - rows);
+        fill(out, x + w - 8, y + 26, 2, bh, C_WIN);
+        fill(out, x + w - 8, tyb, 2, th, C_DIM);
+    }
+    int sy = y + h - 17;
+    fill(out, x + 8, sy, w - 16, 1, C_DIM);
+    eb_draw_text(out, x + 12, sy + 3, "D-pad: Scroll    L/R: Version    B: Back", C_DIM);
 }
 
 int eb_menu_update(uint16_t pad, int close_pressed)
@@ -1049,6 +1256,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
     }
     prev_pad = pad;
 
+    if (page == P_NOTES) return notes_update(press);
     if (page == P_DISPLAY) filter_display();
     if (page == P_VIEW3D) filter_view3d();
     if (page == P_ONLINE_LAN && on_state != EB_ONLINE_OFF) { lan_scan(0); go_page(P_ONLINE); }   /* joined (or can't) */
@@ -1096,6 +1304,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
             if (it->target == P_TRADE) filter_page(P_TRADE, &trade_all, hide_trade);
             go_page(it->target);
             if (it->target == P_UPDATES) auto_check();
+            if (it->target == P_NOTES) notes_top = 0;                /* the newest version first */
             break;
         case K_BIND: capturing = 1; capture_timer = 5 * 60; break;
         case K_ACTION:
@@ -1233,6 +1442,30 @@ int eb_menu_check_help(void (*report)(const char *page, const char *label, const
     return bad;
 }
 
+/* tests: the release notes, every version with its heading, every line
+ * inside the window; shot: draw the page scrolled to that line */
+int eb_menu_check_notes(int *versions, int *lines, int top, uint16_t *shot)
+{
+    notes_build();
+    int bad = 0, v = 0;
+    for (int i = 0; i < notes_n; i++) {
+        if (notes_kind[i] == NL_VERSION) v++;
+        if (10 + notes_x[i] + eb_text_width(notes_text + notes_at[i]) > NOTES_W - 12) {
+            bad++;
+            printf("release notes: line too wide: %s\n", notes_text + notes_at[i]);
+        }
+    }
+    if (versions) *versions = v;
+    if (lines) *lines = notes_n;
+    if (shot) {
+        notes_top = top;
+        notes_update(0);
+        for (int i = 0; i < EB_SCR_W * EB_SCR_H; i++) shot[i] = RGB(60, 90, 60);
+        notes_draw(shot);
+    }
+    return bad;
+}
+
 void eb_menu_draw(uint16_t *out, const uint16_t *game)
 {
     refresh_update_lines();
@@ -1243,6 +1476,7 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
     if (page == P_TRADE) filter_trade();
     int keep = 256 - anim * 18;                 /* fade the game to ~44% */
     for (int i = 0; i < EB_SCR_W * EB_SCR_H; i++) out[i] = dim565(game[i], keep);
+    if (page == P_NOTES) { notes_draw(out); return; }
 
     const page_t *p = &pages[page];
     /* the menu window, and under it a frame that explains the option the

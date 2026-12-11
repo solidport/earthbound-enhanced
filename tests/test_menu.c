@@ -116,5 +116,37 @@ int main(int argc, char **argv)
     if (fails) return 1;
     int bad = eb_menu_check_help(report);
     printf("menu test: %s\n", bad ? "some explanations do not fit" : "every explanation fits");
+    /* the release notes: a heading for every version in CHANGELOG.md, and
+     * every line inside the window */
+    int versions = 0, lines = 0;
+    static uint16_t shot[EB_SCR_W * EB_SCR_H];
+    const char *shots = getenv("EB_NOTES_SHOT");       /* "top,top,...": pictures of the page (PPM) */
+    int nbad = eb_menu_check_notes(&versions, &lines, 0, NULL);
+    int want = 0;
+    FILE *cl = fopen(EB_CHANGELOG, "r");
+    if (cl) {
+        char l[1024];
+        while (fgets(l, sizeof l, cl)) if (!strncmp(l, "## [", 4)) want++;
+        fclose(cl);
+    }
+    printf("release notes: %d versions, %d lines (changelog has %d versions)\n", versions, lines, want);
+    if (nbad || versions != want || versions < 1) { printf("release notes: FAIL\n"); bad++; }
+    for (const char *s = shots; s && *s; ) {
+        int top = atoi(s);
+        eb_menu_check_notes(NULL, NULL, top, shot);
+        char name[64];
+        snprintf(name, sizeof name, "notes_%d.ppm", top);
+        FILE *o = fopen(name, "wb");
+        if (o) {
+            fprintf(o, "P6 %d %d 255\n", EB_SCR_W, EB_SCR_H);
+            for (int i = 0; i < EB_SCR_W * EB_SCR_H; i++) {
+                uint16_t c = shot[i];
+                fputc((c >> 11) << 3, o); fputc(((c >> 5) & 63) << 2, o); fputc((c & 31) << 3, o);
+            }
+            fclose(o);
+        }
+        s = strchr(s, ',');
+        if (s) s++;
+    }
     return bad ? 1 : 0;
 }

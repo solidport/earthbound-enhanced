@@ -101,6 +101,8 @@ way for those PCs, and Android is on the list too.
   **Not now** to keep playing; **Restart and update** in the menu does it
   later (or **Exit and update**, then open the game again).
 - Your saves and settings are kept.
+- **View release notes** (also under Updates) shows what changed in every
+  version, newest first.
 - New launchers (`earthbound-enhanced.wuhb`) install themselves too: they are
   put in place when the game closes (from 0.4.22 with launcher 5 or later).
   Older setups: copy the launcher from the latest Wii U ZIP once.
@@ -139,7 +141,8 @@ way for those PCs, and Android is on the list too.
     end-of-game save for New Game+)
   - Updates: checks for a new version as soon as you open it; Download
     and install, then choose **Restart now** in the window that asks
-    (and see your launcher version)
+    (and see your launcher version); **View release notes** for every
+    version's changes
   - Advanced: Interface (**instant text**, **quick battle text**, FPS
     counter), save logs to the SD card (kept under 4 MB), **tests of the
     Wii U's graphics chip and sound chip**, and About
