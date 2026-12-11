@@ -13,7 +13,8 @@ section here.
   past them or turn the camera.** Only what would cover Ness on the screen
   is left out; whatever is beside him stays, and so do low fences and
   hedges in front of him. With the camera turned, a tree right behind Ness
-  no longer hides him.
+  no longer hides him, and nor does the wall of a building he stands
+  right against.
 
 ### Changed
 - The game now also runs in the Cemu emulator (the engine's own stack is

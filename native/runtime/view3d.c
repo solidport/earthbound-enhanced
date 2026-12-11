@@ -662,6 +662,7 @@ static int v3_hide_leader;                       /* this frame: Ness is not draw
  * ahead of the camera and to its side, and half his width. The camera aims
  * at his middle, which is not where his feet are once it is turned */
 static float v3_lead_half = 8.0f, v3_lead_d = 120.0f, v3_lead_side = 0.0f;
+static int v3_in_wall;                           /* the camera is in a building (too little room behind Ness): its walls covering him are left out too */
 /* does something at this distance ahead of the camera and this far to the
  * side (own: half its width) cover Ness on the screen? Only those are left
  * out; beside him they stay */
@@ -1658,7 +1659,7 @@ static void scene_build(const scene_in *in)
                         float ax = (float)(tx * 8 + 4) - in->camx, ay = (float)(ty * 8 + 4) - in->camy;
                         float ahead = ax * in->fx + ay * in->fy;
                         int wb;
-                        if (ahead + TILE_HALF < v3_lead_d - 1.0f && ahead > -12.0f && !wall_hard(tx, ty)
+                        if (ahead + TILE_HALF < v3_lead_d - 1.0f && ahead > -12.0f && (v3_in_wall || !wall_hard(tx, ty))
                             && covers_ness(ahead, ax * in->rx + ay * in->ry, TILE_HALF)
                             && reaches_up((float)wall_at(tx, ty, &wb), ahead + TILE_HALF, in->H)) { dropped = 1; continue; }   /* (wholly nearer than Ness, covering him) */
                         memcpy(dv, c->v + (pass ? c->nface : 0) + b0, sizeof(v3vert) * (size_t)(b1 - b0));
@@ -2202,6 +2203,7 @@ static void overworld(int M, int lines)
     float cp = v3_cos(pitch), spch = v3_sin(pitch);
     float camx = eyex - fx * cm->back, camy = eyey - fy * cm->back, H = cm->height;
     v3_lead_d = cm->back > 16.0f ? cm->back : 16.0f; v3_lead_side = 0.0f;
+    v3_in_wall = g_v3_mode == 2 && near3 > CAM_NEAR;
     {   /* where Ness is drawn: his feet. A frame with no sprites (the
          * game's own flicker): from where the game has him, with the last
          * feet seen */
@@ -2422,7 +2424,7 @@ static void overworld(int M, int lines)
                 if (side) { ctx3 += stx; tmx += tdx; } else { cty3 += sty; tmy += tdy; }
                 int hn = wall_at(ctx3, cty3, &bot);
                 if (a < cut) hn = 0;                   /* (right at the camera) */
-                if (hn && soft_cut > 0 && a < v3_lead_d + 8.0f && wrun[slot(ctx3, cty3)] < HARD_RUN) {   /* third person: small walls covering Ness */
+                if (hn && soft_cut > 0 && a < v3_lead_d + 8.0f && (v3_in_wall || wrun[slot(ctx3, cty3)] < HARD_RUN)) {   /* third person: small walls covering Ness (and any, from in a building) */
                     float ox = (float)(ctx3 * 8 + 4) - camx, oy = (float)(cty3 * 8 + 4) - camy, oa = ox * fx + oy * fy;
                     if (oa + TILE_HALF < v3_lead_d - 1.0f && covers_ness(oa, ox * rx + oy * ry, TILE_HALF)
                         && reaches_up((float)hn, oa + TILE_HALF, H)) hn = 0;

@@ -130,7 +130,9 @@ anyone within 8 pixels of the eye. In third person the camera comes in front of 
 cliff behind Ness (at once; it goes back out gently), along the same line,
 so Ness stays where he is on the screen; it comes no nearer than 64 pixels,
 and with less room than that everything between it and Ness is left out,
-as before. Small things and people between the camera and Ness are left
+as before, and the building's own walls that would cover him (Ness with
+his back right against it, the camera turned into it) are left out like
+small things. Small things and people between the camera and Ness are left
 out only where they would cover him: nearer than where he is drawn (his
 feet, which are not where the camera aims once it is turned), as wide as
 he is that frame (covers_ness in view3d.c) and, for walls, tall enough to

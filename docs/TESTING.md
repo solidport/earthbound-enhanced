@@ -171,6 +171,9 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] Third person: Ness with his back to a lone tree (Twoson, by the
       department store), camera turned to look at him past the tree: the
       tree has a gap where he stands, he is not hidden (0.9.6).
+- [ ] Third person: Ness right against a building (Twoson department
+      store's walls), camera turned all the way round: he is never hidden
+      by the building's wall (0.9.6).
 
 ## Testing in the Cemu emulator (development)
 Cemu 2.6 in portable mode (a `portable` folder beside Cemu.exe): the app
