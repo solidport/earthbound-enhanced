@@ -168,6 +168,9 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       you pass them, also with the camera turned (right stick) to look
       down the road the other way or across it; only things that would
       cover Ness are left out, and a low fence in front of him stays (0.9.6).
+- [ ] Third person: Ness with his back to a lone tree (Twoson, by the
+      department store), camera turned to look at him past the tree: the
+      tree has a gap where he stands, he is not hidden (0.9.6).
 
 ## Testing in the Cemu emulator (development)
 Cemu 2.6 in portable mode (a `portable` folder beside Cemu.exe): the app

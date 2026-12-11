@@ -12,7 +12,8 @@ section here.
 - **3D third person: trees, signs and people no longer vanish as you walk
   past them or turn the camera.** Only what would cover Ness on the screen
   is left out; whatever is beside him stays, and so do low fences and
-  hedges in front of him.
+  hedges in front of him. With the camera turned, a tree right behind Ness
+  no longer hides him.
 
 ### Changed
 - The game now also runs in the Cemu emulator (the engine's own stack is

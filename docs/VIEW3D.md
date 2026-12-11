@@ -131,10 +131,12 @@ cliff behind Ness (at once; it goes back out gently), along the same line,
 so Ness stays where he is on the screen; it comes no nearer than 64 pixels,
 and with less room than that everything between it and Ness is left out,
 as before. Small things and people between the camera and Ness are left
-out only where they would cover him: as wide as Ness is that frame
-(in_sight in view3d.c) and, for walls, tall enough to reach the line from
-the camera to his feet (reaches_up); not everything nearer than him across
-the whole view. The CPU picture tests each tile's middle as the GPU does.
+out only where they would cover him: nearer than where he is drawn (his
+feet, which are not where the camera aims once it is turned), as wide as
+he is that frame (covers_ness in view3d.c) and, for walls, tall enough to
+reach the line from the camera to his feet (reaches_up); not everything
+nearer than him across the whole view. The CPU picture tests each tile's
+middle as the GPU does.
 
 **Turned characters.** The game draws each character facing its direction
 on the map (up is north). When the camera looks another way, characters
