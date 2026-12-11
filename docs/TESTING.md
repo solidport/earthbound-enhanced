@@ -194,6 +194,15 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       newest lines again.
 - [ ] Chat size Small, Medium, Large on the TV and the GamePad: all smaller
       than in 0.9.15, letters sharp, times before the names.
+- [ ] Left stick button: Enhanced Options opens, and again closes it.
+      Right stick button in a game: Online (preview) opens, and again
+      closes it. - and + together still open Enhanced Options.
+- [ ] Original view, online with a few chat lines: right stick up goes
+      back through the chat window, down comes back. Third person: the
+      right stick turns and tilts the camera only; with the chat box open
+      it scrolls the chat and the camera stays still.
+- [ ] Updates > Release notes: the right stick scrolls them (held: faster
+      the further it's pushed).
 - [ ] Stand next to another player, face them, press A: the Online page
       opens with them picked; the game's own menu doesn't open. Facing
       someone of the game (a shopkeeper): A works as usual.
@@ -362,7 +371,7 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] Page 2 with nothing on it in a shop: "Nothing on page 2", page 1 stays.
 - [ ] Goods on page 2 and a free slot on page 1 (use or sell something):
       once no window is open, "... back on page 1"; nothing lost (count).
-- [ ] Left stick button in a game: Enhanced Options at Online (preview);
+- [ ] (Before 0.9.16: the left stick button.) Right stick button in a game: Enhanced Options at Online (preview);
       on the title or file screen: nothing. Camera and Online don't show in
       Enhanced Options on the title or file screen.
 - [ ] Rumble on: a short shake on switching it on; SMAAAASH!! shakes the

@@ -1922,6 +1922,12 @@ void online_chat_scroll(int more)
     log_scrolled_at = SDL_GetTicks();
     if (log_scroll != s0) log_version++;
 }
+/* the right stick, up (-1) or down (1): back through the chat window, or on */
+void online_chat_stick(int step)
+{
+    if (eb_menu_active() || !log_n || !glass_shown() || naming) return;
+    online_chat_scroll(-step);
+}
 /* the mouse wheel over the chat window (up > 0: further back); 1 if it was there */
 int online_chat_wheel(int x, int y, int dy)
 {

@@ -187,6 +187,7 @@ void eb_menu_touch(int x, int y);
  * the wheel (up > 0); the right button (back) */
 void eb_menu_hover(int x, int y);
 void eb_menu_wheel(int dy);
+void eb_menu_scroll(int d);                 /* the right stick: up (-1) or down (1) through the release notes */
 void eb_menu_back_press(void);
 /* a tap on the chat box drawn in a picture `width` wide: as eb_chat_update */
 int  eb_chat_touch(int x, int y, int width);

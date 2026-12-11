@@ -50,7 +50,7 @@ Engine downloads come from GitHub Releases; game data comes only from your ROM.
 - Takedowns: keep the repo free of ROM data, logos and box art.
 
 ## Enhanced Options menu
-Open it at any time with the **right stick button**, or **- and +** (Select and
+Open it at any time with the **left stick button**, or **- and +** (Select and
 Start) together; on PC, **F1** or **Esc**. The game pauses while it is open.
 It is drawn in EarthBound's own font (read from your ROM) and window style.
 Settings are saved to `settings.ini` in the app folder when the menu closes.

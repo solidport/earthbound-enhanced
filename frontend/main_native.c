@@ -337,28 +337,56 @@ static uint16_t read_input(void)
     return b;
 }
 
-/* The Enhanced Options button: right stick click on any controller, or
+/* The Enhanced Options button: the left stick button on any controller
+ * (unless an older settings file gave it a game button in Controls), or
  * Select and Start (- and + on Wii U) together. */
 static uint32_t all_pads_raw(void);
+static int stick_bound(int pb)
+{
+    for (int k = 0; k < 8; k++) if ((uint32_t)g_settings.bind[k] & EB_PBIT(pb)) return 1;
+    return 0;
+}
 static int menu_combo(uint16_t snes)
 {
     (void)snes;
-    /* always the controller's own - and + (or the right stick), whatever the
-     * game buttons are remapped to */
+    /* always the controller's own - and + (or the left stick button),
+     * whatever the game buttons are remapped to */
     uint32_t raw = all_pads_raw();
     if ((raw & EB_PBIT(EB_PB_MINUS)) && (raw & EB_PBIT(EB_PB_PLUS))) return 1;
-    if (raw & EB_PBIT(EB_PB_RSTICK)) return 1;
+    if ((raw & EB_PBIT(EB_PB_LSTICK)) && !stick_bound(EB_PB_LSTICK)) return 1;
     return 0;
 }
-/* Online (preview) straight away: the left stick button on any controller,
- * unless it was given a game button in Controls */
+/* Online (preview) straight away: the right stick button on any
+ * controller, unless it was given a game button in Controls */
 static int online_combo(void)
 {
-    for (int k = 0; k < 8; k++) if ((uint32_t)g_settings.bind[k] & EB_PBIT(EB_PB_LSTICK)) return 0;
-    return (all_pads_raw() & EB_PBIT(EB_PB_LSTICK)) != 0;
+    if (stick_bound(EB_PB_RSTICK)) return 0;
+    return (all_pads_raw() & EB_PBIT(EB_PB_RSTICK)) != 0;
+}
+/* the right stick pushed up or down, as steps (-1 up, 1 down, 0 none): one
+ * at once, then more while it's held, faster the further it's pushed */
+static int rstick_steps(void)
+{
+    static int held, dir;
+    int best = 0, bx = 0;
+    for (int i = 0; i < MAX_PADS; i++) {
+        if (!pads[i]) continue;
+        int y = SDL_GameControllerGetAxis(pads[i], SDL_CONTROLLER_AXIS_RIGHTY);
+        int x = SDL_GameControllerGetAxis(pads[i], SDL_CONTROLLER_AXIS_RIGHTX);
+        if ((y < 0 ? -y : y) > (best < 0 ? -best : best)) { best = y; bx = x; }
+    }
+    int ay = best < 0 ? -best : best, ax = bx < 0 ? -bx : bx;
+    if (ay < 16000 || ay < ax) { held = 0; return 0; }          /* (mostly up or down, past halfway) */
+    int d = best < 0 ? -1 : 1;
+    if (d != dir) held = 0;
+    dir = d;
+    held++;
+    int every = ay > 29000 ? 3 : 7;
+    if (held == 1 || (held > 18 && (held - 18) % every == 0)) return d;
+    return 0;
 }
 static int menu_at_online;            /* the next Enhanced Options opens at Online (preview) */
-static const char *menu_online_why = "left stick button";
+static const char *menu_online_why = "right stick button";
 
 static void audio_frame(void);
 static void present(const uint16_t *px, int width);
@@ -386,7 +414,7 @@ static int audio_settle;         /* frames after a pause in which an empty audio
 
 enum { MENU_OPTIONS, MENU_NEWGAME, MENU_GEAR, MENU_NGPLUS };
 static eb_settings menu_before;
-static int menu_combo_prev;
+static int menu_combo_prev, menu_online_prev;   /* the buttons that open the menu, as they were (held when it opened: not a close) */
 static int live_menu;            /* the menu open over a running game (online: the game goes on) */
 static void menu_begin(int kind)
 {
@@ -406,6 +434,7 @@ static void menu_begin(int kind)
     else if (kind == MENU_GEAR) { eb_log("new game+: asking about gear and money"); eb_menu_open_gear_question(); }
     else eb_log("new game+: offering it");                    /* opened by the caller with its labels */
     menu_combo_prev = 1;
+    menu_online_prev = 1;
 }
 /* one frame of the menu: its buttons, and what changing a setting needs at once */
 static void menu_step(int close)
@@ -430,6 +459,13 @@ static void menu_step(int close)
     int combo = menu_combo(pad);
     if (combo && !menu_combo_prev) close = 1;
     menu_combo_prev = combo;
+    {   /* the Online button again: closes it too; the right stick scrolls the release notes */
+        int oc = online_combo();
+        if (oc && !menu_online_prev && in_game) close = 1;
+        menu_online_prev = oc;
+        int st = rstick_steps();
+        if (st) eb_menu_scroll(st);
+    }
     {   /* remapping: hand the first newly pressed button to the menu */
         static uint32_t raw_prev;
         uint32_t raw = all_pads_raw();
@@ -2333,7 +2369,7 @@ void hw_frame_hook(void)
     {
         static int ocombo_prev;
         int oc = online_combo();
-        if (oc && !ocombo_prev && !live_menu && !want_menu && in_game) { want_menu = 1; menu_at_online = 1; menu_online_why = "left stick button"; }
+        if (oc && !ocombo_prev && !live_menu && !want_menu && in_game) { want_menu = 1; menu_at_online = 1; menu_online_why = "right stick button"; }
         ocombo_prev = oc;
         if (online_take_menu_request() && !live_menu && !want_menu && in_game) { want_menu = 1; menu_at_online = 1; menu_online_why = "online (joining by address, or a player picked)"; }
     }
@@ -2376,6 +2412,12 @@ void hw_frame_hook(void)
         if (!online_chat_open()) input_hold = 1;      /* buttons held to send or close don't reach the game */
     }
     if (in_game && !live_menu && !eb_menu_active()) pad = online_talk_input(pad);   /* A on another player: Online on them */
+    if (!live_menu && !eb_menu_active()) {
+        /* the right stick, up and down: back through the chat and on (in
+         * the 3D views it's the camera's, unless the chat box is open) */
+        int st = rstick_steps();
+        if (st && (online_chat_open() || g_settings.view3d == EB_VIEW_ORIGINAL)) online_chat_stick(st);
+    }
     pad = saves_frame(pad);
     pad = view3d_input(pad);
     inv_watch(cur_page, in_game);
@@ -2610,6 +2652,7 @@ static float v_sqrt(float v)
 static void view3d_look_input(float *turn, float *tilt)
 {
     float tx = 0, ty = 0;
+    if (online_chat_open()) { *turn = *tilt = 0; return; }      /* (the right stick and Page Up/Down: the chat's then) */
     const float DZ = 0.16f;
     for (int i = 0; i < MAX_PADS; i++) {
         if (!pads[i]) continue;

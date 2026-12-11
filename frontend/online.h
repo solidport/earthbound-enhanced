@@ -31,7 +31,8 @@ int  online_glass_tap(int screen, int x, int y);   /* a tap or click on the chat
 int  online_player_tap(int x, int y, int width);   /* a tap or click on another player: Online opens on them (1) */
 uint16_t online_talk_input(uint16_t pad);    /* A on another player: Online on them; the pad the game gets */
 int  online_talk_to_faced(void);             /* Talk to found no one: another player there? (1: Online on them) */
-void online_chat_scroll(int more);           /* back through the chat (more > 0: older lines) */
+void online_chat_scroll(int more);
+void online_chat_stick(int step);            /* the right stick: up (-1) back through the chat window, down (1) on */           /* back through the chat (more > 0: older lines) */
 int  online_chat_wheel(int x, int y, int dy);   /* the wheel over the TV's chat window: back (up) or on; 1 if it was there */
 /* the chat window, for the layer over the picture (chatlayer.h): 0 none
  * now; version changes whenever it would look different */

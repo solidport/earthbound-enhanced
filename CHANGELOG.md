@@ -18,8 +18,16 @@ section here.
   little arrows). The last 100 lines are kept.
 - **Times in the chat**: each line shows when it came (like "21:40"),
   dimmed, before the name.
+- **The right stick scrolls**: up and down through the chat window (in
+  the Original view, or anywhere while the chat box is open; in the 3D
+  views it stays the camera's), and through the Release Notes.
+- **A Controls section in the README** with every button, on Wii U and PC.
 
 ### Changed
+- **The stick buttons swap jobs.** The **left stick button** now opens
+  Enhanced Options (as - and + together still do), and the **right stick
+  button** opens Online (preview) in a game. Pressing the same button again
+  closes the menu.
 - **A smaller, sharper chat window.** It's drawn at your TV's (and the
   GamePad's) own resolution, so every size is smaller than before and
   the letters stay crisp.

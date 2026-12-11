@@ -191,7 +191,7 @@ int eb_settings_save(const char *path)
     FILE *f = fopen(tmp, "w");
     if (!f) return -1;
     fprintf(f, "; EarthBound Enhanced settings. Change these in the game:\n"
-               "; open Enhanced Options with the right stick button, or - and + together.\n"
+               "; open Enhanced Options with the left stick button, or - and + together.\n"
                "[enhanced]\n");
     for (int i = 0; i < NKEYS; i++)
         fprintf(f, "%s = %d\n", keys[i].key, *(const int *)((const char *)&g_settings + keys[i].off));
@@ -499,8 +499,8 @@ int eb_menu_capturing(void) { return active && capturing; }
 void eb_menu_capture(int pb)
 {
     if (!capturing) return;
-    /* the D-pad, HOME and the right stick (this menu's button) can't be assigned */
-    if (pb < 0 || pb >= EB_PB_COUNT || pb == EB_PB_HOME || pb == EB_PB_RSTICK || (pb >= 11 && pb <= 20)) return;
+    /* the D-pad, HOME and the left stick button (this menu's button) can't be assigned */
+    if (pb < 0 || pb >= EB_PB_COUNT || pb == EB_PB_HOME || pb == EB_PB_LSTICK || (pb >= 11 && pb <= 20)) return;
     item_t *it = &pages[page].items[cursor[page]];
     int bit = EB_PBIT(pb);
     /* a button does one job: take it away from any other SNES button */
@@ -688,7 +688,7 @@ static void build_pages(void)
     p = &pages[P_MAIN];
     *p = (page_t){ "Enhanced Options", {
         { K_ACTION, "Back to the game", 0, 0, 0, A_RESUME, "Close this menu and carry on. Your settings are saved." },
-        { K_PAGE, "Online (preview)", 0, 0, 0, P_ONLINE, "Play alongside friends: host, join, chat and trade. Left stick button or Tab opens this." },
+        { K_PAGE, "Online (preview)", 0, 0, 0, P_ONLINE, "Play alongside friends: host, join, chat and trade. Right stick button or Tab opens this." },
         { K_PAGE, "Graphics", 0, 0, 0, P_DISPLAY, "How the game looks: picture size, filters, colours, and day and night." },
         { K_PAGE, "Camera (experimental)", 0, 0, 0, P_VIEW3D, "Original, or walk around in 3D (still being worked on), and what the GamePad shows." },
         { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "How loud the music and sound effects are." },
@@ -942,9 +942,9 @@ static void build_pages(void)
         { K_TEXT, "Native port: the game runs as real code,", 0, 0, 0, 0, "" },
         { K_TEXT, "not in an emulator.", 0, 0, 0, 0, "" },
         { K_TEXT, info_line, 0, 0, 0, 0, "" },
-        { K_TEXT, "Open this menu any time with the right", 0, 0, 0, 0, "" },
+        { K_TEXT, "Open this menu any time with the left", 0, 0, 0, 0, "" },
         { K_TEXT, "stick button, or - and + together.", 0, 0, 0, 0, "" },
-        { K_TEXT, "In a game, the left stick button opens", 0, 0, 0, 0, "" },
+        { K_TEXT, "In a game, the right stick button opens", 0, 0, 0, 0, "" },
         { K_TEXT, "Online (preview) straight away.", 0, 0, 0, 0, "" },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 9 };
@@ -1674,6 +1674,16 @@ void eb_menu_hover(int tx, int ty)
 }
 /* the mouse wheel (up > 0): up and down the options, or a value while it
  * is being changed; the release notes scroll */
+/* the right stick up (-1) or down (1): the release notes scroll */
+void eb_menu_scroll(int d)
+{
+    if (!active || capturing || page != P_NOTES || !d) return;
+    notes_build();
+    int max = notes_n - notes_rows();
+    notes_top += d;
+    if (notes_top > max) notes_top = max;
+    if (notes_top < 0) notes_top = 0;
+}
 void eb_menu_wheel(int dy)
 {
     if (!active || capturing || !dy) return;

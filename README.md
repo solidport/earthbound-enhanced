@@ -149,6 +149,61 @@ folder. If the ROM is missing or not EarthBound (USA), the game says so.
 checks your ROM and copies it to a Wii U SD card); the game itself is on its
 way for those PCs, and Android is on the list too.
 
+## Controls 🎮
+The GamePad, a Pro Controller, a Wii Remote with a Classic Controller or a
+Nunchuk, or (on PC) any game controller or the keyboard. The game's own
+buttons are the SNES ones, and every one of them can be changed in
+Enhanced Options > **Controls**.
+
+**Playing**
+
+| What | Wii U | PC keyboard |
+|---|---|---|
+| Walk | D-pad or left stick | Arrow keys |
+| A (the command window, choose) | A | X |
+| B (cancel, back) | B | Z |
+| X (the town map, once you have it) | X | S |
+| Y | Y | A |
+| L (talk to or check what's in front) | L or ZL | Q |
+| R | R or ZR | W |
+| Start | + | Enter |
+| Select | - | Right Shift |
+| **Enhanced Options** (open, close) | **Left stick button**, or - and + together | Esc or F1 |
+| **Online (preview)** (open, close; in a game) | **Right stick button** | Tab |
+| Look around in the 3D views | Right stick | , and . to turn, Page Up and Page Down to tilt |
+| Back through the chat window (Original view) | Right stick up and down | Mouse wheel over it |
+| Flip through the save pages (file screen) | L and R | Q and W |
+| Full screen | | F11 |
+
+**Online**
+
+| What | Wii U | PC keyboard and mouse |
+|---|---|---|
+| Open the chat box | Online > Chat, or tap the chat window | Enter or T, or click the chat window |
+| Type | D-pad and A on the letters (or tap them) | Type |
+| Delete a letter | B (on an empty line: close) | Backspace |
+| Send | + (or Send) | Enter |
+| Close without sending | B on an empty line | Esc |
+| Ready-made phrases: turn the page | L and R | Mouse wheel |
+| Back through the chat, and on | ZL and ZR, or the right stick | Page Up and Page Down, or the mouse wheel over the chat |
+| Pick another player (to whisper or trade) | Walk up to them and press A (or L), or tap them | Click them |
+
+**Enhanced Options**
+
+| What | Wii U | PC keyboard and mouse |
+|---|---|---|
+| Move | D-pad or left stick | Arrow keys, or point with the mouse |
+| Choose | A (or tap) | X or Enter, or click |
+| Back | B | Z or Backspace, or right-click |
+| Close | +, or the left stick button | Esc or F1 |
+| Change a value | Left and right, then A | Left and right, then X or Enter |
+| Release notes: scroll | Up and down, or the right stick | Arrow keys, or the mouse wheel |
+| Release notes: the version before or after | L and R | Q and W |
+
+A **USB keyboard** plugged into the Wii U works as on PC (Enter, Esc, Tab,
+F1, Page Up and Page Down, and typing in the chat). A **USB mouse** works
+too: its pointer shows only while one is plugged in.
+
 ## Staying up to date 📬
 - The game checks for a new version when it starts (you can turn this off)
   and gives you a friendly nudge when one is ready.
@@ -191,7 +246,7 @@ fallback). Prefer to open the door by hand? Here's how, once:
 
 **Hosting by hand (the one whose router lets everyone in)**
 1. Load your save, open Enhanced Options > **Online (preview)** (or press the
-   **left stick button** while you play) and choose **Host a game**. Name it,
+   **right stick button** while you play) and choose **Host a game**. Name it,
    or keep "Ness's game".
 2. While you host, the top of the Online page shows two addresses: your
    console's address **on your network** (like `192.168.1.23`) and your
@@ -245,7 +300,7 @@ the host's internet address (the second one on their Online page, like
 
 ## What's inside 🎁
 - The original adventure, 1:1, at 60 fps with native sound and saves.
-- **Enhanced Options** (right stick button, or **-** and **+** together; a frame at the bottom explains whatever the cursor is on; Camera and Online show while you're in a game):
+- **Enhanced Options** (left stick button, or **-** and **+** together; a frame at the bottom explains whatever the cursor is on; Camera and Online show while you're in a game):
   - Back to the game
   - **Online (preview)**, right under it (more below)
   - Graphics: native TV resolution (1080p), 4:3, pixel perfect, square pixels,
@@ -317,7 +372,7 @@ the host's internet address (the second one on their Online page, like
   page 1, and nothing is ever on both pages. Page 2 is kept with your save.
 - **Online (preview)** 🌐: play alongside friends, on your network or over
   the internet.
-  - Enhanced Options > **Online (preview)** (or the **left stick button**,
+  - Enhanced Options > **Online (preview)** (or the **right stick button**,
     or **Tab** on a keyboard, while you play) > **Host a game**: choose how
     friends reach you (**Host Network Options**: Relay, UPnP), then give it
     a name (or keep "Ness's game"), and your friends pick it under **Join a
@@ -338,9 +393,11 @@ the host's internet address (the second one on their Online page, like
     (Online > Chat window to show it only for new lines, or hide it; **Chat
     size** makes it Small, Medium or Large). Its letters are drawn sharp at
     your screen's own resolution. Tap or click it to start typing. To look
-    back through the chat, use **ZL** and **ZR** while the chat box is open
-    (or the mouse wheel over the chat window, **Page Up** and **Page Down**
-    on a keyboard, or tap its little arrows); the last 100 lines are kept.
+    back through the chat, push the **right stick** up and down (in the 3D
+    views, where the right stick is the camera, open the chat box first), or
+    use **ZL** and **ZR** while the chat box is open (or the mouse wheel over
+    the chat window, **Page Up** and **Page Down** on a keyboard, or tap its
+    little arrows); the last 100 lines are kept.
     Pick a player on the Online page (or click or tap them on the
     map, or walk up to them and press **A**) to talk to them only. While you're online, neither Enhanced Options nor
     the game's own menu stops the world: everyone else on the map keeps
