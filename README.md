@@ -177,7 +177,7 @@ and **+** together always open Enhanced Options too.
 | Look around in the 3D views | Right stick | , and . to turn, Page Up and Page Down to tilt |
 | Back through the chat window (Original view) | Right stick up and down | Mouse wheel over it |
 | Flip through the save pages (file screen) | L and R | Q and W |
-| Full screen | | F11 |
+| Full screen, or back to a window | | F11 (or Display > Display mode) |
 
 **Online**
 
@@ -185,7 +185,8 @@ and **+** together always open Enhanced Options too.
 |---|---|---|
 | Open the chat box | Online > Chat, or tap the chat window | Enter or T, or click the chat window |
 | Type | D-pad and A on the letters (or tap them) | Type |
-| Delete a letter | B (on an empty line: close) | Backspace |
+| Delete a letter (the one before the typing cursor) | B (on an empty line: close) | Backspace |
+| Move the typing cursor along the line | L and R (R at the end of the line: a space) | |
 | Send | + (or Send) | Enter |
 | Close without sending | B on an empty line | Esc |
 | Ready-made phrases: turn the page | L and R | Mouse wheel |
@@ -312,7 +313,8 @@ the host's internet address (the second one on their Online page, like
   - Back to the game
   - **Online (preview)**, right under it (more below)
   - Display: **Camera (experimental)** at the top (its own page, below),
-    then native TV resolution (1080p), 4:3, pixel perfect, square pixels,
+    then (on PC) **Display mode**, a window or full screen, then native TV
+    resolution (1080p), 4:3, pixel perfect, square pixels,
     16:9 stretch and **true 16:9 widescreen** (more of the world on the
     overworld and in battles), smoothing (off / sharp / soft), **pixel
     filters** (Smooth edges, Extra smooth), scanlines, ambient side
@@ -432,8 +434,8 @@ the host's internet address (the second one on their Online page, like
     everyone about knockouts (and which enemy did it, with which PSI move
     when it was one), a game over, a level ending in 0, and everyone who
     joins a party (Paula, Jeff and Poo, and those who tag along: Pokey,
-    Picky, King, Tony, Bubble Monkey, Dungeon Man, the Flying Men, even a
-    Teddy bear), each with a line of their own. It cheers every **boss
+    Picky, King, Tony, Bubble Monkey, Dungeon Man, the Flying Men, Buzz
+    Buzz, even a Teddy bear), each with a line of their own. It cheers every **boss
     fight** as it begins ("Uh-oh! Ness is squaring off against Frank! Go
     get 'em!") and every boss beaten (with the New Game+ round, "(NG+2)",
     in its own colour), every

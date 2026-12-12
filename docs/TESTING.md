@@ -175,6 +175,19 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       store's walls), camera turned all the way round: he is never hidden
       by the building's wall (0.9.6).
 
+## 0.9.18 checklist
+- [ ] Chat box (and Game name, Join by address, Join by relay code): type
+      a line, L a few times: the cursor moves back; A types a letter there
+      (the rest moves along); B deletes the letter before the cursor; L at
+      the start, B: nothing deleted, the box stays. R back to the end, R
+      again: a space. A long line: the cursor stays in sight. + sends the
+      whole line as shown.
+- [ ] PC: Display > Display mode: Full screen, then Window; F11 switches
+      too; the choice is kept after a restart. Wii U: no Display mode line.
+- [ ] Online, Onett at night (the meteorite): "Buzz Buzz now joins you.":
+      the chat cheers Buzz Buzz; Picky joining gets his line too. Loading a
+      save with Buzz Buzz along: no line.
+
 ## 0.9.17 checklist
 - [ ] Fresh settings: Controls shows Y "(none)", Enhanced Options
       "L-stick", Online (preview) "Y", Switch camera "R-stick".

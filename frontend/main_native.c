@@ -406,6 +406,9 @@ static const char *menu_online_why = "its button";
 
 static void audio_frame(void);
 static void present(const uint16_t *px, int width);
+#ifndef __WIIU__
+static void screen_mode_toggle(void);
+#endif
 static int hw3d_frame;
 static int gpu_failed;               /* the graphics chip could not draw the 3D view: the CPU does, this session */               /* this frame's 3D world is drawn by the graphics chip; px holds only what is on top */
 static void present_game(const uint16_t *center);
@@ -527,6 +530,9 @@ static void open_menu_kind(int kind)
             case SDL_CONTROLLERDEVICEADDED: pad_added(e.cdevice.which); break;
             case SDL_CONTROLLERDEVICEREMOVED: pad_removed(e.cdevice.which); break;
             case SDL_KEYDOWN:
+#ifndef __WIIU__
+                if (e.key.keysym.scancode == SDL_SCANCODE_F11) screen_mode_toggle();
+#endif
                 if (e.key.keysym.scancode == SDL_SCANCODE_ESCAPE) eb_menu_escape();   /* back a page (the first: closes) */
                 else if (e.key.keysym.scancode == SDL_SCANCODE_F1 || e.key.keysym.scancode == SDL_SCANCODE_TAB) close = 1;
                 break;
@@ -1050,10 +1056,31 @@ static void pc_pace(void)
 }
 #endif
 
+#ifndef __WIIU__
+/* PC: full screen or a window, as Display > Display mode has it (F11
+ * switches it too, and it's kept). The window starts as a window */
+static void screen_mode_sync(void)
+{
+    static int shown;
+    int want = g_settings.fullscreen != 0;
+    if (!win || want == shown) return;
+    if (SDL_SetWindowFullscreen(win, want ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0) == 0) eb_log("video: %s", want ? "full screen" : "in a window");
+    else eb_log("video: ERROR could not switch to %s: %s", want ? "full screen" : "a window", SDL_GetError());
+    shown = want;                                    /* (once: not again every frame if it failed) */
+}
+static void screen_mode_toggle(void)
+{
+    g_settings.fullscreen = !g_settings.fullscreen;
+    screen_mode_sync();
+    if (eb_settings_save(EB_SETTINGS_FILE) != 0) eb_log("video: ERROR could not write %s", EB_SETTINGS_FILE);
+}
+#endif
+
 /* px is width x 224: 256 (normal) or EB_WIDE_W (widescreen). */
 static void present(const uint16_t *px, int width)
 {
 #ifndef __WIIU__
+    screen_mode_sync();
     pc_pace();
 #endif
     rumble_stop_check(0);
@@ -2359,10 +2386,9 @@ void hw_frame_hook(void)
         case SDL_CONTROLLERDEVICEREMOVED: pad_removed(e.cdevice.which); break;
         case SDL_KEYDOWN: {
             SDL_Scancode sc = e.key.keysym.scancode;
-            if (sc == SDL_SCANCODE_F11) {
-                Uint32 fl = SDL_GetWindowFlags(win);
-                SDL_SetWindowFullscreen(win, (fl & SDL_WINDOW_FULLSCREEN_DESKTOP) ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
-            }
+#ifndef __WIIU__
+            if (sc == SDL_SCANCODE_F11) screen_mode_toggle();
+#endif
             if (sc == SDL_SCANCODE_RETURN || sc == SDL_SCANCODE_KP_ENTER) key_pressed(KEY_ENTER, &want_menu);
             else if (sc == SDL_SCANCODE_ESCAPE) key_pressed(KEY_ESC, &want_menu);
             else if (sc == SDL_SCANCODE_BACKSPACE) key_pressed(KEY_BACKSPACE, &want_menu);
@@ -2438,7 +2464,7 @@ void hw_frame_hook(void)
         if (raw & EB_PBIT(EB_PB_B)) cp |= J_B;
         if (raw & EB_PBIT(EB_PB_PLUS)) cp |= J_START;
         if (raw & EB_PBIT(EB_PB_X)) cp |= J_X;          /* the emoji */
-        if (raw & EB_PBIT(EB_PB_L)) cp |= J_L;          /* the phrases' pages */
+        if (raw & EB_PBIT(EB_PB_L)) cp |= J_L;          /* the typing cursor, the phrases' pages */
         if (raw & EB_PBIT(EB_PB_R)) cp |= J_R;
         if (raw & EB_PBIT(EB_PB_ZL)) cp |= EBM_ZL;      /* back through the chat, and on */
         if (raw & EB_PBIT(EB_PB_ZR)) cp |= EBM_ZR;

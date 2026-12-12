@@ -340,8 +340,9 @@ void ei_members(const uint8_t *w, uint8_t in[EI_MEMBERS])
     for (int m = 0; m < EI_MEMBERS; m++) in[m] = 0;
     for (int i = 0; i < 6; i++) {
         int m = w[EI_PARTY + i];
-        if (m >= 1 && m < EI_MEMBERS) in[m] = 1;
+        if (m >= 1 && m <= 17) in[m] = 1;
     }
+    in[EI_BUZZ_BUZZ] = (w[0x9C08 + (18 - 1) / 8] >> ((18 - 1) % 8)) & 1;   /* (EVENT_FLAGS: set as he joins, cleared as he leaves) */
 }
 
 int ei_leader_name(const uint8_t *w, char *out, int cap)
@@ -395,6 +396,8 @@ int ei_join_line(const uint8_t *w, int m, unsigned pick, char *out, int cap)
                  "%s got a Teddy bear buddy! It'll take hits for the team!" },
         [17] = { "A Super plush bear joined %s's party! Extra fluffy!",
                  "Squeak! A Super plush bear is guarding %s!" },
+        [EI_BUZZ_BUZZ] = { "Buzz Buzz joined %s's party! A warrior from the future! Bzzz!",
+                 "Bzzz! Buzz Buzz flew in to help %s! The future's counting on you!" },
     };
     if (m < 2 || m >= EI_MEMBERS) return 0;
     int k = m >= 11 && m <= 15 ? 11 : m;              /* the five Flying Men */

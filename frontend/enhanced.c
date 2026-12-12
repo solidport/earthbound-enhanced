@@ -28,6 +28,9 @@ const char *const eb_smooth_names[EB_SMOOTH_COUNT] = { "Off", "Sharp", "Soft" };
 static const char *const scan_names[EB_SCAN_COUNT] = { "Off", "Light", "Strong" };
 static const char *const border_names[EB_BORDER_COUNT] = { "Black", "Ambient" };
 static const char *const onoff_names[2] = { "Off", "On" };
+#ifndef __WIIU__
+static const char *const screen_names[2] = { "Window", "Full screen" };
+#endif
 static const char *const view_names[EB_VIEW_COUNT] = { "Original", "Third person", "First person" };
 static const char *const chatwin_names[EB_CHATWIN_COUNT] = { "Shown", "New lines", "Hidden" };
 static const char *const chatsize_names[3] = { "Small", "Medium", "Large" };
@@ -157,6 +160,7 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "chat_size",    offsetof(eb_settings, chat_size),    3 },
     { "pic_width",    offsetof(eb_settings, pic_width),    21 },
     { "pic_height",   offsetof(eb_settings, pic_height),   21 },
+    { "fullscreen",   offsetof(eb_settings, fullscreen),   2 },
     { "trade_news",   offsetof(eb_settings, trade_news),   2 },
     { "upnp_on",      offsetof(eb_settings, upnp),         2 },   /* (a new name: off for everyone at first, as 0.9.14 has it) */
     { "relay",        offsetof(eb_settings, relay),        2 },
@@ -878,6 +882,10 @@ static void build_pages(void)
     p = &pages[P_DISPLAY];
     *p = (page_t){ "Display", {
         { K_PAGE, "Camera (experimental)", 0, 0, 0, P_VIEW3D, "Original, or walk around in 3D (still being worked on), and what the GamePad shows." },
+#ifndef __WIIU__
+        { K_CHOICE, "Display mode", &s->fullscreen, 2, screen_names, 0,
+          "Full screen, or a window you can move and resize. F11 switches too." },
+#endif
         { K_CHOICE, "Picture size", &s->picture_size, EB_SIZE_COUNT, eb_size_names, 0,
           "The shape and size of the picture.", size_help },
         { K_CHOICE, "Smoothing", &s->smoothing, EB_SMOOTH_COUNT, eb_smooth_names, 0,
@@ -898,7 +906,11 @@ static void build_pages(void)
           "Shorter, if your TV hides the picture's top and bottom edges." },
         { K_CHOICE, "Show FPS", &s->show_fps, 2, onoff_names, 0, "Shows frames per second in the top left corner." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
+#ifndef __WIIU__
+    }, 13 };
+#else
     }, 12 };
+#endif
     display_all = pages[P_DISPLAY];
     view3d_all = pages[P_VIEW3D];
 
@@ -1893,8 +1905,9 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
 
 /* ------------------------------------------------------------- chat box
  * An on-screen keyboard in the game's style: D-pad to a letter, A types it,
- * B deletes (or closes an empty line), START sends. "Phrases" lists ready
- * lines that send with one press. A real keyboard types too. */
+ * B deletes (or closes an empty line), START sends. L and R move the
+ * typing cursor along the line (R at its end: a space). "Phrases" lists
+ * ready lines that send with one press. A real keyboard types too. */
 static const char *const kb_rows[6] = {
     "ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "abcdefghijklm", "nopqrstuvwxyz", "0123456789.,!", "?'-:*()+/;\"=",
 };
@@ -1941,6 +1954,7 @@ static int phrases_check(void (*report)(const char *page, const char *label, con
 static int chat_nav;
 static uint16_t chat_prev;
 static char chat_buf[CHAT_MAX + 1], chat_out[CHAT_MAX + 1], chat_prompt[24] = "Say:";
+static int chat_caret;                    /* the typing cursor: letters go in before chat_buf[chat_caret] */
 
 void eb_chat_open_as(const char *prompt, const char *initial)
 {
@@ -1952,6 +1966,7 @@ void eb_chat_open_as(const char *prompt, const char *initial)
     chat_nav = 0;
     snprintf(chat_prompt, sizeof chat_prompt, "%s", prompt ? prompt : "Say:");
     snprintf(chat_buf, sizeof chat_buf, "%s", initial ? initial : "");
+    chat_caret = (int)strlen(chat_buf);
     chat_prev = 0xFFFF;                         /* buttons still held from opening do nothing */
 }
 void eb_chat_open(void) { eb_chat_open_as("Say:", ""); }
@@ -1960,15 +1975,31 @@ void eb_chat_close(void) { chat_on = 0; }
 int  eb_chat_active(void) { return chat_on; }
 const char *eb_chat_line(void) { return chat_out; }
 
+/* a character in at the cursor (the rest moves along), the cursor after it */
+static void chat_insert(char c)
+{
+    int n = (int)strlen(chat_buf);
+    if (n >= CHAT_MAX) return;
+    if (chat_caret < 0 || chat_caret > n) chat_caret = n;
+    memmove(chat_buf + chat_caret + 1, chat_buf + chat_caret, (size_t)(n - chat_caret + 1));
+    chat_buf[chat_caret++] = c;
+}
 static void chat_add(char c)
 {
-    size_t n = strlen(chat_buf);
-    if (n < CHAT_MAX && c >= 0x20 && c < 0x7F) { chat_buf[n] = c; chat_buf[n + 1] = 0; }
+    if (c >= 0x20 && c < 0x7F) chat_insert(c);
 }
 static void chat_add_emoji(int i)
 {
-    size_t n = strlen(chat_buf);
-    if (n < CHAT_MAX && i >= 0 && i < EB_EMOJI_COUNT) { chat_buf[n] = (char)(EB_EMOJI_FIRST + i); chat_buf[n + 1] = 0; }
+    if (i >= 0 && i < EB_EMOJI_COUNT) chat_insert((char)(EB_EMOJI_FIRST + i));
+}
+/* Delete: the character before the cursor */
+static void chat_delete(void)
+{
+    int n = (int)strlen(chat_buf);
+    if (chat_caret > n) chat_caret = n;
+    if (chat_caret <= 0) return;
+    memmove(chat_buf + chat_caret - 1, chat_buf + chat_caret, (size_t)(n - chat_caret + 1));
+    chat_caret--;
 }
 static int chat_send(const char *line)
 {
@@ -1998,7 +2029,7 @@ int eb_chat_key(int key)
         if (chat_phrases) return chat_send(phrases[chat_pick]) ? 1 : 0;
         if (chat_nav && chat_row == KB_ROWS) return chat_press_key();   /* moved onto Space, Delete, Phrases or Send: that */
         return chat_send(chat_buf) ? 1 : 0;        /* (an empty line: nothing to send, the box stays) */
-    case EB_KEY_BACKSPACE: if (n) chat_buf[n - 1] = 0; chat_nav = 0; return 0;
+    case EB_KEY_BACKSPACE: if (n) chat_delete(); chat_nav = 0; return 0;
     case EB_KEY_ESCAPE: chat_on = 0; return -1;
     }
     return 0;
@@ -2011,7 +2042,7 @@ static int chat_press_key(void)
         const char *row = kb_rows[chat_row];
         if (chat_col < (int)strlen(row)) chat_add(row[chat_col]);
     } else if (chat_col == 0) chat_add(' ');
-    else if (chat_col == 1) { size_t n = strlen(chat_buf); if (n) chat_buf[n - 1] = 0; }
+    else if (chat_col == 1) chat_delete();
     else if (chat_col == 2) { chat_phrases = 1; chat_pick = 0; }
     else if (chat_col == 3) { if (chat_emoji_ok) { chat_emoji = 1; chat_phrases = 0; } }
     else return chat_send(chat_buf) ? 1 : 0;
@@ -2027,7 +2058,7 @@ int eb_chat_update(uint16_t pad)
     }
     uint16_t press = pad & (uint16_t)~chat_prev;
     if (pad && pad == chat_prev) {
-        if (++chat_held > 18 && chat_held % 4 == 0) press |= pad & (EBM_UP | EBM_DOWN | EBM_LEFT | EBM_RIGHT | EBM_B);
+        if (++chat_held > 18 && chat_held % 4 == 0) press |= pad & (EBM_UP | EBM_DOWN | EBM_LEFT | EBM_RIGHT | EBM_B | EBM_L | EBM_R);
     } else chat_held = 0;
     chat_prev = pad;
     if (press & (EBM_UP | EBM_DOWN | EBM_LEFT | EBM_RIGHT)) chat_nav = 1;
@@ -2071,9 +2102,14 @@ int eb_chat_update(uint16_t pad)
         chat_on = 0;
         return -1;
     }
+    if (press & EBM_L) { if (chat_caret > 0) chat_caret--; }   /* the typing cursor back along the line */
+    if (press & EBM_R) {                             /* and on; at the end of the line, a space */
+        if (chat_caret < (int)strlen(chat_buf)) chat_caret++;
+        else chat_add(' ');
+    }
     if (press & EBM_B) {
         size_t n = strlen(chat_buf);
-        if (n) chat_buf[n - 1] = 0;
+        if (n) chat_delete();                        /* (the cursor at the start: nothing to delete) */
         else if (!chat_held) { chat_on = 0; return -1; }   /* B on an empty line closes (not while held) */
     }
     if (press & EBM_A) return chat_press_key();
@@ -2129,14 +2165,28 @@ static void chat_box_draw(uint16_t *buf, int width, int x, int y, int w, int h, 
 {
     draw_w = width;
     window(buf, x, y, w, h);
-    /* the line being typed: its end, if it is too long to show */
-    const char *t = chat_buf;
+    /* the line being typed: as much as fits, with the typing cursor in it
+     * (the part just before the cursor, if it's too long to show) */
     int pw = eb_text_width(chat_prompt) + eb_text_width(" ");
-    int room = w - 24 - pw;
-    while (*t && eb_text_width(t) > room) t++;
+    int room = w - 24 - pw, n = (int)strlen(chat_buf);
+    if (chat_caret < 0 || chat_caret > n) chat_caret = n;
+    char part[CHAT_MAX + 1];
+    int from = 0;
+    for (;;) {                                       /* from where: the cursor in sight */
+        snprintf(part, sizeof part, "%.*s", chat_caret - from, chat_buf + from);
+        if (from >= chat_caret || eb_text_width(part) <= room) break;
+        from++;
+    }
+    int cx = eb_text_width(part);
+    int len = n - from;                              /* and on from there, as far as fits */
+    for (;;) {
+        snprintf(part, sizeof part, "%.*s", len, chat_buf + from);
+        if (len <= chat_caret - from || eb_text_width(part) <= room) break;
+        len--;
+    }
     eb_draw_text(buf, x + 10, y + 7, chat_prompt, C_GOLD);
-    eb_draw_text(buf, x + 10 + pw, y + 7, t, C_WHITE);
-    if (cursor_on) fill(buf, x + 11 + pw + eb_text_width(t), y + 7, 1, 11, C_WHITE);   /* the cursor: a thin line, blinking */
+    eb_draw_text(buf, x + 10 + pw, y + 7, part, C_WHITE);
+    if (cursor_on) fill(buf, x + 10 + pw + cx, y + 7, 1, 11, C_WHITE);   /* the cursor: a thin line, blinking */
     if (chat_emoji) {                                       /* the emoji, twice their size */
         for (int i = 0; i < EB_EMOJI_COUNT; i++) {
             int px = x + 14 + (i % EMOJI_COLS) * 22, py = y + 28 + (i / EMOJI_COLS) * 26;
@@ -2202,7 +2252,7 @@ void eb_chat_draw(uint16_t *buf, int width)
     static uint16_t cache[BW * BH];
     static char key[CHAT_MAX + 96], had[CHAT_MAX + 96];
     static int had_x = -1;
-    snprintf(key, sizeof key, "%s|%s|%d,%d,%d,%d,%d,%d,%d,%d", chat_prompt, chat_buf, chat_row, chat_col, chat_phrases, chat_pick, cursor_on, chat_emoji, emoji_pick, chat_emoji_ok);
+    snprintf(key, sizeof key, "%s|%s|%d,%d,%d,%d,%d,%d,%d,%d,%d", chat_prompt, chat_buf, chat_row, chat_col, chat_phrases, chat_pick, cursor_on, chat_emoji, emoji_pick, chat_emoji_ok, chat_caret);
     if (x != had_x || strcmp(key, had) != 0 || x < 0 || x + BW > width) {
         chat_box_draw(buf, width, x, y, BW, BH, cursor_on);
         if (x >= 0 && x + BW <= width) {

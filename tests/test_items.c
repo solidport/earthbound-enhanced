@@ -42,15 +42,30 @@ int main(void)
         for (int i = 0; dog[i]; i++) w[EI_GS + 36 + i] = (uint8_t)(dog[i] + 0x30);
         CHECK(ei_join_line(w, 7, 0, t, sizeof t) && strstr(t, "Bingo") && strstr(t, "Ness"));
         CHECK(ei_join_line(w, 7, 1, t, sizeof t) && strstr(t, "Bingo"));
+        /* Picky (Pokey's brother) in the party list; Buzz Buzz by his flag (18) */
+        CHECK(ei_join_line(w, 6, 0, t, sizeof t) && strstr(t, "Picky") && strstr(t, "Ness"));
+        CHECK(!mem[EI_BUZZ_BUZZ]);
+        w[0x9C08 + 2] |= 0x02;                                          /* event flag 18 */
+        ei_members(w, mem);
+        CHECK(mem[EI_BUZZ_BUZZ] && mem[1] && mem[7]);
+        for (unsigned p = 0; p < 2; p++) {
+            CHECK(ei_join_line(w, EI_BUZZ_BUZZ, p, t, sizeof t) && strstr(t, "Buzz Buzz") && strstr(t, "Ness") && strlen(t) <= 80);
+            printf("join: %s\n", t);
+        }
+        w[0x9C08 + 2] &= (uint8_t)~0x02;
+        w[0x9C08 + 2] |= 0x01;                                          /* (flag 17: not his) */
+        ei_members(w, mem);
+        CHECK(!mem[EI_BUZZ_BUZZ]);
+        w[0x9C08 + 2] = 0;
         memset(w + EI_GS + 36, 0, 6);
         CHECK(ei_join_line(w, 7, 0, t, sizeof t) && strstr(t, "King"));
         CHECK(ei_join_line(w, 13, 0, t, sizeof t) && strstr(t, "Flying Man"));
-        CHECK(!ei_join_line(w, 18, 0, t, sizeof t) && !ei_join_line(w, 0, 0, t, sizeof t));
+        CHECK(!ei_join_line(w, EI_MEMBERS, 0, t, sizeof t) && !ei_join_line(w, 0, 0, t, sizeof t));
         /* every line, with the longest names (5 letters; the dog 6), fits a chat line (80) */
         put_char(1, "Nesss", ness, ness_eq); put_char(2, "Paula", paula, paula_eq);
         put_char(3, "Jeffy", jeff, none); put_char(4, "Poooo", jeff, none);
         for (int i = 0; i < 6; i++) w[EI_GS + 36 + i] = (uint8_t)('W' + 0x30);
-        for (int m = 2; m <= 17; m++)
+        for (int m = 2; m < EI_MEMBERS; m++)
             for (unsigned p = 0; p < 2; p++) {
                 int ok = ei_join_line(w, m, p, t, sizeof t);
                 CHECK(ok);

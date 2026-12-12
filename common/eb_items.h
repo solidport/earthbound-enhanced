@@ -65,8 +65,11 @@ int  ei_party(const uint8_t *wram, int chars[4]);
 int  ei_char_name(const uint8_t *wram, int ch, char *out, int cap);
 /* everyone in the party, travellers too (party_members: 1-4 the four, 5-17
  * Pokey, Picky, King, Tony, Bubble Monkey, Dungeon Man, the Flying Men,
- * the bears): in[m] = 1 for each member m */
-#define EI_MEMBERS 18
+ * the bears; and Buzz Buzz, who the game keeps out of that list: a sprite
+ * that follows the party while event flag 18 is set): in[m] = 1 for each
+ * member m */
+#define EI_BUZZ_BUZZ 18
+#define EI_MEMBERS 19
 void ei_members(const uint8_t *wram, uint8_t in[EI_MEMBERS]);
 /* the party leader's name: the first of the four in the party (Ness, or
  * whoever leads while he's away) */

@@ -4,6 +4,21 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.18] - 2026-12-12
+### Added
+- **A typing cursor in the chat box**: **L** and **R** move it along the
+  line, so you can fix a letter in the middle; letters go in where it is,
+  and Delete (or B) takes away the one before it. **R** at the end of the
+  line adds a space. The same goes for a game's name, an address and a
+  relay code.
+- **Display mode** (PC): Display > Display mode, **Window** or **Full
+  screen**. **F11** switches it too, and the game remembers which you
+  chose.
+- **Buzz Buzz in the chat**: online, everyone hears when he joins your
+  party ("Buzz Buzz joined Ness's party! A warrior from the future!
+  Bzzz!"). The game doesn't count him as a party member, so the chat
+  didn't notice him before.
+
 ## [0.9.17] - 2026-12-12
 ### Added
 - **Switch camera** with the **right stick button**: Original, First
