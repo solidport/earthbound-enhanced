@@ -21,6 +21,12 @@ section here.
 - **"away" on the Online page** in place of a player's connection speed,
   once they've been away 15 minutes. Everyone needs this version to see it.
 
+### Changed
+- **Goods: L and R turn the page in one go.** On someone else's goods
+  (Paula's, say), turning the page no longer shows the first one's goods
+  and the cursor moving back to Paula along the way: her list stays as it
+  is until her other page is up.
+
 ### Fixed
 - **A USB keyboard and mouse plugged into the Wii U no longer lock up the
   buttons.** Some keyboard receivers report a key held that nobody is

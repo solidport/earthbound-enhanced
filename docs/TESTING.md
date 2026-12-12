@@ -224,6 +224,10 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       list, and while choosing whose), R: page 2 of Paula's goods, not
       Ness's; L: page 1, still Paula's. On page 2, choosing whose, move
       to someone else: their goods show page 1.
+- [ ] 0.9.20 Goods with two or more in the party: on Paula's goods, L or
+      R: her list stays still (the "Goods page 2" tag in place) and then
+      her page 2 is there; Ness's goods never show in between. Back with L
+      or R the same.
 - [ ] 0.9.20 GamePad screen Players (online, two players): everyone
       listed with a green dot and "Online"; the host and "you" marked; one
       in a battle says so. Leave one player untouched for 15 minutes: their

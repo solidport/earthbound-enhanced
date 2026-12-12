@@ -26,6 +26,11 @@ void inv_page_switch(void);
  * shut, page 1 is back. Also hooks the game's goods code (g_eb_goods).
  * Returns the buttons for the game */
 uint16_t inv_pad(uint16_t pad, int in_game, int battle);
+/* 1 while Goods is being closed and opened again for a page turned (or a
+ * list changed): the frontend shows a still picture of the list meanwhile,
+ * so the steps in between (the first one's goods, the cursor moving to
+ * whoever's they were) don't show: only the page turning */
+int  inv_redrawing(void);
 int  inv_has_overlay(void);
 void inv_draw(uint16_t *buf, int width);
 const ei_pages_t *inv_pages(void);

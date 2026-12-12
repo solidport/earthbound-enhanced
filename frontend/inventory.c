@@ -418,6 +418,9 @@ static void given_check(int ok)
     known = 1;
 }
 
+int inv_redrawing(void) { return redraw != 0; }
+static int tag_x = -1, tag_y;          /* where the page tag was last drawn on the goods window (kept while it's redrawn) */
+
 uint16_t inv_pad(uint16_t pad, int in_game, int battle)
 {
     static uint16_t prev;
@@ -554,7 +557,7 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
 
 int inv_has_overlay(void)
 {
-    return note_frames > 0 || (cur_slot >= 1 && (in_goods() || sc_listening()));
+    return note_frames > 0 || redraw || (cur_slot >= 1 && (in_goods() || sc_listening()));
 }
 
 /* the goods window, emptied: its border and title as the game drew them,
@@ -595,6 +598,13 @@ void inv_draw(uint16_t *buf, int width)
 {
     int pause = cur_slot >= 1 && in_goods(), script = !pause && cur_slot >= 1 && sc_listening();
     int show = pause || script;
+    if (redraw && tag_x >= 0) {                    /* (Goods closing and opening again behind a still picture: the tag stays put) */
+        char t[64];
+        if (note_frames > 0) snprintf(t, sizeof t, "%s", note);
+        else snprintf(t, sizeof t, "Page %d of 2   L/R", pages.shown + 1);
+        eb_draw_tag(buf, width, tag_x + (width - 256) / 2, tag_y, t);
+        return;
+    }
     if (!show && note_frames <= 0) return;
     if (pause && empty_page) draw_empty(buf, width);
     char t[64];
@@ -609,7 +619,9 @@ void inv_draw(uint16_t *buf, int width)
         int wx = w16(st + 6), wy = w16(st + 8), ww = w16(st + 10);
         x = (wx + ww) * 8 - tw - 6; y = wy * 8 - 5;
         if (y < 1) y = 1;
+        if (pause) { tag_x = x; tag_y = y; }
     }
+    if (!pause && !script) tag_x = -1;
     x += (width - 256) / 2;
     eb_draw_tag(buf, width, x, y, t);
 }
