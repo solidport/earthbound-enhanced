@@ -154,7 +154,8 @@ int eb_chat_layer(const eb_chat_view *v, int pic_w, int dst_w, int dst_h, uint32
 {
     if (older) *older = 0;
     if (newer) *newer = 0;
-    if (!v || v->n <= 0 || pic_w <= 0 || dst_w <= 0 || dst_h <= 0) return 0;
+    int nn = v && v->typing && v->names ? (v->nnames < 0 ? 0 : v->nnames > 8 ? 8 : v->nnames) : 0;
+    if (!v || (v->n <= 0 && !nn) || pic_w <= 0 || dst_w <= 0 || dst_h <= 0) return 0;
     int size = v->size < 0 ? 0 : v->size > 2 ? 2 : v->size;
     /* the letters: a line about 1.9%, 2.6% or 3.4% of the picture's height */
     static const int per_mille[3] = { 19, 26, 34 };
@@ -176,29 +177,36 @@ int eb_chat_layer(const eb_chat_view *v, int pic_w, int dst_w, int dst_h, uint32
     }
     if (rows > ROWS_MAX) rows = ROWS_MAX;
     if (rows < 1) rows = 1;
+    int extra = nn ? nn + 1 : 0;                                 /* the names to pick, and the keys under them */
+    if (extra > rows) { nn = rows - 1; extra = nn > 0 ? nn + 1 : 0; }
+    int lrows = rows - extra;                                    /* (what's left for the chat's lines) */
     int cols = (w - 2 * pad) / cw - 1;                           /* (a column kept for the arrows) */
     if (cols < 12) { cols = 12; w = (cols + 1) * cw + 2 * pad; }
     /* from the newest line shown back, only as many rows as fit */
     int scroll = v->scroll < 0 ? 0 : v->scroll >= v->n ? v->n - 1 : v->scroll;
     row_t all[ROWS_MAX], part[ROWS_MAX];
-    int nrows = 0, first = v->n - scroll, cut = 0;
-    while (first > 0 && nrows < rows) {
+    int nrows = 0, first = v->n > 0 ? v->n - scroll : 0, cut = 0;
+    while (first > 0 && nrows < lrows) {
         char tm[8];
         eb_chat_time_text(v->times ? v->times[first - 1] : 0, tm);
         int k = wrap_line(v->lines[first - 1], v->kinds ? v->kinds[first - 1] : 0, tm, cols, emoji_cols(fc), part, ROWS_MAX);
         int take = k;
-        if (nrows + take > rows) { take = rows - nrows; cut = 1; }
+        if (nrows + take > lrows) { take = lrows - nrows; cut = 1; }
         memmove(all + take, all, sizeof all[0] * (size_t)nrows);   /* (older rows go on top) */
         memcpy(all, part + (k - take), sizeof all[0] * (size_t)take);
         nrows += take;
         first--;
     }
-    if (!nrows) return 0;
-    int h = nrows * line + 2 * pad - fc.k;
+    if (!nrows && !nn) return 0;
+    int gap = nrows && nn ? pad : 0;                             /* (between the lines and the names) */
+    int h = (nrows + extra) * line + 2 * pad - fc.k + gap;
     if (older) *older = first > 0 || cut;
     if (newer) *newer = scroll > 0;
     r->x = x0; r->w = w; r->h = h; r->y = bottom - h;
     if (r->y < 0) r->y = 0;
+    r->names_y = nn ? pad + nrows * line + gap : 0;
+    r->names_row = line;
+    r->nnames = nn;
     if (!px) return 1;
 
     /* the glass: a deep blue, half see-through, its corners rounded */
@@ -218,14 +226,30 @@ int eb_chat_layer(const eb_chat_view *v, int pic_w, int dst_w, int dst_h, uint32
         if (all[i].time[0]) text(px, w, h, pad, y, fc, all[i].time, timec, shadow);
         text(px, w, h, pad + all[i].indent * cw, y, fc, all[i].text, colours[all[i].kind >= 0 && all[i].kind < 10 ? all[i].kind : 0], shadow);
     }
+    if (nn) {                                                    /* "@Pa": the names, the one picked lit */
+        const uint32_t panel = RGBA(40, 52, 108, 236), lit = RGBA(88, 104, 176, 255), gold = RGBA(248, 216, 120, 255);
+        int y0 = r->names_y;
+        for (int y = y0 - fc.k; y < h - pad + fc.k && y < h; y++)
+            for (int x = pad - fc.k; x < w - pad + fc.k; x++) if (y >= 0 && x >= 0) px[y * w + x] = panel;
+        for (int i = 0; i < nn; i++) {
+            int y = y0 + i * line;
+            char at[40];
+            snprintf(at, sizeof at, "@%s", v->names[i] ? v->names[i] : "");
+            if (i == v->pick)
+                for (int yy = y - fc.k; yy < y + line - fc.k && yy < h; yy++)
+                    for (int x = pad; x < w - pad; x++) if (yy >= 0) px[yy * w + x] = lit;
+            text(px, w, h, pad + cw, y, fc, at, i == v->pick ? gold : colours[0], shadow);
+        }
+        if (v->names_hint) text(px, w, h, pad + cw, y0 + nn * line, fc, v->names_hint, timec, shadow);
+    }
     int as = cw < 4 ? 4 : cw;                                    /* the arrows: a letter wide */
-    if (first > 0 || cut) arrow(px, w, h, w - pad - as * 2 + 1, pad, as, 1, arrowc);
-    if (scroll > 0) arrow(px, w, h, w - pad - as * 2 + 1, h - pad - as, as, 0, arrowc);
+    if (nrows && (first > 0 || cut)) arrow(px, w, h, w - pad - as * 2 + 1, pad, as, 1, arrowc);
+    if (nrows && scroll > 0) arrow(px, w, h, w - pad - as * 2 + 1, pad + nrows * line - as - fc.k, as, 0, arrowc);
     return 1;
 }
 
 /* ---- where it was, for taps, clicks and the wheel ------------------------ */
-static struct { int on, x, y, w, h, older, newer; } seen[2];
+static struct { int on, x, y, w, h, older, newer, names_y, names_row, nnames, dst_h; } seen[2];   /* (the names: in the screen's pixels) */
 
 void eb_chat_layer_remember(int screen, const eb_chat_rect *r, int pic_w, int dst_w, int dst_h, int older, int newer)
 {
@@ -238,6 +262,10 @@ void eb_chat_layer_remember(int screen, const eb_chat_rect *r, int pic_w, int ds
     seen[screen].h = (r->h * 224 + dst_h - 1) / dst_h;
     seen[screen].older = older;
     seen[screen].newer = newer;
+    seen[screen].nnames = r->nnames;
+    seen[screen].names_y = r->y + r->names_y;
+    seen[screen].names_row = r->names_row > 0 ? r->names_row : 1;
+    seen[screen].dst_h = dst_h;
 }
 
 int eb_chat_layer_hit(int screen, int x, int y)
@@ -245,6 +273,11 @@ int eb_chat_layer_hit(int screen, int x, int y)
     for (int s = screen; s == screen && s >= 0 && s < 2; s++) {
         if (!seen[s].on) continue;
         if (x < seen[s].x || x >= seen[s].x + seen[s].w || y < seen[s].y || y >= seen[s].y + seen[s].h) continue;
+        int sy = (y * 2 + 1) * seen[s].dst_h / 448;               /* (the middle of the picture's row, on the screen) */
+        if (seen[s].nnames && sy >= seen[s].names_y) {            /* the names to pick */
+            int i = (sy - seen[s].names_y) / seen[s].names_row;
+            return i < seen[s].nnames ? 4 + i : 1;
+        }
         if (x >= seen[s].x + seen[s].w - 14) {                   /* the right edge: the arrows */
             if (y < seen[s].y + seen[s].h / 2 && seen[s].older) return 2;
             if (y >= seen[s].y + seen[s].h / 2 && seen[s].newer) return 3;

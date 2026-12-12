@@ -2259,9 +2259,26 @@ static void send_line(void)
     if (np_chat(np, line) != 0) log_add("Couldn't send that: not in a game.");
 }
 
+/* the chat box's "@Name": the other players in the game (not while typing
+ * a game's name, an address or a code) */
+static void chat_names_update(void)
+{
+    static char buf[EB_CHAT_NAMES_MAX][NP_NAME_MAX + 1];
+    const char *nm[EB_CHAT_NAMES_MAX];
+    int k = 0;
+    if (np && online_can_chat() && !naming && !addressing) {
+        np_player_t pl[NP_MAX_PLAYERS];
+        int n = np_players(np, pl, NP_MAX_PLAYERS);
+        for (int i = 0; i < n && k < EB_CHAT_NAMES_MAX; i++)
+            if (!pl[i].is_you && pl[i].name[0]) { snprintf(buf[k], sizeof buf[k], "%s", pl[i].name); nm[k] = buf[k]; k++; }
+    }
+    eb_chat_set_names(nm, k);
+}
+
 void online_chat_input(uint16_t menu_pad)
 {
     if (!eb_chat_active()) return;
+    chat_names_update();
     /* ZL and ZR: back through the chat, and on (held: on and on) */
     static uint16_t zprev;
     static int zheld;
@@ -2277,7 +2294,9 @@ void online_chat_input(uint16_t menu_pad)
 void online_touch(int screen, int x, int y, int width)
 {
     if (!eb_chat_active()) return;
+    chat_names_update();
     int h = eb_chat_layer_hit(screen, x, y);
+    if (h >= 4) { eb_chat_pick_name(h - 4); return; }          /* "@Pa": a name picked */
     if (h == 2 || h == 3) { online_chat_scroll(h == 2 ? 3 : -3); return; }   /* the lines above: further back, or on */
     int r = eb_chat_touch(x, y, width);
     if (r == 1) send_line();
@@ -2286,12 +2305,15 @@ void online_touch(int screen, int x, int y, int width)
 
 void online_text(const char *utf8)
 {
+    if (!eb_chat_active()) return;
+    chat_names_update();
     if (!ignore_text) eb_chat_type(utf8);   /* not the key that opened the box */
 }
 
 int online_key(int eb_key)
 {
     if (!eb_chat_active()) return 0;
+    chat_names_update();
     int r = eb_chat_key(eb_key);
     if (r == 1) send_line();
     else if (r == -1) naming = 0, addressing = 0, whisper_to = -1;
@@ -2367,7 +2389,9 @@ int online_chat_view(eb_chat_view *v, unsigned *version)
     if (was_typing && !typing && log_scroll) { log_scroll = 0; log_version++; }   /* the box closed: the newest again */
     was_typing = typing;
     if (!typing && log_scroll && SDL_GetTicks() - log_scrolled_at > 15000) { log_scroll = 0; log_version++; }   /* (back to the newest by itself) */
-    if (eb_menu_active() || !glass_shown() || !log_n || naming) return 0;
+    static const char *sug[5];                               /* typing "@Pa": the names to pick */
+    int pick = 0, nsug = typing ? eb_chat_suggest(sug, 5, &pick) : 0;
+    if (eb_menu_active() || !glass_shown() || (!log_n && !nsug) || naming) return 0;
     for (int i = 0; i < log_n; i++) lines[i] = log_text[i];
     v->lines = lines;
     v->kinds = log_kind;
@@ -2376,7 +2400,17 @@ int online_chat_view(eb_chat_view *v, unsigned *version)
     v->scroll = log_scroll;
     v->typing = typing;
     v->size = g_settings.chat_size;
+    v->names = nsug ? sug : NULL;
+    v->nnames = nsug;
+    v->pick = pick;
+    v->names_hint = EB_CHAT_HINT_NAMES;
     *version = log_version;
+    if (nsug) {                                              /* (drawn again when the names or the pick change) */
+        uint32_t h = 2166136261u ^ (uint32_t)(nsug * 31 + pick);
+        for (int i = 0; i < nsug; i++)
+            for (const char *c = sug[i]; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
+        *version ^= h | 0x80000000u;
+    }
     return 1;
 }
 /* a tap or a click on another player on the map (x, y in a picture this

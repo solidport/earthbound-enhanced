@@ -235,7 +235,7 @@ int  eb_chat_glass_hit(int x, int y);
 
 /* ---- Chat box: a line typed with an on-screen keyboard (D-pad and A), a
  * real keyboard, or picked from quick phrases. */
-enum { EB_KEY_RETURN = 1, EB_KEY_BACKSPACE, EB_KEY_ESCAPE };
+enum { EB_KEY_RETURN = 1, EB_KEY_BACKSPACE, EB_KEY_ESCAPE, EB_KEY_TAB };
 void eb_chat_open(void);
 void eb_chat_open_as(const char *prompt, const char *initial);   /* another label ("Game name:"), a line already typed */
 void eb_chat_allow_emoji(int on);   /* after opening: 0 for a game name, an address or a code (no emoji there) */
@@ -253,6 +253,16 @@ int  eb_chat_key(int key);                 /* EB_KEY_*: same results as eb_chat_
 #define EB_CHAT_TEXT_W       (EB_CHAT_BOX_W - 24)
 const char *eb_chat_line(void);
 const char *eb_chat_text(void);           /* the line as typed so far (the box open) */
+/* "@" and a name's first letters: the players whose names start so, to
+ * pick (Tab or Y: the next, Enter: that one; a tap). The names: the other
+ * players in the game, kept up to date by the frontend. eb_chat_suggest:
+ * the names to show now (up to max, as "@Name") and the one picked; 0: no
+ * list. eb_chat_pick_name: that one (a tap). */
+#define EB_CHAT_NAMES_MAX 8
+#define EB_CHAT_HINT_NAMES "Tab or Y: next   Enter: pick"
+void eb_chat_set_names(const char *const *names, int n);
+int  eb_chat_suggest(const char **names, int max, int *pick);
+void eb_chat_pick_name(int i);
 void eb_chat_draw(uint16_t *buf, int width);
 /* the last chat lines, bottom left; fade: 0..256 each (256 = solid) */
 void eb_draw_chat_log(uint16_t *buf, int width, const char *const *lines, const int *fade, int n, int bottom);

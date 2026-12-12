@@ -265,6 +265,80 @@ static void test_chat(void)
     press(EBM_X);
     CHECK(eb_chat_key(EB_KEY_ESCAPE) == 0 && eb_chat_active(), "Esc in the emoji: back to the letters");
     CHECK(eb_chat_key(EB_KEY_ESCAPE) == -1 && !eb_chat_active(), "Esc again closes the box");
+    /* "@" and a name's first letters: the players whose names start so
+     * (Tab or Y: one in, again: the next; Enter: the one picked; Esc: away) */
+    {
+        static const char *const names[] = { "Paula", "Poo", "Jeff", "Big Al" };
+        const char *sug[EB_CHAT_NAMES_MAX];
+        int pick = -1;
+        eb_chat_set_names(names, 4);
+        eb_chat_open(); eb_chat_update(0);
+        CHECK(eb_chat_suggest(sug, 8, &pick) == 0, "no @: no names");
+        eb_chat_type("@");
+        CHECK(eb_chat_suggest(sug, 8, &pick) == 4 && pick == 0 && !strcmp(sug[0], "Paula"), "@: everyone");
+        CHECK(eb_chat_suggest(sug, 3, &pick) == 3, "@: as many as asked for");
+        eb_chat_type("p");
+        CHECK(eb_chat_suggest(sug, 8, &pick) == 2 && !strcmp(sug[0], "Paula") && !strcmp(sug[1], "Poo"), "@p: Paula, Poo");
+        eb_chat_key(EB_KEY_TAB);
+        CHECK(!strcmp(eb_chat_text(), "@Paula "), "Tab: %s", eb_chat_text());
+        CHECK(eb_chat_suggest(sug, 8, &pick) == 2 && pick == 0, "still the list, Paula picked (%d)", pick);
+        eb_chat_key(EB_KEY_TAB);
+        CHECK(!strcmp(eb_chat_text(), "@Poo ") && eb_chat_suggest(sug, 8, &pick) == 2 && pick == 1, "Tab again: %s (%d)", eb_chat_text(), pick);
+        press(EBM_Y);
+        CHECK(!strcmp(eb_chat_text(), "@Paula "), "Y: round again: %s", eb_chat_text());
+        eb_chat_type("hi");
+        CHECK(!strcmp(eb_chat_text(), "@Paula hi") && eb_chat_suggest(sug, 8, &pick) == 0, "typed on: no list (%s)", eb_chat_text());
+        eb_chat_key(EB_KEY_TAB);
+        CHECK(!strcmp(eb_chat_text(), "@Paula hi"), "Tab with no list: nothing (%s)", eb_chat_text());
+        CHECK(eb_chat_key(EB_KEY_RETURN) == 1 && !strcmp(eb_chat_line(), "@Paula hi"), "sent: %s", eb_chat_line());
+
+        eb_chat_open(); eb_chat_update(0);
+        eb_chat_type("hey @J");
+        CHECK(eb_chat_suggest(sug, 8, &pick) == 1, "after a space: Jeff");
+        CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && !strcmp(eb_chat_text(), "hey @Jeff "), "Enter with the list: the name (%s)", eb_chat_text());
+        eb_chat_type("look");
+        CHECK(eb_chat_key(EB_KEY_RETURN) == 1 && !strcmp(eb_chat_line(), "hey @Jeff look"), "then Enter sends: %s", eb_chat_line());
+
+        eb_chat_open(); eb_chat_update(0);
+        eb_chat_type("a@p");
+        CHECK(eb_chat_suggest(sug, 8, &pick) == 0, "in a word: no list");
+        eb_chat_key(EB_KEY_ESCAPE);
+        eb_chat_open(); eb_chat_update(0);
+        eb_chat_type("@x");
+        CHECK(eb_chat_suggest(sug, 8, &pick) == 0, "no one: no list");
+        CHECK(eb_chat_key(EB_KEY_RETURN) == 1 && !strcmp(eb_chat_line(), "@x"), "no list: Enter sends (%s)", eb_chat_line());
+
+        eb_chat_open(); eb_chat_update(0);
+        eb_chat_type("@big ");
+        CHECK(eb_chat_suggest(sug, 8, &pick) == 1 && !strcmp(sug[0], "Big Al"), "a name with a space");
+        eb_chat_key(EB_KEY_TAB);
+        CHECK(!strcmp(eb_chat_text(), "@Big Al "), "Tab: %s", eb_chat_text());
+        eb_chat_key(EB_KEY_ESCAPE);
+
+        eb_chat_open(); eb_chat_update(0);
+        eb_chat_type("@");
+        CHECK(eb_chat_key(EB_KEY_ESCAPE) == 0 && eb_chat_active() && eb_chat_suggest(sug, 8, &pick) == 0, "Esc: the list away, the box stays");
+        eb_chat_type("p");
+        CHECK(eb_chat_suggest(sug, 8, &pick) == 2, "a letter: the list again");
+        eb_chat_key(EB_KEY_ESCAPE);
+        CHECK(eb_chat_key(EB_KEY_ESCAPE) == -1 && !eb_chat_active(), "Esc with no list: closed");
+
+        eb_chat_open(); eb_chat_update(0);                /* the "@" on the on-screen keyboard; a tap on a name */
+        presses(EBM_DOWN, 5);
+        presses(EBM_LEFT, 1);
+        press(EBM_A);
+        CHECK(!strcmp(eb_chat_text(), "@"), "the keyboard's @: %s", eb_chat_text());
+        eb_chat_pick_name(2);
+        CHECK(!strcmp(eb_chat_text(), "@Jeff "), "picked: %s", eb_chat_text());
+        eb_chat_key(EB_KEY_ESCAPE);
+
+        eb_chat_open_as("Game name:", "");                /* not in a game's name, an address or a code */
+        eb_chat_allow_emoji(0);
+        eb_chat_type("@");
+        CHECK(eb_chat_suggest(sug, 8, &pick) == 0, "a game's name: no list");
+        eb_chat_close();
+        eb_chat_set_names(NULL, 0);
+    }
 }
 
 /* with the font: the chat box, log and name tags drawn without stepping

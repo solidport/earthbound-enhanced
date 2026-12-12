@@ -195,7 +195,9 @@ and **+** together always open Enhanced Options too.
 | Emoji (put one in the line, then go on typing) | X, or Emoji beside Phrases | Click Emoji |
 | Emoji: put the one picked in the line, or go back | A, or B | Enter, or Esc |
 | Back through the chat, and on | ZL and ZR, or the right stick | Page Up and Page Down, or the mouse wheel over the chat |
-| Pick another player (to whisper or trade) | Walk up to them and press A (or L), or tap them | Click them |
+| "@" and a name's first letters: put the name in (again: the next) | Y | Tab, or Enter (the list up) |
+| "@": pick a name, or hide the list | Tap it | Click it, or Esc |
+| Pick another player (whisper, their profile, trade) | Walk up to them and press A (or L), or tap them | Click them |
 
 **Enhanced Options**
 
@@ -445,8 +447,14 @@ last address you typed.
     use **ZL** and **ZR** while the chat box is open (or the mouse wheel over
     the chat window, **Page Up** and **Page Down** on a keyboard, or tap its
     little arrows); the last 100 lines are kept.
+    Type **@** and the players in the game are listed over the chat box,
+    narrowed down by the first letters you type; **Tab** (or **Y**) puts
+    the first one in, and again the next, **Enter** the one picked (or tap
+    one); "@Name" at the start of a line whispers to them.
     Pick a player on the Online page (or click or tap them on the
-    map, or walk up to them and press **A**) to talk to them only. While you're online, neither Enhanced Options nor
+    map, or walk up to them and press **A**) to **Whisper** to them only,
+    or **View profile**: their Player Profile from the save they're
+    playing (levels, play time, battles, bosses beaten). While you're online, neither Enhanced Options nor
     the game's own menu stops the world: everyone else on the map keeps
     going. In a battle you stay on the map for everyone else, with
     "(battle!)" on your name tag.

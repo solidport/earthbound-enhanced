@@ -259,6 +259,12 @@ static int glyph_index(char c)
 }
 
 #define EMOJI_ADV (EB_EMOJI_SIZE + 2)    /* an emoji in a line of the game's letters: its width, and a gap */
+/* '@' (the chat's "@Name"): the game's font has a dot there, so our own,
+ * as tall as its capitals */
+static const char *const at_rows[8] = {
+    "..####.", ".#....#", "#..##.#", "#.#.#.#", "#.#.#.#", "#..###.", ".#.....", "..####.",
+};
+#define AT_ADV 8
 /* a whole UTF-8 character (a lead byte, then 0x80..0xBF): the game's font
  * has none, so it's left out; a byte 0x80.. on its own is an emoji */
 static const char *skip_utf8(const char *s)
@@ -275,7 +281,7 @@ int eb_text_width(const char *s)
     while (*s) {
         const char *n = skip_utf8(s);
         if (n != s) { s = n; continue; }
-        w += eb_emoji_index((unsigned char)*s) >= 0 ? EMOJI_ADV : font_w[glyph_index(*s)] + 1;
+        w += eb_emoji_index((unsigned char)*s) >= 0 ? EMOJI_ADV : *s == '@' ? AT_ADV : font_w[glyph_index(*s)] + 1;
         s++;
     }
     return w;
@@ -303,6 +309,12 @@ void eb_draw_text(uint16_t *buf, int x, int y, const char *s, uint16_t color)
                     if (d) put(buf, x + 1 + b, y + 1 + r, (uint16_t)((((d >> 16) & 0xF8) << 8) | (((d >> 8) & 0xFC) << 3) | ((d & 0xF8) >> 3)));
                 }
             x += EMOJI_ADV;
+            continue;
+        }
+        if (*s == '@') {
+            for (int r = 0; r < 8; r++)
+                for (int b = 0; at_rows[r][b]; b++) if (at_rows[r][b] == '#') put(buf, x + b, y + 1 + r, color);
+            x += AT_ADV;
             continue;
         }
         int g = glyph_index(*s);
@@ -2156,7 +2168,7 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
  * typing cursor along the line (R at its end: a space). "Phrases" lists
  * ready lines that send with one press. A real keyboard types too. */
 static const char *const kb_rows[6] = {
-    "ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "abcdefghijklm", "nopqrstuvwxyz", "0123456789.,!", "?'-:*()+/;\"=",
+    "ABCDEFGHIJKLM", "NOPQRSTUVWXYZ", "abcdefghijklm", "nopqrstuvwxyz", "0123456789.,!", "?'-:*()+/;\"=@",
 };
 enum { KB_ROWS = 6, KB_COLS = 13, KB_ACTIONS = 5 };
 static const char *const kb_action_names[KB_ACTIONS] = { "Space", "Delete", "Phrases", "Emoji", "Send" };
@@ -2203,6 +2215,8 @@ static int phrases_check(void (*report)(const char *page, const char *label, con
 static uint16_t chat_prev;
 static char chat_buf[CHAT_MAX + 1], chat_out[CHAT_MAX + 1], chat_prompt[24] = "Say:";
 static int chat_caret;                    /* the typing cursor: letters go in before chat_buf[chat_caret] */
+static int at_hidden;                     /* ("@Name": Esc hid the names, until the line changes) */
+static struct { int on, start, end, i; char prefix[24], buf[CHAT_MAX + 1]; } at_cyc;   /* the last name put in */
 
 void eb_chat_open_as(const char *prompt, const char *initial)
 {
@@ -2215,6 +2229,8 @@ void eb_chat_open_as(const char *prompt, const char *initial)
     snprintf(chat_buf, sizeof chat_buf, "%s", initial ? initial : "");
     chat_caret = (int)strlen(chat_buf);
     chat_prev = 0xFFFF;                         /* buttons still held from opening do nothing */
+    at_hidden = 0;
+    at_cyc.on = 0;
 }
 void eb_chat_open(void) { eb_chat_open_as("Say:", ""); }
 void eb_chat_allow_emoji(int on) { chat_emoji_ok = on; if (!on) chat_emoji = 0; }
@@ -2231,6 +2247,7 @@ static void chat_insert(char c)
     if (chat_caret < 0 || chat_caret > n) chat_caret = n;
     memmove(chat_buf + chat_caret + 1, chat_buf + chat_caret, (size_t)(n - chat_caret + 1));
     chat_buf[chat_caret++] = c;
+    at_hidden = 0;
 }
 /* a typed face (":)", "<3") or ":name:" ending at end, finished: the
  * emoji instead (not in a name, an address or a code). ended: a space
@@ -2264,6 +2281,7 @@ static void chat_delete(void)
     if (chat_caret <= 0) return;
     memmove(chat_buf + chat_caret - 1, chat_buf + chat_caret, (size_t)(n - chat_caret + 1));
     chat_caret--;
+    at_hidden = 0;
 }
 static int chat_send(const char *line)
 {
@@ -2274,6 +2292,111 @@ static int chat_send(const char *line)
     snprintf(chat_out, sizeof chat_out, "%s", line);
     chat_on = 0;
     return 1;
+}
+
+/* ---- "@Name": the players whose names start with what is typed after an
+ * "@" (at the start of the line or after a space; a name may have spaces
+ * in it). Tab or Y puts in the one picked ("@Paula "), and again the next
+ * (as long as nothing else was typed); Enter puts in the one picked while
+ * the list is up; Esc hides it (until the next letter). */
+static char chat_names[EB_CHAT_NAMES_MAX][24];
+static int chat_nnames;
+void eb_chat_set_names(const char *const *names, int n)
+{
+    if (n > EB_CHAT_NAMES_MAX) n = EB_CHAT_NAMES_MAX;
+    chat_nnames = 0;
+    for (int i = 0; i < n; i++) if (names[i] && names[i][0]) snprintf(chat_names[chat_nnames++], sizeof chat_names[0], "%s", names[i]);
+}
+static int lower(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
+static int starts_with(const char *name, const char *p, int n)
+{
+    for (int i = 0; i < n; i++) if (!name[i] || lower((unsigned char)name[i]) != lower((unsigned char)p[i])) return 0;
+    return 1;
+}
+/* the names starting with p (n letters): their numbers in chat_names */
+static int at_matches(const char *p, int n, int *out)
+{
+    int k = 0;
+    for (int i = 0; i < chat_nnames; i++) if (starts_with(chat_names[i], p, n)) out[k++] = i;
+    return k;
+}
+/* the "@..." being typed: where its "@" is; -1 none (or no one fits) */
+static int at_word(int *matches, int *nm)
+{
+    *nm = 0;
+    if (!chat_on || chat_emoji || chat_phrases || !chat_emoji_ok || !chat_nnames) return -1;
+    int n = (int)strlen(chat_buf), c = chat_caret < 0 || chat_caret > n ? n : chat_caret;
+    for (int p = c - 1; p >= 0 && c - p <= 24; p--) {
+        if (chat_buf[p] != '@' || (p > 0 && chat_buf[p - 1] != ' ')) continue;
+        *nm = at_matches(chat_buf + p + 1, c - p - 1, matches);
+        if (*nm) return p;
+        if (memchr(chat_buf + p + 1, ' ', (size_t)(c - p - 1))) continue;   /* ("@Big A": a name with a space?) */
+        return -1;                                     /* (typed on past every name) */
+    }
+    return -1;
+}
+/* the name in at the "@" at start, in place of what's up to end: "@Name "
+ * (a space after it, unless one is there), the cursor after the space */
+static int at_put(int start, int end, const char *name)
+{
+    int n = (int)strlen(chat_buf), L = (int)strlen(name);
+    int space = !(end < n && chat_buf[end] == ' ');
+    if (n - (end - start) + 1 + L + space > CHAT_MAX) return 0;
+    char t[CHAT_MAX + 1];
+    snprintf(t, sizeof t, "@%s%s%s", name, space ? " " : "", chat_buf + end);
+    memcpy(chat_buf + start, t, strlen(t) + 1);
+    chat_caret = start + 1 + L + 1;
+    return 1;
+}
+static int at_cycling(void) { return at_cyc.on && chat_caret == at_cyc.end && !strcmp(chat_buf, at_cyc.buf); }
+/* Tab, Y, Enter (next: 0 the one picked, 1 the one after it), a tap (which: that one) */
+static int at_complete(int next, int which)
+{
+    int m[EB_CHAT_NAMES_MAX], nm, start, i;
+    const char *prefix;
+    if (at_cycling()) {                                  /* again: the next one */
+        nm = at_matches(at_cyc.prefix, (int)strlen(at_cyc.prefix), m);
+        if (!nm) return 0;
+        start = at_cyc.start;
+        i = which >= 0 ? which : (at_cyc.i + next) % nm;
+        prefix = at_cyc.prefix;
+    } else {
+        start = at_word(m, &nm);
+        if (start < 0 || at_hidden) return 0;
+        i = which >= 0 ? which : 0;
+        snprintf(at_cyc.prefix, sizeof at_cyc.prefix, "%.*s", chat_caret - start - 1, chat_buf + start + 1);
+        prefix = at_cyc.prefix;
+    }
+    if (i < 0 || i >= nm) return 0;
+    char keep[24];
+    snprintf(keep, sizeof keep, "%s", prefix);
+    if (!at_put(start, chat_caret, chat_names[m[i]])) return 0;
+    at_cyc.on = 1;
+    at_cyc.start = start;
+    at_cyc.end = chat_caret;
+    at_cyc.i = i;
+    snprintf(at_cyc.prefix, sizeof at_cyc.prefix, "%s", keep);
+    snprintf(at_cyc.buf, sizeof at_cyc.buf, "%s", chat_buf);
+    return 1;
+}
+int eb_chat_suggest(const char **names, int max, int *pick)
+{
+    int m[EB_CHAT_NAMES_MAX], nm, at = -1;
+    if (!chat_on || chat_emoji || chat_phrases) return 0;
+    if (at_cycling()) { nm = at_matches(at_cyc.prefix, (int)strlen(at_cyc.prefix), m); at = at_cyc.i; }
+    else if (at_hidden || at_word(m, &nm) < 0) return 0;
+    else at = 0;
+    if (nm > max) nm = max;
+    for (int i = 0; i < nm; i++) names[i] = chat_names[m[i]];
+    if (pick) *pick = at < nm ? at : 0;
+    return nm;
+}
+void eb_chat_pick_name(int i) { if (chat_on) at_complete(0, i); }
+/* the list is up, a name not yet put in: Enter and Esc are the list's */
+static int at_list_open(void)
+{
+    int m[EB_CHAT_NAMES_MAX], nm;
+    return !at_hidden && !at_cycling() && at_word(m, &nm) >= 0;
 }
 
 void eb_chat_type(const char *utf8)
@@ -2290,13 +2413,16 @@ int eb_chat_key(int key)
     size_t n = strlen(chat_buf);
     switch (key) {
     case EB_KEY_RETURN:                            /* only Esc closes the box */
+        if (at_list_open()) { at_complete(0, -1); return 0; }   /* "@Pa": the name picked in */
         if (chat_emoji) { chat_add_emoji(emoji_pick); chat_emoji = 0; return 0; }   /* the emoji into the line (the cursor
                                                      * still on Emoji: Enter opens them again) */
         if (chat_phrases) return chat_send(phrases[chat_pick]) ? 1 : 0;
         if (chat_row == KB_ROWS) return chat_press_key();   /* on Space, Delete, Phrases, Emoji or Send: that button */
         return chat_send(chat_buf) ? 1 : 0;        /* (on the letters. An empty line: nothing to send, the box stays) */
     case EB_KEY_BACKSPACE: if (n) chat_delete(); return 0;
+    case EB_KEY_TAB: at_complete(1, -1); return 0;   /* "@Pa": a name in (again: the next) */
     case EB_KEY_ESCAPE:
+        if (at_list_open()) { at_hidden = 1; return 0; }   /* the names away */
         if (chat_emoji || chat_phrases) { chat_emoji = 0; chat_phrases = 0; return 0; }   /* back to the letters */
         chat_on = 0; return -1;
     }
@@ -2347,6 +2473,7 @@ int eb_chat_update(uint16_t pad)
         if (press & EBM_START) { if (chat_send(chat_buf)) return 1; }
         return 0;
     }
+    if ((press & EBM_Y) && !chat_phrases) { at_complete(1, -1); return 0; }   /* Y: "@Pa" -> a name (again: the next) */
     if (press & EBM_X) {                             /* X: the emoji, from the letters or the phrases */
         if (chat_emoji_ok) { chat_emoji = 1; chat_phrases = 0; }
         return 0;

@@ -16,6 +16,20 @@ section here.
   (or to start the line); ones that end in a letter or a digit turn once
   you type a space after them or send. The emoji page shows what to type
   for the one picked. Not in a game's name, an address or a relay code.
+- **See other players' profiles.** Picking a player on the Online page
+  (or on the map: click or tap them, or walk up to them and press A)
+  opens their page: **Whisper** to talk to them only, or **View
+  profile** to see their Player Profile from the save they're playing
+  (their party's levels, play time, battles won and so on, and every
+  boss they've beaten). Your own line shows yours. Everyone in the game
+  needs this version.
+- **"@" in the chat lists the players.** Type `@` (it's on the chat
+  keyboard now, after `=`) and a list of the other players in the game
+  comes up over the chat box; the first letters of a name narrow it
+  down (`@p`: Paula and Poo). **Tab** (or **Y**) puts the first one in
+  ("@Paula "), and again puts in the next; **Enter** puts in the one
+  picked; tap a name to pick it; **Esc** hides the list. "@Name" at the
+  start of a line still whispers to them.
 - **Your cash on the Trade page**: a line under Money ("Cash: $1,234")
   shows the money you carry (not what's in the bank), so you know what
   you can put up.

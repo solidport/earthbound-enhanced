@@ -1752,6 +1752,7 @@ static void key_pressed(int key, int *want_menu)
         if (key == KEY_ENTER) online_key(EB_KEY_RETURN);
         else if (key == KEY_BACKSPACE) online_key(EB_KEY_BACKSPACE);
         else if (key == KEY_ESC) online_key(EB_KEY_ESCAPE);
+        else if (key == KEY_TAB) online_key(EB_KEY_TAB);          /* "@Pa": a name in */
         else if (key == KEY_PGUP) online_chat_scroll(4);      /* back through the chat */
         else if (key == KEY_PGDN) online_chat_scroll(-4);
         return;
@@ -2673,6 +2674,7 @@ void hw_frame_hook(void)
         if (raw & EB_PBIT(EB_PB_B)) cp |= J_B;
         if (raw & EB_PBIT(EB_PB_PLUS)) cp |= J_START;
         if (raw & EB_PBIT(EB_PB_X)) cp |= J_X;          /* the emoji */
+        if (raw & EB_PBIT(EB_PB_Y)) cp |= J_Y;          /* "@Pa": a name in */
         if (raw & EB_PBIT(EB_PB_L)) cp |= J_L;          /* the typing cursor, the phrases' pages */
         if (raw & EB_PBIT(EB_PB_R)) cp |= J_R;
         if (raw & EB_PBIT(EB_PB_ZL)) cp |= EBM_ZL;      /* back through the chat, and on */

@@ -84,6 +84,32 @@ int main(void)
         CHECK(yellow > 20 && red > 20);
         free(px);
     }
+    /* typing "@P": the names to pick at the bottom, under the lines; a tap on one */
+    {
+        static const char *const nm[2] = { "Paula", "Poo" };
+        v.scroll = 0; v.typing = 1; v.size = 1;
+        v.names = nm; v.nnames = 2; v.pick = 1; v.names_hint = "Tab or Y: next   Enter: pick";
+        eb_chat_rect nr;
+        CHECK(eb_chat_layer(&v, 256, 1440, 1080, NULL, &nr, &older, &newer) == 1);
+        CHECK(nr.nnames == 2 && nr.names_y > 0 && nr.names_y + 3 * nr.names_row <= nr.h);
+        CHECK(nr.y + nr.h <= 100 * 1080 / 224 + 1);                     /* (still above the box) */
+        uint32_t *px = calloc((size_t)nr.w * nr.h, 4);
+        eb_chat_layer(&v, 256, 1440, 1080, px, &nr, NULL, NULL);
+        int gold = 0;
+        for (int i = 0; i < nr.w * nr.h; i++) gold += px[i] == 0xF8D878FFu;   /* the picked one */
+        CHECK(gold > 20);
+        free(px);
+        eb_chat_layer_remember(0, &nr, 256, 1440, 1080, older, newer);
+        int nx = (nr.x + nr.w / 3) * 256 / 1440;
+        CHECK(eb_chat_layer_hit(0, nx, (nr.y + nr.names_y + nr.names_row / 2) * 224 / 1080) == 4);
+        CHECK(eb_chat_layer_hit(0, nx, (nr.y + nr.names_y + nr.names_row * 3 / 2) * 224 / 1080) == 5);
+        CHECK(eb_chat_layer_hit(0, nx, (nr.y + nr.names_y - nr.names_row) * 224 / 1080) == 1);
+        int saved_n = v.n;
+        v.n = 0;                                                 /* no lines yet: the names alone */
+        CHECK(eb_chat_layer(&v, 256, 1440, 1080, NULL, &nr, NULL, NULL) == 1 && nr.nnames == 2);
+        v.n = saved_n;
+        v.names = NULL; v.nnames = 0; v.typing = 0;
+    }
     /* nothing to show */
     v.n = 0;
     CHECK(eb_chat_layer(&v, 256, 960, 720, NULL, &r, NULL, NULL) == 0);

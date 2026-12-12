@@ -253,6 +253,21 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       it again doesn't add more. Ness's Nightmare (late game) shows
       Ness's name.
       Online: host or join, and trade: the counts go up.
+- [ ] 0.9.19 Online, two players: on the Online page pick the other
+      player's line: their page has Whisper and View profile. View
+      profile shows "Asking <name>..." then their profile (their party,
+      play time, battles; Bosses beaten opens their boss pages); B goes
+      back to their page, then the Online page. Your own line: View
+      profile only, showing yours. Walk up to them and press A (or tap
+      them): their page opens. The main menu's Player Profile shows
+      yours again afterwards.
+- [ ] 0.9.19 Chat "@": type @ (on the keyboard: after =): the other
+      players are listed over the chat box; type a letter or two: only
+      names starting so. Tab or Y puts the first in ("@Name "), again the
+      next; Enter with the list up puts in the one picked (doesn't send);
+      tap a name; Esc hides the list (Esc again closes the box). "@Name
+      hello" sends a whisper. No list in a game's name, an address or a
+      relay code.
 - [ ] Save when closing on, in a battle that isn't won: Exit. Load: the
       party is back at the last call to Dad, the leader up with full HP
       and no PP, everyone else knocked out, half the money; the profile
