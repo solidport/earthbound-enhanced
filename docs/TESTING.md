@@ -176,6 +176,20 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       by the building's wall (0.9.6).
 
 ## 0.9.18 checklist
+- [ ] Gameplay > Save when closing Off (offline): Exit: "Progress since your
+      last save is lost."; nothing saved (no "save: progress saved").
+- [ ] Save when closing On, offline: call Dad and save somewhere, walk far
+      away, pick up something or win a battle, Restart: "Your progress is
+      saved first"; load: at Dad's phone spot, with the new item / exp.
+- [ ] Host or join a game: Gameplay > Save when closing shows On, greyed;
+      A does nothing; the help says always on until you restart. Leave the
+      game: still On. Restart: back to your own setting.
+- [ ] Online, close during a battle (HOME): loading keeps the progress from
+      just before the battle, at the last Dad save spot.
+- [ ] Online, lose a battle, "Continue?" No: the log says "saved on going
+      back to the title after a game over"; load: at the last Dad save spot
+      with the progress from before that battle. Continue Yes: as the game
+      does it (the last Dad save spot, half the money).
 - [ ] Chat box (and Game name, Join by address, Join by relay code): type
       a line, L a few times: the cursor moves back; A types a letter there
       (the rest moves along); B deletes the letter before the cursor; L at

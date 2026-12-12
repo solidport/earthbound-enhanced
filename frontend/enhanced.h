@@ -138,8 +138,11 @@ void eb_menu_set_can_relaunch(int yes);
 /* Advanced > Test the graphics chip / sound chip (Wii U): the hardware
  * engine's tests */
 void eb_menu_set_hw_tests(int (*gpu)(char *out, size_t cap), int (*snd)(char *out, size_t cap));
-/* "Save when closing": possible now (walking freely), and the slot */
+/* "Save when closing": possible now (your progress is known), and the slot */
 void eb_menu_set_can_save(int yes, int slot);
+/* "Save when closing" locked on (played online this time, until a restart):
+ * shown On and greyed, and it can't be changed */
+void eb_menu_set_save_forced(int on);
 /* Draws the dimmed game picture plus the menu into out. */
 void eb_menu_draw(uint16_t *out, const uint16_t *game);
 

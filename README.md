@@ -339,7 +339,12 @@ last address you typed.
     controller on PC; switching it on gives a short shake)
   - **Gameplay**: **instant text**, **quick battle text** (in battles,
     messages appear at once and move on by themselves), and **save when
-    closing** (Exit, Restart or closing the app saves where you stand)
+    closing** (Exit, Restart or closing the app keeps your progress:
+    levels, goods, money and the story; you start again where you last
+    saved with Dad). Off at first offline; always on once you've played
+    online, until you restart the game, so nothing done online can be
+    undone by not saving. A game over that you don't continue from keeps
+    your progress the same way.
   - Game Session: the save page and slot you're playing, play time (as
     of your last save), game mode (Original or New Game+), randomizer
     mode and seed, and while you're online the game's name, the host's

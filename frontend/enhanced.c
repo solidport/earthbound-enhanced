@@ -445,7 +445,7 @@ static char restart_label[32] = "Restart game";
 static char exit_label[32] = "Exit game";
 static char confirm_title[32] = "", confirm_line1[48] = "", confirm_line2[48] = "";
 static char ready_line1[48] = "", ready_line2[48] = "", ready_now[32] = "Restart now";
-static int can_save, save_slot;
+static int can_save, save_slot, save_forced;
 static int confirm_action, request, can_relaunch;
 /* "Game Session" page and the questions asked in the game's own new-game setup */
 static char game_line1[48] = "", game_line2[48] = "", game_line3[48] = "", game_line4[48] = "", game_line5[48] = "";
@@ -504,6 +504,10 @@ void eb_menu_set_can_save(int yes, int slot)
     can_save = yes;
     save_slot = slot;
 }
+void eb_menu_set_save_forced(int on) { save_forced = on; }
+/* "Save when closing", locked on: not to be changed, shown On */
+static const char *const save_forced_help = "Always on once you've played online, until you restart the game.";
+static int item_forced(const item_t *it) { return save_forced && it->kind == K_CHOICE && it->value == &g_settings.save_on_exit; }
 
 void eb_menu_set_online_session(const char *game, const char *address, const char *room)
 {
@@ -1041,7 +1045,7 @@ static void build_pages(void)
         { K_CHOICE, "Instant text", &s->instant_text, 2, onoff_names, 0, "Each window of text appears at once instead of letter by letter." },
         { K_CHOICE, "Quick battle text", &s->quick_battle, 2, onoff_names, 0, "In battles, messages appear at once and move on after a moment." },
         { K_CHOICE, "Save when closing", &s->save_on_exit, 2, onoff_names, 0,
-          "Exit, Restart or closing the app saves where you stand, while walking around." },
+          "Closing keeps your progress; you start again where you last saved with Dad." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 4 };
 
@@ -1515,6 +1519,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
         switch (it->kind) {
         case K_CHOICE:
             if (page == P_TRADE && tr_locked) break;       /* (the swap is going through) */
+            if (item_forced(it)) break;                    /* (on while you play online) */
             editing = 1; edit_old = *it->value; break;
         case K_PAGE:
             if (it->target == P_ONLINE) filter_online();
@@ -1536,10 +1541,11 @@ int eb_menu_update(uint16_t pad, int close_pressed)
                 int restart = it->target == A_RESTART;
                 snprintf(confirm_title, sizeof confirm_title, "%s", restart ? "Restart the game?" : "Exit the game?");
                 int inst = upd_status()->state == UPD_INSTALLED;
-                if (g_settings.save_on_exit && can_save)
-                    snprintf(confirm_line1, sizeof confirm_line1, "Your game is saved here first (slot %d).", save_slot);
-                else if (g_settings.save_on_exit && save_slot >= 1 && save_slot <= 3)
-                    snprintf(confirm_line1, sizeof confirm_line1, "Not saved: only while walking around.");
+                int save_on = g_settings.save_on_exit || save_forced;
+                if (save_on && can_save)
+                    snprintf(confirm_line1, sizeof confirm_line1, "Your progress is saved first (slot %d).", save_slot);
+                else if (save_on && save_slot >= 1 && save_slot <= 3)
+                    snprintf(confirm_line1, sizeof confirm_line1, "Not saved: walk around first.");
                 else if (!game_info_shown)                /* (the title or file screens: nothing to lose) */
                     snprintf(confirm_line1, sizeof confirm_line1, "%s", restart ? "Back to the title screen." : "The app closes.");
                 else
@@ -1850,9 +1856,11 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
             fill(out, x + 6, ty - 1, w - 12, row, C_SEL);
             arrow_right(out, x + 9, ty + 2, C_WHITE);
         }
-        uint16_t col = it->kind == K_TEXT ? C_GREY : unselectable(it) ? C_DIM : C_WHITE;
+        uint16_t col = it->kind == K_TEXT ? C_GREY : unselectable(it) || item_forced(it) ? C_DIM : C_WHITE;
         eb_draw_text(out, x + (it->kind == K_TEXT ? 12 : 18), ty, it->label, col);
-        if (it->kind == K_CHOICE) {
+        if (it->kind == K_CHOICE && item_forced(it)) {
+            eb_draw_text(out, x + w - 16 - eb_text_width("On"), ty, "On", C_DIM);
+        } else if (it->kind == K_CHOICE) {
             const char *v = it->names[*it->value];
             int vw = eb_text_width(v);
             int vx = x + w - 16 - vw;
@@ -1885,7 +1893,7 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
     window(out, x, fy, w, fh);
     char lines[2][64];
     int saved = saved_timer && !editing;
-    int nl = wrap_text(saved ? "Saved." : cur->help ? cur->help : "", w - 24, lines, 2);
+    int nl = wrap_text(saved ? "Saved." : item_forced(cur) ? save_forced_help : cur->help ? cur->help : "", w - 24, lines, 2);
     for (int i = 0; i < nl; i++) eb_draw_text(out, x + 12, fy + 7 + i * 12, lines[i], saved ? C_GOLD : C_GREY);
     if (vline) {                                         /* the value the option has (or is being set to) */
         char vl[1][64];

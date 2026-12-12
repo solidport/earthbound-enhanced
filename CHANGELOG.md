@@ -20,6 +20,17 @@ section here.
   didn't notice him before.
 
 ### Changed
+- **Save when closing keeps your progress, and you start where you last
+  saved with Dad.** Exit, Restart or closing the app saves your levels,
+  goods, money and the story as they are, but loading puts you back at
+  your last call to Dad (where a game over would bring you too), not
+  where you stood. Closed in a battle or a scene, it keeps your progress
+  as of the last moment you were walking around.
+- **Save when closing is always on once you've played online** (hosting
+  or joining), greyed out, until you restart the game: nothing done online
+  (a trade, say) can be undone by closing without saving. Offline it's
+  still off at first and yours to switch on. Going back to the title after
+  a game over (not continuing) saves your progress the same way.
 - **SMAAAAASH!! is spelled as the game spells it**, with five A's, in the
   chat and everywhere else.
 - **"The host closed the previous game."** on the Online page, after the

@@ -181,6 +181,10 @@ static void refresh_game_info(void);
 static int can_save_here(void);
 static int save_here(void);
 static void save_on_leave(const char *why);
+static int can_save_here(void);
+static int snapshot_ready(void);
+static void snapshot_frame(void);
+static int save_locked;
 static void text_options(int in_game);
 static void rumble_frame(void);
 static void rumble_now(void);
@@ -443,7 +447,8 @@ static void menu_begin(int kind)
     if (kind == MENU_OPTIONS) {
         eb_log("menu: Enhanced Options opened%s", live_menu ? " (the game goes on)" : "");
         refresh_game_info();
-        eb_menu_set_can_save(can_save_here(), current_slot());
+        eb_menu_set_can_save(can_save_here() || snapshot_ready(), current_slot());
+        eb_menu_set_save_forced(save_locked);
         eb_menu_show_game_info(in_game);
         if (menu_at_online && in_game) { eb_log("menu: opened at Online (preview): %s", menu_online_why); eb_menu_open_online(); }
         else eb_menu_open();
@@ -2030,35 +2035,129 @@ static int can_save_here(void)
     return 1;
 }
 
-static int save_here(void)
+/* What "Save when closing" keeps: your progress (levels, goods, money, the
+ * story) as you have it, but the place you start from is where you last
+ * saved with Dad (where the game would also bring you after a game over):
+ * the game's own continue point, RESPAWN_X/Y, which the phone call sets
+ * just before it saves and loading a save sets to where it was made. The
+ * spot itself (to the fraction, the way the party faced, the ground there)
+ * comes from the slot's save when that is where it was made. */
+#define WR_RESPAWN_X       0x9D1F
+#define WR_RESPAWN_Y       0x9D21
+#define GS_POS             128      /* leader x (fraction, whole), y (fraction, whole), the ground, the way faced: 12 bytes */
+#define GS_POS_SIZE        12
+static int16_t rd16s(const uint8_t *p) { return (int16_t)(p[0] | p[1] << 8); }
+static void at_last_save(uint8_t *gs, int slot)
 {
-    if (!can_save_here()) return 0;
+    static const char sig[] = "HAL Laboratory, inc.";
+    const uint8_t *old = NULL;
+    for (int c = 0; c < 2 && !old; c++) {
+        const uint8_t *b = g_sram + ((slot - 1) * 2 + c) * 0x500;
+        if (!memcmp(b, sig, sizeof sig - 1) && eb_save_checksum_ok(b)) old = b + 32;
+    }
+    int16_t rx = (int16_t)wram16(WR_RESPAWN_X), ry = (int16_t)wram16(WR_RESPAWN_Y);
+    if (old && rd16s(old + 130) == rx && rd16s(old + 134) == ry) {
+        memcpy(gs + GS_POS, old + GS_POS, GS_POS_SIZE);            /* where it was saved, just as it was */
+    } else if (rx || ry) {                                         /* (the game's continue point is elsewhere: there) */
+        memset(gs + GS_POS, 0, 8);
+        gs[130] = (uint8_t)rx; gs[131] = (uint8_t)((uint16_t)rx >> 8);
+        gs[134] = (uint8_t)ry; gs[135] = (uint8_t)((uint16_t)ry >> 8);
+    } else if (old) memcpy(gs + GS_POS, old + GS_POS, GS_POS_SIZE);
+}
+
+/* the game as it was the last moment you were walking around freely (this
+ * game, this slot), with the place already the last save's: what is kept
+ * when the game is closed in a battle, a scene or a menu */
+static uint8_t snap_gs[SAVE_GS_SIZE], snap_chars[SAVE_CHARS_SIZE], snap_flags[SAVE_FLAGS_SIZE];
+static int snap_slot;                    /* 0: none */
+static unsigned snap_frame;
+static void snapshot_take(void)
+{
     int slot = g_wram[WR_SAVE_SLOT];
-    memcpy(&g_wram[WR_GAME_STATE + 468], &g_wram[WR_TIMER], 4);   /* GAME_STATE::timer = TIMER */
+    memcpy(snap_gs, &g_wram[WR_GAME_STATE], SAVE_GS_SIZE);
+    memcpy(snap_gs + 468, &g_wram[WR_TIMER], 4);                 /* GAME_STATE::timer = TIMER, as the game saves it */
+    memcpy(snap_chars, &g_wram[WR_PARTY_CHARS], SAVE_CHARS_SIZE);
+    memcpy(snap_flags, &g_wram[WR_EVENT_FLAGS], SAVE_FLAGS_SIZE);
+    at_last_save(snap_gs, slot);
+    snap_slot = slot;
+    snap_frame = g_hw.frame;
+}
+static void snapshot_forget(void) { snap_slot = 0; }
+/* (out of the game it lasts only to the moment of leaving it: see snapshot_frame) */
+static int snapshot_ready(void) { return snap_slot >= 1 && snap_slot <= 3 && (!playing || snap_slot == current_slot()); }
+
+static int snapshot_write(void)
+{
+    int slot = snap_slot;
+    if (slot < 1 || slot > 3) return 0;
     static const char sig[] = "HAL Laboratory, inc.";
     for (int c = 0; c < 2; c++) {
         uint8_t *b = g_sram + ((slot - 1) * 2 + c) * 0x500;
         if (memcmp(b, sig, sizeof sig - 1) != 0) { memset(b, 0, 32); memcpy(b, sig, sizeof sig - 1); }
-        memcpy(b + 32, &g_wram[WR_GAME_STATE], SAVE_GS_SIZE);
-        memcpy(b + 32 + SAVE_GS_SIZE, &g_wram[WR_PARTY_CHARS], SAVE_CHARS_SIZE);
-        memcpy(b + 32 + SAVE_GS_SIZE + SAVE_CHARS_SIZE, &g_wram[WR_EVENT_FLAGS], SAVE_FLAGS_SIZE);
+        memcpy(b + 32, snap_gs, SAVE_GS_SIZE);
+        memcpy(b + 32 + SAVE_GS_SIZE, snap_chars, SAVE_CHARS_SIZE);
+        memcpy(b + 32 + SAVE_GS_SIZE + SAVE_CHARS_SIZE, snap_flags, SAVE_FLAGS_SIZE);
         eb_save_checksum(b);
     }
     sram_flush();
-    eb_log("save: saved here (slot %d, %d,%d)", slot, (int16_t)wram16(WR_GAME_STATE + 130), (int16_t)wram16(WR_GAME_STATE + 134));
+    eb_log("save: progress saved (slot %d, back at the last save %d,%d; as of frame %u)", slot,
+           rd16s(snap_gs + 130), rd16s(snap_gs + 134), snap_frame);
     return 1;
 }
 
-/* "Save when closing" (off at first): Exit, Restart and closing the app
- * (HOME, the window) save the game where you stand, once, when it is
- * possible (walking around freely); otherwise the last save stays. */
+/* your progress into the slot: as it is now when walking around freely,
+ * else as it was the last time you were */
+static int save_here(void)
+{
+    if (can_save_here()) snapshot_take();
+    else if (!snapshot_ready()) return 0;
+    return snapshot_write();
+}
+
+/* Played online this time: "Save when closing" stays on (and can't be
+ * turned off) until the game is restarted, so nothing done online (a trade,
+ * say) can be undone by closing without saving and loading the old save */
+static int save_on_exit_on(void) { return g_settings.save_on_exit || save_locked; }
+
+/* "Save when closing" (off at first; always on after playing online, until
+ * a restart): Exit, Restart and closing the app (HOME, the window) save your
+ * progress, once; and so does going back to the title after a game over. */
 static void save_on_leave(const char *why)
 {
     static unsigned done_at = ~0u;
-    if (!g_settings.save_on_exit || done_at == g_hw.frame) return;
+    if (!save_on_exit_on() || done_at == g_hw.frame) return;
     done_at = g_hw.frame;
-    if (save_here()) eb_log("save: saved on %s", why);
-    else if (current_slot() >= 1 && current_slot() <= 3) eb_log("save: not saved on %s (not walking around freely)", why);
+    if (save_here()) { eb_log("save: saved on %s", why); snapshot_forget(); }
+    else if (current_slot() >= 1 && current_slot() <= 3) eb_log("save: not saved on %s (not walked around yet)", why);
+}
+
+/* each frame: playing online locks "Save when closing" on; walking around
+ * freely, the progress to keep is taken; the whole party down (a game
+ * over) is noted, so that going back to the title from it saves first */
+static void snapshot_frame(void)
+{
+    static int wiped, was_playing;
+    if (playing && online_can_chat() && !save_locked) {
+        save_locked = 1;
+        eb_log("save: playing online, so Save when closing stays on until the game is restarted");
+    }
+    eb_menu_set_save_forced(save_locked);
+    if (playing) {
+        if ((g_hw.frame & 7) == 0 && can_save_here()) snapshot_take();
+        int n = g_wram[WR_GAME_STATE + 175], alive = 0, any = 0;   /* (the four in the party: down is status 1) */
+        for (int i = 0; i < n && i < 6; i++) {
+            int c = g_wram[WR_GAME_STATE + 122 + i];
+            if (c < 1 || c > 4) continue;
+            any = 1;
+            alive += g_wram[WR_PARTY_CHARS + (c - 1) * 95 + 14] != 1;
+        }
+        wiped = any && !alive;
+    } else if (was_playing) {                          /* left the game (not by Exit or Restart, which saved) */
+        if (wiped) save_on_leave("going back to the title after a game over");   /* ("Continue?" No) */
+        wiped = 0;
+        snapshot_forget();                             /* (the end of the game, or a New Game+ ready: nothing kept) */
+    }
+    was_playing = playing;
 }
 
 /* When the slot on the current page was last saved, as "09/Dec/2026, 21:40".
@@ -2189,7 +2288,7 @@ static uint16_t saves_frame(uint16_t pad)
         if (focus == WIN_FILE_MAIN) seen_file_screen = 1;
         uint16_t music = wram16(WR_MUSIC_TRACK);
         if (music == MUSIC_ATTRACT || music == MUSIC_TITLE || !in_game) playing = 0;
-        else if (!was_in && in_game && seen_file_screen) { playing = 1; seen_file_screen = 0; }
+        else if (!was_in && in_game && seen_file_screen) { playing = 1; seen_file_screen = 0; snapshot_forget(); }
     }
     prev_pad = pad;
     uint16_t prev_real = last_real;
@@ -2480,6 +2579,7 @@ void hw_frame_hook(void)
         if (st && (online_chat_open() || g_settings.view3d == EB_VIEW_ORIGINAL)) online_chat_stick(st);
     }
     pad = saves_frame(pad);
+    snapshot_frame();
     pad = view3d_input(pad);
     inv_watch(cur_page, in_game);
     pad = inv_pad(pad, in_game, g_wide_battle);
@@ -3214,6 +3314,8 @@ static int engine_body(int argc, char **argv)
                 int why = setjmp(exit_jmp);
                 if (why == 0) hw_run();
                 if (why == JMP_RESTART) {          /* from power-on, saves kept */
+                    save_locked = 0;               /* (Save when closing: as set again; it saved first) */
+                    snapshot_forget();
                     sram_flush();
                     if (audio_dev) SDL_ClearQueuedAudio(audio_dev);
                     hw_reset(orig_rom);
