@@ -211,12 +211,15 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       appear at once and move on after a moment; outside battles text is
       as the save's speed. (Slow: still waits for a button.)
 - [ ] Keyboard Esc in Enhanced Options: Graphics > Esc: the first page;
-      Esc again: closed. Advanced > Interface > Esc: Advanced. Controls,
+      Esc again: closed. Advanced > About > Esc: Advanced. Controls,
       picking a button, Esc: called off, still in Controls. Trade > Back:
       Online.
 - [ ] Online, a battle: the chat window stays (Shown), above the party's
       HP and PP windows (also the one rising to choose); after the battle,
       back in the bottom-left corner. New lines: only briefly, as before.
+- [ ] Enhanced Options: Gameplay (under Controls) has Instant text, Quick
+      battle text and Save when closing; Graphics ends with Show FPS;
+      Advanced has no Interface page. Settings from 0.9.16 keep their values.
 - [ ] Offline, playing a save: Enhanced Options open, the world goes on
       (people walk, music plays), Ness stands still; closing it, he walks
       again. On the title screen the menu still pauses.

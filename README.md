@@ -317,8 +317,8 @@ the host's internet address (the second one on their Online page, like
     filters** (Smooth edges, Extra smooth), scanlines, ambient side
     borders, **colours** (Original, Warm TV, Vivid, Pastel, Sepia,
     Greyscale, Game Boy), **day and night** (outdoors follows your real
-    clock), and **picture width and height** (down to 80% each, for a TV
-    that hides the picture's edges)
+    clock), **picture width and height** (down to 80% each, for a TV
+    that hides the picture's edges), and **Show FPS**
   - Camera: Original (the game as it was), or walk around in **third person** or in
     **first person** (the **Renderer** setting picks the Wii U's **graphics chip** (GPU) or the CPU; Original is always the game's own 2D picture, scaled to the screen by the GPU), looking around freely with the right stick (up and
     down too); buildings and trees stand up (solid from every side: the
@@ -334,6 +334,9 @@ the host's internet address (the second one on their Online page, like
     on SMAAAASH!! hits (off at first; GamePad, Pro Controller, Wii Remote
     with or without a Nunchuk or Classic Controller, any rumbling
     controller on PC; switching it on gives a short shake)
+  - **Gameplay**: **instant text**, **quick battle text** (in battles,
+    messages appear at once and move on by themselves), and **save when
+    closing** (Exit, Restart or closing the app saves where you stand)
   - Game Session: the save page and slot you're playing, play time (as
     of your last save), game mode (Original or New Game+), randomizer
     mode and seed, and while you're online the game's name, the host's
@@ -342,8 +345,7 @@ the host's internet address (the second one on their Online page, like
     and install, then choose **Restart now** in the window that asks
     (and see your launcher version); **View release notes** for every
     version's changes
-  - Advanced: Interface (**instant text**, **quick battle text**, FPS
-    counter), save logs to the SD card (kept under 4 MB), **tests of the
+  - Advanced: save logs to the SD card (kept under 4 MB), **tests of the
     Wii U's graphics chip and sound chip**, and About
   - Restart game and Exit game (each asks "Are you sure?")
 - **Item Randomizer** 🎲: when you start a new game, right after picking your

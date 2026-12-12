@@ -20,6 +20,10 @@ section here.
   always keep a button. - and + together still open Enhanced Options.
 
 ### Changed
+- **A Gameplay page in Enhanced Options**, under Controls: Instant text,
+  Quick battle text and Save when closing are there now. The FPS counter
+  moved to Graphics as **Show FPS**, and Advanced keeps the logs, the chip
+  tests and About (the Interface page is gone).
 - **Y opens Online (preview)**, as in Phantasy Star Online (the game itself
   has no use for Y). The left stick button still opens Enhanced Options.
   Pressing a menu's button again closes it.

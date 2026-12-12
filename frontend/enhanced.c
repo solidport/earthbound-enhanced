@@ -409,7 +409,7 @@ void eb_dim(uint16_t *px, size_t n)
 
 /* ----------------------------------------------------------------- menu */
 enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
-enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_NOTES, P_HOSTNET, P_COUNT };
+enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_GAMEPLAY, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_NOTES, P_HOSTNET, P_COUNT };
 enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE, A_RESTART, A_EXIT,
        A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER, A_UPD_NOW, A_GPU_TEST, A_SND_TEST,
        A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5, A_ON_PLAYER0, A_ON_PLAYER3 = A_ON_PLAYER0 + 3, A_TR_READY, A_TR_CANCEL, A_ON_JOINADDR, A_ON_JOINCODE };
@@ -778,16 +778,21 @@ static void build_pages(void)
     *p = (page_t){ "Enhanced Options", {
         { K_ACTION, "Back to the game", 0, 0, 0, A_RESUME, "Close this menu and carry on. Your settings are saved." },
         { K_PAGE, "Online (preview)", 0, 0, 0, P_ONLINE, "Play alongside friends: host, join, chat and trade. Y (see Controls) or Tab opens this." },
-        { K_PAGE, "Graphics", 0, 0, 0, P_DISPLAY, "How the game looks: picture size, filters, colours, and day and night." },
+        { K_PAGE, "Graphics", 0, 0, 0, P_DISPLAY, "How the game looks: picture size, filters, colours, day and night, and FPS." },
         { K_PAGE, "Camera (experimental)", 0, 0, 0, P_VIEW3D, "Original, or walk around in 3D (still being worked on), and what the GamePad shows." },
         { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "How loud the music and sound effects are." },
         { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what, the left stick, and rumble." },
+        { K_PAGE, "Gameplay", 0, 0, 0, P_GAMEPLAY, "Instant text, quick battle text, and saving when you close the game." },
         { K_PAGE, "Game Session", 0, 0, 0, P_GAMEINFO, "The save you are playing: slot, play time, game mode, randomizer, online game." },
         { K_PAGE, updates_label, 0, 0, 0, P_UPDATES, "Check for and install new versions." },
-        { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Text speed, the FPS counter, saving when closing, logs, and About." },
+#if EB_MENU_WIIU
+        { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Logs, tests of the graphics and sound chips, and About." },
+#else
+        { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Logs, and About." },
+#endif
         { K_ACTION, restart_label, 0, 0, 0, A_RESTART, "Back to the title screen. With an update installed, the app restarts to use it." },
         { K_ACTION, exit_label, 0, 0, 0, A_EXIT, "Close EarthBound Enhanced and go back to the Wii U Menu." },
-    }, 11 };
+    }, 12 };
     main_all = pages[P_MAIN];
 
     p = &online_all;
@@ -890,8 +895,9 @@ static void build_pages(void)
           "Narrower, if your TV hides the picture's left and right edges." },
         { K_CHOICE, "Picture height", &s->pic_height, 21, fit_names, 0,
           "Shorter, if your TV hides the picture's top and bottom edges." },
+        { K_CHOICE, "Show FPS", &s->show_fps, 2, onoff_names, 0, "Shows frames per second in the top left corner." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 10 };
+    }, 11 };
     display_all = pages[P_DISPLAY];
     view3d_all = pages[P_VIEW3D];
 
@@ -948,9 +954,6 @@ static void build_pages(void)
 
     p = &pages[P_ADVANCED];
     *p = (page_t){ "Advanced", {
-        { K_PAGE, "Interface", 0, 0, 0, P_INTERFACE, "How fast text and battle messages go, and the FPS counter." },
-        { K_CHOICE, "Save when closing", &s->save_on_exit, 2, onoff_names, 0,
-          "Exit, Restart or closing the app saves where you stand, while walking around." },
 #if EB_MENU_WIIU
         { K_CHOICE, "Save logs to SD card", &s->save_logs, 2, onoff_names, 0, "Keeps a record of what happened in the logs folder (under 4 MB), for bug reports." },
 #else
@@ -963,9 +966,9 @@ static void build_pages(void)
         { K_PAGE, "About", 0, 0, 0, P_ABOUT, "The version, and how to open this menu." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
 #if EB_MENU_WIIU
-    }, 7 };
-#else
     }, 5 };
+#else
+    }, 3 };
 #endif
 
     p = &pages[P_GAMEINFO];
@@ -1020,11 +1023,12 @@ static void build_pages(void)
         { K_ACTION, ready_now, 0, 0, 0, A_UPD_NOW, "Unsaved progress will be lost: save first." },
     }, 4 };
 
-    p = &pages[P_INTERFACE];
-    *p = (page_t){ "Interface", {
-        { K_CHOICE, "FPS counter", &s->show_fps, 2, onoff_names, 0, "Shows frames per second in the top left corner." },
+    p = &pages[P_GAMEPLAY];
+    *p = (page_t){ "Gameplay", {
         { K_CHOICE, "Instant text", &s->instant_text, 2, onoff_names, 0, "Each window of text appears at once instead of letter by letter." },
         { K_CHOICE, "Quick battle text", &s->quick_battle, 2, onoff_names, 0, "In battles, messages appear at once and move on after a moment." },
+        { K_CHOICE, "Save when closing", &s->save_on_exit, 2, onoff_names, 0,
+          "Exit, Restart or closing the app saves where you stand, while walking around." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 4 };
 
@@ -1140,7 +1144,7 @@ static void back(void)
         return;
     }
     if (page == P_MAIN) active = 0;
-    else if (page == P_INTERFACE || page == P_ABOUT) go_page(P_ADVANCED);   /* pages inside Advanced */
+    else if (page == P_ABOUT) go_page(P_ADVANCED);                       /* a page inside Advanced */
     else if (page == P_UPDREADY || page == P_NOTES) go_page(P_UPDATES);
     else if (page == P_ONLINE_LAN) { lan_scan(0); go_page(P_ONLINE); }
     else if (page == P_HOSTNET || page == P_TRADE) go_page(P_ONLINE);   /* pages inside Online */
