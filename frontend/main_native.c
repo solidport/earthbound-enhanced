@@ -2215,14 +2215,15 @@ static void camera_log(void)
  * member (a scene's stand-in left behind) can be traced. */
 #define PARTY_MEMBER_TICK 0xC04D78u              /* the routine that walks each party member after the leader */
 /* everyone on the map, as Enhanced Options opens (for bug reports): the
- * slot, sprite group, where they are, and the code that moves them */
+ * slot, which of the map's people it is (NPC_CONFIG_TABLE's number),
+ * where they are, and the code that moves them */
 static void entity_list(void)
 {
     char b[512];
     int k = snprintf(b, sizeof b, "entities: here:"), x = (int16_t)wram16(0x0A50), guard = 0;
     while (x >= 0 && x < 60 && guard++ < 30) {
         uint32_t tick = (uint32_t)g_wram[0x10B6 + (unsigned)x] << 16 | wram16(0x107A + (unsigned)x);
-        k += snprintf(b + k, sizeof b - (size_t)k, " %d:%u@%d,%d/%06X", x / 2, wram16(0x2C22 + (unsigned)x),
+        k += snprintf(b + k, sizeof b - (size_t)k, " %d:npc%u@%d,%d/%06X", x / 2, wram16(0x2C9A + (unsigned)x),
                       (int16_t)wram16(0x0B8E + (unsigned)x), (int16_t)wram16(0x0BCA + (unsigned)x), (unsigned)(tick & 0xFFFFFF));
         if (k > (int)sizeof b - 40) { eb_log("%s", b); k = snprintf(b, sizeof b, "entities: here (more):"); }
         x = (int16_t)wram16(0x0A9E + (unsigned)x);
@@ -2238,7 +2239,9 @@ static void entity_census(void)
     int x = (int16_t)wram16(0x0A50), guard = 0;
     while (x >= 0 && x < 60 && guard++ < 30) {
         int sl = x / 2;
-        unsigned spr = wram16(0x2C22 + (unsigned)x);
+        unsigned spr = 0;                                 /* (the sprite: from the map's people, below) */
+        unsigned npc = wram16(0x2C9A + (unsigned)x);
+        if (npc && npc < 1584) spr = g_rom[0x0F8985 + npc * 17 + 1] | g_rom[0x0F8985 + npc * 17 + 2] << 8;   /* NPC_CONFIG_TABLE::sprite */
         uint32_t tick = (uint32_t)g_wram[0x10B6 + (unsigned)x] << 16 | wram16(0x107A + (unsigned)x);
         int in_party = sl == 23;
         for (int i = 0; i < 6 && i < g_wram[0x98A3]; i++) if (wram16(0x9897 + i * 2) == (unsigned)sl) in_party = 1;
