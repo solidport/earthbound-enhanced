@@ -22,6 +22,8 @@ typedef struct {
     uint32_t kon_count, kon_at;   /* key-ons so far; the DSP sample of the last */
     uint16_t start, loop;         /* its sample's BRR start and loop addresses */
     int env;                      /* envelope 0..0x7FF */
+    int env_peak;                 /* the highest it was since the last look (since the key-on, if later) */
+    int ended;                    /* the voice's sample (not looped) ran out since its key-on */
     int pitch;                    /* 0..0x3FFF, 0x1000 = 32 kHz */
     int vol_l, vol_r;             /* -128..127 */
     int noise, echo;              /* NON, EON bits */

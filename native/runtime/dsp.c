@@ -29,6 +29,8 @@ typedef struct {
     int      active;
     uint32_t kon_count, kon_at;   /* key-ons so far, and the sample of the last (for the sound chip path) */
     uint16_t kon_start, kon_loop; /* the sample's start and loop addresses at that key-on */
+    int      env_peak;     /* the highest envelope since dsp_voice_info last looked (since the key-on, if later) */
+    int      ended;        /* the sample (not looped) ran out since the key-on */
 } voice_t;
 
 int g_dsp_hw;              /* the Wii U's sound chip plays the voices (dsp_hw.c): no mixing here */
@@ -115,6 +117,8 @@ static void key_on(int i)
     v->kon_loop = (uint16_t)(g_aram[(uint16_t)(entry + 2)] | g_aram[(uint16_t)(entry + 3)] << 8);
     v->kon_count++;
     v->kon_at = sample_count;
+    v->env_peak = 0;
+    v->ended = 0;
     memset(v->hist, 0, sizeof v->hist);
     memset(v->block, 0, sizeof v->block);
     v->pos = 0;
@@ -138,6 +142,7 @@ static int16_t next_brr(int i)
             } else {
                 v->env_mode = ENV_RELEASE;
                 v->env = 0;
+                v->ended = 1;
                 v->brr_addr = (uint16_t)(v->brr_addr + 9);
             }
         } else {
@@ -235,6 +240,7 @@ static void dsp_sample(void)
              * (stream position, ENDX, envelope) */
             v->pos += (uint32_t)pitch;
             run_envelope(i);
+            if (v->env > v->env_peak) v->env_peak = v->env;
             v->out = 0;
             VREG(i, 8) = (uint8_t)(v->env >> 4);
             VREG(i, 9) = 0;
@@ -306,8 +312,11 @@ static void dsp_sample(void)
 /* ----------------------------------------------------------------- API */
 void dsp_voice_info(int i, dsp_vinfo *o)
 {
-    const voice_t *v = &vc[i & 7];
+    voice_t *v = &vc[i & 7];
     o->active = v->active;
+    o->env_peak = v->env_peak > v->env ? v->env_peak : v->env;
+    v->env_peak = v->env;                          /* (from here on: the next look's) */
+    o->ended = v->ended;
     o->kon_count = v->kon_count; o->kon_at = v->kon_at;
     o->start = v->kon_start; o->loop = v->kon_loop;
     o->env = v->env;

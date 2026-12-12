@@ -47,6 +47,13 @@ section here.
   else's goods while page 2 is shown opens theirs at page 1.
 
 ### Fixed
+- **Sound played by the sound chip (Wii U): short notes are heard in
+  full.** A note let go within a frame or two (a bass line's, drums) lost
+  its last frame, one keyed and let go in the same frame wasn't played at
+  all, and each note began from silence instead of its strike, so the bass
+  was barely there next to the CPU's sound. Notes now start at their
+  attack's peak and get their last frame; a sample that runs out plays to
+  its end.
 - Chat: after **Enter** put an emoji in the line, **Enter** again sent the
   line instead of opening the emoji once more (the cursor was still on
   Emoji). Now it opens them.

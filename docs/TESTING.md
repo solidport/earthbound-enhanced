@@ -224,6 +224,9 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       list, and while choosing whose), R: page 2 of Paula's goods, not
       Ness's; L: page 1, still Paula's. On page 2, choosing whose, move
       to someone else: their goods show page 1.
+- [ ] 0.9.19 Sound > sound chip (DSP) on the Wii U: in Ness's house (and
+      Onett), the bass line is as clear as with the CPU; switch between
+      them and listen: about the same balance, nothing missing.
 - [ ] 0.9.19 Chat with a keyboard: move onto Emoji, Enter (the emoji),
       Enter (one in the line), Enter again: the emoji open again (not
       sent). Type "hi :)": the smile as you type ")"; ":pizza:" a pizza at

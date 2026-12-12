@@ -12,8 +12,13 @@
  *    (the chip plays one frame later than the game, like the CPU path's
  *    buffer);
  *  - the pitch is the playback speed, the envelope a volume ramp from where
- *    it was at the frame's start to where it is at its end, VOL and MVOL the
- *    left and right volumes;
+ *    it was at the frame's start to where it is at its end (a key-on's frame:
+ *    from the attack's peak, so a struck note keeps its strike), VOL and
+ *    MVOL the left and right volumes;
+ *  - the chip is a frame behind, so a voice that stops in a frame (a sample
+ *    run out, a note let go) is not stopped with it: a sample that ran out
+ *    plays to its own end, a note let go gets that last frame, fading a
+ *    little, and stops at the next (short notes, a bass line's, kept whole);
  *  - the echo (a delay with feedback through an 8-tap filter in the S-DSP)
  *    is HWS_TAPS more voices per voice, each replaying the voice EDL x 16 ms
  *    later per tap, quieter by the feedback and the filter's gain.
@@ -183,6 +188,7 @@ static struct {
     pcm_t *pcm;
     uint16_t ve;
     int playing;
+    int fading;                       /* its S-DSP voice stopped last frame: the chip's last frame of it */
     rec_t rec[NREC];
     int nrec;                         /* records written so far (ring) */
 } vs[8];
@@ -281,8 +287,11 @@ void dsp_hw_frame(int volume)
                 c.start = 1;
                 c.pcm = p->pcm; c.len = p->len; c.loop_at = p->loop_at; c.looped = p->nblk_b != 0;
                 c.at = HWS_LEAD > off ? HWS_LEAD - off : 0;
-                vs[i].ve = 0;
+                /* from the attack's peak (most are instant: a drum, a plucked
+                 * bass), not from nothing, which lost the strike */
+                vs[i].ve = (uint16_t)(d.env_peak * 16);
                 vs[i].playing = 1;
+                vs[i].fading = 0;
             }
         } else if (kon) {
             vs[i].pcm = NULL;                               /* keyed on outside the frame: missed */
@@ -293,9 +302,35 @@ void dsp_hw_frame(int volume)
                       d.vol_l / 128.0f, d.vol_r / 128.0f, d.echo, d.active && vs[i].playing };
         vs[i].nrec++;
         if (!vs[i].playing) continue;
+        if (!d.active && vs[i].pcm && !vs[i].fading && !(d.ended && !d.noise && !vs[i].pcm->nblk_b)) {
+            /* let go (or cut) in this frame: the chip's copy, a frame behind,
+             * still has this frame of it to play. It goes on, fading a
+             * little, and stops at the next frame */
+            c.ve = vs[i].ve; c.ve_end = (uint16_t)(vs[i].ve / 2); c.ramp = n;
+            c.mix_l = to_vol(r->gl * mvl * user);
+            c.mix_r = to_vol(r->gr * mvr * user);
+            g_hws->voice(i, &c);
+            r->ve1 = c.ve_end; r->active = 1;               /* (its echo too) */
+            vs[i].ve = c.ve_end;
+            vs[i].fading = 1;
+            continue;
+        }
+        if (!d.active && vs[i].pcm && d.ended && !d.noise && !vs[i].pcm->nblk_b) {
+            /* the sample ran out in this frame: the chip's copy, a frame
+             * behind, plays to its own end at the volume it has (the S-DSP
+             * keeps the envelope up to the last sample) and stops there */
+            c.ve = c.ve_end = vs[i].ve; c.ramp = 0;
+            c.mix_l = to_vol(r->gl * mvl * user);
+            c.mix_r = to_vol(r->gr * mvr * user);
+            g_hws->voice(i, &c);
+            r->ve1 = r->ve0; r->active = 1;                 /* (its echo too) */
+            vs[i].playing = 0;
+            continue;
+        }
         if (!d.active || !vs[i].pcm) {
             stop_slot(i);
             vs[i].playing = 0;
+            vs[i].fading = 0;
             vs[i].ve = 0;
             continue;
         }
