@@ -175,6 +175,12 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       store's walls), camera turned all the way round: he is never hidden
       by the building's wall (0.9.6).
 
+## 0.9.17 checklist
+- [ ] Controls: pick a game button and press the right stick button (or
+      the left one): nothing is taken. Another button still works.
+- [ ] A settings file with a stick button in a bind line: after loading,
+      the left stick button opens Enhanced Options and the right one Online.
+
 ## 0.9.16 checklist
 - [ ] Online > Host a game: Host Network Options (Relay, UPnP (less
       secure), Continue, Back); the cursor on Continue; A: Game name. The

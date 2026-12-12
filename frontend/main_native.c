@@ -337,15 +337,10 @@ static uint16_t read_input(void)
     return b;
 }
 
-/* The Enhanced Options button: the left stick button on any controller
- * (unless an older settings file gave it a game button in Controls), or
- * Select and Start (- and + on Wii U) together. */
+/* The Enhanced Options button: the left stick button on any controller, or
+ * Select and Start (- and + on Wii U) together. (Neither stick button can
+ * be a game button: Controls won't take them.) */
 static uint32_t all_pads_raw(void);
-static int stick_bound(int pb)
-{
-    for (int k = 0; k < 8; k++) if ((uint32_t)g_settings.bind[k] & EB_PBIT(pb)) return 1;
-    return 0;
-}
 static int menu_combo(uint16_t snes)
 {
     (void)snes;
@@ -353,14 +348,12 @@ static int menu_combo(uint16_t snes)
      * whatever the game buttons are remapped to */
     uint32_t raw = all_pads_raw();
     if ((raw & EB_PBIT(EB_PB_MINUS)) && (raw & EB_PBIT(EB_PB_PLUS))) return 1;
-    if ((raw & EB_PBIT(EB_PB_LSTICK)) && !stick_bound(EB_PB_LSTICK)) return 1;
+    if (raw & EB_PBIT(EB_PB_LSTICK)) return 1;
     return 0;
 }
-/* Online (preview) straight away: the right stick button on any
- * controller, unless it was given a game button in Controls */
+/* Online (preview) straight away: the right stick button on any controller */
 static int online_combo(void)
 {
-    if (stick_bound(EB_PB_RSTICK)) return 0;
     return (all_pads_raw() & EB_PBIT(EB_PB_RSTICK)) != 0;
 }
 /* the right stick pushed up or down, as steps (-1 up, 1 down, 0 none): one

@@ -4,6 +4,13 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.17] - 2026-12-12
+### Changed
+- **Neither stick button can be a game button now.** Controls won't take
+  the right stick button either, as it opens Online (preview); a setting
+  from an older version that gave a stick button a game button is let go
+  by itself, so both menu buttons always work.
+
 ## [0.9.16] - 2026-12-12
 ### Added
 - **Host Network Options.** Host a game now first asks how friends reach

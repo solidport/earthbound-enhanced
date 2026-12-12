@@ -153,7 +153,8 @@ way for those PCs, and Android is on the list too.
 The GamePad, a Pro Controller, a Wii Remote with a Classic Controller or a
 Nunchuk, or (on PC) any game controller or the keyboard. The game's own
 buttons are the SNES ones, and every one of them can be changed in
-Enhanced Options > **Controls**.
+Enhanced Options > **Controls** (the two stick buttons can't: they open
+the menus).
 
 **Playing**
 

@@ -181,6 +181,9 @@ int eb_settings_load(const char *path)
                 *(int *)((char *)&g_settings + keys[i].off) = v;
     }
     fclose(f);
+    /* the stick buttons open the menus (0.9.16): never game buttons, even
+     * where an older settings file gave them one */
+    for (int i = 0; i < EB_BIND_COUNT; i++) g_settings.bind[i] &= ~(EB_PBIT(EB_PB_LSTICK) | EB_PBIT(EB_PB_RSTICK));
     return 1;
 }
 
@@ -499,8 +502,8 @@ int eb_menu_capturing(void) { return active && capturing; }
 void eb_menu_capture(int pb)
 {
     if (!capturing) return;
-    /* the D-pad, HOME and the left stick button (this menu's button) can't be assigned */
-    if (pb < 0 || pb >= EB_PB_COUNT || pb == EB_PB_HOME || pb == EB_PB_LSTICK || (pb >= 11 && pb <= 20)) return;
+    /* the D-pad, HOME and the stick buttons (this menu's, and Online's) can't be assigned */
+    if (pb < 0 || pb >= EB_PB_COUNT || pb == EB_PB_HOME || pb == EB_PB_LSTICK || pb == EB_PB_RSTICK || (pb >= 11 && pb <= 20)) return;
     item_t *it = &pages[page].items[cursor[page]];
     int bit = EB_PBIT(pb);
     /* a button does one job: take it away from any other SNES button */
