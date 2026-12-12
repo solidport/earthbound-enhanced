@@ -43,6 +43,12 @@ int  ei_smash_line(char *out, int cap, int mine, const char *who, const char *ow
 /* an enemy that is a boss (enemy_data::boss); the line when one is beaten */
 int  ei_enemy_boss(const uint8_t *rom, int id);
 int  ei_boss_line(char *out, int cap, const char *hero, const char *boss, unsigned pick);
+/* foes worth a line though they aren't bosses: the Starmen (the Starman,
+ * Super, Ghost of, Final; Junior and Deluxe are bosses too), the Krakens
+ * and Evil Mani-Mani; and the lines when a fight with one begins, and when
+ * it's won */
+int  ei_enemy_notable(int id);
+int  ei_foe_line(char *out, int cap, const char *hero, const char *foe, int won, unsigned pick);
 /* the line when a battle with a boss begins */
 int  ei_boss_start_line(char *out, int cap, const char *hero, const char *boss, unsigned pick);
 /* PSI Teleport: a place's name (1..15; 0 when it has none); the line when

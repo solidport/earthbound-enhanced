@@ -1380,13 +1380,31 @@ static int was_battle;
 static uint16_t boss_seen, boss_beaten;            /* a boss in this battle; one beaten (its news to come) */
 static int script_battle, boss_told;               /* a script started this battle; its boss is in the news */
 static uint16_t script_boss;                       /* that battle's boss, from the battle itself (0: none) */
+/* a notable foe (a Starman, a Kraken, Evil Mani-Mani) in a battle no script
+ * began: its line as it begins (once in a while), and when it's beaten */
+static uint16_t foe_seen;
+static int foe_told, foe_alive, foe_end;           /* its line said; still standing; the battle just ended */
+static uint32_t foe_told_at;
 static int battler_at(uint16_t a) { return a >= BATTLERS && a < BATTLERS + BATTLER_MAX * BATTLER_SIZE && (a - BATTLERS) % BATTLER_SIZE == 0; }
 static void watch_battle(void)
 {
     if (g_wide_battle && !was_battle) { memset(hit_enemy, 0, sizeof hit_enemy); memset(hit_move, 0, sizeof hit_move); last_ko_enemy = 0; boss_seen = 0; }
     if (!g_wide_battle && was_battle && !script_boss) script_battle = 0;   /* (over: the next one says again if a script began it) */
+    if (g_wide_battle && !was_battle) { foe_seen = 0; foe_told = 0; foe_alive = 0; foe_end = 0; }
+    if (!g_wide_battle && was_battle && foe_seen) foe_end = 1;
     was_battle = g_wide_battle;
     if (!g_wide_battle) return;
+    if (!script_battle) {                                     /* a notable foe, and whether one still stands */
+        int alive = 0;
+        for (int i = 0; i < BATTLER_MAX; i++) {
+            const uint8_t *B = g_wram + BATTLERS + i * BATTLER_SIZE;
+            int id = B[0] | B[1] << 8;
+            if (B[14] != 1 || !ei_enemy_notable(id)) continue;
+            if (B[12] && !foe_seen) foe_seen = (uint16_t)id;
+            if (B[12]) alive = 1;
+        }
+        foe_alive = alive;
+    }
     for (int i = 0; i < BATTLER_MAX && !boss_seen; i++) {     /* a boss among the enemies (enemy_data::boss) */
         const uint8_t *B = g_wram + BATTLERS + i * BATTLER_SIZE;
         int id = B[0] | B[1] << 8;
@@ -1513,6 +1531,28 @@ static void events_tick(void)
                 }
             }
         }
+    }
+    if (foe_seen && !foe_told && g_wide_battle && !script_battle) {   /* a notable foe: a line, once in two minutes at most */
+        foe_told = 2;                                   /* (not told: nothing when it's beaten either) */
+        if (!foe_told_at || frames - foe_told_at > 120 * 60) {
+            char foe[40] = "", t[NP_CHAT_MAX + 32];
+            ei_enemy_name(g_rom, foe_seen, foe, sizeof foe);
+            ei_foe_line(t, sizeof t, hero, foe, 0, frames / 7);
+            np_note(np, t);
+            eb_log("online: news: %s", t);
+            foe_told = 1;
+            foe_told_at = frames;
+        }
+    }
+    if (foe_end) {                                      /* that battle is over: beaten (not run from, not lost)? */
+        if (foe_told == 1 && !foe_alive && !over) {
+            char foe[40] = "", t[NP_CHAT_MAX + 32];
+            ei_enemy_name(g_rom, foe_seen, foe, sizeof foe);
+            ei_foe_line(t, sizeof t, hero, foe, 1, frames / 7);
+            np_note(np, t);
+            eb_log("online: news: %s", t);
+        }
+        foe_end = 0; foe_seen = 0; foe_told = 0;
     }
     uint16_t fight = script_boss ? script_boss : g_wide_battle ? boss_seen : 0;
     if (script_battle && fight && !boss_told) {         /* a boss fight begins */

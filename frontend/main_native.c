@@ -2681,9 +2681,10 @@ static float v_sqrt(float v)
 
 /* the right stick (or , . and PgUp PgDn on a keyboard), -1..1 each way.
  * A round dead zone, with the stick's travel past it used in full (no jump
- * at its edge); pushes that are mostly sideways turn only and mostly up or
- * down tilt only, so turning doesn't tilt the view by accident; and a
- * gentle curve: small pushes for fine aiming, a full push turns fast */
+ * at its edge); a push close to straight sideways turns only and close to
+ * straight up or down tilts only (a thumb's wobble), anything between does
+ * both (free look); and a gentle curve: small pushes for fine aiming, a full
+ * push turns fast */
 static void view3d_look_input(float *turn, float *tilt)
 {
     float tx = 0, ty = 0;
@@ -2698,8 +2699,8 @@ static void view3d_look_input(float *turn, float *tilt)
         float k = (m > 1 ? 1 : m - DZ) / (1 - DZ) / m;
         x *= k; y *= k;
         float ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
-        if (ay < ax * 0.5f) y = 0;                               /* mostly sideways: turn only */
-        else if (ax < ay * 0.5f) x = 0;                          /* mostly up or down: tilt only */
+        if (ay < ax * 0.25f) y = 0;                              /* nearly straight sideways: turn only */
+        else if (ax < ay * 0.25f) x = 0;                         /* nearly straight up or down: tilt only */
         tx = x; ty = y;
     }
     const Uint8 *kb = SDL_GetKeyboardState(NULL);

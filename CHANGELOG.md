@@ -14,7 +14,13 @@ section here.
   sending it, so you can go on typing. Everyone sees them in the chat.
 - **Boss fights in the chat**: online, everyone hears when your party
   squares off against a boss ("Uh-oh! Ness is squaring off against Frank!
-  Go get 'em!"), as well as when you beat it.
+  Go get 'em!"), as well as when you beat it: the Sanctuary guardians,
+  Evil Mani-Mani, the Krakens, Starman Junior, Starman Deluxe and every
+  other boss of the story.
+- **Starmen and Krakens in the chat**: a fight with a Starman (Super,
+  Ghost of, Final) or a Bionic Kraken gets a line too ("Look out! Ness ran
+  into the Starman Super!"), at most once every two minutes, and so does
+  beating it ("Ness beat the Starman Super! Out of this world!").
 - **SMAAAASH!! in the chat**: online, everyone hears about it when one of
   your party lands a SMAAAASH!! on an enemy, in green ("SMAAAASH!! Ness
   walloped the Spiteful Crow! Whoa!"), and when an enemy lands one on your
@@ -56,6 +62,9 @@ section here.
   nothing there and the Emoji button is greyed out. They're for chatting.
 
 ### Fixed
+- **Free look in the third and first person views**: the view stays where
+  the right stick leaves it, and pushing it diagonally turns and tilts at
+  once. Before, letting go swung the view back to one of eight headings.
 - **The chat window sits a little further in from the TV's edges**, so
   the first digit of the time isn't cut off on TVs that hide the edges.
 - **Quick battle text does something on its own now**: in a battle the

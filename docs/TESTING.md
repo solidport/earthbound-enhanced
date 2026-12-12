@@ -227,6 +227,12 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       ("... squaring off against Frank!" or the like), and the beaten line
       when it's won; New Game+: "(NG+n)" in that round's colour. A
       wandering enemy: no line.
+- [ ] Online, a Starman (or a Bionic Kraken): "Look out! ... ran into the
+      Starman!" (not again within two minutes); beaten: "... beat the
+      Starman! ..."; run away: no second line.
+- [ ] Third or first person: the right stick turns and tilts the view and
+      it stays there when let go (no swing back); diagonal pushes do both;
+      walking goes the nearest of the eight ways to where the view points.
 - [ ] Online, a battle: a SMAAAASH!! by the party: a green line for
       everyone ("SMAAAASH!! <name> ... <the enemy>"); an enemy's on the
       party: a red line. Nothing for the first moments after joining.

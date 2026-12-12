@@ -110,6 +110,14 @@ int main(void)
         ei_smash_line(t, sizeof t, 0, "Paula", "Ness", "the Spiteful Crow", 0);
         CHECK(strstr(t, "The Spiteful Crow") && strstr(t, "Paula (with Ness)"));
         printf("smash: %s\n", t);
+        /* notable foes (the Starmen, the Krakens, Evil Mani-Mani): a line as the fight begins and when it's won */
+        CHECK(ei_enemy_notable(67) && ei_enemy_notable(188) && ei_enemy_notable(137) && ei_enemy_notable(49) && !ei_enemy_notable(1) && !ei_enemy_notable(0));
+        for (int e = 0; e < 4; e++)
+            for (unsigned p = 0; p < 8; p++)
+                for (int won = 0; won < 2; won++)
+                    CHECK(ei_foe_line(t, sizeof t, "Nesss", enemies[e], won, p) && strlen(t) <= 80 && strstr(t, "Nesss"));
+        ei_foe_line(t, sizeof t, "Ness", "the Starman Super", 1, 0);
+        printf("foe: %s\n", t);
     }
 
     const char *path = getenv("EB_ROM");

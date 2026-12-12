@@ -253,6 +253,36 @@ int ei_boss_line(char *out, int cap, const char *hero, const char *boss, unsigne
     return 1;
 }
 
+int ei_enemy_notable(int id)
+{
+    /* (USA ROM: each has two entries in the enemy table) */
+    static const short ids[] = { 49, 50, 67, 68, 69, 74, 75, 137, 182, 183, 184, 185, 186, 187, 188, 203, 214 };
+    for (unsigned i = 0; i < sizeof ids / sizeof ids[0]; i++) if (ids[i] == id) return 1;
+    return 0;
+}
+
+int ei_foe_line(char *out, int cap, const char *hero, const char *foe, int won, unsigned pick)
+{
+    static const char *const meet[] = {
+        "Look out! %s ran into %s!",
+        "Uh-oh! %s is up against %s! Stay sharp!",
+        "Eek! %s bumped into %s! Go get 'em!",
+        "%s faces %s! This could get spacey...",
+    };
+    static const char *const beat[] = {
+        "%s beat %s! Out of this world!",
+        "Nice one! %s took down %s!",
+        "%s sent %s packing! Fuzzy pickles!",
+        "Whew! %s got the better of %s!",
+    };
+    if (foe && foe[0]) {
+        snprintf(out, (size_t)cap, won ? beat[pick % 4] : meet[pick % 4], hero, foe);
+        if ((int)strlen(out) <= 80) return 1;
+    }
+    snprintf(out, (size_t)cap, won ? "%s won a tough battle! Way to go!" : "%s is in a tough battle! Go get 'em!", hero);
+    return 1;
+}
+
 int ei_boss_start_line(char *out, int cap, const char *hero, const char *boss, unsigned pick)
 {
     static const char *const lines[] = {

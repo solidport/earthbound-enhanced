@@ -60,24 +60,11 @@ int eb_walk3d(eb_walk_state *s, float *yaw, int turning, float rel, int *face)
 
 static int walk(eb_walk_state *s, float *yaw, int turning, float rel, int *face)
 {
-    /* the camera: the right stick's alone. While it turns, the view is
-     * free; let go and it eases to the nearest of the eight headings, then
-     * stays. Nothing below (the push) ever changes it. */
-    if (turning) s->settle = -1;
-    else {
-        if (s->settle < 0) s->settle = (int)(heading(*yaw) / PI4 + 0.5f) & 7;
-        float off = wrap((float)s->settle * PI4 - *yaw);
-        if (off != 0.0f) {
-            float step = off * 0.25f;            /* quick at first, then gentle */
-            const float MAXS = 0.06f, MINS = 0.004f;
-            if (step > MAXS) step = MAXS;
-            if (step < -MAXS) step = -MAXS;
-            if (step > 0 && step < MINS) step = MINS;
-            if (step < 0 && step > -MINS) step = -MINS;
-            if ((off > 0 && step >= off) || (off < 0 && step <= off)) *yaw = (float)s->settle * PI4;
-            else *yaw = heading(*yaw + step);
-        }
-    }
+    /* the camera: the right stick's alone, and it stays where it's left
+     * (free look). Nothing below (the push) ever changes it. Straight ahead
+     * for walking: the nearest of the eight headings to it. */
+    (void)turning;
+    s->settle = (int)(heading(*yaw) / PI4 + 0.5f) & 7;
     if (rel < 0) {
         s->sector = -1;
         if (face) *face = -1;
@@ -93,7 +80,5 @@ static int walk(eb_walk_state *s, float *yaw, int turning, float rel, int *face)
     }
     s->sector = sector;
     if (face) *face = sector;
-    if (turning)                                 /* turning while walking: the way follows the view */
-        return (int)(heading(*yaw + (float)sector * PI4) / PI4 + 0.5f) & 7;
-    return (s->settle + sector) & 7;             /* the heading the view rests on, plus the push */
+    return (int)(heading(*yaw + (float)sector * PI4) / PI4 + 0.5f) & 7;   /* the way nearest the view's, plus the push */
 }
