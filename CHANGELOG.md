@@ -33,6 +33,11 @@ section here.
   means beaten in New Game+ n. L and R turn the pages."
 
 ### Fixed
+- **Deep bass notes with Sound: Played by: DSP.**
+  Low bass notes that began part-way through a frame started late, up to a
+  quarter of a second, and short ones not at all, so tunes such as Pokey's
+  theme lost much of their bass. Every note now starts on time whatever its
+  pitch, as with CPU.
 - **A USB keyboard and mouse plugged into the Wii U no longer lock up the
   buttons.** Some keyboard receivers report a key held that nobody is
   pressing. From start-up it counted as Start held (and A in Enhanced
@@ -109,7 +114,7 @@ section here.
   full.** A note let go within a frame or two (a bass line's, drums) lost
   its last frame, one keyed and let go in the same frame wasn't played at
   all, and each note began from silence instead of its strike, so the bass
-  was barely there next to the CPU's sound. Notes now start at their
+  was barely there next to CPU. Notes now start at their
   attack's peak and get their last frame; a sample that runs out plays to
   its end.
 - **The Enhanced Options button works during the solidport splash**: it

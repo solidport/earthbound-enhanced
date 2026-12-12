@@ -226,6 +226,10 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] 0.9.20 Goods with two or more in the party: Right to Paula on the
       Who? choice, then L or R: nothing happens (the tag says "Page 1 of
       2", no L/R). A into her goods, then L or R: her page 2, and back.
+- [ ] 0.9.20 Sound: Played by: DSP: the first night, Pokey's theme
+      in Ness's house has its deep bass, as with CPU (switch
+      between the two in Enhanced Options to compare). Other tunes and
+      sound effects play as before.
 - [ ] 0.9.20 Host online: one "(to you) ... is hosting. Your IP address:
       ..." line, with the internet address, a few seconds in; it doesn't
       come again later. Type /showip: your address, to you only (the other

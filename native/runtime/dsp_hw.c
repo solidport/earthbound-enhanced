@@ -10,7 +10,10 @@
  *  - each PCM starts with HWS_LEAD silent samples, so a key-on that came
  *    part-way through the frame starts that many samples into the next one
  *    (the chip plays one frame later than the game, like the CPU path's
- *    buffer);
+ *    buffer). The chip goes through that silence at the note's own speed,
+ *    so it starts off x speed samples before the sound (lead_at): a low
+ *    bass note, played slowly, otherwise started up to a quarter of a
+ *    second late, and a short one not at all;
  *  - the pitch is the playback speed, the envelope a volume ramp from where
  *    it was at the frame's start to where it is at its end (a key-on's frame:
  *    from the attack's peak, so a struck note keeps its strike), VOL and
@@ -55,6 +58,14 @@ static uint32_t frame_no;
 static unsigned decoded, reused;
 
 static int clamp16(int v) { return v > 32767 ? 32767 : v < -32768 ? -32768 : v; }
+
+/* where a voice starts in its PCM so its sound begins `off` samples (32 kHz)
+ * from now, played at `ratio`: the silent lead goes by at that speed */
+static uint32_t lead_at(uint32_t off, float ratio)
+{
+    float lead = (float)off * ratio;
+    return lead < (float)HWS_LEAD ? HWS_LEAD - (uint32_t)lead : 0;
+}
 
 /* blocks from addr to its end block; the bytes' hash */
 static int walk(uint16_t addr, uint32_t *h, int *loops)
@@ -286,7 +297,7 @@ void dsp_hw_frame(int volume)
                 uint32_t off = d.kon_at - s0;
                 c.start = 1;
                 c.pcm = p->pcm; c.len = p->len; c.loop_at = p->loop_at; c.looped = p->nblk_b != 0;
-                c.at = HWS_LEAD > off ? HWS_LEAD - off : 0;
+                c.at = lead_at(off, c.ratio);
                 /* from the attack's peak (most are instant: a drum, a plucked
                  * bass), not from nothing, which lost the strike */
                 vs[i].ve = (uint16_t)(d.env_peak * 16);
@@ -374,7 +385,7 @@ void dsp_hw_frame(int volume)
                 uint32_t off = kr->kon_at + D - s0;
                 c.start = 1;
                 c.pcm = p->pcm; c.len = p->len; c.loop_at = p->loop_at; c.looped = p->nblk_b != 0;
-                c.at = HWS_LEAD > off ? HWS_LEAD - off : 0;
+                c.at = lead_at(off, kr->ratio);
                 tap_playing[i][k] = 1;
                 tap_pcm[i][k] = p;
                 now = kr;
