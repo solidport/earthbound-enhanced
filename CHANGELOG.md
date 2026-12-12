@@ -18,7 +18,12 @@ section here.
   3"). A rematch comes right after the same boss ("Frank (rematch): 2").
   **L** and **R** turn the pages; Next page and Previous page still work.
   Names are shown without "the" in front, and Ness's Nightmare carries
-  the name you gave Ness.
+  the name you gave Ness. Nine bosses to a page, so a page never has to
+  scroll.
+
+### Fixed
+- Player Profile's explanation in Enhanced Options was cut off at the end
+  of its second line; it's shorter now and fits.
 
 ## [0.9.18] - 2026-12-12
 ### Added

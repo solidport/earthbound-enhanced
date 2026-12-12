@@ -461,10 +461,11 @@ static char on_lan_status[64] = "Looking for games...";
 static char tr_status[64] = "", tr_offer[64] = "", tr_ready_label[32] = "Ready to trade";
 static char tr_ask_line[64] = "";                 /* "<who> wants to trade with you." */
 /* Player Profile: its lines, and the bosses beaten, a page of them at a time */
-#define PB_PER_PAGE 10
+#define PB_PER_PAGE 9                   /* (with Next, Previous and Back: no scrolling) */
+#define PB_LINES 10
 static char pf_line[EB_PROFILE_LINES][48], pf_bosses[48] = "Bosses beaten";
 static int pf_n;
-static char pb_all[EB_RECORD_BOSSES_MAX][48], pb_line[PB_PER_PAGE][48], pb_title[40] = "Bosses beaten";
+static char pb_all[EB_RECORD_BOSSES_MAX][48], pb_line[PB_LINES][48], pb_title[40] = "Bosses beaten";
 static int pb_n, pb_page;
 static char tr_with_s[NP_TRADE_PLAYERS][20], tr_item_s[EB_TRADE_LIST][32], tr_money_s[12][20];
 static const char *tr_with_n[NP_TRADE_PLAYERS], *tr_item_n[EB_TRADE_LIST], *tr_money_n[12];
@@ -537,9 +538,10 @@ static void pb_fill(void)
     int pages_n = pb_n ? (pb_n + PB_PER_PAGE - 1) / PB_PER_PAGE : 1;
     if (pb_page >= pages_n) pb_page = pages_n - 1;
     if (pb_page < 0) pb_page = 0;
-    for (int i = 0; i < PB_PER_PAGE; i++) {
+    for (int i = 0; i < PB_LINES; i++) {
         int k = pb_page * PB_PER_PAGE + i;
-        snprintf(pb_line[i], sizeof pb_line[i], "%s", k < pb_n ? pb_all[k] : (k == 0 ? "None yet." : ""));
+        if (i >= PB_PER_PAGE) pb_line[i][0] = 0;                 /* (a spare line: empty, so hidden) */
+        else snprintf(pb_line[i], sizeof pb_line[i], "%s", k < pb_n ? pb_all[k] : (k == 0 ? "None yet." : ""));
     }
     if (pages_n > 1) snprintf(pb_title, sizeof pb_title, "Bosses beaten (%d of %d)", pb_page + 1, pages_n);
     else snprintf(pb_title, sizeof pb_title, "Bosses beaten");
@@ -837,7 +839,7 @@ static void build_pages(void)
         { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what, the left stick, and rumble." },
         { K_PAGE, "Gameplay", 0, 0, 0, P_GAMEPLAY, "Instant text, quick battle text, and saving when you close the game." },
         { K_PAGE, "Game Session", 0, 0, 0, P_GAMEINFO, "The save you are playing: slot, play time, game mode, randomizer, online game." },
-        { K_PAGE, "Player Profile", 0, 0, 0, P_PROFILE, "Your record in this save: levels, battles won, bosses beaten (each New Game+ apart), game overs." },
+        { K_PAGE, "Player Profile", 0, 0, 0, P_PROFILE, "Your record in this save: levels, battles won, game overs, bosses beaten and more." },
         { K_PAGE, updates_label, 0, 0, 0, P_UPDATES, "Check for and install new versions." },
 #if EB_MENU_WIIU
         { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Logs, tests of the graphics and sound chips, and About." },
@@ -1789,24 +1791,26 @@ static int phrases_check(void (*report)(const char *page, const char *label, con
 int eb_menu_check_help(void (*report)(const char *page, const char *label, const char *text))
 {
     int bad = phrases_check(report);
-    static const page_t *const all[] = { &online_all, &lan_all, &trade_all, &main_all, &display_all, &view3d_all, &gameinfo_all };
+    static const page_t *const all[] = { &online_all, &lan_all, &trade_all, &main_all, &display_all, &view3d_all, &gameinfo_all, &profile_all, &profboss_all };
     for (int pg = 0; pg < P_COUNT + (int)(sizeof all / sizeof all[0]); pg++) {   /* every page fits its room */
         const page_t *p = pg < P_COUNT ? &pages[pg] : all[pg - P_COUNT];
         if (p->n > PAGE_ITEMS) { bad++; if (report) report(p->title ? p->title : "?", "(page)", "more options than a page has room for"); }
     }
-    for (int pg = 0; pg < P_COUNT; pg++)
-        for (int i = 0; i < pages[pg].n; i++) {
-            const item_t *it = &pages[pg].items[i];
+    for (int pg = 0; pg < P_COUNT + (int)(sizeof all / sizeof all[0]); pg++) {   /* (the hidden options too) */
+        const page_t *pp = pg < P_COUNT ? &pages[pg] : all[pg - P_COUNT];
+        for (int i = 0; i < pp->n; i++) {
+            const item_t *it = &pp->items[i];
             int nv = it->kind == K_CHOICE && it->value_help ? it->count : 1;
             for (int v = 0; v < nv; v++) {
                 char lines[3][64];
                 const char *h = it->help ? it->help : "";
-                if (v == 0 && wrap_text(h, 216 - 24, lines, 3) > 2) { bad++; if (report) report(pages[pg].title, it->label, h); }
+                if (v == 0 && wrap_text(h, 216 - 24, lines, 3) > 2) { bad++; if (report) report(pp->title, it->label, h); }
                 if (it->kind == K_CHOICE && it->value_help && wrap_text(it->value_help[v], 216 - 24, lines, 3) > 1) {
-                    bad++; if (report) report(pages[pg].title, it->label, it->value_help[v]);
+                    bad++; if (report) report(pp->title, it->label, it->value_help[v]);
                 }
             }
         }
+    }
     return bad;
 }
 
