@@ -8,6 +8,7 @@
 #include "updater.h"
 #include "rematch.h"
 #include "record.h"
+#include "../common/rematch.h"      /* (eb_rm_group_boss) */
 #include "eb_items.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -288,6 +289,7 @@ static void test_profile(const uint8_t *rom, size_t len)
     for (size_t i = 0; i < sizeof lines / sizeof lines[0]; i++)
         CHECK(eb_text_width(lines[i]) <= EB_MENU_TEXT_W, lines[i]);
     CHECK(eb_text_width("Bosses beaten: 99 (99,999 wins)") <= EB_MENU_TEXT_W - 10, "the bosses line (a page: its arrow too)");
+    CHECK(eb_text_width("Cash on hand: $9,999,999") <= EB_MENU_TEXT_W, "the Trade page's money line");
     const uint8_t *r = rom + (len & 0x200);                /* (a copier header) */
     int seen[0x10000 / 8 + 1] = { 0 }, n = 0;
     for (int g = 0; g < 484; g++) {

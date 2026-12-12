@@ -13,6 +13,7 @@
 #include "inventory.h"
 #include "rematch.h"
 #include "playerprofile.h"
+#include "record.h"                 /* (eb_record_number) */
 #include "../common/rematch.h"      /* (eb_rm_facing) */
 #include "upnp.h"
 #include "relay.h"
@@ -1436,10 +1437,16 @@ static void trade_lines(void)
         snprintf(theirs, sizeof theirs, "%s gives: %s", peer, tr.have_theirs ? what : "...");
     }
     if (tr_picks_reset && !tr.on) { item_sel = 0; money_sel = 0; tr_picks_reset = 0; }
+    static char purse[32];                            /* the money you carry (not what's in the bank) */
+    if (in_game_now) {
+        char num[16];
+        eb_record_number(have, num, sizeof num);
+        snprintf(purse, sizeof purse, "Cash on hand: $%s", num);
+    } else purse[0] = 0;
     eb_trade_info t = {
         status, theirs, with_p, tr_nwith_ids, item_p, tr_nitem_ids, money_p, tr_nmoney_vals,
         tr.on ? with_sel : -1, item_sel, money_sel,
-        tr.on, tr_my_ready(), tr.committing || tr.done_pending, others > 0,
+        tr.on, tr_my_ready(), tr.committing || tr.done_pending, others > 0, purse,
     };
     eb_menu_trade(&t);
 }

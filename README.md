@@ -359,7 +359,8 @@ last address you typed.
     often, in story order and then again for each New Game+ cycle, which
     has its own lines ("Master Belch (NG+2): 3"); **L** and **R** turn
     the pages. Bosses beaten in a save from before the profile count
-    too, once each. Kept with each save, saved when the game saves
+    too, once each, and New Game+ takes every boss line so far with it
+    into the new playthrough. Kept with each save, saved when the game saves
   - Updates: checks for a new version as soon as you open it; Download
     and install, then choose **Restart now** in the window that asks
     (and see your launcher version); **View release notes** for every
@@ -444,7 +445,8 @@ last address you typed.
   - **Trade**: stand near a friend (both on the screen together), then
     Online > Trade and pick them. They're asked "<you> wants to trade with
     you." and, if they say **Yes**, you're both on the Trade page: pick
-    what you put up (goods, money, or nothing), and see what they put up.
+    what you put up (goods, money, or nothing; the page shows the cash you
+    have on hand), and see what they put up.
     If either of you calls it off, the Trade page closes for both (one
     request every 30 seconds). When you
     both say **Ready**, the swap happens;

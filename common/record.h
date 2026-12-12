@@ -34,6 +34,8 @@ typedef struct {
 void eb_record_clear(eb_record *p);
 /* a boss beaten once more (in this cycle; a rematch or not) */
 void eb_record_boss_won(eb_record *p, int enemy, int cycle, int rematch);
+/* the same, that many wins at once (another record's line added in) */
+void eb_record_boss_add(eb_record *p, int enemy, int cycle, int rematch, uint32_t wins);
 uint32_t eb_record_bosses_won(const eb_record *p);    /* all boss victories */
 int eb_record_bosses_kinds(const eb_record *p);       /* how many different bosses (any cycle) */
 

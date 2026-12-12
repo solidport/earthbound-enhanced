@@ -139,6 +139,65 @@ static void save_news(int what, int page, int slot, int from)
     }
 }
 
+/* ---- New Game+ ----------------------------------------------------------- */
+static eb_record ngp_rec;                 /* the bosses as the credits started */
+static int ngp_have;
+
+static void ngp_path(int page, int slot, char *out, size_t cap)
+{
+    snprintf(out, cap, "%s/ngplus-profile-page%d-slot%d.bin", EB_SAVE_DIR, page, slot);
+}
+
+void pp_ngplus_capture(void)
+{
+    int n = eb_record_backfill(&rec, g_wram, eb_game_ngplus());   /* (the story's own flags: all of this playthrough) */
+    eb_record_clear(&ngp_rec);
+    ngp_rec.nboss = rec.nboss;                                     /* (the bosses only: the counts start again) */
+    memcpy(ngp_rec.boss, rec.boss, sizeof rec.boss);
+    ngp_have = 1;
+    eb_log("profile: New Game+: %d boss lines go on (%d from the save's progress)", ngp_rec.nboss, n);
+}
+
+void pp_ngplus_store(int page, int slot)
+{
+    if (!ngp_have) return;
+    char p[256], tmp[264];
+    ngp_path(page, slot, p, sizeof p);
+    snprintf(tmp, sizeof tmp, "%s.tmp", p);
+    static uint8_t buf[EB_RECORD_FILE];
+    int n = eb_record_write(&ngp_rec, buf, sizeof buf);
+    FILE *f = fopen(tmp, "wb");
+    if (!f) { eb_log("profile: ERROR cannot write %s", tmp); return; }
+    size_t w = fwrite(buf, 1, (size_t)n, f);
+    if (fclose(f) != 0 || w != (size_t)n) { eb_log("profile: ERROR short write"); return; }
+    remove(p);
+    rename(tmp, p);
+    eb_log("profile: New Game+ in page %d slot %d: %d boss lines kept for it", page, slot, ngp_rec.nboss);
+}
+
+void pp_ngplus_start(int page, int slot)
+{
+    char p[256];
+    ngp_path(page, slot, p, sizeof p);
+    FILE *f = fopen(p, "rb");
+    if (!f) return;
+    static uint8_t buf[EB_RECORD_FILE];
+    int got = (int)fread(buf, 1, sizeof buf, f);
+    fclose(f);
+    eb_record r;
+    if (!eb_record_read(&r, buf, got)) { eb_log("profile: %s is not a profile file", p); return; }
+    for (int i = 0; i < r.nboss; i++)                              /* (into this game's record: added to what's there) */
+        eb_record_boss_add(&rec, r.boss[i].enemy, r.boss[i].cycle, r.boss[i].rematch, r.boss[i].wins);
+    eb_log("profile: New Game+ started: %d boss lines from before", r.nboss);
+}
+
+void pp_ngplus_done(int page, int slot)
+{
+    char p[256];
+    ngp_path(page, slot, p, sizeof p);
+    remove(p);
+}
+
 void pp_init(void)
 {
     next_news = inv_save_news;                             /* (rematch.c hears too) */

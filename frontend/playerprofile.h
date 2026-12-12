@@ -20,5 +20,14 @@ int pp_leave_battle(void);
 /* the record of the save being played, and the menu's lines from it */
 const eb_record *pp_record(void);
 void pp_menu_refresh(void);
+/* New Game+: the bosses beaten so far go on into the new playthrough's
+ * save, each playthrough's lines as they were. capture: as the credits
+ * start; store: the slot chosen for New Game+ (its file kept beside the
+ * party's); start: a New Game+ begun in that slot (after inv_slot); done:
+ * the New Game+ save has been made, the file is no longer needed */
+void pp_ngplus_capture(void);
+void pp_ngplus_store(int page, int slot);
+void pp_ngplus_start(int page, int slot);
+void pp_ngplus_done(int page, int slot);
 
 #endif

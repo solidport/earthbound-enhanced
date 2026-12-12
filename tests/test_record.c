@@ -160,6 +160,14 @@ int main(void)
         SETF(0xBE);                                   /* Titanic Ant alone: not the police yet */
         eb_record_backfill(&f, wram, 0);
         CHECK(f.nboss == 2);                          /* (Titanic Ant, Starman Junior) */
+        /* another record's lines added in (New Game+): wins summed, new lines added */
+        eb_record_clear(&f);
+        eb_record_boss_won(&f, 131, 1, 0);
+        eb_record_boss_add(&f, 131, 1, 0, 4);
+        eb_record_boss_add(&f, 93, 0, 0, 3);
+        eb_record_boss_add(&f, 93, 0, 0, 0);          /* (nothing: no line) */
+        eb_record_boss_add(&f, 220, 2, 0, 2);         /* (Giygas: the one line) */
+        CHECK(f.nboss == 3 && f.boss[0].wins == 5 && f.boss[1].enemy == 93 && f.boss[1].wins == 3 && f.boss[2].enemy == 218);
         /* Giygas: one line, whichever stage's number */
         eb_record_clear(&f);
         eb_record_boss_won(&f, 219, 0, 0); eb_record_boss_won(&f, 229, 0, 0);

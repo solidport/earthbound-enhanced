@@ -5,6 +5,17 @@ the last number; milestones move the middle one (0.5.0: 3D view). Each release's
 section here.
 
 ## [0.9.19] - 2026-12-12
+### Added
+- **Cash on hand on the Trade page**: a line under Money shows the money
+  you carry (not what's in the bank), so you know what you can put up.
+- **New Game+ keeps your bosses beaten.** Starting a New Game+ takes the
+  Player Profile's boss lines with it into the new save, so the earlier
+  playthroughs' bosses ("Master Belch: 2", "Master Belch (NG+1): 1") are
+  still listed and the new one's are added after them. The other counts
+  (battles won and so on) start again with the new playthrough. Bosses
+  from playthroughs finished before this version weren't kept anywhere,
+  so they can't be brought back.
+
 ### Changed
 - **Player Profile: bosses you beat before the profile was kept count
   too.** Opening the profile (or saving) reads the save's own progress

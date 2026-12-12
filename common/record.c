@@ -8,9 +8,9 @@ void eb_record_clear(eb_record *p) { memset(p, 0, sizeof *p); }
 
 static int canon(int enemy);
 
-void eb_record_boss_won(eb_record *p, int enemy, int cycle, int rematch)
+void eb_record_boss_add(eb_record *p, int enemy, int cycle, int rematch, uint32_t wins)
 {
-    if (enemy <= 0 || enemy > 0xFFFF) return;
+    if (enemy <= 0 || enemy > 0xFFFF || !wins) return;
     enemy = canon(enemy);
     if (cycle < 0) cycle = 0;
     if (cycle > 255) cycle = 255;
@@ -18,7 +18,7 @@ void eb_record_boss_won(eb_record *p, int enemy, int cycle, int rematch)
     for (int i = 0; i < p->nboss; i++) {
         eb_record_boss *b = &p->boss[i];
         if (b->enemy == enemy && b->cycle == cycle && b->rematch == rematch) {
-            if (b->wins < 0xFFFFFFFFu) b->wins++;
+            b->wins = b->wins > 0xFFFFFFFFu - wins ? 0xFFFFFFFFu : b->wins + wins;
             return;
         }
     }
@@ -27,7 +27,12 @@ void eb_record_boss_won(eb_record *p, int enemy, int cycle, int rematch)
     b->enemy = (uint16_t)enemy;
     b->cycle = (uint8_t)cycle;
     b->rematch = (uint8_t)rematch;
-    b->wins = 1;
+    b->wins = wins;
+}
+
+void eb_record_boss_won(eb_record *p, int enemy, int cycle, int rematch)
+{
+    eb_record_boss_add(p, enemy, cycle, rematch, 1);
 }
 
 uint32_t eb_record_bosses_won(const eb_record *p)

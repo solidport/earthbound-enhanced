@@ -224,6 +224,14 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       list, and while choosing whose), R: page 2 of Paula's goods, not
       Ness's; L: page 1, still Paula's. On page 2, choosing whose, move
       to someone else: their goods show page 1.
+- [ ] 0.9.19 Trade page (online, two players): "Cash on hand: $N" under
+      Money, the money the player carries (not the bank); after a trade
+      with money in it, the new amount.
+- [ ] 0.9.19 New Game+: beat Giygas, let the credits run, put New Game+ in
+      a slot, start it: Player Profile > Bosses beaten lists the finished
+      playthrough's bosses (and any before it, tagged as they were) with
+      the same counts; save with Dad, restart, load: still there; beat a
+      boss: a new "(NG+n)" line for the new playthrough.
 - [ ] 0.9.19 Player Profile on a save from before it (the level 21 save
       at the Chaos Theater): Bosses beaten shows Starman Junior, Frank,
       Frankystein Mark II, Titanic Ant, Cop, Captain Strong, Everdred,

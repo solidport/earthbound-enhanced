@@ -470,6 +470,7 @@ static int pb_n, pb_page;
 static char tr_with_s[NP_TRADE_PLAYERS][20], tr_item_s[EB_TRADE_LIST][32], tr_money_s[12][20];
 static const char *tr_with_n[NP_TRADE_PLAYERS], *tr_item_n[EB_TRADE_LIST], *tr_money_n[12];
 static int tr_with, tr_item, tr_money, tr_nwith, tr_has_offer, tr_session, tr_locked, tr_others;
+static char tr_purse[32];
 static char ngp_label[3][48];
 static int touch_cursor = -1;                  /* a tap on the GamePad: the option it picked, and its button */
 static uint16_t touch_press;
@@ -700,6 +701,7 @@ static void go_page(int pg);
 static int hide_trade(const item_t *it)
 {
     if (it->kind == K_TEXT && it->label == tr_offer) return !tr_has_offer;
+    if (it->kind == K_TEXT && it->label == tr_purse) return !tr_purse[0];
     if (it->kind == K_ACTION && (it->target == A_TR_READY || it->target == A_TR_CANCEL)) return !tr_session;
     if (it->kind == K_CHOICE) return !tr_nwith && !tr_session;     /* nobody near: nothing to pick */
     return 0;
@@ -789,6 +791,7 @@ void eb_menu_trade(const eb_trade_info *t)
     tr_locked = t->locked;
     tr_others = t->others;
     snprintf(tr_ready_label, sizeof tr_ready_label, "%s", t->ready ? "Not ready after all" : "Ready to trade");
+    snprintf(tr_purse, sizeof tr_purse, "%s", t->purse ? t->purse : "");
     int nw = fill_list(tr_with_s, tr_with_n, NP_TRADE_PLAYERS, t->with, t->nwith);
     int nm = fill_list(tr_money_s, tr_money_n, 12, t->money, t->nmoney);
     int ni = t->nitems < 1 ? 1 : t->nitems > EB_TRADE_LIST ? EB_TRADE_LIST : t->nitems;
@@ -903,10 +906,11 @@ static void build_pages(void)
         { K_CHOICE, "With", &tr_with, 1, tr_with_n, 0, "Who to trade with: players on the screen with you." },
         { K_CHOICE, "You give", &tr_item, 1, tr_item_n, 0, "Goods you put up. Key items and what you have on stay with you." },
         { K_CHOICE, "Money", &tr_money, 1, tr_money_n, 0, "Money you put up, from what you carry." },
+        { K_TEXT, tr_purse, 0, 0, 0, 0, "" },
         { K_ACTION, tr_ready_label, 0, 0, 0, A_TR_READY, "When you both say ready, the swap happens. Any change starts over." },
         { K_ACTION, "Call it off", 0, 0, 0, A_TR_CANCEL, "Stop trading with them. Nothing changes hands." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 8 };
+    }, 9 };
     pages[P_TRADE] = trade_all;
 
     p = &pages[P_TRADEASK];

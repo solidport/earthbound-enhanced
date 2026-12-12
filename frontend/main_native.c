@@ -1524,6 +1524,7 @@ static void ngplus_frame(void)
         eb_slot_meta m;
         saves_get(cur_page, slot, &m);
         eb_ngplus_capture(&ngp_end, g_wram, m.ngplus + 1);
+        pp_ngplus_capture();                        /* (the bosses beaten go on too) */
         ngp_state = 1;
         eb_log("new game+: the credits started; party captured (Ness level %u)",
                ngp_end.chars[0][5]);
@@ -1540,6 +1541,7 @@ static void ngplus_frame(void)
         int slot = eb_menu_ngplus_slot();
         if (slot >= 1 && slot <= 3) {
             if (ngp_store(cur_page, slot, &ngp_end) != 0) { eb_log("new game+: ERROR could not write its file"); return; }
+            pp_ngplus_store(cur_page, slot);
             eb_slot_meta m;
             memset(&m, 0, sizeof m);
             m.ngplus = (int)ngp_end.cycle;
@@ -2539,6 +2541,7 @@ static uint16_t saves_frame(uint16_t pad)
     if (key != slot_key) {
         slot_key = key;
         inv_slot(cur_page, key ? slot : 0, key && slot_in_use(slot));
+        if (key && ngp_apply) pp_ngplus_start(cur_page, slot);   /* (a New Game+: the bosses beaten before) */
         eb_slot_meta m;
         saves_get(cur_page, key ? slot : 0, &m);
         apply_slot(&m.rando, m.ngplus);
@@ -2549,6 +2552,7 @@ static uint16_t saves_frame(uint16_t pad)
             char np[256];
             ngp_path(cur_page, slot, np, sizeof np);
             remove(np);
+            pp_ngplus_done(cur_page, slot);
         }
     }
     return pad;
