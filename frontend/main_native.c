@@ -2814,9 +2814,16 @@ void hw_frame_hook(void)
              * (something in it, and the goods window's picture the same for
              * a few frames running), at most two seconds on */
             uint32_t p = inv_goods_print(g_frame);
+            static int changes;
+            if (after == 0) changes = 0;
+            if (p != last_print) changes++;
             same = p == last_print ? same + 1 : 0;
             last_print = p;
-            if (++after >= 120 || (after >= 3 && same >= 6 && inv_goods_ink(g_frame) > 0)) goods_hold = 0;
+            int ink = inv_goods_ink(g_frame);
+            if (++after >= 120 || (after >= 3 && same >= 6 && ink > 0)) {
+                goods_hold = 0;
+                eb_log("goods: the list shown again %d frames on (%d changes, still %d, ink %d)", after, changes, same, ink);
+            }
         }
     }
     /* with the frame number, so tools/native/replay.py can play a session

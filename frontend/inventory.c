@@ -490,7 +490,11 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
              * printed: Right then (two frames), and again if it wasn't taken */
             if (right_left > 0) { if (--right_left == 0) moves++; return P_RIGHT; }
             int ready = settle >= 12 && (still >= 4 || settle >= 60);          /* (never still: on anyway) */
-            if (ready && (right_at < 0 || settle - right_at >= 30)) { right_at = settle; right_left = 1; return P_RIGHT; }
+            if (ready && (right_at < 0 || settle - right_at >= 30)) {
+                right_at = settle; right_left = 1;
+                eb_log("goods: back to whoever's: Right (settle %d, still %d, frame %u)", settle, still, g_hw.frame);
+                return P_RIGHT;
+            }
             return 0;
         }
         if (st >= 0 && st < redraw_to && presses < 3) {
