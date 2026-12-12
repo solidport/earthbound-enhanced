@@ -1196,7 +1196,10 @@ static void trade_finished(void)
     char who[NP_NAME_MAX + 1];
     snprintf(who, sizeof who, "%s", player_name(tr.peer));
     char t[NP_CHAT_MAX + NP_NAME_MAX + 32];
-    snprintf(t, sizeof t, "It's a deal! You gave %s to %s and got %s. Fuzzy pickles!", gave, who, got);
+    int none_gave = !strcmp(gave, "nothing"), none_got = !strcmp(got, "nothing");
+    if (none_gave) snprintf(t, sizeof t, "It's a deal! You got %s from %s. Fuzzy pickles!", got, who);
+    else if (none_got) snprintf(t, sizeof t, "It's a deal! You gave %s to %s. Fuzzy pickles!", gave, who);
+    else snprintf(t, sizeof t, "It's a deal! You gave %s to %s and got %s. Fuzzy pickles!", gave, who, got);
     if (strlen(t) > NP_CHAT_MAX + NP_NAME_MAX) snprintf(t, sizeof t, "It's a deal! You gave %s to %s and got %s.", gave, who, got);
     tr_line(t, "It's a deal!");
     pp_online(2);

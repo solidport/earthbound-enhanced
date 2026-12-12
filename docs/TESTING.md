@@ -253,7 +253,8 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       thanks." Maybe next time!". Cancel or B: theirs closes, "... changed
       their mind. No trade this time!". No answer: off after a minute,
       "... didn't answer... napping, maybe?". A finished trade: "It's a
-      deal! You gave ... Fuzzy pickles!".
+      deal! You gave ... to ... and got ... Fuzzy pickles!" (one side only:
+      "You got $10 from ..." or "You gave ... to ...").
       The same from walking up and pressing A, a mouse click, and a
       GamePad tap on them.
 - [ ] 0.9.21 The "Psst!" note: "Trade" lit and underlined; click it (TV,
