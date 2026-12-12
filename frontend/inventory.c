@@ -449,8 +449,10 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
         settle++;
         if (st == 1 && !at_char) {
             if (ch != last_ch) { last_ch = ch; settle = 0; return 0; }          /* (moved: settle again) */
-            if (settle == 10 || settle == 11) { if (settle == 11) moves++; return P_RIGHT; }
-            if (settle >= 40) settle = 0;                                        /* not listening yet: again */
+            /* (the choice of whose listens a little later than the commands
+             * do: Right a few frames on, and again soon if it wasn't taken) */
+            if (settle == 14 || settle == 15) { if (settle == 15) moves++; return P_RIGHT; }
+            if (settle >= 32) settle = 0;                                        /* not listening yet: again */
             return 0;
         }
         if (st >= 0 && st < redraw_to && presses < 3) {
