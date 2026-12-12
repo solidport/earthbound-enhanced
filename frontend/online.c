@@ -968,6 +968,8 @@ static struct {
     uint32_t asked;                     /* I asked them: when (waiting for their answer until have_theirs) */
 } tr;
 static int tr_waiting(void) { return tr.on && tr.asked && !tr.have_theirs; }
+/* ms since I asked (tr.asked is the tick | 1: never below 0) */
+static uint32_t tr_asked_ms(void) { int32_t d = (int32_t)(SDL_GetTicks() - tr.asked); return d < 0 ? 0 : (uint32_t)d; }
 static uint32_t tr_seq;
 /* Someone asks to trade with you: a question first ("<who> would like to
  * trade with you." Accept / Reject), then you both go to the Trade page.
@@ -1424,7 +1426,7 @@ static void trade_tick(void)
     if (!here && !tr.done_pending) { trade_note("The trade is off: they left.", "The trade is off: %s.%s%s", why_text(WHY_LEFT), "", ""); tr_end(); eb_menu_trade_off(); return; }
     /* asked, waiting for their answer: the seconds left; none: it's off */
     if (tr_waiting()) {
-        uint32_t el = SDL_GetTicks() - tr.asked;
+        uint32_t el = tr_asked_ms();
         if (el > INVITE_MS + 3000) {                  /* (theirs says no at a minute: this, if that's lost) */
             trade_note(NULL, "%s didn't answer. The trade request is off.%s%s", player_name(tr.peer), "", "");
             tr_close(WHY_QUIET);
@@ -1562,7 +1564,8 @@ static int hook_trade_ok(int line)
  * From their page in Online players, or the "Trade" in the chat's note */
 static void wait_menu(void)
 {
-    eb_menu_trade_wait(player_name(tr.peer), (int)((INVITE_MS - (SDL_GetTicks() - tr.asked) + 999) / 1000));
+    uint32_t el = tr_asked_ms();
+    eb_menu_trade_wait(player_name(tr.peer), el >= INVITE_MS ? 0 : (int)((INVITE_MS - el + 999) / 1000));
     if (eb_menu_active()) eb_menu_open_trade_wait(); else menu_kind = 4;
 }
 static void trade_request(int peer)
