@@ -65,6 +65,14 @@ static int menu_kind;                                      /* or another: 2 the 
 static int whisper_to = -1;                                /* the chat box is for one player (their id) */
 static int line_player[4];                                 /* the Online page's player lines: ids, -1 none */
 static int line_you[4], line_count;                        /* (which line is you; how many lines) */
+static uint32_t last_activity;                             /* a button, key, tap or click (SDL_GetTicks) */
+#define AWAY_MS (15u * 60u * 1000u)
+void online_activity(void) { last_activity = SDL_GetTicks() | 1; }
+static int me_away(void)
+{
+    if (!last_activity) last_activity = SDL_GetTicks() | 1;
+    return SDL_GetTicks() - last_activity > AWAY_MS;
+}
 static int pending_player = -1;                            /* a player clicked on the map: the Online page opens on them */
 static int was_state = NP_OFFLINE, in_game_now, scanning, ignore_text;
 static int my_prio = 2;                                    /* the sprite priority the game gave our leader */
@@ -617,6 +625,8 @@ static void menu_lines(void)
         else snprintf(status, sizeof status, "%s", np_status(np));   /* (the name comes when the host answers) */
         np_player_t pl[NP_MAX_PLAYERS];
         int n = np_players(np, pl, NP_MAX_PLAYERS);
+        if (n > 4 && pending_player >= 0)                          /* (picked further down: on a line of its own) */
+            for (int i = 3; i < n; i++) if (pl[i].id == pending_player) { np_player_t t = pl[2]; pl[2] = pl[i]; pl[i] = t; break; }
         for (int i = 0; i < n && nplayers < 4; i++) {
             if (nplayers == 3 && n > 4) {                          /* the rest in one line */
                 snprintf(ply[3], sizeof ply[3], "...and %d more", n - 3);
@@ -630,6 +640,8 @@ static void menu_lines(void)
             if (pl[i].is_you) snprintf(ply[nplayers], sizeof ply[nplayers], "%s (you)", pl[i].name);
             else if (pl[i].has_presence && (pl[i].presence.flags & NP_PF_BATTLE))
                 snprintf(ply[nplayers], sizeof ply[nplayers], "%s  in a battle", pl[i].name);
+            else if (pl[i].has_presence && (pl[i].presence.flags & NP_PF_AWAY))
+                snprintf(ply[nplayers], sizeof ply[nplayers], "%s  away", pl[i].name);
             else snprintf(ply[nplayers], sizeof ply[nplayers], "%s  %u ms", pl[i].name, (unsigned)pl[i].ping_ms);
             pp[nplayers] = ply[nplayers];
             nplayers++;
@@ -2180,19 +2192,21 @@ void online_frame(int in_game)
     static np_presence_t last_p;
     static int last_ok;
     static uint32_t last_at;
+    uint8_t away = me_away() ? NP_PF_AWAY : 0;         /* (on the others' Players screen and Online page) */
     if (have) {
+        p.flags |= away;
         np_set_presence(np, &p);
         last_p = p; last_ok = 1; last_at = frames;
     } else if (last_ok && in_game_now && (g_wide_battle || frames - last_at < 90)) {
         np_presence_t stay = last_p;
         stay.frame = 0;                                  /* (standing) */
-        stay.flags = NP_PF_SHOWN | (g_wide_battle ? NP_PF_BATTLE : 0);
+        stay.flags = NP_PF_SHOWN | (g_wide_battle ? NP_PF_BATTLE : 0) | away;
         np_set_presence(np, &stay);
         if (g_wide_battle) last_at = frames;             /* (the moment after a battle, too) */
     } else {
         np_presence_t hidden;
         memset(&hidden, 0, sizeof hidden);
-        hidden.flags = g_wide_battle ? NP_PF_BATTLE : 0;
+        hidden.flags = (g_wide_battle ? NP_PF_BATTLE : 0) | away;
         np_set_presence(np, &hidden);
         last_ok = 0;
     }
@@ -2413,6 +2427,91 @@ int online_chat_view(eb_chat_view *v, unsigned *version)
     }
     return 1;
 }
+/* GamePad screen "Chat": all the chat, laid out over the chat box (as while
+ * typing), whether the box is open or not */
+int online_chat_view_gamepad(eb_chat_view *v, unsigned *version)
+{
+    static const char *lines[LOG_LINES];
+    static const char *sug[5];
+    if (!online_can_chat() || naming || addressing) return 0;
+    int pick = 0, nsug = eb_chat_active() ? eb_chat_suggest(sug, 5, &pick) : 0;
+    if (!log_n && !nsug) return 0;
+    for (int i = 0; i < log_n; i++) lines[i] = log_text[i];
+    memset(v, 0, sizeof *v);
+    v->lines = lines;
+    v->kinds = log_kind;
+    v->times = log_time;
+    v->n = log_n;
+    v->scroll = log_scroll;
+    v->typing = 1;
+    v->size = g_settings.chat_size;
+    v->names = nsug ? sug : NULL;
+    v->nnames = nsug;
+    v->pick = pick;
+    v->names_hint = EB_CHAT_HINT_NAMES;
+    *version = log_version;
+    if (nsug) {
+        uint32_t h = 2166136261u ^ (uint32_t)(nsug * 31 + pick);
+        for (int i = 0; i < nsug; i++)
+            for (const char *c = sug[i]; *c; c++) h = (h ^ (uint8_t)*c) * 16777619u;
+        *version ^= h | 0x80000000u;
+    }
+    return 1;
+}
+void online_chat_screen_tap(int x, int y, int width)
+{
+    if (!online_can_chat() || eb_chat_active() || eb_menu_active()) return;
+    int h = eb_chat_layer_hit(1, x, y);
+    if (h == 2 || h == 3) { online_chat_scroll(h == 2 ? 3 : -3); return; }   /* the arrows: further back, or on */
+    if (!eb_chat_box_hit(x, y, width)) return;
+    online_open_chat();                                       /* the box opens, and the key tapped is pressed */
+    online_touch(1, x, y, width);
+}
+
+/* GamePad screen "Players": everyone in the game, green while they're
+ * playing, yellow when away; a tap on someone opens their page */
+static int players_ids[EB_PLAYERS_ROWS];
+static int players_n;
+int online_draw_players(uint16_t *buf)
+{
+    players_n = 0;
+    if (!np || !online_can_chat()) return 0;
+    np_player_t pl[NP_MAX_PLAYERS];
+    int n = np_players(np, pl, NP_MAX_PLAYERS);
+    static char details[NP_MAX_PLAYERS][24];
+    eb_gp_player rows[NP_MAX_PLAYERS];
+    int k = 0;
+    for (int i = 0; i < n && k < NP_MAX_PLAYERS; i++) {
+        int away = pl[i].is_you ? me_away() : pl[i].has_presence && (pl[i].presence.flags & NP_PF_AWAY);
+        if (pl[i].is_you) snprintf(details[k], sizeof details[k], pl[i].id == 0 ? "you, host" : "you");
+        else if (pl[i].has_presence && (pl[i].presence.flags & NP_PF_BATTLE)) snprintf(details[k], sizeof details[k], "in a battle");
+        else if (pl[i].id == 0) snprintf(details[k], sizeof details[k], "host");
+        else snprintf(details[k], sizeof details[k], "%u ms", (unsigned)pl[i].ping_ms);
+        rows[k].name = pl[i].name;
+        rows[k].detail = details[k];
+        rows[k].away = away;
+        rows[k].you = pl[i].is_you;
+        if (k < EB_PLAYERS_ROWS) players_ids[k] = pl[i].is_you ? -1 : pl[i].id;
+        k++;
+    }
+    players_n = k < EB_PLAYERS_ROWS ? k : EB_PLAYERS_ROWS;
+    char sub[64];
+    int st = np_state(np);
+    snprintf(sub, sizeof sub, "%s%s", np_game_name(np)[0] ? np_game_name(np) : "Online", st == NP_HOSTING ? ": hosting" : "");
+    eb_draw_players_screen(buf, 256, sub, rows, k);
+    return 1;
+}
+int online_players_tap(int x, int y)
+{
+    if (!online_can_chat() || eb_chat_active() || eb_menu_active()) return 0;
+    int r = eb_players_screen_hit(x, y);
+    if (r < 0 || r >= players_n || players_ids[r] < 0) return 0;
+    pending_player = players_ids[r];
+    want_menu = 1;
+    eb_log("online: %s picked on the GamePad", player_name(players_ids[r]));
+    return 1;
+}
+
 /* a tap or a click on another player on the map (x, y in a picture this
  * wide): the Online page opens with them picked, to say something to them
  * alone (or trade, from there) */

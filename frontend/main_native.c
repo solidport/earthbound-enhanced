@@ -107,6 +107,7 @@ static SDL_Texture *pic_set[4][3];       /* [wide*2 + smooth][in turn] */
 static int pic_i;
 static uint16_t filt_buf[EB_WIDE_W * 3 * 224 * 3] __attribute__((aligned(16)));
 static const uint16_t *drc_px;            /* this frame's GamePad picture (NULL: the TV's) */
+static int gp_screen;                     /* the GamePad shows its own screen: 3 Players, 4 Chat (0: neither) */
 #ifdef __WIIU__
 static int gp_pic_w = 256;                  /* the GamePad's picture: its width (256, or EB_WIDE_W) and where it sits (touch) */
 static SDL_Rect gp_dst = { 107, 0, 640, 480 };
@@ -427,6 +428,12 @@ static void switch_camera(void)
 }
 /* a menu's own button closes it again, unless the menu needs that button
  * itself (A chooses, B goes back) */
+/* a key, a tap or the mouse: someone's there (online: not away) */
+static int is_activity(const SDL_Event *e)
+{
+    return e->type == SDL_KEYDOWN || e->type == SDL_TEXTINPUT || e->type == SDL_FINGERDOWN
+        || e->type == SDL_MOUSEBUTTONDOWN || e->type == SDL_MOUSEMOTION || e->type == SDL_MOUSEWHEEL;
+}
 static int closes_menu(int bind)
 {
     return !(g_settings.bind[bind] & (EB_PBIT(EB_PB_A) | EB_PBIT(EB_PB_B)));
@@ -529,6 +536,13 @@ static void menu_step(int close)
         if (key_held(SDL_SCANCODE_W)) pad |= J_R;
         if (key_held(SDL_SCANCODE_Z) || key_held(SDL_SCANCODE_BACKSPACE)) pad |= J_B;
     }
+    {   /* a button moved in the menu: not away (online) */
+        static uint32_t raw_was;
+        static uint16_t pad_was;
+        uint32_t raw = all_pads_raw();
+        if (raw != raw_was || pad != pad_was) online_activity();
+        raw_was = raw; pad_was = pad;
+    }
     int capturing_now = eb_menu_capturing();        /* (a button being assigned: never a close) */
     int combo = menu_combo(pad);
     if (combo && !menu_combo_prev && !capturing_now && closes_menu(EB_BIND_MENU)) close = 1;
@@ -583,6 +597,7 @@ static void open_menu_kind(int kind)
         int close = 0;
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
+            if (is_activity(&e)) online_activity();
             switch (e.type) {
             case SDL_QUIT: quit_requested = 1; break;
             case SDL_CONTROLLERDEVICEADDED: pad_added(e.cdevice.which); break;
@@ -798,13 +813,15 @@ static int ui_px_cap;
 static SDL_Texture *ui_tex[2];                /* the TV's, the GamePad's */
 static int ui_tw[2], ui_th[2];
 static uint32_t ui_sig[2];
-static void ui_layer(SDL_Renderer *r, int screen, SDL_Rect dst, int pic_w)
+static void ui_layer(SDL_Renderer *r, int screen, SDL_Rect dst, int pic_w, int gp_chat)
 {
     eb_chat_view v;
     unsigned version = 0;
     eb_chat_rect rc;
     int older = 0, newer = 0;
-    if (!r || !online_chat_view(&v, &version) || !eb_chat_layer(&v, pic_w, dst.w, dst.h, NULL, &rc, &older, &newer)
+    int have = gp_chat ? online_chat_view_gamepad(&v, &version) : online_chat_view(&v, &version);   /* (GamePad screen Chat: all of it, over the box) */
+    if (gp_chat) version ^= 0x40000000u;
+    if (!r || !have || !eb_chat_layer(&v, pic_w, dst.w, dst.h, NULL, &rc, &older, &newer)
         || rc.w <= 0 || rc.h <= 0) {
         eb_chat_layer_remember(screen, NULL, pic_w, dst.w, dst.h, 0, 0);
         return;
@@ -858,7 +875,7 @@ static void present_drc(const uint16_t *px, int width)
     SDL_RenderClear(ren_drc);
     SDL_RenderCopy(ren_drc, t, NULL, &dst);
 #ifdef __WIIU__
-    if (gp_mirrors_tv) ui_layer(ren_drc, 1, dst, width);   /* the chat window too, where it is the TV's picture */
+    if (gp_mirrors_tv || gp_screen == 4) ui_layer(ren_drc, 1, dst, width, gp_screen == 4);   /* the chat window too, where it is the TV's picture (or the Chat screen) */
     else eb_chat_layer_remember(1, NULL, width, dst.w, dst.h, 0, 0);
 #endif
     SDL_RenderPresent(ren_drc);
@@ -1050,7 +1067,7 @@ static int present_hw3d(const uint16_t *px, int width)
         SDL_SetTextureAlphaMod(tex_scan, g_settings.scanlines == EB_SCAN_LIGHT ? 70 : 140);
         SDL_RenderCopy(ren, tex_scan, NULL, &dst);
     }
-    ui_layer(ren, 0, dst, width);                               /* the chat window */
+    ui_layer(ren, 0, dst, width, 0);                            /* the chat window */
     Uint64 q3 = SDL_GetPerformanceCounter();
     SDL_RenderPresent(ren);
     Uint64 fl = SDL_GetPerformanceCounter() - q3;
@@ -1169,7 +1186,7 @@ static void present(const uint16_t *px, int width)
         if (!hw3d_frame || (++drc_n & 1)) {
             if (is_2d) ppu_redraw_full();            /* (left out of it: drawn now) */
             int dw = flat ? drc_w : width;
-            if (flat && eb_chat_active()) {           /* the chat keyboard on the GamePad too: it can be tapped */
+            if (flat && eb_chat_active() && gp_screen != 4) {   /* the chat keyboard on the GamePad too: it can be tapped (the Chat screen has its own) */
                 static uint16_t gp_buf[EB_WIDE_W * 224];
                 memcpy(gp_buf, dp, (size_t)dw * 224 * 2);
                 eb_chat_draw(gp_buf, dw);
@@ -1257,7 +1274,7 @@ static void present(const uint16_t *px, int width)
         SDL_SetTextureAlphaMod(tex_scan, g_settings.scanlines == EB_SCAN_LIGHT ? 70 : 140);
         SDL_RenderCopy(ren, tex_scan, NULL, &dst);
     }
-    ui_layer(ren, 0, dst, wide ? EB_WIDE_W : 256);                 /* the chat window */
+    ui_layer(ren, 0, dst, wide ? EB_WIDE_W : 256, 0);              /* the chat window */
     SDL_RenderPresent(ren);            /* vsync paces the game at 60 Hz */
 }
 
@@ -1281,8 +1298,37 @@ static int party_has_item(int item)
     return 0;
 }
 
+/* GamePad screens "Players" and "Chat" (online): their own pictures; not
+ * in an online game, a note saying so; the menu open, or no save being
+ * played, the TV's picture (so the menu and the title can be tapped) */
+static void drc_online_screen(void)
+{
+    static uint16_t gp_buf[256 * 224];
+    int view = g_settings.gamepad_view;
+    gp_screen = 0;
+    drc_px = NULL;
+    if (!in_game || eb_menu_active()) return;
+    if (!online_can_chat()) {
+        for (int i = 0; i < 256 * 224; i++) gp_buf[i] = 0x0841;
+        eb_draw_panel(gp_buf, 256, 84, view == 3 ? "Players" : "Chat", "Host or join a game (Online)",
+                      view == 3 ? "to see everyone here." : "to chat here.", "", 0);
+        drc_px = gp_buf; drc_w = 256;
+        return;
+    }
+    if (view == 3) online_draw_players(gp_buf);
+    else {
+        eb_chat_view v;
+        unsigned ver;
+        eb_draw_chat_screen(gp_buf, 256, online_chat_view_gamepad(&v, &ver) && v.n > 0);
+    }
+    gp_screen = view;
+    drc_px = gp_buf; drc_w = 256;
+}
+
 static void drc_town_map(void)
 {
+    gp_screen = 0;
+    if ((g_settings.gamepad_view == 3 || g_settings.gamepad_view == 4) && ren_drc) { drc_online_screen(); return; }
     if (g_settings.gamepad_view != 2 || !ren_drc) return;
     static uint16_t map_buf[256 * 224];
     static unsigned last_check;
@@ -1882,8 +1928,11 @@ static void touched(float fx, float fy)
     int tx = (int)(fx * 854.0f), ty = (int)(fy * 480.0f);
     if (tx < gp_dst.x || tx >= gp_dst.x + gp_dst.w || gp_dst.w <= 0) return;
     int px = (tx - gp_dst.x) * gp_pic_w / gp_dst.w, py = ty * 224 / 480;
+    online_activity();
     if (eb_menu_active()) eb_menu_touch(px - (gp_pic_w == EB_WIDE_W ? EB_WIDE_MARGIN : 0), py);
     else if (online_chat_open()) online_touch(1, px, py, gp_pic_w);
+    else if (gp_screen == 3) online_players_tap(px, py);           /* Players: a player's page */
+    else if (gp_screen == 4) online_chat_screen_tap(px, py, gp_pic_w);   /* Chat: a key opens the box and types */
     else if (gp_mirrors_tv && !online_glass_tap(1, px, py)) online_player_tap(px, py, gp_pic_w);   /* the chat window: the box opens; a player: Online, on them (not on the town map) */
 }
 #endif
@@ -2037,6 +2086,7 @@ static void mouse_poll(void)
         pointer_move(ptr_x + sx, ptr_y + sy);
         ptr_moved_at = SDL_GetTicks();
     }
+    if (dx || dy || wh || pr) online_activity();
     if (wh) pointer_wheel(wh);
     if (pr & 1) pointer_button(0);
     if (pr & 2) pointer_button(1);
@@ -2632,6 +2682,7 @@ void hw_frame_hook(void)
     if (wide_wait > 0) wide_wait--;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
+        if (is_activity(&e)) online_activity();
         switch (e.type) {
         case SDL_QUIT: quit_requested = 1; break;
         case SDL_CONTROLLERDEVICEADDED: pad_added(e.cdevice.which); break;
@@ -2748,6 +2799,14 @@ void hw_frame_hook(void)
     /* with the frame number, so tools/native/replay.py can play a session
      * back exactly (the game is deterministic given its inputs) */
     if (pad != last) { eb_log("input: %04X (frame %u)", pad, g_hw.frame); last = pad; }
+    {   /* a button (or stick) moved: not away (online) */
+        static uint32_t raw_was;
+        static uint16_t pad_was;
+        uint32_t raw = all_pads_raw();
+        uint16_t now_pad = read_input();
+        if (raw != raw_was || now_pad != pad_was) online_activity();
+        raw_was = raw; pad_was = now_pad;
+    }
     {
         static int last_margin = -1;
         if (g_wide_margin != last_margin) { eb_log("replay: wide margin %d (frame %u)", g_wide_margin, g_hw.frame); last_margin = g_wide_margin; }

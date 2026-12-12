@@ -41,6 +41,7 @@ typedef struct {
 enum {
     NP_PF_SHOWN  = 1,          /* on the map (not in a battle, menu or scene) */
     NP_PF_BATTLE = 2,          /* in a battle */
+    NP_PF_AWAY   = 4,          /* away: no button, key or tap for 15 minutes */
 };
 
 typedef struct {

@@ -336,8 +336,12 @@ last address you typed.
     distant ground and soft shadows. Story scenes stay in the 3D view too
     (the camera looks where the game's does, even when it follows someone
     else); battles stay as they are. On Wii U the **GamePad screen** can show the same as the
-    TV, the original 2D view, or a live **town map** (the game's own map,
-    labels and Ness's marker, once you have a Town map)
+    TV, the original 2D view, a live **town map** (the game's own map,
+    labels and Ness's marker, once you have a Town map), and while you play
+    online **Players** (everyone in the game, with a green dot and "Online",
+    or a yellow dot and "Away" after 15 minutes without a button; tap
+    someone to whisper or see their profile) or **Chat** (all the chat
+    above the chat keyboard: tap a letter to start typing)
   - Sound: volume, and on Wii U what plays it: the Wii U's **DSP** sound chip (the default) or the CPU
   - Controls: remap every game button, left stick on/off, and **rumble**
     on SMAAAAASH!! hits (off at first; GamePad, Pro Controller, Wii Remote

@@ -47,7 +47,7 @@ static const char *const sound_engine_names[2] = { "CPU", "DSP" };
 static const char *const sound_engine_help[2] = {
     "CPU: the processor, exactly as the SNES.",
     "DSP: the Wii U's digital signal processor." };
-static const char *const gamepad_view_names[3] = { "Same as TV", "Original 2D", "Town map" };
+static const char *const gamepad_view_names[5] = { "Same as TV", "Original 2D", "Town map", "Players", "Chat" };
 static const char *const colours_names[EB_COLOURS_COUNT] = { "Original", "Warm TV", "Vivid", "Pastel", "Sepia",
                                                              "Greyscale", "Game Boy" };
 static const char *const filter_names[EB_FILTER_COUNT] = { "Off", "Smooth edges", "Extra smooth" };
@@ -69,10 +69,12 @@ static const char *const view_help[EB_VIEW_COUNT] = {
     "Original: the game as it was, flat.",
     "Third person: from behind Ness.",
     "First person: right stick looks around." };
-static const char *const gamepad_help[3] = {
+static const char *const gamepad_help[5] = {
     "Same as TV: both show the same picture.",
     "Original 2D: the flat game.",
-    "Town map: the live map of this town." };
+    "Town map: the live map of this town.",
+    "Players: everyone online, playing or away.",
+    "Chat: read and type online, on the GamePad." };
 static const char *const filter_help[EB_FILTER_COUNT] = {
     "Off: the pixels as they are.",
     "Smooth edges: rounded diagonals.",
@@ -144,7 +146,7 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "save_logs",    offsetof(eb_settings, save_logs),    2 },
     { "save_page",    offsetof(eb_settings, save_page),    9 },
     { "view",         offsetof(eb_settings, view3d),       EB_VIEW_COUNT },
-    { "gamepad_view", offsetof(eb_settings, gamepad_view), 3 },
+    { "gamepad_view", offsetof(eb_settings, gamepad_view), 5 },
     { "colours",      offsetof(eb_settings, colours),      EB_COLOURS_COUNT },
     { "day_night",    offsetof(eb_settings, day_night),    2 },
     { "pixel_filter", offsetof(eb_settings, pixel_filter), EB_FILTER_COUNT },
@@ -1004,7 +1006,7 @@ static void build_pages(void)
 #if EB_MENU_WIIU
         { K_CHOICE, "Renderer", &s->renderer, 2, drawn_names, 0,
           "What draws the 3D views. Original is the game's own picture, scaled by the GPU.", drawn_help },
-        { K_CHOICE, "GamePad screen", &s->gamepad_view, 3, gamepad_view_names, 0,
+        { K_CHOICE, "GamePad screen", &s->gamepad_view, 5, gamepad_view_names, 0,
           "What the GamePad shows.", gamepad_help },
 #endif
         { K_TEXT, "The game itself is unchanged.", 0, 0, 0, 0, "" },
@@ -2572,6 +2574,7 @@ int eb_chat_touch(int tx, int ty, int width)
     return 0;
 }
 
+static int chat_idle_draw;                /* (the GamePad's Chat screen, the box closed: waiting for a tap) */
 static void chat_box_draw(uint16_t *buf, int width, int x, int y, int w, int h, int cursor_on)
 {
     draw_w = width;
@@ -2597,10 +2600,11 @@ static void chat_box_draw(uint16_t *buf, int width, int x, int y, int w, int h, 
     }
     eb_draw_text(buf, x + 10, y + 7, chat_prompt, C_GOLD);
     eb_draw_text(buf, x + 10 + pw, y + 7, part, C_WHITE);
+    if (chat_idle_draw) eb_draw_text(buf, x + 10 + pw, y + 7, "Tap a letter to type", C_DIM);
     /* the cursor: a thin line, blinking; in the gap before the next letter,
      * or just after the last one */
     if (cursor_on) fill(buf, x + 10 + pw + cx + (chat_caret < n ? -1 : 1), y + 7, 1, 11, C_WHITE);
-    if (chat_emoji) {                                       /* the emoji, twice their size (a page of them) */
+    if (chat_emoji && !chat_idle_draw) {                                       /* the emoji, twice their size (a page of them) */
         int first = emoji_pick / EMOJI_PAGE * EMOJI_PAGE;
         for (int i = first; i < first + EMOJI_PAGE && i < EB_EMOJI_COUNT; i++) {
             int px = x + 14 + ((i - first) % EMOJI_COLS) * 22, py = y + 28 + ((i - first) / EMOJI_COLS) * 26;
@@ -2624,7 +2628,7 @@ static void chat_box_draw(uint16_t *buf, int width, int x, int y, int w, int h, 
         draw_w = EB_SCR_W;
         return;
     }
-    if (chat_phrases) {
+    if (chat_phrases && !chat_idle_draw) {
         int first = chat_pick / PHRASE_PAGE * PHRASE_PAGE;
         for (int i = 0; i < PHRASE_PAGE; i++) {
             int px = x + 12 + (i & 1) * 116, py = y + 26 + (i / 2) * 15;
@@ -2643,14 +2647,14 @@ static void chat_box_draw(uint16_t *buf, int width, int x, int y, int w, int h, 
         for (int c = 0; row[c]; c++) {
             int px = x + 10 + c * 18, py = y + 24 + r * 13;
             char ch[2] = { row[c], 0 };
-            int sel = r == chat_row && c == chat_col;
+            int sel = r == chat_row && c == chat_col && !chat_idle_draw;
             if (sel) fill(buf, px - 3, py - 1, 15, 13, C_SEL);
             eb_draw_text(buf, px + (9 - eb_text_width(ch)) / 2, py, ch, sel ? C_GOLD : C_WHITE);
         }
     }
     for (int a = 0; a < KB_ACTIONS; a++) {
         int px = x + 10 + a * KB_ACT_STEP, py = y + 24 + KB_ROWS * 13 + 3;
-        int sel = chat_row == KB_ROWS && chat_col == a;
+        int sel = chat_row == KB_ROWS && chat_col == a && !chat_idle_draw;
         if (sel) fill(buf, px - 3, py - 1, KB_ACT_STEP - 4, 13, C_SEL);
         uint16_t col = sel ? C_GOLD : a == 3 && !chat_emoji_ok ? C_DIM : C_WHITE;   /* (no emoji here: Emoji dimmed) */
         eb_draw_text(buf, px + (KB_ACT_STEP - 10 - eb_text_width(kb_action_names[a])) / 2, py, kb_action_names[a], col);
@@ -2688,6 +2692,105 @@ void eb_chat_draw(uint16_t *buf, int width)
     }
 }
 
+int eb_chat_box_hit(int x, int y, int width)
+{
+    int bx, by;
+    chat_box_at(width, &bx, &by);
+    return x >= bx && x < bx + CHAT_BW && y >= by && y < by + CHAT_BH;
+}
+/* GamePad screen "Chat": the dark screen, the chat box at the bottom (the
+ * lines go over it on the layer, as while typing) */
+void eb_draw_chat_screen(uint16_t *buf, int width, int has_lines)
+{
+    for (int j = 0; j < EB_SCR_H; j++) {                     /* a deep blue, a little lighter at the top */
+        uint16_t c = RGB(14 + (EB_SCR_H - j) / 28, 16 + (EB_SCR_H - j) / 24, 34 + (EB_SCR_H - j) / 14);
+        for (int i = 0; i < width; i++) buf[j * width + i] = c;
+    }
+    draw_w = width;
+    if (!has_lines) {
+        const char *t = "Nothing said yet.";
+        eb_draw_text(buf, (width - eb_text_width(t)) / 2, 40, t, C_GREY);
+        t = chat_on ? "Say hello!" : "Tap a letter to say hello.";
+        eb_draw_text(buf, (width - eb_text_width(t)) / 2, 56, t, C_DIM);
+    }
+    draw_w = EB_SCR_W;
+    if (chat_on) { eb_chat_draw(buf, width); return; }
+    int x, y;
+    chat_box_at(width, &x, &y);
+    int keep_row = chat_row, keep_col = chat_col, keep_caret = chat_caret, keep_ok = chat_emoji_ok;
+    chat_emoji_ok = 1;
+    char keep_buf[CHAT_MAX + 1], keep_prompt[sizeof chat_prompt];
+    memcpy(keep_buf, chat_buf, sizeof keep_buf);
+    memcpy(keep_prompt, chat_prompt, sizeof keep_prompt);
+    chat_buf[0] = 0; chat_caret = 0;
+    snprintf(chat_prompt, sizeof chat_prompt, "Say:");
+    chat_idle_draw = 1;
+    chat_box_draw(buf, width, x, y, CHAT_BW, CHAT_BH, 0);
+    chat_idle_draw = 0;
+    memcpy(chat_buf, keep_buf, sizeof keep_buf);
+    memcpy(chat_prompt, keep_prompt, sizeof keep_prompt);
+    chat_row = keep_row; chat_col = keep_col; chat_caret = keep_caret; chat_emoji_ok = keep_ok;
+}
+
+/* GamePad screen "Players" */
+#define TINY_W 6                                               /* (the small font: see the chat window) */
+#define TINY_H 9
+static void tiny_text(uint16_t *buf, int width, int x, int y, const char *s, uint16_t colour, uint16_t shadow);
+#define PL_TOP 50
+#define PL_ROW 15
+static void status_dot(uint16_t *buf, int x, int y, uint16_t c)
+{
+    static const int span[7] = { 1, 2, 3, 3, 3, 2, 1 };       /* a round dot, 7 across */
+    for (int r = 0; r < 7; r++) fill(buf, x + 3 - span[r], y + r, span[r] * 2 + 1, 1, c);
+    fill(buf, x + 2, y + 1, 2, 1, RGB(248, 248, 248));         /* (a glint) */
+}
+void eb_draw_players_screen(uint16_t *buf, int width, const char *game, const eb_gp_player *pl, int n)
+{
+    const uint16_t on = RGB(88, 216, 104), away = RGB(240, 200, 64);
+    for (int j = 0; j < EB_SCR_H; j++)
+        for (int i = 0; i < width; i++) buf[j * width + i] = RGB(14, 16, 34);
+    draw_w = width;
+    int x0 = (width - 240) / 2;
+    window(buf, x0, 6, 240, 212);
+    char t[48];
+    eb_draw_text(buf, x0 + 12, 13, "Players", C_GOLD);
+    snprintf(t, sizeof t, "%d %s", n, n == 1 ? "player" : "players");
+    eb_draw_text(buf, x0 + 228 - eb_text_width(t), 13, t, C_GREY);
+    snprintf(t, sizeof t, "%s", game ? game : "");
+    while (t[0] && eb_text_width(t) > 216) t[strlen(t) - 1] = 0;
+    eb_draw_text(buf, x0 + 12, 28, t, C_GREY);
+    fill(buf, x0 + 10, 44, 220, 1, C_DIM);
+    int rows = n > EB_PLAYERS_ROWS ? EB_PLAYERS_ROWS - 1 : n;  /* (more than fit: the last line says how many) */
+    for (int i = 0; i < rows; i++) {
+        int y = PL_TOP + i * PL_ROW;
+        uint16_t dc = pl[i].away ? away : on;
+        status_dot(buf, x0 + 12, y + 3, dc);
+        const char *d = pl[i].detail ? pl[i].detail : "";
+        const char *label = pl[i].away ? "Away" : "Online";
+        int dx = x0 + 228 - eb_text_width(d);
+        int room = dx - 6 - (x0 + 24) - 5 - (int)strlen(label) * TINY_W;   /* (the name, cut if it would run into the rest) */
+        char name[24];
+        snprintf(name, sizeof name, "%s", pl[i].name ? pl[i].name : "");
+        while (name[0] && eb_text_width(name) > room) name[strlen(name) - 1] = 0;
+        eb_draw_text(buf, x0 + 24, y, name, pl[i].you ? C_GOLD : C_WHITE);
+        tiny_text(buf, width, x0 + 24 + eb_text_width(name) + 5, y + 3, label, dc, RGB(8, 8, 24));
+        eb_draw_text(buf, dx, y, d, C_GREY);
+    }
+    if (n > rows) {
+        snprintf(t, sizeof t, "...and %d more", n - rows);
+        eb_draw_text(buf, x0 + 24, PL_TOP + rows * PL_ROW, t, C_GREY);
+    }
+    tiny_text(buf, width, x0 + 12, 202, EB_PLAYERS_HINT, C_DIM, RGB(8, 8, 24));
+    draw_w = EB_SCR_W;
+}
+int eb_players_screen_hit(int x, int y)
+{
+    int x0 = (EB_SCR_W - 240) / 2;
+    if (x < x0 + 6 || x >= x0 + 234 || y < PL_TOP - 2) return -1;
+    int r = (y - (PL_TOP - 2)) / PL_ROW;
+    return r < EB_PLAYERS_ROWS ? r : -1;
+}
+
 void eb_draw_chat_log(uint16_t *buf, int width, const char *const *lines, const int *fade, int n, int bottom)
 {
     /* each line wrapped to the original picture's width, newest at the bottom */
@@ -2719,9 +2822,7 @@ void eb_draw_chat_log(uint16_t *buf, int width, const char *const *lines, const 
 
 /* The glass chat window: a small see-through panel at the bottom left with
  * the latest lines, newest at the bottom, coloured by kind (EB_GLASS_*). */
-/* the small font, monospaced: 6 pixels a letter, 9 a line */
-#define TINY_W 6
-#define TINY_H 9
+/* the small font, monospaced: 6 pixels a letter, 9 a line (TINY_W, TINY_H) */
 /* the small letters, `scale` times as big (each dot a square) */
 static void tiny_text_x(uint16_t *buf, int width, int x, int y, const char *s, uint16_t colour, uint16_t shadow, int scale)
 {

@@ -5,6 +5,22 @@ the last number; milestones move the middle one (0.5.0: 3D view). Each release's
 section here.
 
 ## [0.9.20] - 2026-12-12
+### Added
+- **Two more GamePad screens for online play** (Display > Camera >
+  GamePad screen, alongside Same as TV, Original 2D and Town map):
+  - **Players**: everyone in the game, each with a dot by their name:
+    green and "Online" while they play, yellow and "Away" once they've
+    gone 15 minutes without a button, key or tap. Beside it: you and the
+    host, "in a battle", or how quick their connection is. Tap someone to
+    whisper or see their profile.
+  - **Chat**: the chat on the GamePad, the lines above and the chat
+    keyboard below, as when typing. Tap a letter to start typing (the game
+    waits while you type, as before); tap the little arrows to look back.
+  - Not in an online game, each says how to get there; in Enhanced Options
+    and at the title screen the GamePad shows the TV as usual.
+- **"away" on the Online page** in place of a player's connection speed,
+  once they've been away 15 minutes. Everyone needs this version to see it.
+
 ### Fixed
 - **A USB keyboard and mouse plugged into the Wii U no longer lock up the
   buttons.** Some keyboard receivers report a key held that nobody is

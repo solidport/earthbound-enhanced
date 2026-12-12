@@ -37,7 +37,8 @@ typedef struct {
     int save_logs;      /* write logs/latest.log, 0/1 */
     int save_page;      /* save page shown on the file screen, 1..8 (saves.c); 0 = not set yet */
     int view3d;         /* EB_VIEW_*: the 3D view while walking around */
-    int gamepad_view;   /* Wii U: 0 GamePad shows the TV picture, 1 the original 2D view, 2 the town map */
+    int gamepad_view;   /* Wii U: 0 GamePad shows the TV picture, 1 the original 2D view, 2 the town map,
+                         * 3 the players in the online game, 4 the chat */
     int colours;        /* EB_COLOURS_* */
     int day_night;      /* tint the world by the real time of day, 0/1 */
     int pixel_filter;   /* EB_FILTER_* */
@@ -264,6 +265,19 @@ void eb_chat_set_names(const char *const *names, int n);
 int  eb_chat_suggest(const char **names, int max, int *pick);
 void eb_chat_pick_name(int i);
 void eb_chat_draw(uint16_t *buf, int width);
+/* GamePad screen "Chat": a dark screen with the chat box at the bottom, as
+ * when typing; closed, its keyboard waits for a tap ("Tap a letter to
+ * type"). eb_chat_box_hit: x, y on the box (closed or open) */
+void eb_draw_chat_screen(uint16_t *buf, int width, int has_lines);
+int  eb_chat_box_hit(int x, int y, int width);
+/* GamePad screen "Players": everyone in the online game, a dot by each name
+ * (green: playing, yellow: away) with "Online" or "Away" beside it, and
+ * what they're doing; more than fit: "...and N more" */
+#define EB_PLAYERS_ROWS 10
+typedef struct { const char *name, *detail; int away, you; } eb_gp_player;
+void eb_draw_players_screen(uint16_t *buf, int width, const char *game, const eb_gp_player *pl, int n);
+int  eb_players_screen_hit(int x, int y);   /* the row tapped, or -1 */
+#define EB_PLAYERS_HINT "Tap a player: whisper or profile"
 /* the last chat lines, bottom left; fade: 0..256 each (256 = solid) */
 void eb_draw_chat_log(uint16_t *buf, int width, const char *const *lines, const int *fade, int n, int bottom);
 /* a player's name over their head: centred on cx, ending at bottom */

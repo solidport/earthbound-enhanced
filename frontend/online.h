@@ -37,6 +37,21 @@ int  online_chat_wheel(int x, int y, int dy);   /* the wheel over the TV's chat 
 /* the chat window, for the layer over the picture (chatlayer.h): 0 none
  * now; version changes whenever it would look different */
 int  online_chat_view(eb_chat_view *v, unsigned *version);
+/* GamePad screen "Chat": the chat's lines over the GamePad's chat box, open
+ * or not (0: not online, or no lines yet) */
+int  online_chat_view_gamepad(eb_chat_view *v, unsigned *version);
+/* a button, key, tap or click: not away. Away (15 minutes without one) shows
+ * yellow on the others' Players screen and "away" on their Online page */
+void online_activity(void);
+/* GamePad screen "Players": everyone in the online game, drawn in a picture
+ * 256 wide (0: not in an online game), and a tap on it (1: someone picked:
+ * Enhanced Options opens on their page) */
+int  online_draw_players(uint16_t *buf);
+int  online_players_tap(int x, int y);
+/* GamePad screen "Chat": a tap on it while the chat box is closed (on the
+ * keyboard: the box opens and the key is pressed; the arrows: back through
+ * the chat) */
+void online_chat_screen_tap(int x, int y, int width);
 void online_battle_begun(int boss);          /* a script starts a battle; boss: the story boss in it (0 none): news */
 void online_battle_done(int won);            /* a battle a script started is over (a boss: news) */
 /* name tags, the chat log, the chat box, over the picture shown */

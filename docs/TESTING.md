@@ -224,6 +224,17 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       list, and while choosing whose), R: page 2 of Paula's goods, not
       Ness's; L: page 1, still Paula's. On page 2, choosing whose, move
       to someone else: their goods show page 1.
+- [ ] 0.9.20 GamePad screen Players (online, two players): everyone
+      listed with a green dot and "Online"; the host and "you" marked; one
+      in a battle says so. Leave one player untouched for 15 minutes: their
+      dot turns yellow, "Away", and the other's Online page says "away";
+      press a button: green again. Tap the other player: Enhanced Options
+      opens on their page (Whisper, View profile). Offline: a note to host
+      or join. Enhanced Options open: the GamePad shows the TV.
+- [ ] 0.9.20 GamePad screen Chat (online): the chat's lines above the
+      keyboard, sharp; tap a letter: the box opens with that letter typed
+      (on the TV too); send: back to waiting. The little arrows look back.
+      No lines yet: "Nothing said yet." Offline: a note to host or join.
 - [ ] 0.9.20 Wii U with a USB keyboard and mouse (or their receiver)
       plugged in before starting: the left stick button (GamePad or Pro
       Controller) opens Enhanced Options and it stays open; buttons, keys,

@@ -663,6 +663,27 @@ int main(int argc, char **argv)
         if (fails) return 1;
         printf("held buttons: all passed\n");
     }
+    /* GamePad screens: Players (a dot, Online or Away, the rest; more than
+     * fit: a line says how many) and Chat (the box closed: its keyboard) */
+    {
+        static uint16_t pic[256 * 224];
+        eb_gp_player pl[12];
+        static const char *const names[12] = { "Ness", "Paula", "WWWWW", "Poo", "Jeff", "A", "B", "C", "D", "E", "F", "G" };
+        for (int i = 0; i < 12; i++) { pl[i].name = names[i]; pl[i].detail = i == 2 ? "in a battle" : i == 0 ? "you, host" : "999 ms"; pl[i].away = i == 1; pl[i].you = i == 0; }
+        eb_draw_players_screen(pic, 256, "Ness's game: hosting", pl, 3);
+        int green = 0, yellow = 0;
+        for (int i = 0; i < 256 * 224; i++) { green += pic[i] == (uint16_t)(((88 >> 3) << 11) | ((216 >> 2) << 5) | (104 >> 3)); yellow += pic[i] == (uint16_t)(((240 >> 3) << 11) | ((200 >> 2) << 5) | (64 >> 3)); }
+        CHECK(green > 20 && yellow > 10, "players: green and yellow dots and labels (%d %d)", green, yellow);
+        CHECK(eb_players_screen_hit(60, 52) == 0 && eb_players_screen_hit(60, 52 + 15) == 1 && eb_players_screen_hit(60, 52 + 30) == 2, "players: rows tapped");
+        CHECK(eb_players_screen_hit(2, 60) == -1 && eb_players_screen_hit(60, 20) == -1, "players: outside the rows");
+        eb_draw_players_screen(pic, 256, "A game with a very long name indeed, longer than fits", pl, 12);   /* (no crash; "...and 3 more") */
+        CHECK(eb_text_width(EB_PLAYERS_HINT) > 0 && (int)strlen(EB_PLAYERS_HINT) * 6 <= 216, "players: the hint fits");
+        eb_draw_chat_screen(pic, 256, 0);
+        CHECK(eb_chat_box_hit(128, 200, 256) && !eb_chat_box_hit(128, 40, 256), "chat screen: the box at the bottom");
+        CHECK(!eb_chat_active(), "chat screen: drawing it doesn't open the box");
+        if (fails) return 1;
+        printf("gamepad screens: all passed\n");
+    }
     int bad = eb_menu_check_help(report);
     printf("menu test: %s\n", bad ? "some explanations do not fit" : "every explanation fits");
     /* the release notes: a heading for every version in CHANGELOG.md, and
