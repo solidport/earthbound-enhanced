@@ -395,8 +395,10 @@ last address you typed.
   come in and something else moves to page 2 to make room. Whoever finds
   something keeps it while either of their pages has room, before it goes
   to the next one in the party. In the menu's
-  Goods, press **L** or **R** to look in page 2: you can use, give or drop
-  goods from there (what you give goes to page 1 when there's room there).
+  Goods, press **L** or **R** to look in page 2 of the goods you're looking
+  at (moving on to someone else's starts at their page 1): you can use,
+  give or drop goods from there (what you give goes to page 1 when there's
+  room there).
   Using one brings it to page 1 first, so to equip
   something from page 2, use it, then equip it. **L** and **R** work too
   wherever someone asks for one of your goods (selling in a shop, Escargo

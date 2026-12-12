@@ -17,7 +17,7 @@
 #define WIN_TEXT        0x01
 #define WIN_GOODS       0x02         /* INVENTORY */
 #define WIN_GOODS_MENU  0x03         /* INVENTORY_MENU (Use, Give, Drop, Help) */
-enum { P_R = 0x0010, P_L = 0x0020, P_A = 0x0080, P_B = 0x8000 };
+enum { P_R = 0x0010, P_L = 0x0020, P_A = 0x0080, P_RIGHT = 0x0100, P_LEFT = 0x0200, P_B = 0x8000 };
 
 static ei_pages_t pages;
 static int cur_page = -1, cur_slot = -1;
@@ -27,6 +27,7 @@ static uint8_t sram_prev[0x2000];
 static int sram_known;
 static int redraw;                     /* frames into closing and opening Goods again */
 static int redraw_to;                  /* where the player was: see goods_state */
+static int redraw_char;                /* and whose goods they had (1..4; 0: anyone's) */
 static int note_frames;
 /* an empty page: the game won't open Goods on someone with no goods, so an
  * empty page is shown by covering the list with the same window, empty */
@@ -429,16 +430,26 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
         /* Goods again, so the list shows the other page: B closes it, then A
          * (once or twice: the commands, the choice of character) brings back
          * where the player was, each once the menu has settled and listens */
-        static int settle, presses, last;
+        static int settle, presses, last, last_ch, moves;
         int f = redraw++, st = goods_state();
-        if (f < 2) { settle = 0; presses = 0; last = -9; return P_B; }
-        if (f == 2) { settle = 0; presses = 0; last = -9; }      /* (started here: no B) */
-        if (redraw > 200 || win_open(WIN_TEXT)) { redraw = 0; return 0; }      /* (gave up: the player carries on) */
+        if (f < 2) { settle = 0; presses = 0; last = -9; last_ch = -1; moves = 0; return P_B; }
+        if (f == 2) { settle = 0; presses = 0; last = -9; last_ch = -1; moves = 0; }   /* (started here: no B) */
+        if (redraw > 240 || win_open(WIN_TEXT)) { redraw = 0; return 0; }      /* (gave up: the player carries on) */
         if (f < 6) return 0;
-        if (st == redraw_to && presses > 0) { redraw = 0; return 0; }           /* back where they were */
-        if (st == redraw_to && f > 30) { redraw = 0; return 0; }                /* (B wasn't taken: nothing to do) */
-        if (st != last) { last = st; settle = 0; return 0; }
+        /* choosing whose: the same one as before (the game starts at the
+         * first in the party), then into their list if they were in it */
+        int ch = st == 1 ? list_char() : 0;
+        int at_char = !redraw_char || st != 1 || ch == redraw_char || moves >= 6;
+        if (st == redraw_to && presses > 0 && at_char) { redraw = 0; return 0; }   /* back where they were */
+        if (st == redraw_to && f > 30 && at_char) { redraw = 0; return 0; }    /* (B wasn't taken: nothing to do) */
+        if (st != last) { last = st; settle = 0; last_ch = ch; return 0; }
         settle++;
+        if (st == 1 && !at_char) {
+            if (ch != last_ch) { last_ch = ch; settle = 0; return 0; }          /* (moved: settle again) */
+            if (settle == 10 || settle == 11) { if (settle == 11) moves++; return P_RIGHT; }
+            if (settle >= 40) settle = 0;                                        /* not listening yet: again */
+            return 0;
+        }
         if (st >= 0 && st < redraw_to && presses < 3) {
             if (settle == 10 || settle == 11) { if (settle == 11) presses++; return P_A; }
             if (settle >= 40) settle = 0;                                        /* not listening yet: again */
@@ -477,7 +488,7 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
         }
     }
     if (stale && in_goods() && goods_state() == 2) {                 /* (a good taken out of page 2: the list again) */
-        stale = 0; redraw_to = 2; redraw = 1;
+        stale = 0; redraw_to = 2; redraw_char = list_char(); redraw = 1;
         return (uint16_t)(pad & ~(P_L | P_R | P_A | P_B));
     }
     if (!in_goods()) { empty_page = 0; return pad; }
@@ -491,7 +502,7 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
             if (empty_from_who) {                     /* page 1 of the same one's goods: turn, then open their list */
                 flip();
                 say(pages.shown ? "Goods page 2" : "Goods page 1");
-                redraw_to = 2; redraw = 2;            /* (from 2: no B first, the choice is still open) */
+                redraw_to = 2; redraw_char = 0; redraw = 2;   /* (from 2: no B first, the choice is still open) */
             }
         } else if (pressed & P_B) {
             eb_log("goods: page %d (empty) closed: B", empty_page);
@@ -499,6 +510,17 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
             if (!empty_from_who) out = P_B;           /* back out of the list, as from any page */
         }
         return out;
+    }
+    /* page 2 shown, choosing whose: going to another one's goods turns back
+     * to page 1 first, so theirs open at page 1 (the game draws them as it
+     * moves) */
+    if (pages.shown && (pressed & (P_LEFT | P_RIGHT)) && goods_state() == 1) {
+        int chars[4];
+        if (ei_party(g_wram, chars) > 1) {
+            flip();
+            say("Goods page 1");
+            eb_log("goods: another one's goods: page 1");
+        }
     }
     /* page 2 shown, choosing whose: someone with nothing there gets the empty page */
     if (pages.shown && (pressed & P_A) && goods_state() == 1) {
@@ -522,7 +544,9 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
             flip();
             snprintf(t, sizeof t, pages.shown ? "Goods page 2" : "Goods page 1");
             say(t);
-            redraw_to = st; if (redraw_to < 1) redraw_to = 2; redraw = 1;
+            redraw_to = st; if (redraw_to < 1) redraw_to = 2;
+            redraw_char = st >= 1 ? list_char() : 0;   /* (back to the same one's goods, not the first in the party) */
+            redraw = 1;
         }
     }
     return (uint16_t)(pad & ~(P_L | P_R));      /* (L would choose an item, as A does) */

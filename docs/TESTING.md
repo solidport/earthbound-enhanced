@@ -220,6 +220,10 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       a line of its own ("(NG+1)"). More than ten lines: Next page and
       Previous page, and L and R. Save with Dad, restart, load: the same
       numbers.
+- [ ] 0.9.19 Goods with two or more in the party: on Paula's goods (in her
+      list, and while choosing whose), R: page 2 of Paula's goods, not
+      Ness's; L: page 1, still Paula's. On page 2, choosing whose, move
+      to someone else: their goods show page 1.
 - [ ] 0.9.19 Player Profile on a save from before it (the level 21 save
       at the Chaos Theater): Bosses beaten shows Starman Junior, Frank,
       Frankystein Mark II, Titanic Ant, Cop, Captain Strong, Everdred,

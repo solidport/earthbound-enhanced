@@ -20,6 +20,10 @@ section here.
   Names are shown without "the" in front, and Ness's Nightmare carries
   the name you gave Ness. Nine bosses to a page, so a page never has to
   scroll.
+- **Goods pages stay with whose goods you're looking at.** Turning to
+  page 2 (or back) with **L**/**R** keeps you on the same person's goods
+  instead of going back to the first in the party; moving on to someone
+  else's goods while page 2 is shown opens theirs at page 1.
 
 ### Fixed
 - Player Profile's explanation in Enhanced Options was cut off at the end
