@@ -201,6 +201,48 @@ static void test_binds(void)
     }
 }
 
+/* ---- the Online page while joining: only Leave and Back (on Back) until
+ * the host answers; then Chat and the chat's settings */
+static int hook_leave, hook_chat;
+static void h_leave(void) { hook_leave++; }
+static void h_chat(void) { hook_chat++; }
+static void mpress(uint16_t b) { eb_menu_update(b, 0); eb_menu_update(0, 0); }
+static void test_online_joining(void)
+{
+    static eb_online_hooks h;
+    h.leave = h_leave;
+    h.chat = h_chat;
+    eb_menu_set_online(&h);
+    eb_menu_show_game_info(1);
+    eb_menu_online_info(EB_ONLINE_JOINING, "Ness's game: Connecting...", NULL, 0, NULL, 0);
+    eb_menu_open_online();
+    eb_menu_update(0, 0);
+    mpress(EBM_A);                                   /* on Back: nothing happens */
+    CHECK(!hook_leave && !hook_chat, "joining: A on Back");
+    eb_menu_close();
+    eb_menu_open_online();
+    eb_menu_update(0, 0);
+    mpress(EBM_UP);                                  /* Back, then Leave above it: */
+    mpress(EBM_A);
+    CHECK(hook_leave == 1 && !hook_chat, "joining: Leave just above Back (%d %d)", hook_leave, hook_chat);
+    eb_menu_close();
+    eb_menu_open_online();
+    eb_menu_update(0, 0);
+    mpress(EBM_DOWN);                                /* from Back round to the top: Leave (no Chat, no settings) */
+    mpress(EBM_A);
+    CHECK(hook_leave == 2 && !hook_chat, "joining: only Leave and Back (%d %d)", hook_leave, hook_chat);
+    eb_menu_close();
+    const char *me[1] = { "Ness (you)" };
+    eb_menu_online_info(EB_ONLINE_IN_GAME, "Ness's game: Connected", me, 1, NULL, 0);   /* in: Chat first */
+    eb_menu_open_online();
+    eb_menu_update(0, 0);
+    mpress(EBM_A);
+    CHECK(hook_chat == 1 && hook_leave == 2, "joined: Chat (%d %d)", hook_leave, hook_chat);
+    eb_menu_close();
+    eb_menu_online_info(EB_ONLINE_OFF, "", NULL, 0, NULL, 0);
+    eb_menu_show_game_info(0);
+}
+
 int main(int argc, char **argv)
 {
     test_binds();
@@ -218,6 +260,9 @@ int main(int argc, char **argv)
     if (!eb_menu_init(rom, n)) { printf("menu test: not a ROM the menu can use\n"); return 1; }
     test_chat_draw();
     if (fails) return 1;
+    test_online_joining();
+    if (fails) { printf("online page: %d failed\n", fails); return 1; }
+    printf("online page: all passed\n");
     int bad = eb_menu_check_help(report);
     printf("menu test: %s\n", bad ? "some explanations do not fit" : "every explanation fits");
     /* the release notes: a heading for every version in CHANGELOG.md, and

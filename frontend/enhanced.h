@@ -156,7 +156,9 @@ void eb_dim(uint16_t *px, size_t n);
 
 /* ---- Online page: the frontend runs the game session; the menu shows its
  * lines and passes the player's choices back. */
-enum { EB_ONLINE_OFF, EB_ONLINE_IN_GAME, EB_ONLINE_UNAVAILABLE };
+/* JOINING: still connecting to the host's game (only the status, Leave
+ * and Back are shown until it answers) */
+enum { EB_ONLINE_OFF, EB_ONLINE_IN_GAME, EB_ONLINE_UNAVAILABLE, EB_ONLINE_JOINING };
 typedef struct {
     void (*host)(void);
     void (*scan)(int on);            /* look for games on the network while the list is open */

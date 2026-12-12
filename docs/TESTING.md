@@ -195,6 +195,10 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] Chat box: X shows the emoji (B or X: back); A puts one in the line,
       not sent; type on, + sends. The Emoji button (beside Phrases) does
       the same. Everyone's chat window shows the emoji in their colours.
+- [ ] Join a game while it connects: Online shows "...: Connecting...",
+      Leave the game and Back only (the cursor on Back); Leave stops
+      joining. Once joined: Chat, the players, Chat window, Chat size and
+      Trade announcements.
 - [ ] Offline, playing a save: Enhanced Options open, the world goes on
       (people walk, music plays), Ness stands still; closing it, he walks
       again. On the title screen the menu still pauses.

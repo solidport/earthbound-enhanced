@@ -507,7 +507,7 @@ static void menu_lines(void)
         state = EB_ONLINE_UNAVAILABLE;
         snprintf(status, sizeof status, "Not available: %s.", eb_udp_error());
     } else if (st == NP_HOSTING || st == NP_CONNECTING || st == NP_CONNECTED) {
-        state = EB_ONLINE_IN_GAME;
+        state = st == NP_CONNECTING ? EB_ONLINE_JOINING : EB_ONLINE_IN_GAME;
         if (st != NP_HOSTING) {                                   /* Game Session: the game, and where its host is */
             char addr[48];
             snprintf(addr, sizeof addr, "Host's address: %s", joined_addr[0] ? joined_addr : "?");
@@ -596,7 +596,7 @@ static void menu_lines(void)
             ngames++;
         }
     }
-    if (state != EB_ONLINE_IN_GAME) eb_menu_set_online_session("", "", "");
+    if (state != EB_ONLINE_IN_GAME && state != EB_ONLINE_JOINING) eb_menu_set_online_session("", "", "");
     eb_menu_online_info(state, status, pp, nplayers, gp, ngames);
     if (pending_player >= 0) {                                  /* picked on the map: the cursor on them */
         int line = -1;

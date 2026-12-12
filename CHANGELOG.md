@@ -26,6 +26,10 @@ section here.
 - **Enhanced Options doesn't stop the game any more** while you play a
   save: the world goes on behind it, as it does online, and your party
   just stands and waits. (On the title and file screens it still waits.)
+- **While you're joining a game, the Online page keeps it simple**: just
+  where it's up to, Leave the game and Back (the cursor waits on Back).
+  Chat, Chat window, Chat size and Trade announcements appear once you're
+  in.
 
 ### Fixed
 - **The chat window sits a little further in from the TV's edges**, so
