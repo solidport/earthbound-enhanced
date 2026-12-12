@@ -322,7 +322,8 @@ static void joined_note(void)
     snprintf(addr, sizeof addr, "%s", joined_addr);
     char *colon = strchr(addr, ':');
     if (colon && !strchr(colon + 1, ':')) *colon = 0;      /* (the address without its port) */
-    int is_ip = addr[0] && strspn(addr, "0123456789.") == strlen(addr);
+    int is_ip = addr[0] != 0;
+    for (const char *c = addr; *c; c++) if ((*c < '0' || *c > '9') && *c != '.') is_ip = 0;
     if (addr[0] && joined_code[0]) snprintf(how, sizeof how, ": %s %s, relay code %s", is_ip ? "IP address" : "address", addr, joined_code);
     else if (addr[0]) snprintf(how, sizeof how, ": %s %s", is_ip ? "IP address" : "address", addr);
     else if (joined_code[0]) snprintf(how, sizeof how, ": relay code %s", joined_code);
