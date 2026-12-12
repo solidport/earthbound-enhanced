@@ -41,13 +41,14 @@ static inline uint8_t rd8(uint32_t a)
 }
 #ifdef JT_SLOG
 void jt_watch(uint32_t a, uint8_t v);
+extern unsigned g_jt_watch_lo, g_jt_watch_hi;   /* (EB_WATCH_AT=lo,hi: the bank-7E range watched) */
 #endif
 static inline void wr8(uint32_t a, uint8_t v)
 {
     a &= 0xFFFFFF;
     uint8_t bank = (uint8_t)(a >> 16);
 #ifdef JT_SLOG
-    if ((a & 0xFFFF) >= 0x0400 && (a & 0xFFFF) < 0x0440 && (bank == 0x7E || (bank & 0x7F) < 0x40)) jt_watch(a, v);
+    if ((a & 0xFFFF) >= g_jt_watch_lo && (a & 0xFFFF) < g_jt_watch_hi && (bank == 0x7E || (bank & 0x7F) < 0x40)) jt_watch(a, v);
 #endif
     if (bank == 0x7E || bank == 0x7F) { g_wram[a - 0x7E0000] = v; return; }
     bus_wr8(a, v);

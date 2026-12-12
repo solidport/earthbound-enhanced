@@ -68,6 +68,13 @@ section here.
   address or name to join their game."), without an example address or
   a port number.
 
+### Fixed
+- **Paula no longer floats across the Runaway Five's stage.** At the
+  show (and in other scenes where the camera moves away from the party),
+  whoever walked behind the leader stayed fixed on the screen, so they
+  seemed to float along as the camera moved instead of staying where
+  they stood.
+
 ## [0.9.17] - 2026-12-12
 ### Added
 - **Switch camera** with the **right stick button**: Original, First

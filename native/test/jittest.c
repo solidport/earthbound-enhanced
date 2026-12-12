@@ -21,6 +21,10 @@
  *                          lowest point and the DMA queue's indices each frame
  *   EB_WATCH=from,to       (built with -DJT_SLOG) every write to the DMA queue's
  *                          first entries (7E0400-043F), with the calls leading to it
+ *   EB_WATCH_AT=lo,hi      (with EB_WATCH) watch 7E:lo-hi (hex) instead
+ *   EB_PARTYLOG=from,to    the party's entities (23-25) and the camera, when they change
+ * Built with -DJT_WIDTH: every immediate whose width (from the code map)
+ * isn't the register width it runs at is reported once ("WIDTH ...").
  *   EB_V3=n                3D view mode (view3d.c)
  *   EB_FTIME=1             print how long each frame took (stderr)
  *   EB_AUDIO_OUT=file      write the sound (32 kHz stereo, 16-bit raw)
@@ -108,6 +112,7 @@ static uint64_t fnv(const void *p, size_t n, uint64_t h)
 }
 
 unsigned g_s_lowest = 0xFFFF;
+unsigned g_jt_watch_lo = 0x0400, g_jt_watch_hi = 0x0440;
 void jt_watch(uint32_t a, uint8_t v)
 {
     static unsigned from, to; static int init;
@@ -392,6 +397,30 @@ void hw_frame_hook(void)
         int cam = g_wram[0x97F5 + 176] | g_wram[0x97F5 + 177] << 8;
         int st = cam | g_v3_capture << 8 | g_wide_overworld << 9 | g_wram[0xB4A1] << 10;
         if (st != last) { fprintf(stderr, "F%u cam %d capture %d wide %d slot %d inidisp %02X\n", g_hw.frame, cam, g_v3_capture, g_wide_overworld, g_wram[0xB4A1], g_ppu.reg[0]); last = st; }
+    }
+    if (getenv("EB_PARTYLOG")) {               /* (debug) "from,to": the party's entities when anything about them changes */
+        static unsigned from, to; static int init; static char last[512];
+        if (!init) { init = 1; sscanf(getenv("EB_PARTYLOG"), "%u,%u", &from, &to); }
+        if (g_hw.frame >= from && g_hw.frame <= to) {
+            char b[512]; int k = 0;
+#define W16(a) (g_wram[(a)] | g_wram[(a) + 1] << 8)
+            k += snprintf(b + k, sizeof b - k, "cam %d n %d ents %d,%d lead %d ldir %d 5DB8 %d 988B %d |", W16(0x98A5), g_wram[0x98A3], W16(0x9897), W16(0x9899),
+                          W16(0x5D78), W16(0x5D76), W16(0x5DB8), g_wram[0x988B]);
+            {   /* the entity list as the game walks it ($0A50, then $0A9E) */
+                int x = (int16_t)W16(0x0A50), guard = 0;
+                k += snprintf(b + k, sizeof b - k, " list");
+                while (x >= 0 && x < 60 && guard++ < 32) { k += snprintf(b + k, sizeof b - k, " %d", x / 2); x = (int16_t)W16(0x0A9E + x); }
+                k += snprintf(b + k, sizeof b - k, " |");
+            }
+            static const int ents[] = { 23, 24, 25 };
+            for (int i = 0; i < 3; i++) {
+                int e = ents[i] * 2;
+                k += snprintf(b + k, sizeof b - k, " %d: tick %02X%04X 1002 %04X dir %d draw %04X f %d at %d,%d scr %d,%d |", ents[i], W16(0x10B6 + e), W16(0x107A + e), W16(0x1002 + e), W16(0x2AF6 + e), W16(0x116A + e),
+                              (int16_t)W16(0x10F2 + e), (int16_t)W16(0x0B8E + e), (int16_t)W16(0x0BCA + e), (int16_t)W16(0x0B16 + e), (int16_t)W16(0x0B52 + e));
+            }
+#undef W16
+            if (strcmp(b, last)) { fprintf(stderr, "P%u %s\n", g_hw.frame, b); strcpy(last, b); }
+        }
     }
     if (getenv("EB_MATHLOG")) {
         extern int g_v3_math; extern int g_v3_ready;
@@ -720,6 +749,9 @@ static int build_jit(const uint8_t *rom, size_t rl, const char *cm_path)
 static uint64_t jt_ns_clock(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000000u + (uint64_t)t.tv_nsec; }
 int main(int argc, char **argv)
 {
+#ifdef JT_SLOG
+    if (getenv("EB_WATCH_AT")) sscanf(getenv("EB_WATCH_AT"), "%x,%x", &g_jt_watch_lo, &g_jt_watch_hi);
+#endif
     if (getenv("EB_FRAMEPROF")) g_v3_clock = jt_ns_clock;
     if (argc < 5) { fprintf(stderr, "usage: jittest rom save frames script [codemap]\n"); return 2; }
     size_t n;

@@ -184,7 +184,6 @@ static void save_on_leave(const char *why);
 static int can_save_here(void);
 static int snapshot_ready(void);
 static void snapshot_frame(void);
-static void entity_list(void);
 static int save_locked;
 static void text_options(int in_game);
 static void rumble_frame(void);
@@ -447,7 +446,6 @@ static void menu_begin(int kind)
     g_ppu_skip_map = 0;
     if (kind == MENU_OPTIONS) {
         eb_log("menu: Enhanced Options opened%s", live_menu ? " (the game goes on)" : "");
-        if (playing) entity_list();
         refresh_game_info();
         eb_menu_set_can_save(can_save_here() || snapshot_ready(), current_slot());
         eb_menu_set_save_forced(save_locked);
@@ -2184,109 +2182,6 @@ static void save_on_leave(const char *why)
     else if (current_slot() >= 1 && current_slot() <= 3) eb_log("save: not saved on %s (not walked around yet)", why);
 }
 
-/* Story scenes: when the game's camera turns to someone or something else
- * (camera mode 2: the party's place follows it), where the party's people
- * are, whether the game has paused them, and which of them leads, so a
- * scene where someone ends up in the wrong place can be read from the log.
- * A line when the mode changes, then every quarter second for five seconds. */
-static void camera_log(void)
-{
-    static int last = -1;
-    static unsigned since;
-    int mode = playing ? g_wram[0x98A5] : -1;
-    if (mode != last) since = 0; else since++;
-    if (mode < 0 || (mode == last && (mode == 0 || since > 300 || since % 15))) { last = mode; return; }
-    last = mode;
-    char b[512];
-    int k = snprintf(b, sizeof b, "camera: mode %d, focus %d, place %d,%d, moved %d, lead %d, head %d, n %d/%d (frame %u)",
-                     mode, wram16(0x9E33), wram16(0x9877), wram16(0x987B), wram16(0x9885), wram16(0x9889),
-                     g_wram[0x987D], g_wram[0x98A3], g_wram[0x988B], g_hw.frame);
-    for (int i = 0; i < 6 && i < g_wram[0x98A3] && k < (int)sizeof b - 80; i++) {
-        unsigned e = wram16(0x9897 + i * 2);
-        if (e >= 30) continue;
-        unsigned m = wram16(0x0E9A + e * 2), st = m < 6 ? wram16(0x4DC8 + m * 2) : 0;
-        k += snprintf(b + k, sizeof b - (size_t)k, " | %u: at %d,%d, paused %04X, order %u, step %u",
-                      e, (int16_t)wram16(0x0B8E + e * 2), (int16_t)wram16(0x0BCA + e * 2), wram16(0x10B6 + e * 2),
-                      wram16(0x0E5E + e * 2), st ? g_wram[st + 0x3D] : 0);
-    }
-    eb_log("%s", b);
-}
-
-/* Someone who looks like (or walks like) one of the party but isn't in it:
- * logged once each, with the code that moves it, so a stray copy of a party
- * member (a scene's stand-in left behind) can be traced. */
-#define PARTY_MEMBER_TICK 0xC04D78u              /* the routine that walks each party member after the leader */
-/* everyone on the map, as Enhanced Options opens (for bug reports): the
- * slot, which of the map's people it is (NPC_CONFIG_TABLE's number),
- * where they are, and the code that moves them */
-static void entity_list(void)
-{
-    char b[512];
-    int k = snprintf(b, sizeof b, "entities: here:"), x = (int16_t)wram16(0x0A50), guard = 0;
-    while (x >= 0 && x < 60 && guard++ < 30) {
-        uint32_t tick = (uint32_t)g_wram[0x10B6 + (unsigned)x] << 16 | wram16(0x107A + (unsigned)x);
-        k += snprintf(b + k, sizeof b - (size_t)k, " %d:npc%u@%d,%d/%06X f%d s%04X", x / 2, wram16(0x2C9A + (unsigned)x),
-                      (int16_t)wram16(0x0B8E + (unsigned)x), (int16_t)wram16(0x0BCA + (unsigned)x), (unsigned)(tick & 0xFFFFFF),
-                      (int16_t)wram16(0x10F2 + (unsigned)x), wram16(0x11A6 + (unsigned)x));
-        if (k > (int)sizeof b - 40) { eb_log("%s", b); k = snprintf(b, sizeof b, "entities: here (more):"); }
-        x = (int16_t)wram16(0x0A9E + (unsigned)x);
-    }
-    eb_log("%s", b);
-}
-
-static void entity_census(void)
-{
-    static uint32_t seen[30];
-    if (!playing) { memset(seen, 0, sizeof seen); return; }
-    uint8_t now[30] = { 0 };
-    int x = (int16_t)wram16(0x0A50), guard = 0;
-    while (x >= 0 && x < 60 && guard++ < 30) {
-        int sl = x / 2;
-        unsigned spr = 0;                                 /* (the sprite: from the map's people, below) */
-        unsigned npc = wram16(0x2C9A + (unsigned)x);
-        if (npc && npc < 1584) spr = g_rom[0x0F8985 + npc * 17 + 1] | g_rom[0x0F8985 + npc * 17 + 2] << 8;   /* NPC_CONFIG_TABLE::sprite */
-        uint32_t tick = (uint32_t)g_wram[0x10B6 + (unsigned)x] << 16 | wram16(0x107A + (unsigned)x);
-        int in_party = sl == 23;
-        for (int i = 0; i < 6 && i < g_wram[0x98A3]; i++) if (wram16(0x9897 + i * 2) == (unsigned)sl) in_party = 1;
-        if (!in_party && ((spr >= 1 && spr <= 4) || (tick & 0x3FFFFF) == (PARTY_MEMBER_TICK & 0x3FFFFF))) {
-            uint32_t key = (uint32_t)spr << 24 ^ tick ^ 0x80000000u;
-            now[sl] = 1;
-            if (seen[sl] != key) {
-                eb_log("entities: %d looks like party sprite %u, moved by %06X, paused %04X, hidden %d, at %d,%d, not in the party (frame %u)",
-                       sl, spr, (unsigned)(tick & 0xFFFFFF), wram16(0x10B6 + (unsigned)x) & 0xC000,
-                       (wram16(0x116A + (unsigned)x) & 0x8000) != 0, (int16_t)wram16(0x0B8E + (unsigned)x),
-                       (int16_t)wram16(0x0BCA + (unsigned)x), g_hw.frame);
-                seen[sl] = key;
-            }
-        }
-        x = (int16_t)wram16(0x0A9E + (unsigned)x);
-    }
-    for (int i = 0; i < 30; i++)
-        if (!now[i] && seen[i]) { eb_log("entities: %d gone (frame %u)", i, g_hw.frame); seen[i] = 0; }
-    /* someone held still on the screen (its screen place never follows the
-     * map: a scene's marker, meant to be unseen) that is drawn */
-    static int16_t pinned_frame[30];
-    static uint8_t pinned_known[30];
-    uint8_t pin_now[30] = { 0 };
-    x = (int16_t)wram16(0x0A50); guard = 0;
-    while (x >= 0 && x < 60 && guard++ < 30) {
-        int sl = x / 2;
-        if (wram16(0x11A6 + (unsigned)x) == 0xA039) {                  /* (its screen place: an RTS) */
-            int16_t f = (int16_t)wram16(0x10F2 + (unsigned)x);
-            pin_now[sl] = 1;
-            if (!pinned_known[sl] || pinned_frame[sl] != f) {
-                uint32_t tick = (uint32_t)g_wram[0x10B6 + (unsigned)x] << 16 | wram16(0x107A + (unsigned)x);
-                eb_log("entities: %d is pinned to the screen at %d,%d, frame %d (%s), moved by %06X (frame %u)",
-                       sl, (int16_t)wram16(0x0B16 + (unsigned)x), (int16_t)wram16(0x0B52 + (unsigned)x), f,
-                       f < 0 ? "not drawn" : "drawn", (unsigned)(tick & 0xFFFFFF), g_hw.frame);
-                pinned_frame[sl] = f; pinned_known[sl] = 1;
-            }
-        }
-        x = (int16_t)wram16(0x0A9E + (unsigned)x);
-    }
-    for (int i = 0; i < 30; i++) if (!pin_now[i]) pinned_known[i] = 0;
-}
-
 /* each frame: playing online locks "Save when closing" on; walking around
  * freely, the progress to keep is taken; the whole party down (a game
  * over) is noted, so that going back to the title from it saves first */
@@ -2746,8 +2641,6 @@ void hw_frame_hook(void)
     }
     pad = saves_frame(pad);
     snapshot_frame();
-    camera_log();
-    entity_census();
     pad = view3d_input(pad);
     inv_watch(cur_page, in_game);
     pad = inv_pad(pad, in_game, g_wide_battle);

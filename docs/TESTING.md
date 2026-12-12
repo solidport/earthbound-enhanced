@@ -212,8 +212,11 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       question waits until it's over. A asks again within 30 seconds:
       "Wait N seconds to ask again."; B said no and A asks again sooner
       (another version or a fast clock): B isn't asked.
-- [ ] Story scenes where the camera moves (the Runaway Five's show, the
-      bus): the log has "camera: mode 2" lines with where the party is.
+- [ ] The Runaway Five's show with two or more in the party (after the
+      first show, the man by the door: "one more show?", Yes, walk in):
+      as the camera moves to the stage, everyone in the party slides off
+      the screen together; nobody stays in the middle or floats onto the
+      stage, and nobody floats back when the show ends.
 - [ ] Chat box (and Game name, Join by address, Join by relay code): type
       a line, L a few times: the cursor moves back; A types a letter there
       (the rest moves along); B deletes the letter before the cursor; L at

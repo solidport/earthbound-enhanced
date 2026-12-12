@@ -109,6 +109,34 @@ bad:
 #undef NEED
 }
 
+/* The code map comes from ebsrc's disassembly, which assembles to the
+ * game's exact bytes; where it reads an immediate with the wrong register
+ * width (AND #$00 then CLC for the bytes of AND #$1800) the bytes still
+ * match, so nothing shows until that code runs at the other width. Each
+ * correction here is checked against the USA ROM's bytes first. */
+static const struct { uint32_t at; uint8_t n; uint8_t b[3]; } CM_FIXES[] = {
+    /* a party member's move callback (ENTITY_MOVE_CALLBACK C0A26B, called
+     * from the entity loop with 16-bit A): "AND #$1800", the flags that
+     * make a follower's place on the screen follow the camera (set while a
+     * scene's camera moves away from the party). Read as AND #$00 + CLC,
+     * the follower stayed where it was on the screen and floated with the
+     * camera (Paula at the Runaway Five's show). */
+    { 0xC0A275, 3, { 0x29, 0x00, 0x18 } },
+};
+static void fix_codemap(prog_t *p, const tr_out_t *out)
+{
+    char m[96];
+    for (size_t i = 0; i < sizeof CM_FIXES / sizeof CM_FIXES[0]; i++) {
+        uint32_t a = CM_FIXES[i].at;
+        int ok = p->rom_len == 0x300000 && p->size[a];
+        for (int k = 0; ok && k < CM_FIXES[i].n; k++) ok = rom8(p, a + (uint32_t)k) == CM_FIXES[i].b[k];
+        if (!ok) { snprintf(m, sizeof m, "code map: %06X not as expected, left as it is", (unsigned)a); if (out->log) out->log(out->user, m); continue; }
+        if (p->size[a] == CM_FIXES[i].n) continue;
+        for (int k = 1; k < CM_FIXES[i].n; k++) { p->size[a + (uint32_t)k] = 0; p->fl[a + (uint32_t)k] = 0; }
+        p->size[a] = CM_FIXES[i].n;
+    }
+}
+
 static void find_entries(prog_t *p)
 {
     static const uint32_t at[5] = { 0xFFEA, 0xFFEE, 0xFFFC, 0xFFFA, 0xFFFE };   /* nmi irq reset emu_nmi emu_irq */
@@ -701,6 +729,7 @@ int tr_translate_65816(const uint8_t *rom, size_t rom_len, const uint8_t *codema
     if (!p.size || !p.fl) goto done;
     if (rom_len < 0x10000) { if (out->log) out->log(out->user, "ROM too small"); goto done; }
     if (load_codemap(&p, codemap, cm_len, &oam, out) != 0) goto done;
+    fix_codemap(&p, out);
     find_entries(&p);
     find_hooks(&p, oam ? canon(oam) : 0, out);
     change_levels(&p, out);
@@ -842,6 +871,9 @@ static int emit_mc(prog_t *p, uint32_t entry, uint32_t a, int unknown, int hook,
     else if (is(mode, "immM") || is(mode, "immX")) snprintf(name, sizeof name, "i_%s%s", lo, size == 3 ? "16" : "8");
     else if (is(mode, "imp")) snprintf(name, sizeof name, "s_%s", lo);
     else snprintf(name, sizeof name, "m_%s_%s", lo, mode);
+#ifdef JT_WIDTH
+    if (name[0] == 'i') { CALL(name, o, a); return 0; }   /* (the width audit wants the address) */
+#endif
     CALL(name, o, 0);
     return 0;
 }
@@ -857,6 +889,7 @@ int tr_build_65816_mc(const uint8_t *rom, size_t rom_len, const uint8_t *codemap
     if (!p.size || !p.fl) goto done;
     if (rom_len < 0x10000) goto done;
     if (load_codemap(&p, codemap, cm_len, &oam, out) != 0) goto done;
+    fix_codemap(&p, out);
     find_entries(&p);
     find_hooks(&p, oam ? canon(oam) : 0, out);
     change_levels(&p, out);

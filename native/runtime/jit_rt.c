@@ -41,16 +41,34 @@ ALLMODES(cpy) ALLMODES(bit) ALLMODES(inc) ALLMODES(dec) ALLMODES(asl) ALLMODES(l
 ALLMODES(ror) ALLMODES(tsb) ALLMODES(trb)
 
 /* immediates */
+#ifdef JT_WIDTH
+/* debug audit: an immediate read at the wrong register width (a code map
+ * mistake) is reported once per address */
+#include <stdio.h>
+static void width_check(uint32_t a, int want8, int is8)
+{
+    static uint32_t seen[512]; static int n;
+    if (!want8 == !is8) return;
+    for (int i = 0; i < n; i++) if (seen[i] == a) return;
+    if (n < 512) seen[n++] = a;
+    fprintf(stderr, "WIDTH %06X read as %s-bit, runs %s-bit\n", (unsigned)a, want8 ? "8" : "16", is8 ? "8" : "16");
+}
+#define WM(w) width_check(u, (w) == 8, M8)
+#define WX(w) width_check(u, (w) == 8, X8)
+#else
+#define WM(w) ((void)0)
+#define WX(w) ((void)0)
+#endif
 #define IH(name, stmt) static void i_##name(uint32_t o, uint32_t u) { (void)u; stmt; }
-IH(ora8, alu_ora8(o)) IH(ora16, alu_ora16(o)) IH(and8, alu_and8(o)) IH(and16, alu_and16(o))
-IH(eor8, alu_eor8(o)) IH(eor16, alu_eor16(o)) IH(adc8, alu_adc8(o)) IH(adc16, alu_adc16(o))
-IH(sbc8, alu_sbc8(o)) IH(sbc16, alu_sbc16(o))
-IH(lda8, imm_lda8(o)) IH(lda16, imm_lda16(o)) IH(ldx8, imm_ldx8(o)) IH(ldx16, imm_ldx16(o))
-IH(ldy8, imm_ldy8(o)) IH(ldy16, imm_ldy16(o))
-IH(cmp8, cmp8((uint8_t)cpu.A, o)) IH(cmp16, cmp16((uint16_t)cpu.A, o))
-IH(cpx8, cmp8((uint8_t)cpu.X, o)) IH(cpx16, cmp16((uint16_t)cpu.X, o))
-IH(cpy8, cmp8((uint8_t)cpu.Y, o)) IH(cpy16, cmp16((uint16_t)cpu.Y, o))
-IH(bit8, bit8(o, 1)) IH(bit16, bit16(o, 1))
+IH(ora8, WM(8); alu_ora8(o)) IH(ora16, WM(16); alu_ora16(o)) IH(and8, WM(8); alu_and8(o)) IH(and16, WM(16); alu_and16(o))
+IH(eor8, WM(8); alu_eor8(o)) IH(eor16, WM(16); alu_eor16(o)) IH(adc8, WM(8); alu_adc8(o)) IH(adc16, WM(16); alu_adc16(o))
+IH(sbc8, WM(8); alu_sbc8(o)) IH(sbc16, WM(16); alu_sbc16(o))
+IH(lda8, WM(8); imm_lda8(o)) IH(lda16, WM(16); imm_lda16(o)) IH(ldx8, WX(8); imm_ldx8(o)) IH(ldx16, WX(16); imm_ldx16(o))
+IH(ldy8, WX(8); imm_ldy8(o)) IH(ldy16, WX(16); imm_ldy16(o))
+IH(cmp8, WM(8); cmp8((uint8_t)cpu.A, o)) IH(cmp16, WM(16); cmp16((uint16_t)cpu.A, o))
+IH(cpx8, WX(8); cmp8((uint8_t)cpu.X, o)) IH(cpx16, WX(16); cmp16((uint16_t)cpu.X, o))
+IH(cpy8, WX(8); cmp8((uint8_t)cpu.Y, o)) IH(cpy16, WX(16); cmp16((uint16_t)cpu.Y, o))
+IH(bit8, WM(8); bit8(o, 1)) IH(bit16, WM(16); bit16(o, 1))
 
 /* no operand */
 #define SH(name, stmt) static void s_##name(uint32_t o, uint32_t u) { (void)o; (void)u; stmt; }
