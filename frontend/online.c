@@ -246,6 +246,7 @@ static void lobby_unlist(void) {}
 static uint32_t relay_ips[RELAY_IPS], relay_resolved_at;
 static int relay_nips, relay_next_ip;      /* the relay's addresses (its name has a few): tried in turn */
 static int relay_said;                     /* the host's room: its code told (1), the failure (2), closed after being open (3) */
+static int relay_code_said;            /* the room's code said in the chat (once a game: /showjoin after that) */
 static uint32_t relay_retry_at;
 static int relay_trying;                   /* a try to open the room is under way (not yet counted) */
 static int relay_fails;                    /* tries in a row that didn't work */
@@ -289,34 +290,39 @@ static void relay_stop(void)
     relay_trying = 0;
     relay_fails = 0;
 }
-/* To you alone, as you start hosting: your IP address on your network, and
- * on the internet once the game list has told it (then said again); the
- * relay's code comes in its own line when the room opens */
-static char host_said_ip[16];
+/* To you alone, once, as you start hosting: your IP address on your
+ * network and on the internet (waiting a moment for the game list to say
+ * the second); never again by itself: /showip says it whenever asked */
+static uint32_t host_note_at;          /* hosting began (frames | 1): the note waits for the internet address */
+static void my_ip_line(char *t, size_t cap, const char *lead)
+{
+    char me[16];
+    uint32_t ip = local_ip();
+    eb_udp_format_ip(ip, me);
+    int hosting = np && np_state(np) == NP_HOSTING;   /* (the internet address: known while hosting, from the game list) */
+    if (ip && hosting && public_ip[0]) snprintf(t, cap, "%sYour IP address: %s on your network, %s on the internet.", lead, me, public_ip);
+    else if (ip) snprintf(t, cap, "%sYour IP address on your network: %s.", lead, me);
+    else if (hosting && public_ip[0]) snprintf(t, cap, "%sYour IP address on the internet: %s.", lead, public_ip);
+    else snprintf(t, cap, "%sYour IP address isn't known just now.", lead);
+}
 static void hosting_note(void)
 {
-    char me[16], t[NP_CHAT_MAX + 64];
+    char lead[NP_NAME_MAX + 32], t[NP_CHAT_MAX + 96];
     const char *who = "You";
     np_player_t pl[NP_MAX_PLAYERS];
     int n = np_players(np, pl, NP_MAX_PLAYERS);
     for (int i = 0; i < n; i++) if (pl[i].is_you && pl[i].name[0]) who = pl[i].name;
-    uint32_t ip = local_ip();
-    eb_udp_format_ip(ip, me);
-    if (ip && public_ip[0])
-        snprintf(t, sizeof t, "(to you) %s is hosting. Your IP address: %s on your network, %s on the internet.", who, me, public_ip);
-    else if (ip) snprintf(t, sizeof t, "(to you) %s is hosting. Your IP address on your network: %s.", who, me);
-    else if (public_ip[0]) snprintf(t, sizeof t, "(to you) %s is hosting. Your IP address on the internet: %s.", who, public_ip);
-    else snprintf(t, sizeof t, "(to you) %s is hosting.", who);
+    snprintf(lead, sizeof lead, "(to you) %s is hosting. ", who);
+    my_ip_line(t, sizeof t, lead);
     whisper_me(t);
-    snprintf(host_said_ip, sizeof host_said_ip, "%s", public_ip);
 }
-static void hosting_public_note(void)
+static void hosting_note_tick(void)
 {
-    if (np_state(np) != NP_HOSTING || !public_ip[0] || !strcmp(public_ip, host_said_ip)) return;
-    char t[NP_CHAT_MAX + 32];
-    snprintf(t, sizeof t, "(to you) Your IP address on the internet: %s.", public_ip);
-    whisper_me(t);
-    snprintf(host_said_ip, sizeof host_said_ip, "%s", public_ip);
+    if (!host_note_at) return;
+    if (np_state(np) != NP_HOSTING) { host_note_at = 0; return; }
+    if (!public_ip[0] && frames - host_note_at < 6 * 60) return;   /* (the game list answers within a few seconds) */
+    host_note_at = 0;
+    hosting_note();
 }
 /* To you alone, once you're in: whose game, and how you came in (the
  * host's IP address and the relay code, whichever there are) */
@@ -1988,7 +1994,9 @@ static void relay_news(void)
             eb_log("online: relay: room %s", eb_relay_code(relay));
             np_set_room_code(np, eb_relay_code(relay));
             char t[NP_CHAT_MAX + 1];
-            snprintf(t, sizeof t, "Friends anywhere can join you through the relay (code %s).", eb_relay_code(relay));
+            if (!relay_code_said) snprintf(t, sizeof t, "Friends anywhere can join you through the relay (code %s).", eb_relay_code(relay));
+            else snprintf(t, sizeof t, "The relay room is open again, with a new code: /showjoin shows it.");
+            relay_code_said = 1;                         /* (the code itself: once a game; /showjoin after that) */
             log_add(t);
             lobby_next_register = now;
         }
@@ -2039,7 +2047,7 @@ static void tick(int in_game)
     upnp_news();
     relay_news();
     lobby_tick();
-    hosting_public_note();
+    hosting_note_tick();
     joined_note();
     np_chat_t c;
     while (np_chat_next(np, &c)) log_kind_add(c.text, c.kind);
@@ -2058,7 +2066,8 @@ static void tick(int in_game)
         if (st == NP_HOSTING && was_state != NP_HOSTING) {
             log_add("You are hosting. Others can join from Online.");
             pp_online(0);
-            hosting_note();
+            host_note_at = frames | 1;                       /* (to you: your IP address, once, when it's known) */
+            relay_code_said = 0;
         }
         if (st == NP_OFFLINE || st == NP_FAILED) eb_chat_close();
         if (was_state == NP_HOSTING && st != NP_HOSTING) { eb_upnp_close(SDL_GetTicks()); relay_stop(); }   /* the router's door shut again, the room closed */
@@ -2245,11 +2254,45 @@ static int name_is(const char *s, const char *name, size_t n)
     }
     return 1;
 }
+/* chat commands, typed as a line of their own and never sent: /showip
+ * (your IP address), /showjoin (how friends join this game: its code). 0:
+ * not a command (a line that only starts with "/" and a letter is one) */
+static int chat_command(const char *line)
+{
+    while (*line == ' ') line++;
+    if (line[0] != '/' || !((line[1] >= 'a' && line[1] <= 'z') || (line[1] >= 'A' && line[1] <= 'Z'))) return 0;
+    char cmd[16];
+    int k = 0;
+    for (const char *c = line + 1; *c && *c != ' ' && k < 15; c++) cmd[k++] = (char)(*c >= 'A' && *c <= 'Z' ? *c + 32 : *c);
+    cmd[k] = 0;
+    char t[NP_CHAT_MAX + 96];
+    if (!strcmp(cmd, "showip")) {
+        my_ip_line(t, sizeof t, "(to you) ");
+        whisper_me(t);
+    } else if (!strcmp(cmd, "showjoin")) {
+        int st = np ? np_state(np) : NP_OFFLINE;
+        if (st == NP_HOSTING) {
+            if (relay_on && relay && eb_relay_is_host(relay) && eb_relay_state(relay) == EB_RELAY_OPEN)
+                snprintf(t, sizeof t, "(to you) Game join code: %s. Friends anywhere: Online > Join a game > Join by relay code.", eb_relay_code(relay));
+            else if (relay_on) snprintf(t, sizeof t, "(to you) The relay room isn't open just now. Players on your network can join from Online.");
+            else snprintf(t, sizeof t, "(to you) The relay is off, so there's no code. Players on your network can join from Online.");
+        } else if (joined_code[0]) snprintf(t, sizeof t, "(to you) Game join code: %s.", joined_code);
+        else snprintf(t, sizeof t, "(to you) You didn't join with a code. The host can type /showjoin to see it.");
+        whisper_me(t);
+    } else {
+        snprintf(t, sizeof t, "(to you) There's no /%s. Try /showip or /showjoin.", cmd);
+        whisper_me(t);
+    }
+    eb_log("online: /%s typed", cmd);
+    return 1;
+}
+
 static void send_line(void)
 {
     const char *line = eb_chat_line();
     if (naming) { naming = 0; host_named(line); return; }
     if (addressing) { int a = addressing; addressing = 0; if (a == 2) join_code_typed(line); else join_typed(line); return; }
+    if (chat_command(line)) { whisper_to = -1; return; }   /* (/showip, /showjoin: to you, never sent) */
     if (whisper_to >= 0) {
         int to = whisper_to;
         whisper_to = -1;

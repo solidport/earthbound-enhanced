@@ -455,7 +455,10 @@ last address you typed.
     Type **@** and the players in the game are listed over the chat box,
     narrowed down by the first letters you type; **Tab** (or **Y**) puts
     the first one in, and again the next, **Enter** the one picked (or tap
-    one); "@Name" at the start of a line whispers to them.
+    one); "@Name" at the start of a line whispers to them. Your IP address
+    is said to you once, as you start hosting or join; after that, type
+    **/showip** to see it again, or **/showjoin** for the game's join code
+    (only you see the answer: nothing is sent).
     Pick a player on the Online page (or click or tap them on the
     map, or walk up to them and press **A**) to **Whisper** to them only,
     or **View profile**: their Player Profile from the save they're

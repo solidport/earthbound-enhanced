@@ -228,6 +228,12 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       R: her list stays still (the "Goods page 2" tag in place) and then
       her page 2 is there; Ness's goods never show in between. Back with L
       or R the same.
+- [ ] 0.9.20 Host online: one "(to you) ... is hosting. Your IP address:
+      ..." line, with the internet address, a few seconds in; it doesn't
+      come again later. Type /showip: your address, to you only (the other
+      player sees nothing). /showjoin: the join code (relay on), or that
+      there's none. Joining: the one "You joined ..." line; /showjoin gives
+      the code you joined with. /hello: "There's no /hello".
 - [ ] 0.9.20 GamePad screen Players (online, two players): everyone
       listed with a green dot and "Online"; the host and "you" marked; one
       in a battle says so. Leave one player untouched for 15 minutes: their

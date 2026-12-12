@@ -18,6 +18,9 @@ section here.
     waits while you type, as before); tap the little arrows to look back.
   - Not in an online game, each says how to get there; in Enhanced Options
     and at the title screen the GamePad shows the TV as usual.
+- **Chat commands /showip and /showjoin**: typed as a line of their own,
+  /showip tells you your IP address and /showjoin the game's join code
+  (how friends anywhere join). Only you see the answer; nothing is sent.
 - **"away" on the Online page** in place of a player's connection speed,
   once they've been away 15 minutes. Everyone needs this version to see it.
 
@@ -26,6 +29,11 @@ section here.
   (Paula's, say), turning the page no longer shows the first one's goods
   and the cursor moving back to Paula along the way: her list stays as it
   is until her other page is up.
+- **Your IP address is said once a game.** As you start hosting (once
+  your internet address is known) or join, as before, but no longer again
+  whenever your internet address changes; /showip shows it any time. The
+  relay code too: if the relay room has to open again, the chat says so
+  without the new code (/showjoin shows it, and so does the Online page).
 - **Player Profile > Bosses beaten** explains the tag at the bottom: "(NG+n)
   means beaten in New Game+ n. L and R turn the pages."
 
