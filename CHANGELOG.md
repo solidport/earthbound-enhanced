@@ -25,15 +25,11 @@ section here.
   once they've been away 15 minutes. Everyone needs this version to see it.
 
 ### Changed
-- **Goods: L and R turn the page in one go.** On someone else's goods
-  (Paula's, say), turning the page no longer shows the first one's goods
-  and the cursor moving back to Paula along the way: her list stays as it
-  is until her other page is up.
-- **Your IP address is said once a game.** As you start hosting (once
-  your internet address is known) or join, as before, but no longer again
-  whenever your internet address changes; /showip shows it any time. The
-  relay code too: if the relay room has to open again, the chat says so
-  without the new code (/showjoin shows it, and so does the Online page).
+- **Goods: L and R turn the page once you're in someone's goods.** While
+  you're still choosing whose goods (before A), L and R do nothing, so
+  they no longer take the choice back to Ness; the page tag there leaves
+  out "L/R". In someone's goods the page turns in one go: the list stays
+  as it is until the other page is up.
 - **Player Profile > Bosses beaten** explains the tag at the bottom: "(NG+n)
   means beaten in New Game+ n. L and R turn the pages."
 

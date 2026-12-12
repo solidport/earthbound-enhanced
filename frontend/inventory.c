@@ -567,7 +567,11 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
     if (pressed & (P_L | P_R)) {
         int st = goods_state(), ch = st == 2 ? list_char() : 0;
         char t[48];
-        if (other_empty(ch)) {
+        if (st == 1) {
+            /* still choosing whose goods: the page turns once you're in
+             * someone's goods (after A), not before (it would take the
+             * choice back to the first in the party) */
+        } else if (other_empty(ch)) {
             empty_page = pages.shown ? 1 : 2; empty_from_who = 0;
             snprintf(t, sizeof t, "Goods page %d", empty_page);
             say(t);
@@ -638,6 +642,7 @@ void inv_draw(uint16_t *buf, int width)
     if (pause && empty_page) draw_empty(buf, width);
     char t[64];
     if (note_frames > 0) snprintf(t, sizeof t, "%s", note);
+    else if (pause && goods_state() == 1) snprintf(t, sizeof t, "Page %d of 2", pages.shown + 1);   /* (choosing whose: L/R once in their goods) */
     else snprintf(t, sizeof t, "Page %d of 2   L/R", empty_page ? empty_page : pages.shown + 1);
     /* on the goods window's top edge, at its right (its title, the
      * character's name, is at the left) */
