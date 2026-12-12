@@ -289,10 +289,10 @@ split into two parts:
 
 ## What 0.9.13 changes
 - **UPnP** (common/upnp.c): when hosting (and Online > Open router port is
-  on), an SSDP M-SEARCH to 239.255.255.250:1900 (InternetGatewayDevice:1
-  and :2, WANIPConnection:1, three times a second apart), also sent
-  straight to the usual router addresses (x.x.x.1 and x.x.x.254 on the
-  console's network), finds the router;
+  on), an SSDP M-SEARCH to UPnP's standard multicast IP address and port
+  (InternetGatewayDevice:1 and :2, WANIPConnection:1, three times a second
+  apart), also sent straight to the usual router IP addresses on the
+  console's network (ending in 1 and in 254), finds the router;
   its description (plain HTTP on the home network) gives the control URL of
   its WANIPConnection (or WANPPPConnection) service; AddPortMapping asks it
   to send UDP 52525 to this device, for an hour, renewed every half hour
@@ -328,8 +328,9 @@ split into two parts:
   work, and the free plan's daily allowance, scale with messages, not
   bytes). `.github/workflows/relay.yml` deploys it and plays a short game
   through it with the game's own code (tests/test_relay.c).
-- **netplay**: a relay player has an address of its own, 0.0.1.N port 1
-  (N its number in the room; 0.0.1.0 is the host, for a player), so the
+- **netplay**: a relay player has a stand-in IP address of its own, made
+  from its number in the room (the host's is number 0, for a player), on
+  port 1, so the
   rest of the session code is unchanged. np_tick drives the relay; a
   player leaving the room leaves the game at once; a player whose relay
   fails (no such room, the host left) fails with its reason.
