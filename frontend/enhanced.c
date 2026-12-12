@@ -2330,7 +2330,9 @@ static int at_word(int *matches, int *nm)
         if (chat_buf[p] != '@' || (p > 0 && chat_buf[p - 1] != ' ')) continue;
         *nm = at_matches(chat_buf + p + 1, c - p - 1, matches);
         if (*nm) return p;
-        if (memchr(chat_buf + p + 1, ' ', (size_t)(c - p - 1))) continue;   /* ("@Big A": a name with a space?) */
+        int sp = 0;
+        for (int k = p + 1; k < c; k++) sp |= chat_buf[k] == ' ';   /* (memchr: not in launcher 3) */
+        if (sp) continue;                              /* ("@Big A": a name with a space?) */
         return -1;                                     /* (typed on past every name) */
     }
     return -1;
