@@ -235,7 +235,8 @@ your game's messages along. The chat says "Friends anywhere can join you
 through the relay (code K7Q2PX)", your game shows up for everyone under
 **Join a game**, and they're in. No router settings, no ports. Friends can
 also type the six-letter **code** in **Join a game** > **Join by relay
-code** (it's shown in Enhanced Options > Game Session while you host).
+code** (it's shown as the **Game join code** on the Online page and in
+Game Session while you host).
 **Host a game** first shows **Host Network Options**, where **Relay** is On
 to start with. If the relay can't be reached at that moment, the game
 quietly tries again a few seconds later, then every minute, and tells you
@@ -286,7 +287,8 @@ Enhanced (Updates gets you the newest); a game on another version shows
 "(needs 0.9.8)" or "(internet, needs 0.9.8)".
 
 **Join by relay code**: on the same page, type the host's six-letter
-code (like `K7Q2PX`, in their Game Session). If the relay doesn't answer
+code (like `K7Q2PX`: the **Game join code** on their Online page or in
+their Game Session). If the relay doesn't answer
 straight away, the game tries twice more by itself.
 
 **Join by address**: on the same page, choose **Join by address** and type
@@ -333,8 +335,8 @@ the host's internet address (the second one on their Online page, like
     controller on PC; switching it on gives a short shake)
   - Game Session: the save page and slot you're playing, play time (as
     of your last save), game mode (Original or New Game+), randomizer
-    mode and seed, and while you're online the game's name, its address
-    and its relay code
+    mode and seed, and while you're online the game's name, the host's
+    address and the Game join code (the Online page shows them too)
   - Updates: checks for a new version as soon as you open it; Download
     and install, then choose **Restart now** in the window that asks
     (and see your launcher version); **View release notes** for every

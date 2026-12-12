@@ -633,14 +633,16 @@ static void filter_display(void) { filter_page(P_DISPLAY, &display_all, hide_dis
 static void filter_view3d(void) { filter_page(P_VIEW3D, &view3d_all, hide_view3d); }
 /* Online: what applies to being in a game or not */
 static page_t online_all, lan_all, trade_all;
-static int on_to_back;                       /* joining began: the cursor to Back (not Leave) */
 static int hide_online(const item_t *it)
 {
     if (it->kind == K_ACTION && it->target >= A_ON_PLAYER0 && it->target <= A_ON_PLAYER3)   /* the player lines */
         return on_state != EB_ONLINE_IN_GAME || it->target - A_ON_PLAYER0 >= on_nplayers;
     if (it->kind == K_ACTION && it->target == A_ON_CHAT) return on_state != EB_ONLINE_IN_GAME;
     if (it->kind == K_ACTION && it->target == A_ON_LEAVE) return on_state != EB_ONLINE_IN_GAME && on_state != EB_ONLINE_JOINING;
+    if (it->kind == K_ACTION && it->target == A_BACK) return on_state == EB_ONLINE_JOINING;   /* joining: Leave only (B still goes back) */
     if (it->kind == K_CHOICE) return on_state == EB_ONLINE_JOINING;   /* the chat's settings: once in the game */
+    if (it->kind == K_TEXT && (it->label == gs_online_addr || it->label == gs_online_room))   /* as in Game Session */
+        return !it->label[0] || (on_state != EB_ONLINE_IN_GAME && on_state != EB_ONLINE_JOINING);
     if (it->kind == K_PAGE && it->target == P_TRADE) return on_state != EB_ONLINE_IN_GAME || !tr_others;
     if (it->kind == K_PAGE && (it->target == P_HOSTNET || it->target == P_ONLINE_LAN))
         return on_state != EB_ONLINE_OFF;
@@ -667,10 +669,6 @@ static void filter_trade(void)
 static void filter_online(void)
 {
     filter_page(P_ONLINE, &online_all, hide_online);
-    if (on_to_back && on_state == EB_ONLINE_JOINING)
-        for (int i = 0; i < pages[P_ONLINE].n; i++)
-            if (pages[P_ONLINE].items[i].kind == K_ACTION && pages[P_ONLINE].items[i].target == A_BACK) cursor[P_ONLINE] = i;
-    on_to_back = 0;
 }
 /* Game Session: the online lines only while in an online game */
 static page_t gameinfo_all;
@@ -708,7 +706,6 @@ void eb_menu_online_info(int state, const char *status, const char *const *playe
                          const char *const *games, int ngames)
 {
     if (state != on_state) cursor[P_ONLINE] = 0;    /* hosting, joined or left: from the top (not on Leave) */
-    if (state != on_state && state == EB_ONLINE_JOINING) on_to_back = 1;
     on_state = state;
     snprintf(on_status, sizeof on_status, "%s", status ? status : "");
     on_nplayers = nplayers < 0 ? 0 : nplayers > 4 ? 4 : nplayers;
@@ -796,6 +793,8 @@ static void build_pages(void)
     p = &online_all;
     *p = (page_t){ "Online (preview)", {
         { K_TEXT, on_status, 0, 0, 0, 0, "" },
+        { K_TEXT, gs_online_addr, 0, 0, 0, 0, "" },
+        { K_TEXT, gs_online_room, 0, 0, 0, 0, "" },
         { K_ACTION, "Chat", 0, 0, 0, A_ON_CHAT, "Say something to everyone. To talk to one player only, pick them below." },
         { K_PAGE, "Trade", 0, 0, 0, P_TRADE, "Swap goods and money with a player near you. Both say yes first." },
         { K_ACTION, on_player[0], 0, 0, 0, A_ON_PLAYER0 + 0, "Say something to this player only." },
@@ -809,7 +808,7 @@ static void build_pages(void)
         { K_CHOICE, "Trade announcements", &s->trade_news, 2, onoff_names, 0, "Your trades cheered in the chat for everyone (both players need it on)." },
         { K_ACTION, "Leave the game", 0, 0, 0, A_ON_LEAVE, "Stop playing online. Your game carries on as it is." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 14 };
+    }, 16 };
     pages[P_ONLINE] = online_all;
 
     /* before hosting: how friends reach the game (then its name) */
@@ -830,7 +829,7 @@ static void build_pages(void)
         { K_ACTION, on_game[3], 0, 0, 0, A_ON_JOIN0 + 3, "Join this game." },
         { K_ACTION, on_game[4], 0, 0, 0, A_ON_JOIN0 + 4, "Join this game." },
         { K_ACTION, on_game[5], 0, 0, 0, A_ON_JOIN0 + 5, "Join this game." },
-        { K_ACTION, "Join by relay code", 0, 0, 0, A_ON_JOINCODE, "Type the six-letter code the host sees in Game Session (like K7Q2PX)." },
+        { K_ACTION, "Join by relay code", 0, 0, 0, A_ON_JOINCODE, "Type the host's six-letter Game join code (like K7Q2PX)." },
         { K_ACTION, "Join by address", 0, 0, 0, A_ON_JOINADDR, "Type the host's IP (like 203.0.113.7) or name; add :port if not 52525." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 10 };
@@ -1104,7 +1103,6 @@ void eb_menu_open_online(void)
     eb_menu_open();
     if (!game_info_shown) return;                  /* (online play: only in a game) */
     cursor[P_ONLINE] = 0;
-    on_to_back = 1;                                /* (while joining: on Back) */
     filter_online();
     go_page(P_ONLINE);
 }

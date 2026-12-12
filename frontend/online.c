@@ -121,7 +121,8 @@ static uint32_t lobby_next_register, lobby_next_list;
 static char lobby_id[33], public_ip[16];
 static eb_relay_t *relay;                  /* the internet relay (see below) */
 static int joined_far;                     /* the last join was over the internet (by the list or an address) */
-static char joined_addr[24];               /* the host's address, as joined (Game Session) */
+static char joined_addr[64];               /* the host's address (or name), as joined; "" none known (Game Session) */
+static char joined_code[8];                /* the game's relay code (its join code), as joined; "" none */
 static void note_joined(uint32_t ip, uint16_t port)
 {
     char a[16];
@@ -301,7 +302,6 @@ static int relay_join_room(const char *code, const char *name)
     }
     np_set_relay(np, relay);
     join_via_relay = 1;
-    snprintf(joined_addr, sizeof joined_addr, "the relay (%s)", eb_relay_code(relay));
     return np_join(np, NP_RELAY_IP(0), NP_RELAY_PORT, name);
 }
 /* joining: straight to the host (ip, port; 0 none known), or through its
@@ -325,6 +325,9 @@ static void start_join(uint32_t ip, uint16_t port, const char *name, const char 
     join_direct_port = port;
     snprintf(join_name, sizeof join_name, "%s", name);
     snprintf(join_code, sizeof join_code, "%s", code ? code : "");
+    snprintf(joined_code, sizeof joined_code, "%s", join_code);   /* (Game Session: the host's address and the code, whichever are known) */
+    joined_addr[0] = 0;
+    if (ip) note_joined(ip, port);
     join_tried_other = 0;
     join_started = SDL_GetTicks();
     if (join_code[0] && (relay_first || !ip)) {
@@ -498,6 +501,23 @@ static void update_remotes(void)
 }
 
 /* ---- menu --------------------------------------------------------------- */
+/* label and value in one line of the menu: a shorter label if it's too
+ * wide, and the value cut short (...) only if it still doesn't fit */
+static void fit_line(char *out, size_t cap, const char *label, const char *shorter, const char *value)
+{
+    snprintf(out, cap, "%s%s", label, value);
+    if (eb_text_width(out) <= EB_MENU_TEXT_W) return;
+    char v[64];
+    snprintf(v, sizeof v, "%s", value);
+    size_t L = strlen(v);
+    int cut = 0;
+    for (;;) {
+        snprintf(out, cap, "%s%s%s", shorter, v, cut ? "..." : "");
+        if (eb_text_width(out) <= EB_MENU_TEXT_W || L <= 1) break;
+        v[--L] = 0;
+        cut = 1;
+    }
+}
 static void menu_lines(void)
 {
     static char status[64], ply[4][48], games[6][48];
@@ -508,24 +528,26 @@ static void menu_lines(void)
         snprintf(status, sizeof status, "Not available: %s.", eb_udp_error());
     } else if (st == NP_HOSTING || st == NP_CONNECTING || st == NP_CONNECTED) {
         state = st == NP_CONNECTING ? EB_ONLINE_JOINING : EB_ONLINE_IN_GAME;
-        if (st != NP_HOSTING) {                                   /* Game Session: the game, and where its host is */
-            char addr[48];
-            snprintf(addr, sizeof addr, "Host's address: %s", joined_addr[0] ? joined_addr : "?");
-            eb_menu_set_online_session(np_game_name(np), addr, "");
+        if (st != NP_HOSTING) {                                   /* Game Session: the game, where its host is, its code */
+            char addr[48] = "", code[40] = "";
+            if (joined_addr[0]) fit_line(addr, sizeof addr, "Host's address: ", "Host: ", joined_addr);
+            if (joined_code[0]) snprintf(code, sizeof code, "Game join code: %s", joined_code);
+            eb_menu_set_online_session(np_game_name(np), addr, code);
         }
         if (st == NP_HOSTING) {
             char ip[16] = "";
             uint32_t me = local_ip();
             if (me) eb_udp_format_ip(me, ip);
+            snprintf(status, sizeof status, "%s: Hosting.", np_game_name(np));
             /* the address on your network, and the one the internet sees */
-            snprintf(status, sizeof status, "%s: %s%s%s", np_game_name(np), ip[0] ? ip : "?", public_ip[0] ? " / " : "", public_ip);
-            char addr[48];
-            snprintf(addr, sizeof addr, "Address: %s%s%s", ip[0] ? ip : "?", public_ip[0] ? " / " : "", public_ip);
+            char addr[48], both[40];
+            snprintf(both, sizeof both, "%s%s%s", ip[0] ? ip : "?", public_ip[0] ? " / " : "", public_ip);
+            fit_line(addr, sizeof addr, "Address: ", "", both);
             char room[40] = "";                                   /* the relay room's code, for a friend to type */
             if (relay_on && relay && eb_relay_is_host(relay)) {
                 int rs = eb_relay_state(relay);
-                if (rs == EB_RELAY_OPEN) snprintf(room, sizeof room, "Relay code: %s", eb_relay_code(relay));
-                else if (rs == EB_RELAY_CONNECTING) snprintf(room, sizeof room, "Relay code: (asking...)");
+                if (rs == EB_RELAY_OPEN) snprintf(room, sizeof room, "Game join code: %s", eb_relay_code(relay));
+                else if (rs == EB_RELAY_CONNECTING) snprintf(room, sizeof room, "Game join code: (asking...)");
                 else snprintf(room, sizeof room, "Relay: can't be reached just now");
             }
             eb_menu_set_online_session(np_game_name(np), addr, room);
@@ -679,6 +701,7 @@ static void hook_join(int i)
     scanning = 0; lobby_listing = 0;
     joined_far = 0;
     relay_stop();
+    joined_code[0] = 0;
     note_joined(g[i].ip, g[i].port);
     if (np_join(np, g[i].ip, g[i].port, name) == 0) eb_log("online: joining %s at %s:%u as %s", g[i].game, ip, g[i].port, name);
     menu_lines();
@@ -746,7 +769,11 @@ static void join_typed(const char *text)
     scanning = 0; lobby_listing = 0;
     joined_far = !private_ip(ip);
     relay_stop();
-    note_joined(ip, (uint16_t)port);
+    joined_code[0] = 0;
+    if (strcmp(a, host) != 0) {                        /* a name: shown as typed */
+        if (port != NP_PORT) snprintf(joined_addr, sizeof joined_addr, "%.50s:%lu", host, port);
+        else snprintf(joined_addr, sizeof joined_addr, "%s", host);
+    } else note_joined(ip, (uint16_t)port);
     if (np_join(np, ip, (uint16_t)port, name) == 0) eb_log("online: joining %s:%lu by its address as %s", a, port, name);
 }
 /* Join by relay code: the six letters typed in the chat box */

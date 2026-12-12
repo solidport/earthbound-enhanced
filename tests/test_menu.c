@@ -214,8 +214,9 @@ static void test_binds(void)
     }
 }
 
-/* ---- the Online page while joining: only Leave and Back (on Back) until
- * the host answers; then Chat and the chat's settings */
+/* ---- the Online page while joining: only Leave until the host answers
+ * (and the host's address and code, as in Game Session); then Chat and the
+ * chat's settings */
 static int hook_leave, hook_chat;
 static void h_leave(void) { hook_leave++; }
 static void h_chat(void) { hook_chat++; }
@@ -227,32 +228,29 @@ static void test_online_joining(void)
     h.chat = h_chat;
     eb_menu_set_online(&h);
     eb_menu_show_game_info(1);
+    eb_menu_set_online_session("Ness's game", "Host's address: 203.0.113.7", "Game join code: K7Q2PX");
     eb_menu_online_info(EB_ONLINE_JOINING, "Ness's game: Connecting...", NULL, 0, NULL, 0);
     eb_menu_open_online();
     eb_menu_update(0, 0);
-    mpress(EBM_A);                                   /* on Back: nothing happens */
-    CHECK(!hook_leave && !hook_chat, "joining: A on Back");
+    mpress(EBM_DOWN);                                /* (Leave the only option: Down comes back to it) */
+    mpress(EBM_A);
+    CHECK(hook_leave == 1 && !hook_chat, "joining: Leave only (%d %d)", hook_leave, hook_chat);
     eb_menu_close();
     eb_menu_open_online();
     eb_menu_update(0, 0);
-    mpress(EBM_UP);                                  /* Back, then Leave above it: */
+    mpress(EBM_UP);
     mpress(EBM_A);
-    CHECK(hook_leave == 1 && !hook_chat, "joining: Leave just above Back (%d %d)", hook_leave, hook_chat);
-    eb_menu_close();
-    eb_menu_open_online();
-    eb_menu_update(0, 0);
-    mpress(EBM_DOWN);                                /* from Back round to the top: Leave (no Chat, no settings) */
-    mpress(EBM_A);
-    CHECK(hook_leave == 2 && !hook_chat, "joining: only Leave and Back (%d %d)", hook_leave, hook_chat);
+    CHECK(hook_leave == 2 && !hook_chat, "joining: no Chat, no settings, no Back (%d %d)", hook_leave, hook_chat);
     eb_menu_close();
     const char *me[1] = { "Ness (you)" };
-    eb_menu_online_info(EB_ONLINE_IN_GAME, "Ness's game: Connected", me, 1, NULL, 0);   /* in: Chat first */
+    eb_menu_online_info(EB_ONLINE_IN_GAME, "Ness's game: Connected.", me, 1, NULL, 0);   /* in: Chat first */
     eb_menu_open_online();
     eb_menu_update(0, 0);
     mpress(EBM_A);
     CHECK(hook_chat == 1 && hook_leave == 2, "joined: Chat (%d %d)", hook_leave, hook_chat);
     eb_menu_close();
     eb_menu_online_info(EB_ONLINE_OFF, "", NULL, 0, NULL, 0);
+    eb_menu_set_online_session("", "", "");
     eb_menu_show_game_info(0);
 }
 

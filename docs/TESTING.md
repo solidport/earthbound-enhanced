@@ -196,9 +196,13 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       not sent; type on, + sends. The Emoji button (beside Phrases) does
       the same. Everyone's chat window shows the emoji in their colours.
 - [ ] Join a game while it connects: Online shows "...: Connecting...",
-      Leave the game and Back only (the cursor on Back); Leave stops
-      joining. Once joined: Chat, the players, Chat window, Chat size and
-      Trade announcements.
+      the host's address and/or Game join code, and Leave the game only;
+      Leave stops joining. Once joined: Chat, the players, Chat window,
+      Chat size and Trade announcements.
+- [ ] Joined by relay code: Game Session and Online show "Game join code:
+      ......" (no address). Joined on the network or by address: "Host's
+      address: ..." (a typed name as typed), no code. Hosting: "Address:
+      ..." and "Game join code: ......" on both pages; a long address fits.
 - [ ] New Game+ slot started: no gear question; after naming, the party
       has its levels, gear and money ("with gear and money" in the log).
 - [ ] Game name, Join by address, Join by relay code: Emoji greyed out, X

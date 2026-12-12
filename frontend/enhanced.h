@@ -122,6 +122,7 @@ int  eb_menu_take_request(void);
 void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3, const char *l4, const char *l5);
 /* Game Session while online: the game's name, its address and its relay room ("" none) */
 void eb_menu_set_online_session(const char *game, const char *address, const char *room);
+#define EB_MENU_TEXT_W 192    /* a line of text's room in the menu window, in pixels (eb_text_width) */
 void eb_menu_show_game_info(int show);   /* "Game Session" in the menu: only while playing */
 /* Questions asked in the game's own new-game setup, as a modal window (no
  * way out except answering). Run them like the menu: eb_menu_update and

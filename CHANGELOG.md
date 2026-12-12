@@ -27,9 +27,14 @@ section here.
   save: the world goes on behind it, as it does online, and your party
   just stands and waits. (On the title and file screens it still waits.)
 - **While you're joining a game, the Online page keeps it simple**: just
-  where it's up to, Leave the game and Back (the cursor waits on Back).
-  Chat, Chat window, Chat size and Trade announcements appear once you're
-  in.
+  where it's up to and Leave the game. Chat, Chat window, Chat size and
+  Trade announcements appear once you're in.
+- **The host's address and the Game join code have lines of their own**,
+  in Game Session and on the Online page alike. Joined through the relay,
+  you see the **Game join code** (the code friends type in Join by relay
+  code); joined straight to the host, its address (or the name you typed);
+  both when both are known. Hosting, Online shows your address and your
+  Game join code the same way.
 - **New Game+ always brings your gear and money along**, with your levels
   and stats. There's no question about it any more when the new game
   starts.
