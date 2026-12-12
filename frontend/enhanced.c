@@ -255,11 +255,25 @@ static int glyph_index(char c)
 }
 
 #define EMOJI_ADV (EB_EMOJI_SIZE + 2)    /* an emoji in a line of the game's letters: its width, and a gap */
+/* a whole UTF-8 character (a lead byte, then 0x80..0xBF): the game's font
+ * has none, so it's left out; a byte 0x80.. on its own is an emoji */
+static const char *skip_utf8(const char *s)
+{
+    if ((unsigned char)*s < 0xC0) return s;
+    s++;
+    while (((unsigned char)*s & 0xC0) == 0x80) s++;
+    return s;
+}
 int eb_text_width(const char *s)
 {
     int w = 0;
     if (!font_w) return 0;
-    for (; *s; s++) w += eb_emoji_index((unsigned char)*s) >= 0 ? EMOJI_ADV : font_w[glyph_index(*s)] + 1;
+    while (*s) {
+        const char *n = skip_utf8(s);
+        if (n != s) { s = n; continue; }
+        w += eb_emoji_index((unsigned char)*s) >= 0 ? EMOJI_ADV : font_w[glyph_index(*s)] + 1;
+        s++;
+    }
     return w;
 }
 
@@ -275,6 +289,8 @@ void eb_draw_text(uint16_t *buf, int x, int y, const char *s, uint16_t color)
 {
     if (!font_gfx) return;
     for (; *s; s++) {
+        const char *nx = skip_utf8(s);
+        if (nx != s) { s = nx - 1; continue; }         /* (a UTF-8 character: left out) */
         int e = eb_emoji_index((unsigned char)*s);
         if (e >= 0) {                                  /* an emoji: its own picture, in its own colours */
             for (int r = 0; r < EB_EMOJI_SIZE; r++)
