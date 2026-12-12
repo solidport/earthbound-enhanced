@@ -217,8 +217,15 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       Enemies beaten go up; an enemy you easily outclass ("YOU WON!" at
       once) counts too; run from one: Ran away; lose one: Game overs.
       Beat a boss: Bosses beaten shows it, and in a New Game+ save it is
-      a line of its own ("NG+"). More than ten lines: Next page and
-      Previous page. Save with Dad, restart, load: the same numbers.
+      a line of its own ("(NG+1)"). More than ten lines: Next page and
+      Previous page, and L and R. Save with Dad, restart, load: the same
+      numbers.
+- [ ] 0.9.19 Player Profile on a save from before it (the level 21 save
+      at the Chaos Theater): Bosses beaten shows Starman Junior, Frank,
+      Frankystein Mark II, Titanic Ant, Cop, Captain Strong, Everdred,
+      Mr. Carpainter and Mondo Mole, once each, in that order. Opening
+      it again doesn't add more. Ness's Nightmare (late game) shows
+      Ness's name.
       Online: host or join, and trade: the counts go up.
 - [ ] Save when closing on, in a battle that isn't won: Exit. Load: the
       party is back at the last call to Dad, the leader up with full HP

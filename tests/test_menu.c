@@ -7,6 +7,7 @@
 #include "emoji.h"
 #include "updater.h"
 #include "rematch.h"
+#include "record.h"
 #include "eb_items.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -293,10 +294,19 @@ static void test_profile(const uint8_t *rom, size_t len)
         int e = eb_rm_group_boss(r, 0x300000, g);
         if (e <= 0 || (seen[e / 32] >> (e % 32) & 1)) continue;
         seen[e / 32] |= 1 << (e % 32);
-        char name[40], line[64];
-        if (!ei_enemy_name(r, e, name, sizeof name)) continue;
+        char raw[40], name[48], line[96], var[24];
+        if (!ei_enemy_name(r, e, raw, sizeof raw)) continue;
+        const char *q = !strncmp(raw, "the ", 4) ? raw + 4 : raw;   /* (as the profile shows it) */
+        int k = 0;
+        for (; *q && k < 40; q++) {
+            if (*q == '|') { memcpy(name + k, "WWWWW", 5); k += 5; }   /* (Ness's name: five of the widest letter) */
+            else name[k++] = *q;
+        }
+        name[k] = 0;
         if (name[0] >= 'a' && name[0] <= 'z') name[0] = (char)(name[0] - 'a' + 'A');
-        snprintf(line, sizeof line, "%s NG+9 (rematch): 999", name);
+        eb_record_boss b = { (uint16_t)e, 9, e != 21, 999 };   /* (no rematch of the nightmare) */
+        eb_record_variant(&b, var, sizeof var);
+        snprintf(line, sizeof line, "%s%s: 999", name, var);
         n++;
         if (eb_text_width(line) > EB_MENU_TEXT_W) { printf("does not fit: %s (%d)\n", line, eb_text_width(line)); fails++; }
     }

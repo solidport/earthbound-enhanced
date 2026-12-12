@@ -38,17 +38,37 @@ int main(void)
     CHECK(eb_record_bosses_kinds(&r) == 2);
     int order[EB_RECORD_BOSSES], n = eb_record_order(&r, order);
     CHECK(n == 5);
-    /* boss 100's variants together, first cycle first, then the next boss */
+    /* (100 and 200 aren't in the story's list: in the order first beaten) the
+     * first playthrough's, its rematch just after; then New Game+ 1, 2 */
     CHECK(r.boss[order[0]].enemy == 100 && r.boss[order[0]].cycle == 0 && !r.boss[order[0]].rematch);
     CHECK(r.boss[order[1]].enemy == 100 && r.boss[order[1]].cycle == 0 && r.boss[order[1]].rematch);
-    CHECK(r.boss[order[2]].enemy == 100 && r.boss[order[2]].cycle == 1);
-    CHECK(r.boss[order[3]].enemy == 100 && r.boss[order[3]].cycle == 2 && r.boss[order[3]].wins == 2);
-    CHECK(r.boss[order[4]].enemy == 200);
+    CHECK(r.boss[order[2]].enemy == 200 && r.boss[order[2]].cycle == 0);
+    CHECK(r.boss[order[3]].enemy == 100 && r.boss[order[3]].cycle == 1);
+    CHECK(r.boss[order[4]].enemy == 100 && r.boss[order[4]].cycle == 2 && r.boss[order[4]].wins == 2);
     char v[32];
     eb_record_variant(&r.boss[order[0]], v, sizeof v); CHECK(!strcmp(v, ""));
     eb_record_variant(&r.boss[order[1]], v, sizeof v); CHECK(!strcmp(v, " (rematch)"));
-    eb_record_variant(&r.boss[order[2]], v, sizeof v); CHECK(!strcmp(v, " NG+"));
-    eb_record_variant(&r.boss[order[3]], v, sizeof v); CHECK(!strcmp(v, " NG+2"));
+    eb_record_variant(&r.boss[order[3]], v, sizeof v); CHECK(!strcmp(v, " (NG+1)"));
+    eb_record_variant(&r.boss[order[4]], v, sizeof v); CHECK(!strcmp(v, " (NG+2)"));
+    {   /* the story's order inside each playthrough, whatever order they were beaten in */
+        eb_record s2;
+        eb_record_clear(&s2);
+        eb_record_boss_won(&s2, 218, 0, 0);          /* Giygas */
+        eb_record_boss_won(&s2, 131, 1, 0);          /* Frank, New Game+ 1 */
+        eb_record_boss_won(&s2, 131, 0, 0);          /* Frank */
+        eb_record_boss_won(&s2, 214, 1, 0);          /* Starman Junior, New Game+ 1 */
+        eb_record_boss_won(&s2, 214, 0, 0);          /* Starman Junior */
+        eb_record_boss_won(&s2, 49, 0, 1);           /* a Kraken rematch */
+        eb_record_boss_won(&s2, 49, 0, 0);           /* a Kraken */
+        int o[EB_RECORD_BOSSES], m = eb_record_order(&s2, o);
+        static const int want[][3] = { { 214, 0, 0 }, { 131, 0, 0 }, { 49, 0, 0 }, { 49, 0, 1 }, { 218, 0, 0 }, { 214, 1, 0 }, { 131, 1, 0 } };
+        CHECK(m == 7);
+        for (int i = 0; i < 7 && i < m; i++)
+            CHECK(s2.boss[o[i]].enemy == want[i][0] && s2.boss[o[i]].cycle == want[i][1] && s2.boss[o[i]].rematch == want[i][2]);
+        CHECK(eb_record_story_rank(214) == 0 && eb_record_story_rank(131) < eb_record_story_rank(21));
+        eb_record_boss b2 = { 49, 1, 1, 1 };
+        eb_record_variant(&b2, v, sizeof v); CHECK(!strcmp(v, " (NG+1, rematch)"));
+    }
 
     /* the file: back as it was; a longer one from a later version still reads */
     r.battles_won = 1234; r.enemies_beaten = 5678; r.ran_away = 9; r.game_overs = 3; r.walked = 64000;
@@ -89,6 +109,63 @@ int main(void)
     eb_record_distance(17000, t, sizeof t); CHECK(!strcmp(t, "850 m"));
     eb_record_distance(64000, t, sizeof t); CHECK(!strcmp(t, "3.2 km"));
     eb_record_distance(4000000, t, sizeof t); CHECK(!strcmp(t, "200 km"));
+
+    /* bosses beaten before the profile was kept: from the save's event flags */
+    {
+        memset(wram, 0, sizeof wram);
+        eb_record f;
+        eb_record_clear(&f);
+        CHECK(eb_record_backfill(&f, wram, 0) == 0 && f.nboss == 0);     /* (nothing beaten yet) */
+#define SETF(n) (wram[0x9C08 + ((n) - 1) / 8] |= (uint8_t)(1 << (((n) - 1) % 8)))
+        SETF(0x40);                                   /* Frank and Frankystein Mark II */
+        SETF(0x115); SETF(0x117);                     /* two of the Guardian Diggers */
+        SETF(0xBE);                                   /* Titanic Ant */
+        eb_record_boss_won(&f, 37, 0, 0);             /* (Titanic Ant already counted twice: kept) */
+        eb_record_boss_won(&f, 37, 0, 0);
+        eb_record_boss_won(&f, 131, 0, 1);            /* (a rematch: left as it is) */
+        int raised = eb_record_backfill(&f, wram, 2);  /* (a New Game+ 2 save: the flags are that playthrough's) */
+        CHECK(raised == 7);                           /* (and the police: before the Diggers in the story) */
+        for (int i = 0; i < f.nboss; i++)
+            if (f.boss[i].enemy == 37) CHECK(f.boss[i].cycle == 2 ? f.boss[i].wins == 1 : f.boss[i].wins == 2);
+        eb_record_clear(&f);
+        eb_record_boss_won(&f, 37, 0, 0); eb_record_boss_won(&f, 37, 0, 0);
+        eb_record_boss_won(&f, 131, 0, 1);
+        raised = eb_record_backfill(&f, wram, 0);
+        CHECK(raised == 6);                           /* Frank, Frankystein, the Diggers, Starman Junior, the police */
+        uint32_t frank = 0, frank_rm = 0, franky = 0, dig = 0, ant = 0, sj = 0;
+        for (int i = 0; i < f.nboss; i++) {
+            const eb_record_boss *b = &f.boss[i];
+            if (b->enemy == 131 && !b->rematch) frank = b->wins;
+            if (b->enemy == 131 && b->rematch) frank_rm = b->wins;
+            if (b->enemy == 130) franky = b->wins;
+            if (b->enemy == 42) dig = b->wins;
+            if (b->enemy == 37) ant = b->wins;
+            if (b->enemy == 214) sj = b->wins;
+        }
+        CHECK(frank == 1 && frank_rm == 1 && franky == 1 && dig == 2 && ant == 2 && sj == 1);
+        CHECK(eb_record_backfill(&f, wram, 0) == 0);  /* (again: nothing more) */
+        /* later bosses tell of the ones before them with no flag of their own */
+        eb_record_clear(&f);
+        SETF(0x42);                                   /* Everdred: the police were beaten before */
+        SETF(0x4B);                                   /* Evil Mani-Mani: and the store's spook */
+        eb_record_backfill(&f, wram, 0);
+        int cop = 0, strong = 0, spook = 0, nightmare = 0;
+        for (int i = 0; i < f.nboss; i++) {
+            cop |= f.boss[i].enemy == 54; strong |= f.boss[i].enemy == 228;
+            spook |= f.boss[i].enemy == 2; nightmare |= f.boss[i].enemy == 21;
+        }
+        CHECK(cop && strong && spook && !nightmare);
+        memset(wram, 0, sizeof wram);
+        eb_record_clear(&f);
+        SETF(0xBE);                                   /* Titanic Ant alone: not the police yet */
+        eb_record_backfill(&f, wram, 0);
+        CHECK(f.nboss == 2);                          /* (Titanic Ant, Starman Junior) */
+        /* Giygas: one line, whichever stage's number */
+        eb_record_clear(&f);
+        eb_record_boss_won(&f, 219, 0, 0); eb_record_boss_won(&f, 229, 0, 0);
+        CHECK(f.nboss == 1 && f.boss[0].enemy == 218 && f.boss[0].wins == 2);
+#undef SETF
+    }
 
     /* a battle: who is up, counted as the game's COUNT_CHARS does */
     memset(wram, 0, sizeof wram);

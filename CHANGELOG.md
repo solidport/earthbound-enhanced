@@ -4,6 +4,22 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.19] - 2026-12-12
+### Changed
+- **Player Profile: bosses you beat before the profile was kept count
+  too.** Opening the profile (or saving) reads the save's own progress
+  and adds every boss it shows you've beaten in this playthrough, once
+  each, so a save from an older version shows the bosses you've already
+  beaten. Bosses beaten again from now on count up from there.
+- **Player Profile: the bosses in story order.** Bosses beaten lists
+  them in the order the story meets them (Starman Junior, Frank,
+  Frankystein Mark II, Titanic Ant, ...), then the same again for each
+  New Game+, tagged "(NG+1)", "(NG+2)" and so on ("Master Belch (NG+2):
+  3"). A rematch comes right after the same boss ("Frank (rematch): 2").
+  **L** and **R** turn the pages; Next page and Previous page still work.
+  Names are shown without "the" in front, and Ness's Nightmare carries
+  the name you gave Ness.
+
 ## [0.9.18] - 2026-12-12
 ### Added
 - **A typing cursor in the chat box**: **L** and **R** move it along the

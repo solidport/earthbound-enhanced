@@ -356,8 +356,10 @@ last address you typed.
     party's levels, play time, battles won, enemies beaten, game overs,
     battles you ran from, how far you've walked, online games and trades,
     and **Bosses beaten**, pages of every boss you've beaten and how
-    often, each New Game+ cycle (and rematch) on its own line ("Master
-    Belch NG+2: 3"). Kept with each save, saved when the game saves
+    often, in story order and then again for each New Game+ cycle, which
+    has its own lines ("Master Belch (NG+2): 3"); **L** and **R** turn
+    the pages. Bosses beaten in a save from before the profile count
+    too, once each. Kept with each save, saved when the game saves
   - Updates: checks for a new version as soon as you open it; Download
     and install, then choose **Restart now** in the window that asks
     (and see your launcher version); **View release notes** for every

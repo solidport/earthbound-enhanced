@@ -1062,7 +1062,7 @@ static void build_pages(void)
         { K_TEXT, pf_line[4], 0, 0, 0, 0, "" }, { K_TEXT, pf_line[5], 0, 0, 0, 0, "" },
         { K_TEXT, pf_line[6], 0, 0, 0, 0, "" }, { K_TEXT, pf_line[7], 0, 0, 0, 0, "" },
         { K_TEXT, pf_line[8], 0, 0, 0, 0, "" }, { K_TEXT, pf_line[9], 0, 0, 0, 0, "" },
-        { K_PAGE, pf_bosses, 0, 0, 0, P_PROFBOSS, "Each boss you have beaten and how often, each New Game+ cycle apart." },
+        { K_PAGE, pf_bosses, 0, 0, 0, P_PROFBOSS, "Each boss you have beaten and how often, in story order, then New Game+." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "As things are now in this save. They are kept when the game saves." },
     }, 12 };
     pages[P_PROFILE] = profile_all;
@@ -1074,9 +1074,9 @@ static void build_pages(void)
         { K_TEXT, pb_line[4], 0, 0, 0, 0, "" }, { K_TEXT, pb_line[5], 0, 0, 0, 0, "" },
         { K_TEXT, pb_line[6], 0, 0, 0, 0, "" }, { K_TEXT, pb_line[7], 0, 0, 0, 0, "" },
         { K_TEXT, pb_line[8], 0, 0, 0, 0, "" }, { K_TEXT, pb_line[9], 0, 0, 0, 0, "" },
-        { K_ACTION, "Next page", 0, 0, 0, A_PB_NEXT, "The next bosses." },
-        { K_ACTION, "Previous page", 0, 0, 0, A_PB_PREV, "The bosses before." },
-        { K_ACTION, "Back", 0, 0, 0, A_BACK, "NG+2: beaten in New Game+ cycle 2. Rematch: online, twice as tough." },
+        { K_ACTION, "Next page", 0, 0, 0, A_PB_NEXT, "The next bosses. R turns the page too." },
+        { K_ACTION, "Previous page", 0, 0, 0, A_PB_PREV, "The bosses before. L turns back too." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "(NG+2): beaten in New Game+ 2. L and R turn the pages." },
     }, 13 };
     pages[P_PROFBOSS] = profboss_all;
 
@@ -1582,6 +1582,16 @@ int eb_menu_update(uint16_t pad, int close_pressed)
     if (page == P_GAMEINFO) filter_gameinfo();
     if (page == P_PROFILE) filter_profile();
     if (page == P_PROFBOSS) filter_profboss();
+    if (page == P_PROFBOSS && (press & (EBM_L | EBM_R))) {   /* L and R turn the pages of bosses */
+        int pages_n = pb_n ? (pb_n + PB_PER_PAGE - 1) / PB_PER_PAGE : 1;
+        int to = pb_page + ((press & EBM_R) ? 1 : -1);
+        if (to >= 0 && to < pages_n) {
+            pb_page = to;
+            pb_fill();
+            filter_profboss();
+        }
+        press &= (uint16_t)~(EBM_L | EBM_R);
+    }
     if (page == P_ONLINE_LAN) filter_lan();
     if (page == P_TRADE) filter_trade();
     page_t *p = &pages[page];

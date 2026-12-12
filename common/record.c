@@ -6,9 +6,12 @@
 
 void eb_record_clear(eb_record *p) { memset(p, 0, sizeof *p); }
 
+static int canon(int enemy);
+
 void eb_record_boss_won(eb_record *p, int enemy, int cycle, int rematch)
 {
     if (enemy <= 0 || enemy > 0xFFFF) return;
+    enemy = canon(enemy);
     if (cycle < 0) cycle = 0;
     if (cycle > 255) cycle = 255;
     rematch = rematch != 0;
@@ -116,33 +119,152 @@ void eb_record_distance(uint32_t pixels, char *out, int cap)
 
 void eb_record_variant(const eb_record_boss *b, char *out, int cap)
 {
-    char c[12] = "";
-    if (b->cycle == 1) snprintf(c, sizeof c, " NG+");
-    else if (b->cycle > 1) snprintf(c, sizeof c, " NG+%d", b->cycle);
-    snprintf(out, (size_t)cap, "%s%s", c, b->rematch ? " (rematch)" : "");
+    if (b->cycle && b->rematch) snprintf(out, (size_t)cap, " (NG+%d, rematch)", b->cycle);
+    else if (b->cycle) snprintf(out, (size_t)cap, " (NG+%d)", b->cycle);
+    else snprintf(out, (size_t)cap, "%s", b->rematch ? " (rematch)" : "");
+}
+
+/* the bosses in the order the story meets them (the game's enemy numbers) */
+static const uint16_t STORY[] = {
+    214,            /* Starman Junior */
+    131, 130,       /* Frank, Frankystein Mark II */
+    37,             /* Titanic Ant */
+    54, 228,        /* the police, Captain Strong */
+    110, 26, 41,    /* Everdred, Mr. Carpainter, Mondo Mole */
+    102, 226,       /* Boogey Tent, Mini Barf */
+    93, 90, 42,     /* Master Belch, Trillionage Sprout, Guardian Digger */
+    2, 137, 146,    /* Dept. Store Spook, Evil Mani-Mani, Clumsy Robot */
+    39, 40, 128,    /* Shrooom!, Plague Rat of Doom, Thunder and Storm */
+    49, 73, 95,     /* Kraken, Guardian General, Master Barf */
+    74, 116, 27,    /* Starman Deluxe, Electro Specter, Carbon Dog */
+    21,             /* Ness's Nightmare */
+    218,            /* Giygas */
+};
+
+/* Giygas has several enemy numbers (the final battle's stages): one line */
+static int canon(int enemy)
+{
+    return enemy == 219 || enemy == 220 || enemy == 221 || enemy == 229 ? 218 : enemy;
+}
+
+int eb_record_story_rank(int enemy)
+{
+    enemy = canon(enemy);
+    for (int i = 0; i < (int)(sizeof STORY / sizeof STORY[0]); i++) if (STORY[i] == enemy) return i;
+    return 1000;
+}
+
+/* a line's place: its playthrough, the boss's place in the story (one the
+ * story doesn't name: after the rest, in the order first beaten), then the
+ * rematch after the boss itself */
+static long order_key(const eb_record *p, const eb_record_boss *b)
+{
+    long rank = eb_record_story_rank(b->enemy);
+    if (rank >= 1000) {
+        int first = 0;
+        while (first < p->nboss && p->boss[first].enemy != b->enemy) first++;
+        rank = 1000 + first;
+    }
+    return ((long)b->cycle * 2000 + rank) * 2 + b->rematch;
 }
 
 int eb_record_order(const eb_record *p, int order[EB_RECORD_BOSSES])
 {
     int n = 0;
-    for (int i = 0; i < p->nboss; i++) {
-        int seen = 0;                                   /* (this boss already listed with its variants) */
-        for (int k = 0; k < i && !seen; k++) seen = p->boss[k].enemy == p->boss[i].enemy;
-        if (seen) continue;
-        int first = n;
-        for (int k = i; k < p->nboss; k++) {
-            if (p->boss[k].enemy != p->boss[i].enemy) continue;
-            int key = p->boss[k].cycle * 2 + p->boss[k].rematch, at = n++;
-            while (at > first) {                        /* (by cycle, then rematch) */
-                const eb_record_boss *q = &p->boss[order[at - 1]];
-                if (q->cycle * 2 + q->rematch <= key) break;
-                order[at] = order[at - 1];
-                at--;
-            }
-            order[at] = k;
+    for (int i = 0; i < p->nboss && n < EB_RECORD_BOSSES; i++) {
+        long key = order_key(p, &p->boss[i]);
+        int at = n++;
+        while (at > 0) {                                /* (in order of the key; ties: the one beaten first) */
+            long kq = order_key(p, &p->boss[order[at - 1]]);
+            if (kq <= key) break;
+            order[at] = order[at - 1];
+            at--;
         }
+        order[at] = i;
     }
     return n;
+}
+
+/* the event flags that say a boss was beaten in this playthrough: either of
+ * them (most), or one for each beaten (the Guardian Diggers, the Krakens) */
+static const struct { uint16_t enemy; uint8_t each; uint16_t flag[5]; } BEATEN[] = {
+    { 131, 0, { 0x40, 0x203 } },          /* Frank (FLG_WIN_FRANK, FLG_WIN_FRANK_ONLY) */
+    { 130, 0, { 0x40 } },                 /* Frankystein Mark II */
+    { 37,  0, { 0xBE } },                 /* Titanic Ant (Giant Step) */
+    { 110, 0, { 0x42 } },                 /* Everdred */
+    { 26,  0, { 0x44 } },                 /* Mr. Carpainter */
+    { 41,  0, { 0xBF } },                 /* Mondo Mole (Lilliput Steps) */
+    { 102, 0, { 0x45 } },                 /* Boogey Tent */
+    { 226, 0, { 0x25B } },                /* Mini Barf */
+    { 93,  0, { 0x47 } },                 /* Master Belch */
+    { 90,  0, { 0xC1 } },                 /* Trillionage Sprout (Milky Well) */
+    { 42,  1, { 0x115, 0x116, 0x117, 0x118, 0x119 } },   /* the Guardian Diggers */
+    { 137, 0, { 0x4B } },                 /* Evil Mani-Mani */
+    { 146, 0, { 0x16A } },                /* Clumsy Robot */
+    { 40,  0, { 0xC2 } },                 /* Plague Rat of Doom (Magnet Hill) */
+    { 128, 0, { 0xC3 } },                 /* Thunder and Storm (Pink Cloud) */
+    { 39,  0, { 0xC0 } },                 /* Shrooom! (Rainy Circle) */
+    { 74,  0, { 0x1B2 } },                /* Starman Deluxe */
+    { 49,  1, { 0x1B4, 0x1B5, 0x1B6 } },  /* the Krakens */
+    { 73,  0, { 0x1B3, 0x11B } },         /* Guardian General */
+    { 95,  0, { 0x114 } },                /* Master Barf */
+    { 116, 0, { 0xC4 } },                 /* Electro Specter (Lumine Hall) */
+    { 27,  0, { 0xC5 } },                 /* Carbon Dog (Fire Spring) */
+    { 218, 0, { 0x49 } },                 /* Giygas */
+};
+
+static int flag_set(const uint8_t *wram, int f)
+{
+    return f >= 1 && (wram[0x9C08 + (f - 1) / 8] >> ((f - 1) % 8) & 1);
+}
+
+static int raise_to(eb_record *p, int enemy, int cycle, uint32_t wins)
+{
+    for (int i = 0; i < p->nboss; i++) {
+        eb_record_boss *b = &p->boss[i];
+        if (b->enemy == enemy && b->cycle == cycle && !b->rematch) {
+            if (b->wins >= wins) return 0;
+            b->wins = wins;
+            return 1;
+        }
+    }
+    if (p->nboss >= EB_RECORD_BOSSES) return 0;
+    eb_record_boss *b = &p->boss[p->nboss++];
+    b->enemy = (uint16_t)enemy; b->cycle = (uint8_t)cycle; b->rematch = 0; b->wins = wins;
+    return 1;
+}
+
+int eb_record_backfill(eb_record *p, const uint8_t *wram, int cycle)
+{
+    if (cycle < 0) cycle = 0;
+    if (cycle > 255) cycle = 255;
+    int raised = 0, any = 0;
+    for (size_t i = 0; i < sizeof BEATEN / sizeof BEATEN[0]; i++) {
+        uint32_t n = 0;
+        for (int k = 0; k < 5 && BEATEN[i].flag[k]; k++) n += (uint32_t)flag_set(wram, BEATEN[i].flag[k]);
+        if (!BEATEN[i].each && n > 1) n = 1;
+        if (!n) continue;
+        any = 1;
+        raised += raise_to(p, BEATEN[i].enemy, cycle, n);
+    }
+    if (!any) return raised;
+    /* bosses with no flag of their own, that the story has beaten before a
+     * later one can be: Starman Junior before all, the police before
+     * Twoson (Everdred on), the store's spook before Moonside, the
+     * nightmare before Giygas */
+    static const struct { uint16_t enemy, after[2]; } BEFORE[] = {
+        { 54, { 110, 0 } }, { 228, { 110, 0 } }, { 2, { 137, 0 } }, { 21, { 218, 0 } },
+    };
+    raised += raise_to(p, 214, cycle, 1);
+    for (size_t i = 0; i < sizeof BEFORE / sizeof BEFORE[0]; i++) {
+        int from = eb_record_story_rank(BEFORE[i].after[0]), later = 0;
+        for (size_t k = 0; k < sizeof BEATEN / sizeof BEATEN[0] && !later; k++) {
+            if (eb_record_story_rank(BEATEN[k].enemy) < from) continue;
+            for (int f = 0; f < 5 && BEATEN[k].flag[f]; f++) later |= flag_set(wram, BEATEN[k].flag[f]);
+        }
+        if (later) raised += raise_to(p, BEFORE[i].enemy, cycle, 1);
+    }
+    return raised;
 }
 
 /* ---- a battle ------------------------------------------------------------ */

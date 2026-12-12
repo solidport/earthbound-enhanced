@@ -33,6 +33,17 @@ static uint16_t w16(uint32_t a) { return (uint16_t)(g_wram[a] | g_wram[a + 1] <<
 static eb_record rec;                     /* the save being played, as it is now */
 static int cur_page, cur_slot;
 static eb_record pend[9][4];              /* [page][slot]: to write with the save file */
+
+static int in_game_now;                   /* (pp_frame: a save is being played) */
+
+/* the bosses the save's event flags say were beaten, kept before the
+ * profile was (or before its file): at least once each, in this playthrough */
+static void backfill(void)
+{
+    if (!in_game_now) return;
+    int n = eb_record_backfill(&rec, g_wram, eb_game_ngplus());
+    if (n) eb_log("profile: %d boss %s from the save's own progress (New Game+ %d)", n, n == 1 ? "line" : "lines", eb_game_ngplus());
+}
 static uint8_t pending[9][4];             /* 1 write, 2 remove */
 static void (*next_news)(int what, int page, int slot, int from);
 
@@ -100,6 +111,7 @@ static void save_news(int what, int page, int slot, int from)
     if (what != 4 && (page < 1 || page > 8 || slot < 1 || slot > 3)) return;
     switch (what) {
     case 1:                                                /* saved: the record as it is now goes with it */
+        if (page == cur_page && slot == cur_slot) backfill();
         pend[page][slot] = rec;
         pending[page][slot] = 1;
         break;
@@ -169,6 +181,7 @@ static void battle_over(int outcome, const char *how)
 
 void pp_frame(int in_game)
 {
+    in_game_now = in_game;
     if (!in_game) { bt_on = ep_on = 0; walk_known = 0; return; }
     int mode = w16(BATTLE_MODE) != 0, flag = w16(BATTLE_FLAG) != 0;
     if (mode && !ep_on) { ep_on = 1; ep_fought = 0; ep_exp = party_exp(); }
@@ -240,8 +253,30 @@ static void char_name(int c, char *out, int cap)
     out[k] = 0;
 }
 
+/* a boss as the list shows it: no "the" in front, and the name the game
+ * puts in its own (Ness's Nightmare: the name the player gave Ness) */
+static void boss_name(int enemy, char *out, int cap)
+{
+    char raw[40] = "";
+    if (!ei_enemy_name(g_rom, enemy, raw, sizeof raw)) { snprintf(out, (size_t)cap, "Boss %d", enemy); return; }
+    const char *r = raw;
+    if (!strncmp(r, "the ", 4)) r += 4;
+    char ness[8];
+    char_name(1, ness, sizeof ness);
+    if (!ness[0]) snprintf(ness, sizeof ness, "Ness");
+    int k = 0;
+    for (; *r && k < cap - 1; r++) {
+        if (*r == '|') {                                   /* (the game's code for Ness's name) */
+            for (const char *q = ness; *q && k < cap - 1; q++) out[k++] = *q;
+        } else out[k++] = *r;
+    }
+    out[k] = 0;
+    if (out[0] >= 'a' && out[0] <= 'z') out[0] = (char)(out[0] - 'a' + 'A');
+}
+
 void pp_menu_refresh(void)
 {
+    backfill();
     static char line[EB_PROFILE_LINES][48];
     const char *lines[EB_PROFILE_LINES];
     int nl = 0;
@@ -285,15 +320,14 @@ void pp_menu_refresh(void)
     int kinds = eb_record_bosses_kinds(&rec);
     snprintf(bosses, sizeof bosses, "Bosses beaten: %d (%s %s)", kinds, a, eb_record_bosses_won(&rec) == 1 ? "win" : "wins");
 
-    /* the bosses: each one's variants together */
+    /* the bosses: each playthrough's in the order the story meets them */
     static char bl[EB_RECORD_BOSSES][48];
     const char *bls[EB_RECORD_BOSSES];
     int order[EB_RECORD_BOSSES], nb = eb_record_order(&rec, order);
     for (int i = 0; i < nb; i++) {
         const eb_record_boss *x = &rec.boss[order[i]];
         char name[40] = "", var[24];
-        if (!ei_enemy_name(g_rom, x->enemy, name, sizeof name)) snprintf(name, sizeof name, "Boss %d", x->enemy);
-        if (name[0] >= 'a' && name[0] <= 'z') name[0] = (char)(name[0] - 'a' + 'A');
+        boss_name(x->enemy, name, sizeof name);
         eb_record_variant(x, var, sizeof var);
         eb_record_number(x->wins, a, sizeof a);
         snprintf(bl[i], sizeof bl[0], "%s%s: %s", name, var, a);
