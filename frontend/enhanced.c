@@ -32,7 +32,7 @@ static const char *const view_names[EB_VIEW_COUNT] = { "Original", "Third person
 static const char *const chatwin_names[EB_CHATWIN_COUNT] = { "Shown", "New lines", "Hidden" };
 static const char *const chatsize_names[3] = { "Small", "Medium", "Large" };
 static const char *const chatwin_help[EB_CHATWIN_COUNT] = {
-    "Always, in battles too (a little higher there).",
+    "Always, in battles too.",
     "Briefly, when something new comes in.",
     "Only while you type.",
 };

@@ -214,9 +214,8 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       Esc again: closed. Advanced > About > Esc: Advanced. Controls,
       picking a button, Esc: called off, still in Controls. Trade > Back:
       Online.
-- [ ] Online, a battle: the chat window stays (Shown), above the party's
-      HP and PP windows (also the one rising to choose); after the battle,
-      back in the bottom-left corner. New lines: only briefly, as before.
+- [ ] Online, a battle: the chat window stays (Shown), in the bottom-left
+      corner as always. New lines: only briefly, as before.
 - [ ] Enhanced Options: Gameplay (under Controls) has Instant text, Quick
       battle text and Save when closing; Graphics ends with Show FPS;
       Advanced has no Interface page. Settings from 0.9.16 keep their values.

@@ -14,7 +14,6 @@ typedef struct {
     int scroll;                 /* the newest lines left out (looking back) */
     int typing;                 /* the chat box is open: more lines, just above it */
     int size;                   /* 0 small, 1 medium, 2 large */
-    int battle;                 /* a battle on screen: the window sits higher, above the party's HP and PP */
 } eb_chat_view;
 
 typedef struct { int x, y, w, h; } eb_chat_rect;

@@ -1927,7 +1927,7 @@ static int glass_shown(void)
     switch (g_settings.chat_window) {
     case EB_CHATWIN_HIDDEN: return 0;
     case EB_CHATWIN_NEW: return recent;
-    default: return 1;                                     /* (in battles too: higher up, see online_chat_view) */
+    default: return 1;                                     /* (in battles too: it's see-through) */
     }
 }
 /* a tap or a click on the chat window (x, y in that picture): the chat box
@@ -1983,7 +1983,6 @@ int online_chat_view(eb_chat_view *v, unsigned *version)
     v->scroll = log_scroll;
     v->typing = typing;
     v->size = g_settings.chat_size;
-    v->battle = g_wide_battle;
     *version = log_version;
     return 1;
 }

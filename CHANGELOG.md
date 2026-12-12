@@ -63,8 +63,8 @@ section here.
   port 52525 open?").
 - **UPnP's explanation** (Host Network Options) now says what it opens:
   "Automatic UDP 52525 port forwarding if your router supports it."
-- **The chat window stays in battles** (Chat window: Shown). It sits a
-  little higher there, above your party's HP and PP windows.
+- **The chat window stays in battles** (Chat window: Shown), in its usual
+  corner (it's see-through).
 
 ## [0.9.16] - 2026-12-12
 ### Added

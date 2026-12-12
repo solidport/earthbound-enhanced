@@ -18,19 +18,9 @@ int main(void)
         snprintf(text[i], sizeof text[i], "Ness: line %d, a few words to wrap them now and then", i);
         lines[i] = text[i]; kinds[i] = i & 3; times[i] = 1797000000LL + i * 60;
     }
-    eb_chat_view v = { lines, kinds, times, 30, 0, 0, 0, 0 };
+    eb_chat_view v = { lines, kinds, times, 30, 0, 0, 0 };
     eb_chat_rect r, prev = { 0, 0, 0, 0 };
     int older, newer;
-    /* in a battle: the same window, its bottom above the party's HP and PP (line 140) */
-    for (int size = 0; size < 3; size++) {
-        eb_chat_rect a, b;
-        v.size = size;
-        eb_chat_layer(&v, 256, 1440, 1080, NULL, &a, NULL, NULL);
-        v.battle = 1;
-        CHECK(eb_chat_layer(&v, 256, 1440, 1080, NULL, &b, NULL, NULL) == 1);
-        v.battle = 0;
-        CHECK(b.x == a.x && b.w == a.w && b.h == a.h && b.y + b.h <= 140 * 1080 / 224 && b.y >= 0);
-    }
     /* every size, on a 720p and a 1080p TV and the GamePad: smaller than the
      * old window (63% of the picture's width), and growing with the size */
     static const int screens[3][2] = { { 960, 720 }, { 1440, 1080 }, { 640, 480 } };
@@ -84,7 +74,7 @@ int main(void)
         static const char *el[1] = { "Ness: hi \x80\x87 there" };
         int ek[1] = { 0 };
         long long et[1] = { 0 };
-        eb_chat_view ev = { el, ek, et, 1, 0, 0, 1, 0 };
+        eb_chat_view ev = { el, ek, et, 1, 0, 0, 1 };
         eb_chat_rect er;
         CHECK(eb_chat_layer(&ev, 256, 1440, 1080, NULL, &er, NULL, NULL) == 1);
         uint32_t *px = calloc((size_t)er.w * er.h, 4);
