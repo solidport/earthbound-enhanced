@@ -2070,7 +2070,41 @@ static void at_last_save(uint8_t *gs, int slot)
  * when the game is closed in a battle, a scene or a menu */
 static uint8_t snap_gs[SAVE_GS_SIZE], snap_chars[SAVE_CHARS_SIZE], snap_flags[SAVE_FLAGS_SIZE];
 static int snap_slot;                    /* 0: none */
+static int snap_dead;                    /* a game over is in it (taken once: the money halved) */
+static int party_down;                   /* the whole party knocked out: a game over (snapshot_frame) */
 static unsigned snap_frame;
+/* Back at the last save is the game's own "Continue?" Yes after a game over
+ * (GAME_OVER at C4C718), which the story allows for almost anywhere; it
+ * also clears event flags 1 to 10, the scripts' short-lived ones (a door
+ * clears 1 to 9): the show ticket handed in, an answer just given. So the
+ * kept progress has them cleared too, and loads just as a continue would. */
+static void as_back_at_save(uint8_t *flags) { flags[0] = 0; flags[1] &= (uint8_t)~0x03; }
+/* and a game over kept as the game's continue has it: the money carried
+ * halved (rounded up), the leader up again with full HP, no PP and nothing
+ * wrong, the others still down (the money only once: see snapshot_frame) */
+#define GS_MONEY      60                 /* GAME_STATE::money_carried (4 bytes) */
+#define GS_PARTY      122                /* GAME_STATE::party_members[6] */
+#define CH_SIZE       95
+#define CH_MAX_HP     0x0A
+#define CH_AILMENTS   0x0E               /* (the six the continue clears) */
+#define CH_HP         0x45               /* HP (rolling, then target) */
+#define CH_PP         0x4B
+static void as_continued_chars(const uint8_t *gs, uint8_t *chars)
+{
+    int c = gs[GS_PARTY];
+    if (c < 1 || c > 6) return;
+    uint8_t *ch = chars + (c - 1) * CH_SIZE;
+    memset(ch + CH_AILMENTS, 0, 6);
+    ch[CH_HP] = ch[CH_HP + 2] = ch[CH_MAX_HP];
+    ch[CH_HP + 1] = ch[CH_HP + 3] = ch[CH_MAX_HP + 1];
+    memset(ch + CH_PP, 0, 4);
+}
+static void as_continued_money(uint8_t *gs)
+{
+    uint32_t m = (uint32_t)gs[GS_MONEY] | (uint32_t)gs[GS_MONEY + 1] << 8 | (uint32_t)gs[GS_MONEY + 2] << 16 | (uint32_t)gs[GS_MONEY + 3] << 24;
+    m = (m >> 1) + (m & 1);
+    for (int i = 0; i < 4; i++) gs[GS_MONEY + i] = (uint8_t)(m >> (8 * i));
+}
 static void snapshot_take(void)
 {
     int slot = g_wram[WR_SAVE_SLOT];
@@ -2079,7 +2113,22 @@ static void snapshot_take(void)
     memcpy(snap_chars, &g_wram[WR_PARTY_CHARS], SAVE_CHARS_SIZE);
     memcpy(snap_flags, &g_wram[WR_EVENT_FLAGS], SAVE_FLAGS_SIZE);
     at_last_save(snap_gs, slot);
+    as_back_at_save(snap_flags);
     snap_slot = slot;
+    snap_dead = 0;
+    snap_frame = g_hw.frame;
+}
+/* In a battle (and at a game over) the party as it is now: HP, PP, what's
+ * wrong with them, the goods used; the rest (the story, the money) is as
+ * it was when the battle began, so nothing half-done in a scene is kept */
+static void snapshot_party(int wiped)
+{
+    memcpy(snap_chars, &g_wram[WR_PARTY_CHARS], SAVE_CHARS_SIZE);
+    memcpy(snap_gs + 468, &g_wram[WR_TIMER], 4);
+    if (wiped) {
+        if (!snap_dead) { as_continued_money(snap_gs); snap_dead = 1; }
+        as_continued_chars(snap_gs, snap_chars);
+    }
     snap_frame = g_hw.frame;
 }
 static void snapshot_forget(void) { snap_slot = 0; }
@@ -2100,8 +2149,8 @@ static int snapshot_write(void)
         eb_save_checksum(b);
     }
     sram_flush();
-    eb_log("save: progress saved (slot %d, back at the last save %d,%d; as of frame %u)", slot,
-           rd16s(snap_gs + 130), rd16s(snap_gs + 134), snap_frame);
+    eb_log("save: progress saved (slot %d, back at the last save %d,%d; as of frame %u%s)", slot,
+           rd16s(snap_gs + 130), rd16s(snap_gs + 134), snap_frame, snap_dead ? ", with the game over" : "");
     return 1;
 }
 
@@ -2109,7 +2158,7 @@ static int snapshot_write(void)
  * else as it was the last time you were */
 static int save_here(void)
 {
-    if (can_save_here()) snapshot_take();
+    if (can_save_here() && !party_down) snapshot_take();
     else if (!snapshot_ready()) return 0;
     return snapshot_write();
 }
@@ -2131,19 +2180,47 @@ static void save_on_leave(const char *why)
     else if (current_slot() >= 1 && current_slot() <= 3) eb_log("save: not saved on %s (not walked around yet)", why);
 }
 
+/* Story scenes: when the game's camera turns to someone or something else
+ * (camera mode 2: the party's place follows it), where the party's people
+ * are, whether the game has paused them, and which of them leads, so a
+ * scene where someone ends up in the wrong place can be read from the log.
+ * A line when the mode changes, then every quarter second for five seconds. */
+static void camera_log(void)
+{
+    static int last = -1;
+    static unsigned since;
+    int mode = playing ? g_wram[0x98A5] : -1;
+    if (mode != last) since = 0; else since++;
+    if (mode < 0 || (mode == last && (mode == 0 || since > 300 || since % 15))) { last = mode; return; }
+    last = mode;
+    char b[512];
+    int k = snprintf(b, sizeof b, "camera: mode %d, focus %d, place %d,%d, moved %d, lead %d, head %d, n %d/%d (frame %u)",
+                     mode, wram16(0x9E33), wram16(0x9877), wram16(0x987B), wram16(0x9885), wram16(0x9889),
+                     g_wram[0x987D], g_wram[0x98A3], g_wram[0x988B], g_hw.frame);
+    for (int i = 0; i < 6 && i < g_wram[0x98A3] && k < (int)sizeof b - 80; i++) {
+        unsigned e = wram16(0x9897 + i * 2);
+        if (e >= 30) continue;
+        unsigned m = wram16(0x0E9A + e * 2), st = m < 6 ? wram16(0x4DC8 + m * 2) : 0;
+        k += snprintf(b + k, sizeof b - (size_t)k, " | %u: at %d,%d, paused %04X, order %u, step %u",
+                      e, (int16_t)wram16(0x0B8E + e * 2), (int16_t)wram16(0x0BCA + e * 2), wram16(0x10B6 + e * 2),
+                      wram16(0x0E5E + e * 2), st ? g_wram[st + 0x3D] : 0);
+    }
+    eb_log("%s", b);
+}
+
 /* each frame: playing online locks "Save when closing" on; walking around
  * freely, the progress to keep is taken; the whole party down (a game
  * over) is noted, so that going back to the title from it saves first */
 static void snapshot_frame(void)
 {
-    static int wiped, was_playing;
+    static int was_playing;
+    int wiped = party_down;
     if (playing && online_can_chat() && !save_locked) {
         save_locked = 1;
         eb_log("save: playing online, so Save when closing stays on until the game is restarted");
     }
     eb_menu_set_save_forced(save_locked);
     if (playing) {
-        if ((g_hw.frame & 7) == 0 && can_save_here()) snapshot_take();
         int n = g_wram[WR_GAME_STATE + 175], alive = 0, any = 0;   /* (the four in the party: down is status 1) */
         for (int i = 0; i < n && i < 6; i++) {
             int c = g_wram[WR_GAME_STATE + 122 + i];
@@ -2151,10 +2228,14 @@ static void snapshot_frame(void)
             any = 1;
             alive += g_wram[WR_PARTY_CHARS + (c - 1) * 95 + 14] != 1;
         }
-        wiped = any && !alive;
+        wiped = party_down = any && !alive;
+        if ((g_hw.frame & 7) == 0) {
+            if (can_save_here() && !wiped) snapshot_take();
+            else if ((wram16(0x4DC2 /* BATTLE_MODE */) || wiped) && snapshot_ready()) snapshot_party(wiped);
+        }
     } else if (was_playing) {                          /* left the game (not by Exit or Restart, which saved) */
         if (wiped) save_on_leave("going back to the title after a game over");   /* ("Continue?" No) */
-        wiped = 0;
+        party_down = 0;
         snapshot_forget();                             /* (the end of the game, or a New Game+ ready: nothing kept) */
     }
     was_playing = playing;
@@ -2580,6 +2661,7 @@ void hw_frame_hook(void)
     }
     pad = saves_frame(pad);
     snapshot_frame();
+    camera_log();
     pad = view3d_input(pad);
     inv_watch(cur_page, in_game);
     pad = inv_pad(pad, in_game, g_wide_battle);

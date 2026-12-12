@@ -184,12 +184,19 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] Host or join a game: Gameplay > Save when closing shows On, greyed;
       A does nothing; the help says always on until you restart. Leave the
       game: still On. Restart: back to your own setting.
-- [ ] Online, close during a battle (HOME): loading keeps the progress from
-      just before the battle, at the last Dad save spot.
-- [ ] Online, lose a battle, "Continue?" No: the log says "saved on going
-      back to the title after a game over"; load: at the last Dad save spot
-      with the progress from before that battle. Continue Yes: as the game
-      does it (the last Dad save spot, half the money).
+- [ ] Online, close during a battle (HOME) after taking some damage and
+      using a good: loading is at the last Dad save spot with the HP as it
+      was when closed and the good gone.
+- [ ] Lose a battle (Save when closing On), "Continue?" No: the log says
+      "saved on going back to the title after a game over" and "with the
+      game over"; load: at the last Dad save spot, half the money carried,
+      the leader up with full HP and 0 PP, the others knocked out. The same
+      closing the game at "Continue?". Continue Yes: as the game does it.
+- [ ] Show ticket: hand it in at the Chaos Theater, walk inside, Restart
+      (Save when closing On), load: at the Dad spot; the ticket taker asks
+      for a ticket again; buying one gets you in.
+- [ ] Story scenes where the camera moves (the Runaway Five's show, the
+      bus): the log has "camera: mode 2" lines with where the party is.
 - [ ] Chat box (and Game name, Join by address, Join by relay code): type
       a line, L a few times: the cursor moves back; A types a letter there
       (the rest moves along); B deletes the letter before the cursor; L at

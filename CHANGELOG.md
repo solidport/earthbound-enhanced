@@ -24,8 +24,20 @@ section here.
   saved with Dad.** Exit, Restart or closing the app saves your levels,
   goods, money and the story as they are, but loading puts you back at
   your last call to Dad (where a game over would bring you too), not
-  where you stood. Closed in a battle or a scene, it keeps your progress
-  as of the last moment you were walking around.
+  where you stood. Closed in a battle, the battle counts: the party's HP,
+  PP and ailments and the goods used are kept as they are then. Closed in
+  a scene, the story is kept as of the last moment you were walking
+  around, so nothing is left half done.
+- **A game over counts too.** Closing the game at "Continue?", or
+  answering No, keeps it just as continuing would: half the money you
+  carry, the leader back on their feet, everyone else still knocked out,
+  back where you last saved with Dad.
+- **Loading such a save is the same as the game's own continue**, so the
+  story can't shut you out of anywhere: what the game forgets at a
+  continue (a show ticket just handed in, an answer just given) it
+  forgets here too. Every item the story takes from you is either traded
+  for something or opens the way for good; a show ticket can always be
+  bought again.
 - **Save when closing is always on once you've played online** (hosting
   or joining), greyed out, until you restart the game: nothing done online
   (a trade, say) can be undone by closing without saving. Offline it's
