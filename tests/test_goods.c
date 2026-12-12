@@ -19,6 +19,7 @@
 uint8_t g_wram[0x20000];
 const uint8_t *g_rom;
 uint8_t g_sram[0x2000];
+uint16_t g_frame[256 * 224];                 /* (the picture: the goods window still or not) */
 hw_t g_hw;
 int (*g_eb_goods)(int what, int a, int x);
 void eb_log(const char *fmt, ...) { va_list a; va_start(a, fmt); vprintf(fmt, a); va_end(a); printf("\n"); }
