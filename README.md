@@ -429,8 +429,10 @@ the host's internet address (the second one on their Online page, like
     when it was one), a game over, a level ending in 0, and everyone who
     joins a party (Paula, Jeff and Poo, and those who tag along: Pokey,
     Picky, King, Tony, Bubble Monkey, Dungeon Man, the Flying Men, even a
-    Teddy bear), each with a line of their own. It cheers every **boss**
-    beaten (with the New Game+ round, "(NG+2)", in its own colour), every
+    Teddy bear), each with a line of their own. It cheers every **boss
+    fight** as it begins ("Uh-oh! Ness is squaring off against Frank! Go
+    get 'em!") and every boss beaten (with the New Game+ round, "(NG+2)",
+    in its own colour), every
     **SMAAAASH!!** in a battle, in green when your party lands one ("SMAAAASH!!
     Ness walloped the Spiteful Crow! Whoa!") and in red when an enemy does,
     every **PSI Teleport** ("Whoosh! Ness teleported to Onett!"), and everyone who

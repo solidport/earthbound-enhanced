@@ -12,6 +12,9 @@ section here.
   heart, a star, a burger, a present...). Press **X** in the chat box, or
   choose **Emoji** beside Phrases, and A puts one in your line without
   sending it, so you can go on typing. Everyone sees them in the chat.
+- **Boss fights in the chat**: online, everyone hears when your party
+  squares off against a boss ("Uh-oh! Ness is squaring off against Frank!
+  Go get 'em!"), as well as when you beat it, as before.
 - **SMAAAASH!! in the chat**: online, everyone hears about it when one of
   your party lands a SMAAAASH!! on an enemy, in green ("SMAAAASH!! Ness
   walloped the Spiteful Crow! Whoa!"), and when an enemy lands one on your

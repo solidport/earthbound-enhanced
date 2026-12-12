@@ -156,6 +156,7 @@ int main(void)
             ei_enemy_name(r, id, en, sizeof en);
             for (unsigned p = 0; p < 4; p++) {
                 CHECK(ei_boss_line(t, sizeof t, "Nesss", en, p) && strlen(t) <= 80 && strstr(t, "Nesss"));
+                CHECK(ei_boss_start_line(t, sizeof t, "Nesss", en, p) && strlen(t) <= 80 && strstr(t, "Nesss"));
                 if (strlen(t) > 80) printf("too long: %s\n", t);
             }
         }

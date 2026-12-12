@@ -43,6 +43,8 @@ int  ei_smash_line(char *out, int cap, int mine, const char *who, const char *ow
 /* an enemy that is a boss (enemy_data::boss); the line when one is beaten */
 int  ei_enemy_boss(const uint8_t *rom, int id);
 int  ei_boss_line(char *out, int cap, const char *hero, const char *boss, unsigned pick);
+/* the line when a battle with a boss begins */
+int  ei_boss_start_line(char *out, int cap, const char *hero, const char *boss, unsigned pick);
 /* PSI Teleport: a place's name (1..15; 0 when it has none); the line when
  * someone arrives there (ok) or crashes on the way (not ok) */
 int  ei_teleport_place(const uint8_t *rom, int dest, char *out, int cap);

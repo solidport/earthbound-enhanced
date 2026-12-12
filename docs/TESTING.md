@@ -219,6 +219,10 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] Enhanced Options: Gameplay (under Controls) has Instant text, Quick
       battle text and Save when closing; Graphics ends with Show FPS;
       Advanced has no Interface page. Settings from 0.9.16 keep their values.
+- [ ] Online, a boss battle (Frank, or a rematch): a line as it begins
+      ("... squaring off against Frank!" or the like), and the beaten line
+      when it's won; New Game+: "(NG+n)" in that round's colour. A
+      wandering enemy: no line.
 - [ ] Online, a battle: a SMAAAASH!! by the party: a green line for
       everyone ("SMAAAASH!! <name> ... <the enemy>"); an enemy's on the
       party: a red line. Nothing for the first moments after joining.

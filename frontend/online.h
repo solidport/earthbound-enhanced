@@ -37,6 +37,7 @@ int  online_chat_wheel(int x, int y, int dy);   /* the wheel over the TV's chat 
 /* the chat window, for the layer over the picture (chatlayer.h): 0 none
  * now; version changes whenever it would look different */
 int  online_chat_view(eb_chat_view *v, unsigned *version);
+void online_battle_begun(void);              /* a script starts a battle (a boss in it: news) */
 void online_battle_done(int won);            /* a battle a script started is over (a boss: news) */
 /* name tags, the chat log, the chat box, over the picture shown */
 int  online_has_overlay(void);

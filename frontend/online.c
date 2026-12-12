@@ -1378,10 +1378,12 @@ static uint8_t ev_down[5], ev_level[5], ev_in[5], ev_over, ev_mem[EI_MEMBERS];
 static uint16_t hit_enemy[5], hit_move[5], last_ko_enemy;
 static int was_battle;
 static uint16_t boss_seen, boss_beaten;            /* a boss in this battle; one beaten (its news to come) */
+static int script_battle, boss_told;               /* a script started this battle; its boss is in the news */
 static int battler_at(uint16_t a) { return a >= BATTLERS && a < BATTLERS + BATTLER_MAX * BATTLER_SIZE && (a - BATTLERS) % BATTLER_SIZE == 0; }
 static void watch_battle(void)
 {
     if (g_wide_battle && !was_battle) { memset(hit_enemy, 0, sizeof hit_enemy); memset(hit_move, 0, sizeof hit_move); last_ko_enemy = 0; boss_seen = 0; }
+    if (!g_wide_battle && was_battle) script_battle = 0;      /* (over: the next one says again if a script began it) */
     was_battle = g_wide_battle;
     if (!g_wide_battle) return;
     for (int i = 0; i < BATTLER_MAX && !boss_seen; i++) {     /* a boss among the enemies (enemy_data::boss) */
@@ -1511,6 +1513,17 @@ static void events_tick(void)
             }
         }
     }
+    if (script_battle && boss_seen && !boss_told && g_wide_battle) {   /* a boss fight begins */
+        char boss[40] = "", named[52], t[NP_CHAT_MAX + 32];
+        int cycle = eb_game_ngplus();
+        ei_enemy_name(g_rom, boss_seen, boss, sizeof boss);
+        if (cycle > 0 && boss[0]) snprintf(named, sizeof named, "%s (NG+%d)", boss, cycle);
+        else snprintf(named, sizeof named, "%s", boss);
+        ei_boss_start_line(t, sizeof t, hero, named, frames / 7);
+        np_note_tier(np, t, cycle);
+        eb_log("online: news: %s", t);
+        boss_told = 1;
+    }
     if (boss_beaten) {                                  /* a boss down */
         char boss[40] = "", named[52], t[NP_CHAT_MAX + 32];
         int cycle = eb_game_ngplus();
@@ -1531,10 +1544,17 @@ static void events_tick(void)
 /* a battle a script started is over (won: the party won it). A boss among
  * its enemies makes the news: bosses come by script, so a wandering enemy
  * the game marks the same way doesn't. */
+void online_battle_begun(void)
+{
+    script_battle = 1;
+    boss_told = 0;
+}
 void online_battle_done(int won)
 {
     if (won && boss_seen) boss_beaten = boss_seen;
     boss_seen = 0;
+    script_battle = 0;
+    boss_told = 0;
 }
 
 /* PSI Teleport (the party's own, not the story's): where to, or a crash */

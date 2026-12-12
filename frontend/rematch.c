@@ -213,6 +213,7 @@ static uint32_t game_hook(int what, uint32_t a)
         return 0;
     }
     case 1:                                                /* a script's battle begins */
+        online_battle_begun();                             /* (a boss in it: news) */
         if (asked >= 0 && (int)(a & 0xFFFF) == boss[asked].group && !kept) {
             uint8_t *rom = eb_rom_writable(&kept_len);
             if (rom) {

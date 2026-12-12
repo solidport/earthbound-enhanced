@@ -253,6 +253,23 @@ int ei_boss_line(char *out, int cap, const char *hero, const char *boss, unsigne
     return 1;
 }
 
+int ei_boss_start_line(char *out, int cap, const char *hero, const char *boss, unsigned pick)
+{
+    static const char *const lines[] = {
+        "Uh-oh! %s is squaring off against %s! Go get 'em!",
+        "Boss fight! %s's party takes on %s. Good luck!",
+        "Here we go! %s faces %s! Everybody cheer!",
+        "Yikes! %s ran into %s! Hang in there!",
+        "%s vs. %s! Grab some cookies and cheer them on!",
+    };
+    if (boss && boss[0]) {
+        snprintf(out, (size_t)cap, lines[pick % 5], hero, boss);
+        if ((int)strlen(out) <= 80) return 1;
+    }
+    snprintf(out, (size_t)cap, "Boss fight! %s's party is in a big battle! Go get 'em!", hero);
+    return 1;
+}
+
 #define TELE_TABLE 0x157880     /* D57880: PSI teleport places of 31 bytes (name[25], event flag, x, y) */
 #define TELE_COUNT 16
 int ei_teleport_place(const uint8_t *rom, int dest, char *out, int cap)
