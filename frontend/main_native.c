@@ -1636,11 +1636,11 @@ static void text_options(int in_game)
 }
 
 /* -------------------------------------------------------------- rumble */
-/* A SMAAAASH!! hit shakes the controller: the game's sound-effect queue
+/* A SMAAAAASH!! hit shakes the controller: the game's sound-effect queue
  * (SOUND_EFFECT_QUEUE, 8 entries, end index at $CA) is read as it fills. */
 #define WR_SFX_QUEUE     0x1AC2
 #define WR_SFX_QUEUE_END 0x00CA
-#define SFX_SMAAAASH     31
+#define SFX_SMAAAAASH     31
 #ifdef __WIIU__
 extern int OSDynLoad_Acquire(const char *name, void **module) __attribute__((weak));
 extern int OSDynLoad_FindExport(void *module, int is_data, const char *name, void **addr) __attribute__((weak));
@@ -1997,7 +1997,7 @@ static void rumble_frame(void)
     int end = g_wram[WR_SFX_QUEUE_END] & 7;
     if (idx < 0) idx = end;
     while (idx != end) {
-        if ((g_wram[WR_SFX_QUEUE + idx] & 0x7F) == SFX_SMAAAASH) rumble_now();
+        if ((g_wram[WR_SFX_QUEUE + idx] & 0x7F) == SFX_SMAAAAASH) rumble_now();
         idx = (idx + 1) & 7;
     }
 }

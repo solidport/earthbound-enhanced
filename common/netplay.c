@@ -569,7 +569,7 @@ static void on_packet(np_t *np, const uint8_t *buf, int n, uint32_t ip, uint16_t
             char msg[96];
             if (reason == R_VERSION) snprintf(msg, sizeof msg, "The host is running version %s.", ver);
             else if (reason == R_FULL) snprintf(msg, sizeof msg, "That game is full.");
-            else snprintf(msg, sizeof msg, "The host closed the game.");
+            else snprintf(msg, sizeof msg, "The host closed the previous game.");
             eb_udp_close(np->sock);
             np->sock = -1;
             set_status(np, NP_FAILED, msg);
@@ -598,7 +598,7 @@ static void on_packet(np_t *np, const uint8_t *buf, int n, uint32_t ip, uint16_t
             eb_udp_close(np->sock);
             np->sock = -1;
             c->used = 0;
-            set_status(np, NP_FAILED, "The host closed the game.");
+            set_status(np, NP_FAILED, "The host closed the previous game.");
             return;
         }
         on_data(np, c, &r);

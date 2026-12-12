@@ -249,8 +249,8 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] Third or first person: the right stick turns and tilts the view and
       it stays there when let go (no swing back); diagonal pushes do both;
       walking goes the nearest of the eight ways to where the view points.
-- [ ] Online, a battle: a SMAAAASH!! by the party: a green line for
-      everyone ("SMAAAASH!! <name> ... <the enemy>"); an enemy's on the
+- [ ] Online, a battle: a SMAAAAASH!! by the party: a green line for
+      everyone ("SMAAAAASH!! <name> ... <the enemy>"); an enemy's on the
       party: a red line. Nothing for the first moments after joining.
 - [ ] Party of two or more, Ness's page 1 full, room on his page 2, room
       on Paula's page 1: open a present: Ness gets it ("Ness: ... to page
@@ -260,7 +260,7 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       "Paula: ... to page 1", and it's on her page 1 at once. Paula's page
       1 full: it stays on her page 2. Ness gives one of his page 2 goods to
       himself, room on his page 1: it goes there (his list redrawn).
-- [ ] Online, a party member knocked out or landing a SMAAAASH!!: "Paula
+- [ ] Online, a party member knocked out or landing a SMAAAAASH!!: "Paula
       from Ness's party ..." (the hero himself: just "Ness").
 - [ ] Offline, playing a save: Enhanced Options open, the world goes on
       (people walk, music plays), Ness stands still; closing it, he walks
@@ -465,7 +465,7 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] (Before 0.9.16: the left stick button.) Right stick button in a game: Enhanced Options at Online (preview);
       on the title or file screen: nothing. Camera and Online don't show in
       Enhanced Options on the title or file screen.
-- [ ] Rumble on: a short shake on switching it on; SMAAAASH!! shakes the
+- [ ] Rumble on: a short shake on switching it on; SMAAAAASH!! shakes the
       GamePad, a Pro Controller and a Wii Remote (+ Classic Controller).
       The log says "their motors were ... now on".
 - [ ] Online: open the game's menu (A): people and enemies on the map keep

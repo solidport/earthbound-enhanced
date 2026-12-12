@@ -99,7 +99,7 @@ split into two parts:
 ## Professional finish
 - Version check on connect, with a clear "host is running vX" message.
 - Graceful disconnects: a dropped joiner's character is saved; if the host
-  leaves, everyone gets a "host closed the game" screen and keeps their
+  leaves, everyone gets a "host closed the previous game" screen and keeps their
   character progress up to that moment.
 - Connection-quality indicator, timeouts and retry with clear messages.
 - Profanity filter, mute, and session ban for hosts.

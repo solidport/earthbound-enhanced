@@ -191,17 +191,17 @@ int ei_smash_line(char *out, int cap, int mine, const char *who, const char *own
     ei_party_name(name, sizeof name, who, owner);
     snprintf(foe, sizeof foe, "%s", enemy ? enemy : "");
     static const char *const ours[] = {            /* name, then the enemy */
-        "SMAAAASH!! %s landed a mortal blow on %s!",
-        "SMAAAASH!! %s walloped %s! Whoa!",
-        "SMAAAASH!! %s gave %s a whack to remember!",
-        "SMAAAASH!! What a hit! %s clobbered %s!",
-        "SMAAAASH!! %s sent %s seeing stars!",
+        "SMAAAAASH!! %s landed a mortal blow on %s!",
+        "SMAAAAASH!! %s walloped %s! Whoa!",
+        "SMAAAAASH!! %s gave %s a whack to remember!",
+        "SMAAAAASH!! What a hit! %s clobbered %s!",
+        "SMAAAAASH!! %s sent %s seeing stars!",
     };
     static const char *const theirs[] = {          /* the enemy, then the name */
-        "SMAAAASH!! %s walloped %s! Ouch!",
-        "SMAAAASH!! %s landed a mortal blow on %s! Yikes!",
-        "SMAAAASH!! %s gave %s a nasty whack!",
-        "Oof! SMAAAASH!! %s clobbered %s!",
+        "SMAAAAASH!! %s walloped %s! Ouch!",
+        "SMAAAAASH!! %s landed a mortal blow on %s! Yikes!",
+        "SMAAAAASH!! %s gave %s a nasty whack!",
+        "Oof! SMAAAAASH!! %s clobbered %s!",
     };
     if (foe[0]) {
         if (!mine && foe[0] >= 'a' && foe[0] <= 'z') foe[0] = (char)(foe[0] - 'a' + 'A');   /* (it starts the sentence) */
@@ -209,9 +209,9 @@ int ei_smash_line(char *out, int cap, int mine, const char *who, const char *own
         else snprintf(out, (size_t)cap, theirs[pick % 4], foe, name);
         if ((int)strlen(out) <= 80) return 1;
     }
-    if (mine) snprintf(out, (size_t)cap, "SMAAAASH!! %s landed a mighty hit!", name);
-    else snprintf(out, (size_t)cap, "SMAAAASH!! %s took a mighty hit! Ouch!", name);
-    if ((int)strlen(out) > 80) snprintf(out, (size_t)cap, mine ? "SMAAAASH!! %s landed a mighty hit!" : "SMAAAASH!! %s took a mighty hit!", who);
+    if (mine) snprintf(out, (size_t)cap, "SMAAAAASH!! %s landed a mighty hit!", name);
+    else snprintf(out, (size_t)cap, "SMAAAAASH!! %s took a mighty hit! Ouch!", name);
+    if ((int)strlen(out) > 80) snprintf(out, (size_t)cap, mine ? "SMAAAAASH!! %s landed a mighty hit!" : "SMAAAAASH!! %s took a mighty hit!", who);
     return 1;
 }
 
@@ -245,7 +245,7 @@ int ei_enemy_boss(const uint8_t *rom, int id)
 int ei_boss_line(char *out, int cap, const char *hero, const char *boss, unsigned pick)
 {
     static const char *const lines[] = {
-        "SMAAAASH!! %s's party beat %s!",
+        "SMAAAAASH!! %s's party beat %s!",
         "%s took down %s! The crowd goes wild!",
         "Boss down! %s beat %s. Fuzzy pickles!",
         "%s defeated %s! Mr. Saturn says: Boing!",

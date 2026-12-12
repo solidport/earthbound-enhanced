@@ -55,8 +55,8 @@ typedef struct {
 
 enum { NP_LINE_CHAT, NP_LINE_GAME, NP_LINE_WHISPER, NP_LINE_NOTE,
        NP_LINE_NOTE_NG,       /* NP_LINE_NOTE_NG + 0..3: news from New Game+ 1, 2, 3, and 4 or later */
-       NP_LINE_GOOD = NP_LINE_NOTE_NG + 4,   /* news in green: a SMAAAASH!! the party landed */
-       NP_LINE_BAD,           /* news in red: a SMAAAASH!! landed on the party */
+       NP_LINE_GOOD = NP_LINE_NOTE_NG + 4,   /* news in green: a SMAAAAASH!! the party landed */
+       NP_LINE_BAD,           /* news in red: a SMAAAAASH!! landed on the party */
        NP_LINE_KINDS };
 typedef struct {
     uint8_t from;              /* player id, or 0xFF for game messages */

@@ -942,7 +942,7 @@ static void build_pages(void)
         { K_BIND, "Online (preview)",   &s->bind[EB_BIND_ONLINE], 0, 0, 0, "Opens and closes Online (preview) while you play." },
         { K_BIND, "Switch camera",      &s->bind[EB_BIND_CAMERA], 0, 0, 0, "While you play: Original, First person, Third person, in turn." },
         { K_CHOICE, "Left stick walks", &s->stick_moves, 2, onoff_names, 0, "Walk with the left stick as well as the D-pad." },
-        { K_CHOICE, "Rumble", &s->rumble, 2, onoff_names, 0, "SMAAAASH!! hits shake every connected controller that can rumble." },
+        { K_CHOICE, "Rumble", &s->rumble, 2, onoff_names, 0, "SMAAAAASH!! hits shake every connected controller that can rumble." },
         { K_ACTION, "Reset to default", 0, 0, 0, A_RESET_CONTROLS, "Put every button back where the game had it." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 15 };
@@ -2423,7 +2423,7 @@ void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, cons
     }
     static const uint16_t colours[10] = { C_WHITE, RGB(184, 184, 200), RGB(255, 168, 216) /* to one player */, C_GOLD /* news */,
         RGB(152, 232, 120), RGB(120, 200, 248), RGB(208, 160, 248), RGB(248, 128, 96) /* news from New Game+ 1, 2, 3, 4 and on */,
-        RGB(72, 240, 72), RGB(255, 72, 72) /* SMAAAASH!!: the party's (green), an enemy's (red) */ };
+        RGB(72, 240, 72), RGB(255, 72, 72) /* SMAAAAASH!!: the party's (green), an enemy's (red) */ };
     const uint16_t shadow = RGB(8, 8, 24);
     for (int i = 0; i < rows; i++) {
         int w = nw - rows + i;

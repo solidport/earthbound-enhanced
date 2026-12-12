@@ -40,7 +40,7 @@ void ei_party_name(char *out, int cap, const char *who, const char *owner);
  * if not known), and when the whole party is beaten */
 int  ei_ko_line(char *out, int cap, const char *who, const char *owner, const char *enemy, const char *move, unsigned pick);
 int  ei_beaten_line(char *out, int cap, const char *hero, const char *enemy, unsigned pick);
-/* a SMAAAASH!! (a critical hit): one of the party on an enemy (mine: 1), or
+/* a SMAAAAASH!! (a critical hit): one of the party on an enemy (mine: 1), or
  * an enemy on one of the party (mine: 0). who, owner as for ei_ko_line;
  * enemy: "" if not known */
 int  ei_smash_line(char *out, int cap, int mine, const char *who, const char *owner, const char *enemy, unsigned pick);

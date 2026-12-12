@@ -47,7 +47,7 @@ typedef struct {
     int sound_engine;   /* 0 the CPU mixes the sound, 1 the sound chip's voices play it (Wii U) */
     int instant_text;   /* text appears a whole window at a time, 0/1 */
     int quick_battle;   /* battle messages move on sooner, 0/1 */
-    int rumble;         /* SMAAAASH hits shake the controllers, 0/1 (off at first) */
+    int rumble;         /* SMAAAAASH hits shake the controllers, 0/1 (off at first) */
     int save_on_exit;   /* Exit / Restart / closing the app saves the game where you stand, 0/1 (off at first) */
     int chat_window;    /* online: EB_CHATWIN_* */
     int chat_size;      /* online: the chat window, and its letters: 0 small, 1 medium, 2 large */

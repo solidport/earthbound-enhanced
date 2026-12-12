@@ -28,7 +28,7 @@ well. Fuzzy pickles! 📸
   keyboard (tap it on the GamePad, or type on a USB keyboard), **trading**
   goods and money face to face, and a chat that cheers when someone finds
   something rare, reaches a big level, gets a new friend in the party
-  (Paula, King, a Flying Man...), makes a trade, lands a SMAAAASH!!, or
+  (Paula, King, a Flying Man...), makes a trade, lands a SMAAAAASH!!, or
   gets bonked by a Spiteful Crow.
   The world keeps going while you fiddle with your menus.
 - 🌟 **New Game+.** Beat Giygas, then do it all again with your party's
@@ -51,7 +51,7 @@ well. Fuzzy pickles! 📸
   carry a live **town map** with Ness's marker in your hands.
 - 🕹️ **Any controller you like.** GamePad, Pro Controller, Wii Remote with a
   Nunchuk or a Classic Controller. Remap every button, walk with the stick,
-  and feel every **SMAAAASH!!** with rumble.
+  and feel every **SMAAAAASH!!** with rumble.
 - 🎒 **Room for all your stuff.** 24 save slots, and a second page of goods
   for everyone, even when you sell, store or hand things over. Goods hop back
   to page 1 by themselves when there's room.
@@ -102,7 +102,7 @@ real job:
   itself, with the echo, instead of the CPU mixing them.
 
 The result? The same game you remember, every note of "Onett" in place,
-running on the console in your hands. SMAAAASH!!
+running on the console in your hands. SMAAAAASH!!
 
 ## Getting started on Wii U 🎒
 All you need is a Wii U with [Aroma](https://aroma.foryour.cafe/), an SD card
@@ -334,7 +334,7 @@ last address you typed.
     labels and Ness's marker, once you have a Town map)
   - Sound: volume, and on Wii U what plays it: the Wii U's **DSP** sound chip (the default) or the CPU
   - Controls: remap every game button, left stick on/off, and **rumble**
-    on SMAAAASH!! hits (off at first; GamePad, Pro Controller, Wii Remote
+    on SMAAAAASH!! hits (off at first; GamePad, Pro Controller, Wii Remote
     with or without a Nunchuk or Classic Controller, any rumbling
     controller on PC; switching it on gives a short shake)
   - **Gameplay**: **instant text**, **quick battle text** (in battles,
@@ -439,7 +439,7 @@ last address you typed.
     fight** as it begins ("Uh-oh! Ness is squaring off against Frank! Go
     get 'em!") and every boss beaten (with the New Game+ round, "(NG+2)",
     in its own colour), every
-    **SMAAAASH!!** in a battle, in green when your party lands one ("SMAAAASH!!
+    **SMAAAAASH!!** in a battle, in green when your party lands one ("SMAAAAASH!!
     Ness walloped the Spiteful Crow! Whoa!") and in red when an enemy does,
     every **PSI Teleport** ("Whoosh! Ness teleported to Onett!"), and everyone who
     joins the game, with what they play on ("Paula joined from Wii U!

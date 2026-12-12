@@ -211,7 +211,7 @@ int eb_chat_layer(const eb_chat_view *v, int pic_w, int dst_w, int dst_h, uint32
     static const uint32_t colours[10] = { RGBA(248, 248, 248, 255), RGBA(184, 184, 200, 255), RGBA(255, 168, 216, 255) /* to one player */,
         RGBA(248, 216, 88, 255) /* news */, RGBA(152, 232, 120, 255), RGBA(120, 200, 248, 255), RGBA(208, 160, 248, 255),
         RGBA(248, 128, 96, 255) /* news from New Game+ 1, 2, 3, 4 and on */,
-        RGBA(72, 240, 72, 255), RGBA(255, 72, 72, 255) /* SMAAAASH!!: the party's (green), an enemy's (red) */ };
+        RGBA(72, 240, 72, 255), RGBA(255, 72, 72, 255) /* SMAAAAASH!!: the party's (green), an enemy's (red) */ };
     const uint32_t shadow = RGBA(8, 8, 24, 255), timec = RGBA(136, 144, 176, 255), arrowc = RGBA(200, 208, 232, 255);
     for (int i = 0; i < nrows; i++) {
         int y = pad + i * line;

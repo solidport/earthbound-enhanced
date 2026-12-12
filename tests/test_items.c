@@ -113,12 +113,12 @@ int main(void)
         CHECK(ei_ko_line(t, sizeof t, "Ness", "", "the Starman", "PSI Fire", 0) && strstr(t, "Starman") && strstr(t, "PSI Fire") && !strstr(t, "party"));
         CHECK(ei_ko_line(t, sizeof t, "Paula", "Ness", "Frank", "", 0) && strstr(t, "Frank") && strstr(t, "Paula from Ness's party"));
         CHECK(ei_beaten_line(t, sizeof t, "Ness", "Frank", 0) && strstr(t, "Frank"));
-        /* SMAAAASH!!: who on whom, or the enemy on who (its name starting the sentence) */
+        /* SMAAAAASH!!: who on whom, or the enemy on who (its name starting the sentence) */
         for (int e = 0; e < 4; e++)
             for (unsigned p = 0; p < 6; p++)
                 for (int mine = 0; mine < 2; mine++) {
                     CHECK(ei_smash_line(t, sizeof t, mine, "Paula", "Nesss", enemies[e], p) && strlen(t) <= 80);
-                    CHECK(strstr(t, "SMAAAASH!!") && strstr(t, "Paula from Nesss's party"));
+                    CHECK(strstr(t, "SMAAAAASH!!") && strstr(t, "Paula from Nesss's party"));
                 }
         ei_smash_line(t, sizeof t, 1, "Ness", "", "the Spiteful Crow", 0);
         CHECK(strstr(t, "Ness") && strstr(t, "the Spiteful Crow") && !strstr(t, "party"));

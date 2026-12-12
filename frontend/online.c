@@ -1419,13 +1419,13 @@ static void watch_battle(void)
         hit_move[c] = (uint16_t)(A[4] | A[5] << 8);
     }
 }
-/* a SMAAAASH!! (its sound effect queued: SOUND_EFFECT_QUEUE, 8 entries,
+/* a SMAAAAASH!! (its sound effect queued: SOUND_EFFECT_QUEUE, 8 entries,
  * the end index at $CA): who landed it on whom, from the battle's current
  * attacker and target. One of the party on an enemy: green; an enemy on
  * one of the party: red. */
 #define WR_SFX_QUEUE     0x1AC2
 #define WR_SFX_QUEUE_END 0x00CA
-#define SFX_SMAAAASH     31
+#define SFX_SMAAAAASH     31
 static void smash_news(int quiet)
 {
     static int idx = -1;
@@ -1433,7 +1433,7 @@ static void smash_news(int quiet)
     int end = g_wram[WR_SFX_QUEUE_END] & 7, smash = 0;
     if (idx < 0) idx = end;
     while (idx != end) {
-        if ((g_wram[WR_SFX_QUEUE + idx] & 0x7F) == SFX_SMAAAASH) smash = 1;
+        if ((g_wram[WR_SFX_QUEUE + idx] & 0x7F) == SFX_SMAAAAASH) smash = 1;
         idx = (idx + 1) & 7;
     }
     if (!smash || quiet || !g_wide_battle || frames - last < 60) return;   /* (once a second at most) */

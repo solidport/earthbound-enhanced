@@ -20,6 +20,10 @@ section here.
   didn't notice him before.
 
 ### Changed
+- **SMAAAAASH!! is spelled as the game spells it**, with five A's, in the
+  chat and everywhere else.
+- **"The host closed the previous game."** on the Online page, after the
+  game you were in was closed (it said "The host closed the game.").
 - **Join by address explains itself more simply** ("Type the host's
   address or name to join their game."), without an example address or
   a port number.
@@ -41,10 +45,10 @@ section here.
   Ghost of, Final) or a Bionic Kraken gets a line too ("Look out! Ness ran
   into the Starman Super!"), at most once every two minutes, and so does
   beating it ("Ness beat the Starman Super! Out of this world!").
-- **SMAAAASH!! in the chat**: online, everyone hears about it when one of
-  your party lands a SMAAAASH!! on an enemy, in green ("SMAAAASH!! Ness
+- **SMAAAAASH!! in the chat**: online, everyone hears about it when one of
+  your party lands a SMAAAAASH!! on an enemy, in green ("SMAAAAASH!! Ness
   walloped the Spiteful Crow! Whoa!"), and when an enemy lands one on your
-  party, in red ("SMAAAASH!! The Skate Punk gave Paula a nasty whack!").
+  party, in red ("SMAAAAASH!! The Skate Punk gave Paula a nasty whack!").
 - **Picture width and Picture height** in Display (100% down to 80%,
   each on its own): shrink the picture to fit a TV that hides its edges.
 - **The menu buttons in Controls.** Enhanced Options, Online (preview) and
@@ -83,7 +87,7 @@ section here.
 - **Goods given from page 2 go straight to page 1** when the one you give
   them to has room there (giving to yourself too). Before, they landed on
   their page 2 and only came up to page 1 after the menu closed.
-- **"Paula from Ness's party"** in the chat's knockout, SMAAAASH!! and
+- **"Paula from Ness's party"** in the chat's knockout, SMAAAAASH!! and
   level lines, so it's clear the player's own hero is fine ("Bonk! Paula
   from Ness's party got knocked out by Frank! Ouch!"). It said "Paula
   (with Ness)".
@@ -183,7 +187,7 @@ section here.
   host). Online > **Relay** is On to start with. Joining tries the relay
   first, or the host directly when their door is open, and the other way
   if the first doesn't answer.
-- **Online: more news in the chat.** Bosses beaten ("SMAAAASH!! Ness's
+- **Online: more news in the chat.** Bosses beaten ("SMAAAAASH!! Ness's
   party beat Frank!"), with the New Game+ round, "(NG+2)", in its own
   colour; PSI Teleport ("Whoosh! Ness teleported to Onett!", or the crash
   when it goes wrong); and everyone who joins, with what they play on
@@ -368,7 +372,7 @@ section here.
   instead of you vanishing until it's over.
 - **Rumble on every controller.** The controllers' motors are switched on
   for the game, so Pro Controllers and Wii Remotes (also with a Nunchuk or
-  Classic Controller) shake on SMAAAASH!! hits, as the GamePad does.
+  Classic Controller) shake on SMAAAAASH!! hits, as the GamePad does.
   Switching Rumble on in Controls gives a short shake to show it works.
 - **Camera (experimental)** and **Online (preview)** appear in Enhanced
   Options only while you're in a game, and Online (preview) is now second,
@@ -1173,7 +1177,7 @@ own graphics chip draws the picture and its sound chip plays the music
   outside. It needs the Town map item, as the X button does; until then,
   and in places without a map, the GamePad says so. Battles show the TV
   picture.
-- **Rumble on every controller**: SMAAAASH!! hits now also shake the Wii
+- **Rumble on every controller**: SMAAAAASH!! hits now also shake the Wii
   U Pro Controller and Wii Remotes (with or without a Nunchuk or Classic
   Controller), not only the GamePad. The motors are switched off again
   after 0.3 s, also if the menu opens or the game closes meanwhile.
@@ -1209,7 +1213,7 @@ own graphics chip draws the picture and its sound chip plays the music
   where you are, the way a phone save does, while walking around freely
   (not in battles, menus or story scenes). Continue it from the file
   screen as usual.
-- **Rumble** (Controls, on at first): SMAAAASH!! hits shake the GamePad
+- **Rumble** (Controls, on at first): SMAAAAASH!! hits shake the GamePad
   (and controllers that rumble on PC).
 ### Changed
 - The Display page has the new picture options; the Interface page has
