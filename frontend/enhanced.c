@@ -77,6 +77,8 @@ static const char *const colours_help[EB_COLOURS_COUNT] = {
     "Original: the game's own colours.", "Warm TV: like an old CRT.", "Vivid: richer colours.",
     "Pastel: soft and light.", "Sepia: an old photo.", "Greyscale: black and white.",
     "Game Boy: four shades of green." };
+static const char *const fit_names[21] = { "100%", "99%", "98%", "97%", "96%", "95%", "94%", "93%", "92%", "91%", "90%",
+    "89%", "88%", "87%", "86%", "85%", "84%", "83%", "82%", "81%", "80%" };
 static const char *const volume_names[11] = { "Mute", "10%", "20%", "30%", "40%", "50%",
                                               "60%", "70%", "80%", "90%", "100%" };
 
@@ -152,6 +154,8 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "save_on_exit", offsetof(eb_settings, save_on_exit), 2 },
     { "chat_window",  offsetof(eb_settings, chat_window),  EB_CHATWIN_COUNT },
     { "chat_size",    offsetof(eb_settings, chat_size),    3 },
+    { "pic_width",    offsetof(eb_settings, pic_width),    21 },
+    { "pic_height",   offsetof(eb_settings, pic_height),   21 },
     { "trade_news",   offsetof(eb_settings, trade_news),   2 },
     { "upnp_on",      offsetof(eb_settings, upnp),         2 },   /* (a new name: off for everyone at first, as 0.9.14 has it) */
     { "relay",        offsetof(eb_settings, relay),        2 },
@@ -844,8 +848,12 @@ static void build_pages(void)
           "A different look for the whole game. The menus keep theirs.", colours_help },
         { K_CHOICE, "Day and night", &s->day_night, 2, onoff_names, 0,
           "Outdoors follows your real clock: dawn, sunset, dusk and night." },
+        { K_CHOICE, "Picture width", &s->pic_width, 21, fit_names, 0,
+          "Narrower, if your TV hides the picture's left and right edges." },
+        { K_CHOICE, "Picture height", &s->pic_height, 21, fit_names, 0,
+          "Shorter, if your TV hides the picture's top and bottom edges." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 8 };
+    }, 10 };
     display_all = pages[P_DISPLAY];
     view3d_all = pages[P_VIEW3D];
 

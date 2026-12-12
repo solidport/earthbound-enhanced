@@ -312,8 +312,9 @@ the host's internet address (the second one on their Online page, like
     overworld and in battles), smoothing (off / sharp / soft), **pixel
     filters** (Smooth edges, Extra smooth), scanlines, ambient side
     borders, **colours** (Original, Warm TV, Vivid, Pastel, Sepia,
-    Greyscale, Game Boy) and **day and night** (outdoors follows your real
-    clock)
+    Greyscale, Game Boy), **day and night** (outdoors follows your real
+    clock), and **picture width and height** (down to 80% each, for a TV
+    that hides the picture's edges)
   - Camera: Original (the game as it was), or walk around in **third person** or in
     **first person** (the **Renderer** setting picks the Wii U's **graphics chip** (GPU) or the CPU; Original is always the game's own 2D picture, scaled to the screen by the GPU), looking around freely with the right stick (up and
     down too); buildings and trees stand up (solid from every side: the

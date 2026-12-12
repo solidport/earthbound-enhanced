@@ -8,6 +8,8 @@ section here.
 ### Added
 - **Switch camera** with the **right stick button**: Original, First
   person, Third person, in turn, with a little notice saying which.
+- **Picture width and Picture height** in Graphics (100% down to 80%,
+  each on its own): shrink the picture to fit a TV that hides its edges.
 - **The menu buttons in Controls.** Enhanced Options, Online (preview) and
   Switch camera have their own lines there, so you can give them any
   button. Pick one that's already in use and the two swap; these three
@@ -20,6 +22,10 @@ section here.
 - **Enhanced Options doesn't stop the game any more** while you play a
   save: the world goes on behind it, as it does online, and your party
   just stands and waits. (On the title and file screens it still waits.)
+
+### Fixed
+- **The chat window sits a little further in from the TV's edges**, so
+  the first digit of the time isn't cut off on TVs that hide the edges.
 
 ## [0.9.16] - 2026-12-12
 ### Added

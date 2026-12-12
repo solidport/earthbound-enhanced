@@ -187,6 +187,11 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] Controls > Y (none), press the Online button: refused ("That one
       opens a menu: pick another"); Online keeps its button.
 - [ ] A settings file from 0.9.16: Y opens Online, the game's Y has none.
+- [ ] Graphics > Picture width 90%: the picture narrower, centred; Picture
+      height 90%: shorter; both kept after a restart. Taps and clicks still
+      land where they should; the chat window follows the picture.
+- [ ] Online, in 16:9 widescreen: the chat window's first letter (the
+      time) well inside the picture's left edge.
 - [ ] Offline, playing a save: Enhanced Options open, the world goes on
       (people walk, music plays), Ness stands still; closing it, he walks
       again. On the title screen the menu still pauses.

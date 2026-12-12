@@ -54,6 +54,8 @@ typedef struct {
     int trade_news;     /* online: the chat tells everyone about your trades, 0/1 (on at first) */
     int upnp;           /* online: hosting asks the router to open the game's port (UPnP), 0/1 (off at first: less secure) */
     int relay;          /* online: hosting opens a room on the internet relay too, 0/1 (on at first) */
+    int pic_width;      /* the TV picture's width: 0 all of it (100%) .. 20 (80%), to fit a TV that hides the edges */
+    int pic_height;     /* and its height, the same way */
     char join_address[64]; /* online: the last address typed in Join by address ("" none) */
 } eb_settings;
 enum { EB_CHATWIN_SHOWN, EB_CHATWIN_NEW, EB_CHATWIN_HIDDEN, EB_CHATWIN_COUNT };

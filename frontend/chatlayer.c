@@ -137,9 +137,9 @@ int eb_chat_layer(const eb_chat_view *v, int pic_w, int dst_w, int dst_h, uint32
         rows = (96 * dst_h / 224 - 2 * pad) / line;
     } else {
         static const int width[3] = { 92, 108, 128 };            /* in the picture's own pixels */
-        x0 = 3 * dst_w / pic_w;
+        x0 = 10 * dst_w / pic_w;                                  /* (in from the edges, where TVs may hide a little) */
         w = width[size] * dst_w / pic_w;
-        bottom = 221 * dst_h / 224;
+        bottom = 216 * dst_h / 224;
         rows = 5;
     }
     if (rows > ROWS_MAX) rows = ROWS_MAX;
