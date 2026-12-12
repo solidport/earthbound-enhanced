@@ -207,6 +207,16 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       has its levels, gear and money ("with gear and money" in the log).
 - [ ] Game name, Join by address, Join by relay code: Emoji greyed out, X
       does nothing; the chat box's own Say and To lines still have them.
+- [ ] Quick battle text On, Instant text Off: in a battle the messages
+      appear at once and move on after a moment; outside battles text is
+      as the save's speed. (Slow: still waits for a button.)
+- [ ] Keyboard Esc in Enhanced Options: Graphics > Esc: the first page;
+      Esc again: closed. Advanced > Interface > Esc: Advanced. Controls,
+      picking a button, Esc: called off, still in Controls. Trade > Back:
+      Online.
+- [ ] Online, a battle: the chat window stays (Shown), above the party's
+      HP and PP windows (also the one rising to choose); after the battle,
+      back in the bottom-left corner. New lines: only briefly, as before.
 - [ ] Offline, playing a save: Enhanced Options open, the world goes on
       (people walk, music plays), Ness stands still; closing it, he walks
       again. On the title screen the menu still pauses.

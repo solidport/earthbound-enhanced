@@ -527,8 +527,8 @@ static void open_menu_kind(int kind)
             case SDL_CONTROLLERDEVICEADDED: pad_added(e.cdevice.which); break;
             case SDL_CONTROLLERDEVICEREMOVED: pad_removed(e.cdevice.which); break;
             case SDL_KEYDOWN:
-                if (e.key.keysym.scancode == SDL_SCANCODE_F1 || e.key.keysym.scancode == SDL_SCANCODE_ESCAPE
-                    || e.key.keysym.scancode == SDL_SCANCODE_TAB) close = 1;
+                if (e.key.keysym.scancode == SDL_SCANCODE_ESCAPE) eb_menu_escape();   /* back a page (the first: closes) */
+                else if (e.key.keysym.scancode == SDL_SCANCODE_F1 || e.key.keysym.scancode == SDL_SCANCODE_TAB) close = 1;
                 break;
 #ifdef __WIIU__
             case SDL_FINGERDOWN: touched(e.tfinger.x, e.tfinger.y); break;
@@ -1579,11 +1579,13 @@ static int play_time_text(int slot, char *out, size_t cap)
  * $FFFF the INX gives 0 and no wait at all, so a window's text is drawn in
  * one go at its next frame, through the game's own window drawing (the
  * game's INSTANT_PRINTING flag is not used: it also skips frames, which
- * input loops depend on). Quick battle text: battle messages move on after
- * TEXT_SPEED_BASED_WAIT frames (30 per speed step; 0 means wait for a
- * button, kept as it is). Both are put back from the save's text speed. */
+ * input loops depend on). Quick battle text: in a battle the letters come
+ * at once too, and messages move on after TEXT_SPEED_BASED_WAIT frames (30
+ * per speed step; 0 means wait for a button, kept as it is). Both are put
+ * back from the save's text speed. */
 #define WR_TEXT_SPEED_SEL  0x9625        /* SELECTED_TEXT_SPEED, word */
 #define WR_TEXT_WAIT       0x964B        /* TEXT_SPEED_BASED_WAIT, word */
+#define WR_BATTLE_MODE     0x9643        /* BATTLE_MODE_FLAG, set by MAIN_BATTLE_ROUTINE */
 #define GS_TEXT_SPEED      (0x97F5 + 193)
 static void text_options(int in_game)
 {
@@ -1593,10 +1595,16 @@ static void text_options(int in_game)
     int want = g_settings.instant_text || g_settings.quick_battle;
     if (!want && !applied) return;                   /* untouched: the game's own values */
     applied = want;
-    uint16_t sel = g_settings.instant_text ? 0xFFFF : (uint16_t)(speed - 1);
+    int quick = g_settings.quick_battle && g_wram[WR_BATTLE_MODE];   /* (in a battle) */
+    static int was_quick = -1;
+    if (quick != was_quick) {
+        if (was_quick >= 0 && g_settings.quick_battle) eb_log("text: quick battle text %s", quick ? "on (a battle)" : "off (the battle is over)");
+        was_quick = quick;
+    }
+    uint16_t sel = g_settings.instant_text || quick ? 0xFFFF : (uint16_t)(speed - 1);
     g_wram[WR_TEXT_SPEED_SEL] = (uint8_t)sel; g_wram[WR_TEXT_SPEED_SEL + 1] = (uint8_t)(sel >> 8);
     uint16_t wait = speed == 3 ? 0 : (uint16_t)(30 * speed);
-    if (g_settings.quick_battle && wait) wait = 15;
+    if (quick && wait) wait = 15;
     g_wram[WR_TEXT_WAIT] = (uint8_t)wait; g_wram[WR_TEXT_WAIT + 1] = (uint8_t)(wait >> 8);
 }
 
@@ -1702,6 +1710,7 @@ static void key_pressed(int key, int *want_menu)
         if (!live_menu && !eb_menu_active()) { menu_at_online = 1; menu_online_why = "the Tab key"; }
         return;
     }
+    if (key == KEY_ESC && eb_menu_active()) { eb_menu_escape(); return; }   /* back a page (the first: closes) */
     if (key == KEY_ESC || key == KEY_F1) *want_menu = 1;
 }
 #ifdef __WIIU__

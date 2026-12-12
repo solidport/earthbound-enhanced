@@ -274,6 +274,17 @@ int main(int argc, char **argv)
     test_online_joining();
     if (fails) { printf("online page: %d failed\n", fails); return 1; }
     printf("online page: all passed\n");
+    /* Esc: back a page; on the first page, closed */
+    eb_menu_open();
+    eb_menu_update(0, 0);
+    mpress(EBM_DOWN); mpress(EBM_DOWN);
+    mpress(EBM_A);                                   /* Graphics */
+    eb_menu_escape(); eb_menu_update(0, 0);
+    CHECK(eb_menu_active(), "Esc in Graphics: back to the first page, still open");
+    eb_menu_escape(); eb_menu_update(0, 0);
+    CHECK(!eb_menu_active(), "Esc on the first page: closed");
+    if (fails) return 1;
+    printf("esc: all passed\n");
     int bad = eb_menu_check_help(report);
     printf("menu test: %s\n", bad ? "some explanations do not fit" : "every explanation fits");
     /* the release notes: a heading for every version in CHANGELOG.md, and

@@ -199,8 +199,8 @@ and **+** together always open Enhanced Options too.
 |---|---|---|
 | Move | D-pad or left stick | Arrow keys, or point with the mouse |
 | Choose | A (or tap) | X or Enter, or click |
-| Back | B | Z or Backspace, or right-click |
-| Close | +, or the left stick button | Esc or F1 |
+| Back | B | Z, Backspace or Esc, or right-click |
+| Close | +, or the left stick button (B or Esc on the first page) | F1 (Esc on the first page) |
 | Change a value | Left and right, then A | Left and right, then X or Enter |
 | Release notes: scroll | Up and down, or the right stick | Arrow keys, or the mouse wheel |
 | Release notes: the version before or after | L and R | Q and W |

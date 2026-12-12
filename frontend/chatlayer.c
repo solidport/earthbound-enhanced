@@ -147,6 +147,9 @@ static void arrow(uint32_t *px, int w, int h, int x, int y, int size, int up, ui
     }
 }
 
+/* in a battle, the window's bottom (picture lines): above the party's HP
+ * and PP windows, also when the one choosing what to do rises a little */
+#define EB_CHAT_BATTLE_BOTTOM 140
 #define RGBA(r, g, b, a) ((uint32_t)(r) << 24 | (uint32_t)(g) << 16 | (uint32_t)(b) << 8 | (uint32_t)(a))
 
 int eb_chat_layer(const eb_chat_view *v, int pic_w, int dst_w, int dst_h, uint32_t *px, eb_chat_rect *r,
@@ -171,7 +174,7 @@ int eb_chat_layer(const eb_chat_view *v, int pic_w, int dst_w, int dst_h, uint32
         static const int width[3] = { 92, 108, 128 };            /* in the picture's own pixels */
         x0 = 10 * dst_w / pic_w;                                  /* (in from the edges, where TVs may hide a little) */
         w = width[size] * dst_w / pic_w;
-        bottom = 216 * dst_h / 224;
+        bottom = (v->battle ? EB_CHAT_BATTLE_BOTTOM : 216) * dst_h / 224;
         rows = 5;
     }
     if (rows > ROWS_MAX) rows = ROWS_MAX;

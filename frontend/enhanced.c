@@ -32,7 +32,7 @@ static const char *const view_names[EB_VIEW_COUNT] = { "Original", "Third person
 static const char *const chatwin_names[EB_CHATWIN_COUNT] = { "Shown", "New lines", "Hidden" };
 static const char *const chatsize_names[3] = { "Small", "Medium", "Large" };
 static const char *const chatwin_help[EB_CHATWIN_COUNT] = {
-    "Always (in battles, just briefly).",
+    "Always, in battles too (a little higher there).",
     "Briefly, when something new comes in.",
     "Only while you type.",
 };
@@ -1024,7 +1024,7 @@ static void build_pages(void)
     *p = (page_t){ "Interface", {
         { K_CHOICE, "FPS counter", &s->show_fps, 2, onoff_names, 0, "Shows frames per second in the top left corner." },
         { K_CHOICE, "Instant text", &s->instant_text, 2, onoff_names, 0, "Each window of text appears at once instead of letter by letter." },
-        { K_CHOICE, "Quick battle text", &s->quick_battle, 2, onoff_names, 0, "Battle messages move on after a moment instead of waiting." },
+        { K_CHOICE, "Quick battle text", &s->quick_battle, 2, onoff_names, 0, "In battles, messages appear at once and move on after a moment." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 4 };
 
@@ -1143,7 +1143,7 @@ static void back(void)
     else if (page == P_INTERFACE || page == P_ABOUT) go_page(P_ADVANCED);   /* pages inside Advanced */
     else if (page == P_UPDREADY || page == P_NOTES) go_page(P_UPDATES);
     else if (page == P_ONLINE_LAN) { lan_scan(0); go_page(P_ONLINE); }
-    else if (page == P_HOSTNET) go_page(P_ONLINE);
+    else if (page == P_HOSTNET || page == P_TRADE) go_page(P_ONLINE);   /* pages inside Online */
     else go_page(P_MAIN);
 }
 
@@ -1782,6 +1782,14 @@ void eb_menu_wheel(int dy)
 void eb_menu_back_press(void)
 {
     if (!active || capturing) return;
+    touch_press = EBM_B;
+}
+/* Esc on a keyboard: back one page, as B (on the first page it closes);
+ * while a button is being picked, that's called off */
+void eb_menu_escape(void)
+{
+    if (!active || modal) return;
+    if (capturing) { capturing = 0; capture_note = 0; prev_pad = 0xFFFF; return; }   /* (the old button kept) */
     touch_press = EBM_B;
 }
 

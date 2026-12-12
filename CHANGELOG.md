@@ -44,6 +44,18 @@ section here.
 ### Fixed
 - **The chat window sits a little further in from the TV's edges**, so
   the first digit of the time isn't cut off on TVs that hide the edges.
+- **Quick battle text does something on its own now**: in a battle the
+  messages appear at once (as with Instant text) and move on after a
+  quarter of a second. Before, it only shortened the wait a little, which
+  was hard to notice unless Instant text was on too. (On the "Slow" text
+  speed, messages still wait for a button.)
+- **Esc in Enhanced Options goes back one page**, as B does, instead of
+  closing everything; on the first page it closes the menu. Picking a new
+  button in Controls, Esc calls it off. F1 still closes the menu from
+  anywhere.
+- **Back from Trade goes to the Online page** (it went to the first page).
+- **The chat window stays in battles** (Chat window: Shown). It sits a
+  little higher there, above your party's HP and PP windows.
 
 ## [0.9.16] - 2026-12-12
 ### Added

@@ -199,6 +199,7 @@ void eb_menu_hover(int x, int y);
 void eb_menu_wheel(int dy);
 void eb_menu_scroll(int d);                 /* the right stick: up (-1) or down (1) through the release notes */
 void eb_menu_back_press(void);
+void eb_menu_escape(void);                  /* Esc: back one page (the first page: closes) */
 /* a tap on the chat box drawn in a picture `width` wide: as eb_chat_update */
 int  eb_chat_touch(int x, int y, int width);
 void eb_chat_wheel(int dy);                 /* the mouse wheel: the phrases' pages */
