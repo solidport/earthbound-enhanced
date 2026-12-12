@@ -198,6 +198,11 @@ void eb_menu_set_online(const eb_online_hooks *h);
  * lines (you first), of max_players in a game; games: up to 6 */
 void eb_menu_online_info(int state, const char *status, const char *const *players, int nplayers, int max_players,
                          const char *const *games, int ngames);
+/* Online players: each line's status, set before eb_menu_online_info (the
+ * lines being the names): away (a yellow dot, "Away"; else green,
+ * "Online"), what's said on the right ("you, host", "in a battle", "40 ms"),
+ * and which one is you */
+void eb_menu_online_rows(const char *const *details, const int *away, const int *you, int n);
 /* the Trade page: a swap with one player near you. Each puts up goods
  * and money (the picks), each says ready; when both are ready on the same
  * offers it happens, and any change takes both readies back. */

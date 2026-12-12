@@ -471,6 +471,8 @@ static int on_state = EB_ONLINE_UNAVAILABLE, on_nplayers, on_max = EB_ONLINE_PLA
 static char on_status[64] = "Online play is not available.";
 static char on_player[EB_ONLINE_PLAYERS][48], on_game[6][48];
 static char on_players_label[32] = "Online players";   /* "Online players 3/16" */
+static char on_detail[EB_ONLINE_PLAYERS][24];             /* each line's right side ("you, host", "40 ms") */
+static int on_away[EB_ONLINE_PLAYERS], on_you[EB_ONLINE_PLAYERS];
 static char on_lan_status[64] = "Looking for games...";
 /* the Trade page */
 static char tr_status[64] = "", tr_offer[64] = "", tr_ready_label[32] = "Ready to trade";
@@ -861,6 +863,14 @@ int eb_menu_online_pick_player(int line)
             return 1;
         }
     return 0;
+}
+void eb_menu_online_rows(const char *const *details, const int *away, const int *you, int n)
+{
+    for (int i = 0; i < EB_ONLINE_PLAYERS; i++) {
+        snprintf(on_detail[i], sizeof on_detail[i], "%s", i < n && details && details[i] ? details[i] : "");
+        on_away[i] = i < n && away ? away[i] : 0;
+        on_you[i] = i < n && you ? you[i] : 0;
+    }
 }
 void eb_menu_online_info(int state, const char *status, const char *const *players, int nplayers, int max_players,
                          const char *const *games, int ngames)
@@ -2158,6 +2168,12 @@ void eb_menu_escape(void)
     touch_press = EBM_B;
 }
 
+#define TINY_W 6                                               /* (the small font: see the chat window) */
+#define TINY_H 9
+static void status_dot(uint16_t *buf, int x, int y, uint16_t c);
+static void tiny_text(uint16_t *buf, int width, int x, int y, const char *s, uint16_t colour, uint16_t shadow);
+#define C_ONLINE RGB(88, 216, 104)                 /* (the status dots: playing, away) */
+#define C_AWAY   RGB(240, 200, 64)
 void eb_menu_draw(uint16_t *out, const uint16_t *game)
 {
     refresh_update_lines();
@@ -2168,6 +2184,7 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
     if (page == P_PROFILE) filter_profile();
     if (page == P_PROFBOSS) filter_profboss();
     if (page == P_PLAYER) filter_player();
+    if (page == P_PLAYERS) filter_players();
     if (page == P_ONLINE_LAN) filter_lan();
     if (page == P_TRADE) filter_trade();
     int keep = 256 - anim * 18;                 /* fade the game to ~44% */
@@ -2199,6 +2216,23 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
         if (sel) {
             fill(out, x + 6, ty - 1, w - 12, row, C_SEL);
             arrow_right(out, x + 9, ty + 2, C_WHITE);
+        }
+        if (page == P_PLAYERS && it->kind == K_ACTION && it->target >= A_ON_PLAYER0 && it->target <= A_ON_PLAYERN) {
+            /* Online players: a dot (green, or yellow when away), the name,
+             * a small "Online" or "Away", and on the right the rest */
+            int k = it->target - A_ON_PLAYER0;
+            uint16_t dc = on_away[k] ? C_AWAY : C_ONLINE;
+            const char *label = on_away[k] ? "Away" : "Online";
+            status_dot(out, x + 18, ty + 2, dc);
+            int dx = x + w - 16 - eb_text_width(on_detail[k]);
+            eb_draw_text(out, dx, ty, on_detail[k], sel ? C_WHITE : C_GREY);
+            int nx = x + 29, room = dx - 6 - nx - 5 - (int)strlen(label) * TINY_W;   /* (the name, cut if it would run into the rest) */
+            char name[48];
+            snprintf(name, sizeof name, "%s", it->label);
+            while (name[0] && eb_text_width(name) > room) name[strlen(name) - 1] = 0;
+            eb_draw_text(out, nx, ty, name, on_you[k] ? C_GOLD : C_WHITE);
+            tiny_text(out, draw_w, nx + eb_text_width(name) + 5, ty + 3, label, dc, sel ? C_SEL : RGB(8, 8, 24));
+            continue;
         }
         uint16_t col = it->kind == K_TEXT ? C_GREY : unselectable(it) || item_forced(it) || dimmed(it) ? C_DIM : C_WHITE;
         eb_draw_text(out, x + (it->kind == K_TEXT ? 12 : 18), ty, it->label, col);
@@ -2822,8 +2856,6 @@ void eb_draw_chat_screen(uint16_t *buf, int width, int has_lines)
 }
 
 /* GamePad screen "Online players" */
-#define TINY_W 6                                               /* (the small font: see the chat window) */
-#define TINY_H 9
 static void tiny_text(uint16_t *buf, int width, int x, int y, const char *s, uint16_t colour, uint16_t shadow);
 #define PL_TOP 50
 #define PL_ROW 15

@@ -230,7 +230,10 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       itself: R does nothing, L opens their goods (as A does). In their
       goods, L or R: their page 2, and back.
 - [ ] 0.9.21 Online (two players): the Online page shows "Online players
-      2/16", no player lines and no Trade. In it: "Ness (you)" first, the
+      2/16", no player lines and no Trade. In it, each line a dot and a
+      small label, as on the GamePad: green "Online", yellow "Away" after
+      15 minutes without a button (green again after one), and on the
+      right "you, host", "in a battle" or "40 ms". "Ness" (gold: you) first, the
       other below; D-pad, stick and keyboard arrows move, A/Enter picks,
       B/Esc goes back. Yourself: Whisper (type a line: "(to yourself)
       ..." in your chat only; the other player sees nothing) and View
@@ -243,10 +246,14 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       greyed, its help says to get on the same screen, A does nothing.
       On the screen together: A asks them. You: "Trade request", "Waiting
       for ... to answer...", the seconds counting down from 60, Cancel.
-      They: "... would like to trade with you." Accept / Reject. Accept:
-      both on the Trade page, "With: ..." (not a choice). Reject: your
-      window closes, the chat says they said no. Cancel or B: theirs
-      closes, "... called off the trade." No answer: off after a minute.
+      They: "... would like to trade with you." Accept / Reject (and in
+      their chat "Knock knock! ... would like to trade with you!"). Accept:
+      both on the Trade page, "With: ..." (not a choice); "... said yes!
+      Let's make a deal!". Reject: your window closes, "... said "No,
+      thanks." Maybe next time!". Cancel or B: theirs closes, "... changed
+      their mind. No trade this time!". No answer: off after a minute,
+      "... didn't answer... napping, maybe?". A finished trade: "It's a
+      deal! You gave ... Fuzzy pickles!".
       The same from walking up and pressing A, a mouse click, and a
       GamePad tap on them.
 - [ ] 0.9.21 The "Psst!" note: "Trade" lit and underlined; click it (TV,

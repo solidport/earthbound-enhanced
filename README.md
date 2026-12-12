@@ -465,7 +465,10 @@ last address you typed.
     **/showip** to see it again, or **/showjoin** for the game's join code
     (only you see the answer: nothing is sent).
     Online > **Online players** ("Online players 3/16": how many are in
-    the game, of the 16 it can take) lists everyone, you first. Pick a
+    the game, of the 16 it can take) lists everyone, you first, each with
+    a green dot and "Online" (a yellow dot and "Away" after 15 minutes
+    idle) and, on the right, "you", "host", "in a battle" or how quick
+    their connection is. Pick a
     player there with the D-pad or stick and **A** (or click or tap them on
     the map, or walk up to them and press **A**) to **Whisper** to them
     only, **View profile** (their Player Profile from the save they're

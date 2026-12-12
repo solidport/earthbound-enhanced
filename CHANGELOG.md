@@ -9,7 +9,10 @@ section here.
 - **Online players** on the Online page, as "Online players 3/16" (how
   many are in the game, of the 16 it can take): everyone in the game, you
   first, in a list you go through with the D-pad, the stick or the arrow
-  keys, A or Enter to pick, B or Esc to go back. Pick someone to
+  keys, A or Enter to pick, B or Esc to go back. Each line looks like the
+  GamePad's: a green dot and a small "Online", or a yellow dot and "Away"
+  after 15 minutes idle (green again as soon as they play), and on the
+  right "you", "host", "in a battle" or their connection speed. Pick someone to
   **Whisper**, **View profile** or **Trade**; pick yourself to Whisper a
   note to yourself (only you see it; it's never sent) or see your own
   profile. Games with more than four players list everyone.
@@ -22,6 +25,10 @@ section here.
   **Accept** and **Reject** (B too). Accept, and you're both on the Trade
   page, with each other: the page says who ("With: Paula") and it can't be
   changed there. No answer in a minute: it's off.
+- **Trading talks like EarthBound**: what the chat tells you about a trade
+  has more of the game's spirit ("Knock knock! Ness would like to trade
+  with you!", "Paula said yes! Let's make a deal!", "It's a deal! You gave
+  a Cookie to Paula and got $20. Fuzzy pickles!").
 - **"Trade" in the chat's "Psst!" note** is a link: click it with the mouse
   or tap it on the GamePad to ask them to trade.
 - **Device in Player Profile**: what the save is played on (Wii U,

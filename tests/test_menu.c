@@ -491,6 +491,25 @@ static void test_online_players(void)
     mpress(EBM_A);
     title = eb_menu_where(&item, &first);
     CHECK(!strcmp(title, "Online players 2/16") && !strcmp(item, "Ness (you)"), "Online players: you first (%s / %s)", title, item);
+    {   /* each line: a dot, green ("Online") or yellow ("Away"), as on the GamePad */
+        static uint16_t pic[256 * 224], game[256 * 224];
+        static const char *const det[2] = { "you, host", "40 ms" };
+        static const int aw[2] = { 0, 1 }, me[2] = { 1, 0 };
+        eb_menu_online_rows(det, aw, me, 2);
+        for (int f = 0; f < 30; f++) eb_menu_draw(pic, game);     /* (past its opening) */
+        int green = 0, yellow = 0;
+        for (int i = 0; i < 256 * 224; i++) {
+            green += pic[i] == (uint16_t)(((88 >> 3) << 11) | ((216 >> 2) << 5) | (104 >> 3));
+            yellow += pic[i] == (uint16_t)(((240 >> 3) << 11) | ((200 >> 2) << 5) | (64 >> 3));
+        }
+        CHECK(green > 20 && yellow > 20, "Online players: green and yellow dots and labels (%d %d)", green, yellow);
+        static const int all_on[2] = { 0, 0 };
+        eb_menu_online_rows(det, all_on, me, 2);
+        eb_menu_draw(pic, game);
+        yellow = 0;
+        for (int i = 0; i < 256 * 224; i++) yellow += pic[i] == (uint16_t)(((240 >> 3) << 11) | ((200 >> 2) << 5) | (64 >> 3));
+        CHECK(yellow == 0, "Online players: back from away, green again (%d yellow)", yellow);
+    }
     /* yourself: Whisper (a note only you see) and View profile; no Trade */
     mpress(EBM_A);
     title = eb_menu_where(&item, &first);
