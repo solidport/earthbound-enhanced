@@ -34,6 +34,7 @@ int  inv_redrawing(void);
 /* a fingerprint of the goods window's picture (pic: the game's 256-wide
  * picture), to tell when its list has finished printing; 0: no window */
 uint32_t inv_goods_print(const uint16_t *pic);
+int      inv_goods_ink(const uint16_t *pic);   /* how much is written in its list (0: nothing yet) */
 int  inv_has_overlay(void);
 void inv_draw(uint16_t *buf, int width);
 const ei_pages_t *inv_pages(void);

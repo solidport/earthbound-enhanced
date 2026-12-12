@@ -2810,12 +2810,13 @@ void hw_frame_hook(void)
             }
             after = 0; same = 0; last_print = 0;
         } else if (goods_hold) {
-            /* back: once the list has finished printing (the goods window's
-             * picture the same three frames running), at most a second on */
+            /* back: once the new list has been written and finished printing
+             * (something in it, and the goods window's picture the same for
+             * a few frames running), at most two seconds on */
             uint32_t p = inv_goods_print(g_frame);
             same = p == last_print ? same + 1 : 0;
             last_print = p;
-            if (++after >= 60 || (after >= 3 && same >= 3)) goods_hold = 0;
+            if (++after >= 120 || (after >= 3 && same >= 6 && inv_goods_ink(g_frame) > 0)) goods_hold = 0;
         }
     }
     /* with the frame number, so tools/native/replay.py can play a session

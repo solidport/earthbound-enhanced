@@ -435,6 +435,21 @@ uint32_t inv_goods_print(const uint16_t *pic)
         for (int x = x0; x < x1; x++) h = (h ^ pic[y * 256 + x]) * 16777619u;
     return h | 1;
 }
+int inv_goods_ink(const uint16_t *pic)
+{
+    uint16_t ent = w16(WR_OPEN_WINDOWS + WIN_GOODS * 2);
+    if (ent >= 8 || !pic) return 0;
+    uint32_t st = WR_WINDOW_STATS + (uint32_t)ent * WIN_STATS_SIZE;
+    /* inside the border, below the title (the name on the top edge) */
+    int x0 = w16(st + 6) * 8 + 8, y0 = w16(st + 8) * 8 + 12;
+    int x1 = (w16(st + 6) + w16(st + 10) + 1) * 8, y1 = (w16(st + 8) + w16(st + 12) + 1) * 8;
+    if (x0 < 0 || y0 < 0 || x1 > 256 || y1 > 224 || x1 <= x0 + 4 || y1 <= y0 + 4) return 0;
+    uint16_t bg = pic[(y0 + 2) * 256 + x0 + 2];
+    int n = 0;
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++) n += pic[y * 256 + x] != bg;
+    return n;
+}
 static int tag_x = -1, tag_y;          /* where the page tag was last drawn on the goods window (kept while it's redrawn) */
 
 uint16_t inv_pad(uint16_t pad, int in_game, int battle)
@@ -474,7 +489,7 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
             /* the choice of whose listens once the first one's list has
              * printed: Right then (two frames), and again if it wasn't taken */
             if (right_left > 0) { if (--right_left == 0) moves++; return P_RIGHT; }
-            int ready = settle >= 6 && (still >= 3 || settle >= 40);           /* (never still: on anyway) */
+            int ready = settle >= 12 && (still >= 4 || settle >= 60);          /* (never still: on anyway) */
             if (ready && (right_at < 0 || settle - right_at >= 30)) { right_at = settle; right_left = 1; return P_RIGHT; }
             return 0;
         }
