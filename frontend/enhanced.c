@@ -413,10 +413,10 @@ void eb_dim(uint16_t *px, size_t n)
 
 /* ----------------------------------------------------------------- menu */
 enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
-enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_GAMEPLAY, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_NOTES, P_HOSTNET, P_TRADEASK, P_PROFILE, P_PROFBOSS, P_COUNT };
+enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_GAMEPLAY, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_NOTES, P_HOSTNET, P_TRADEASK, P_PROFILE, P_PROFBOSS, P_PLAYER, P_COUNT };
 enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE, A_RESTART, A_EXIT,
        A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER, A_UPD_NOW, A_GPU_TEST, A_SND_TEST,
-       A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5, A_ON_PLAYER0, A_ON_PLAYER3 = A_ON_PLAYER0 + 3, A_TR_READY, A_TR_CANCEL, A_ON_JOINADDR, A_ON_JOINCODE, A_TR_ACCEPT, A_TR_DECLINE, A_PB_NEXT, A_PB_PREV };
+       A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5, A_ON_PLAYER0, A_ON_PLAYER3 = A_ON_PLAYER0 + 3, A_TR_READY, A_TR_CANCEL, A_ON_JOINADDR, A_ON_JOINCODE, A_TR_ACCEPT, A_TR_DECLINE, A_PB_NEXT, A_PB_PREV, A_PL_WHISPER, A_PL_PROFILE };
 
 typedef struct {
     int kind;
@@ -465,6 +465,13 @@ static char tr_ask_line[64] = "";                 /* "<who> wants to trade with 
 #define PB_LINES 10
 static char pf_line[EB_PROFILE_LINES][48], pf_bosses[48] = "Bosses beaten";
 static int pf_n;
+static char pf_title[40] = "Player Profile";
+/* your own record, kept while the pages show someone else's (pv_mode) */
+static char own_line[EB_PROFILE_LINES][48], own_bosses[48] = "Bosses beaten", own_all[EB_RECORD_BOSSES_MAX][48];
+static int own_n, own_nb, pv_mode;
+/* a player picked on the Online page (or on the map): their line, name */
+static int pl_line;
+static char pl_title[24];
 static char pb_all[EB_RECORD_BOSSES_MAX][48], pb_line[PB_LINES][48], pb_title[40] = "Bosses beaten";
 static int pb_n, pb_page;
 static char tr_with_s[NP_TRADE_PLAYERS][20], tr_item_s[EB_TRADE_LIST][32], tr_money_s[12][20];
@@ -548,16 +555,37 @@ static void pb_fill(void)
     else snprintf(pb_title, sizeof pb_title, "Bosses beaten");
 }
 
-void eb_menu_set_profile(const char *const *lines, int n, const char *bosses, const char *const *boss_lines, int nb)
+/* the profile pages' lines: yours, or someone else's */
+static void pf_show(const char *const *lines, int n, const char *bosses, const char *const *boss_lines, int nb)
 {
     if (n > EB_PROFILE_LINES) n = EB_PROFILE_LINES;
     for (int i = 0; i < EB_PROFILE_LINES; i++) snprintf(pf_line[i], sizeof pf_line[i], "%s", i < n && lines[i] ? lines[i] : "");
-    pf_n = n;
-    snprintf(pf_bosses, sizeof pf_bosses, "%s", bosses ? bosses : "Bosses beaten");
+    pf_n = n < 0 ? 0 : n;
+    snprintf(pf_bosses, sizeof pf_bosses, "%s", bosses ? bosses : "");
     if (nb > EB_RECORD_BOSSES_MAX) nb = EB_RECORD_BOSSES_MAX;
-    for (int i = 0; i < nb; i++) snprintf(pb_all[i], sizeof pb_all[i], "%s", boss_lines[i] ? boss_lines[i] : "");
+    for (int i = 0; i < nb; i++) snprintf(pb_all[i], sizeof pb_all[i], "%s", boss_lines && boss_lines[i] ? boss_lines[i] : "");
     pb_n = nb < 0 ? 0 : nb;
     pb_fill();
+}
+static void pf_show_own(void)
+{
+    const char *l[EB_PROFILE_LINES], *b[EB_RECORD_BOSSES_MAX];
+    for (int i = 0; i < EB_PROFILE_LINES; i++) l[i] = own_line[i];
+    for (int i = 0; i < own_nb; i++) b[i] = own_all[i];
+    pv_mode = 0;
+    snprintf(pf_title, sizeof pf_title, "Player Profile");
+    pf_show(l, own_n, own_bosses, b, own_nb);
+}
+void eb_menu_set_profile(const char *const *lines, int n, const char *bosses, const char *const *boss_lines, int nb)
+{
+    if (n > EB_PROFILE_LINES) n = EB_PROFILE_LINES;
+    for (int i = 0; i < EB_PROFILE_LINES; i++) snprintf(own_line[i], sizeof own_line[i], "%s", i < n && lines[i] ? lines[i] : "");
+    own_n = n < 0 ? 0 : n;
+    snprintf(own_bosses, sizeof own_bosses, "%s", bosses ? bosses : "Bosses beaten");
+    if (nb > EB_RECORD_BOSSES_MAX) nb = EB_RECORD_BOSSES_MAX;
+    for (int i = 0; i < nb; i++) snprintf(own_all[i], sizeof own_all[i], "%s", boss_lines[i] ? boss_lines[i] : "");
+    own_nb = nb < 0 ? 0 : nb;
+    if (!pv_mode) pf_show_own();
 }
 
 
@@ -726,7 +754,35 @@ static int hide_gameinfo(const item_t *it)
 static void filter_gameinfo(void) { filter_page(P_GAMEINFO, &gameinfo_all, hide_gameinfo); }
 /* Player Profile: the lines there are; the boss pages' turns where they go */
 static page_t profile_all, profboss_all;
-static int hide_profile(const item_t *it) { return it->kind == K_TEXT && !it->label[0]; }
+static int hide_profile(const item_t *it) { return (it->kind == K_TEXT || it->kind == K_PAGE) && !it->label[0]; }
+/* a player's page: what you can do with them (and yourself: your profile) */
+static int pl_kind(void)
+{
+    char name[24];
+    return on_hooks && on_hooks->player ? on_hooks->player(pl_line, name, sizeof name) : -1;
+}
+static int hide_player(const item_t *it)
+{
+    int k = pl_kind();
+    if (it->kind == K_ACTION && it->target == A_PL_WHISPER) return k != 0;
+    if (it->kind == K_ACTION && it->target == A_PL_PROFILE) return k < 0;
+    return 0;
+}
+static page_t player_all;
+static void filter_player(void) { filter_page(P_PLAYER, &player_all, hide_player); }
+/* a player's page, for an Online page line (0..3): 0 if there is no one there */
+static int open_player(int line)
+{
+    char name[24] = "";
+    int k = on_hooks && on_hooks->player ? on_hooks->player(line, name, sizeof name) : -1;
+    if (k < 0) return 0;
+    pl_line = line;
+    snprintf(pl_title, sizeof pl_title, "%s", name);
+    filter_player();
+    cursor[P_PLAYER] = 0;
+    go_page(P_PLAYER);
+    return 1;
+}
 static int hide_profboss(const item_t *it)
 {
     int pages_n = pb_n ? (pb_n + PB_PER_PAGE - 1) / PB_PER_PAGE : 1;
@@ -757,7 +813,11 @@ int eb_menu_online_pick_player(int line)
     if (!active || page != P_ONLINE) return 0;
     filter_online();
     for (int i = 0; i < pages[P_ONLINE].n; i++)
-        if (pages[P_ONLINE].items[i].kind == K_ACTION && pages[P_ONLINE].items[i].target == A_ON_PLAYER0 + line) { cursor[P_ONLINE] = i; return 1; }
+        if (pages[P_ONLINE].items[i].kind == K_ACTION && pages[P_ONLINE].items[i].target == A_ON_PLAYER0 + line) {
+            cursor[P_ONLINE] = i;                       /* (Back from their page: on their line) */
+            open_player(line);
+            return 1;
+        }
     return 0;
 }
 void eb_menu_online_info(int state, const char *status, const char *const *players, int nplayers,
@@ -861,10 +921,10 @@ static void build_pages(void)
         { K_TEXT, gs_online_room, 0, 0, 0, 0, "" },
         { K_ACTION, "Chat", 0, 0, 0, A_ON_CHAT, "Say something to everyone. To talk to one player only, pick them below." },
         { K_PAGE, "Trade", 0, 0, 0, P_TRADE, "Swap goods and money with a player near you. Both say yes first." },
-        { K_ACTION, on_player[0], 0, 0, 0, A_ON_PLAYER0 + 0, "Say something to this player only." },
-        { K_ACTION, on_player[1], 0, 0, 0, A_ON_PLAYER0 + 1, "Say something to this player only." },
-        { K_ACTION, on_player[2], 0, 0, 0, A_ON_PLAYER0 + 2, "Say something to this player only." },
-        { K_ACTION, on_player[3], 0, 0, 0, A_ON_PLAYER0 + 3, "Say something to this player only." },
+        { K_ACTION, on_player[0], 0, 0, 0, A_ON_PLAYER0 + 0, "Whisper to this player, or see their profile." },
+        { K_ACTION, on_player[1], 0, 0, 0, A_ON_PLAYER0 + 1, "Whisper to this player, or see their profile." },
+        { K_ACTION, on_player[2], 0, 0, 0, A_ON_PLAYER0 + 2, "Whisper to this player, or see their profile." },
+        { K_ACTION, on_player[3], 0, 0, 0, A_ON_PLAYER0 + 3, "Whisper to this player, or see their profile." },
         { K_PAGE, "Host a game", 0, 0, 0, P_HOSTNET, "Choose how friends reach you, then name your game. Everyone plays their own save." },
         { K_PAGE, "Join a game", 0, 0, 0, P_ONLINE_LAN, "Games on your network and over the internet." },
         { K_CHOICE, "Chat window", &s->chat_window, EB_CHATWIN_COUNT, chatwin_names, 0, "The chat lines in the bottom-left corner.", chatwin_help },
@@ -1062,16 +1122,24 @@ static void build_pages(void)
     gameinfo_all = pages[P_GAMEINFO];
 
     p = &profile_all;
-    *p = (page_t){ "Player Profile", {
+    *p = (page_t){ pf_title, {
         { K_TEXT, pf_line[0], 0, 0, 0, 0, "" }, { K_TEXT, pf_line[1], 0, 0, 0, 0, "" },
         { K_TEXT, pf_line[2], 0, 0, 0, 0, "" }, { K_TEXT, pf_line[3], 0, 0, 0, 0, "" },
         { K_TEXT, pf_line[4], 0, 0, 0, 0, "" }, { K_TEXT, pf_line[5], 0, 0, 0, 0, "" },
         { K_TEXT, pf_line[6], 0, 0, 0, 0, "" }, { K_TEXT, pf_line[7], 0, 0, 0, 0, "" },
         { K_TEXT, pf_line[8], 0, 0, 0, 0, "" }, { K_TEXT, pf_line[9], 0, 0, 0, 0, "" },
-        { K_PAGE, pf_bosses, 0, 0, 0, P_PROFBOSS, "Each boss you have beaten and how often, in story order, then New Game+." },
-        { K_ACTION, "Back", 0, 0, 0, A_BACK, "As things are now in this save. They are kept when the game saves." },
+        { K_PAGE, pf_bosses, 0, 0, 0, P_PROFBOSS, "Each boss beaten and how often, in story order, then New Game+." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "As things are now in the save. They are kept when the game saves." },
     }, 12 };
     pages[P_PROFILE] = profile_all;
+
+    p = &player_all;
+    *p = (page_t){ pl_title, {
+        { K_ACTION, "Whisper", 0, 0, 0, A_PL_WHISPER, "Say something to this player only." },
+        { K_ACTION, "View profile", 0, 0, 0, A_PL_PROFILE, "Their record: levels, play time, battles, bosses beaten and more." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the Online page." },
+    }, 3 };
+    pages[P_PLAYER] = player_all;
 
     p = &profboss_all;
     *p = (page_t){ pb_title, {
@@ -1199,6 +1267,7 @@ void eb_menu_open(void)
     cursor[P_MAIN] = 0;
     modal = 0;
     on_scanning = 0;                /* the frontend stops looking for games when the menu closes */
+    if (pv_mode) pf_show_own();     /* (Player Profile: yours again) */
     filter_main();
     go_page(P_MAIN);
 }
@@ -1234,6 +1303,13 @@ void eb_menu_open_ngplus(const char *s1, const char *s2, const char *s3)
 int  eb_menu_ngplus_slot(void) { return ngp_slot; }
 
 int eb_menu_active(void) { return active; }
+const char *eb_menu_where(const char **item, const char **first)
+{
+    const page_t *p = &pages[page];
+    if (item) *item = cursor[page] >= 0 && cursor[page] < p->n ? p->items[cursor[page]].label : "";
+    if (first) *first = p->n ? p->items[0].label : "";
+    return active ? p->title : "";
+}
 
 void eb_menu_trade_ask(const char *who)
 {
@@ -1260,6 +1336,21 @@ void eb_menu_trade_off(void)
 /* closed from outside (joined an online game: straight back to it); not
  * while the game's own setup asks something */
 void eb_menu_close(void) { if (!modal) active = 0; }
+/* someone else's profile on the Player Profile pages (pv_mode) */
+void eb_menu_profile_wait(const char *title, const char *line)
+{
+    if (modal) return;
+    pv_mode = 1;
+    snprintf(pf_title, sizeof pf_title, "%s", title ? title : "");
+    const char *l[1] = { line ? line : "" };
+    pf_show(l, 1, "", NULL, 0);
+    if (active && (page == P_PLAYER || page == P_PROFILE || page == P_PROFBOSS)) { filter_profile(); cursor[P_PROFILE] = 0; go_page(P_PROFILE); }
+}
+void eb_menu_show_profile_of(const char *title, const char *const *lines, int n, const char *bosses, const char *const *boss_lines, int nb)
+{
+    if (!pv_mode || strcmp(pf_title, title ? title : "")) return;   /* (gone back since, or another's asked for) */
+    pf_show(lines, n, bosses, boss_lines, nb);
+}
 
 static void back(void)
 {
@@ -1278,6 +1369,8 @@ static void back(void)
     else if (page == P_ONLINE_LAN) { lan_scan(0); go_page(P_ONLINE); }
     else if (page == P_HOSTNET || page == P_TRADE) go_page(P_ONLINE);   /* pages inside Online */
     else if (page == P_PROFBOSS) { filter_profile(); go_page(P_PROFILE); }   /* inside Player Profile */
+    else if (page == P_PROFILE && pv_mode) { filter_player(); go_page(P_PLAYER); }   /* someone's: back to them */
+    else if (page == P_PLAYER) { filter_online(); go_page(P_ONLINE); }
     else go_page(P_MAIN);
 }
 
@@ -1588,6 +1681,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
     if (page == P_GAMEINFO) filter_gameinfo();
     if (page == P_PROFILE) filter_profile();
     if (page == P_PROFBOSS) filter_profboss();
+    if (page == P_PLAYER) { if (pl_kind() < 0) { filter_online(); go_page(P_ONLINE); } else filter_player(); }   /* (they left) */
     if (page == P_PROFBOSS && (press & (EBM_L | EBM_R))) {   /* L and R turn the pages of bosses */
         int pages_n = pb_n ? (pb_n + PB_PER_PAGE - 1) / PB_PER_PAGE : 1;
         int to = pb_page + ((press & EBM_R) ? 1 : -1);
@@ -1648,7 +1742,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
         case K_PAGE:
             if (it->target == P_ONLINE) filter_online();
             if (it->target == P_GAMEINFO) filter_gameinfo();
-            if (it->target == P_PROFILE) filter_profile();
+            if (it->target == P_PROFILE) { if (page == P_MAIN && pv_mode) pf_show_own(); filter_profile(); }
             if (it->target == P_PROFBOSS) { pb_page = 0; pb_fill(); filter_profboss(); }
             if (it->target == P_ONLINE_LAN) { filter_lan(); lan_scan(1); }
             if (it->target == P_TRADE) filter_page(P_TRADE, &trade_all, hide_trade);
@@ -1720,8 +1814,12 @@ int eb_menu_update(uint16_t pad, int close_pressed)
                 if (on_hooks && on_hooks->trade) on_hooks->trade(EB_TRADE_DECLINE, 0, 0, 0);
                 active = 0;
             } else if (it->target >= A_ON_PLAYER0 && it->target <= A_ON_PLAYER3) {
-                if (on_hooks && on_hooks->whisper) on_hooks->whisper(it->target - A_ON_PLAYER0);
-                if (eb_chat_active()) active = 0;           /* typing to them (not to yourself or "...more") */
+                open_player(it->target - A_ON_PLAYER0);     /* (whisper, their profile; not "...more") */
+            } else if (it->target == A_PL_WHISPER) {
+                if (on_hooks && on_hooks->whisper) on_hooks->whisper(pl_line);
+                if (eb_chat_active()) active = 0;           /* typing to them */
+            } else if (it->target == A_PL_PROFILE) {
+                if (on_hooks && on_hooks->profile) on_hooks->profile(pl_line);   /* (eb_menu_profile_wait, then the lines) */
             } else if (it->target == A_ON_JOINADDR) {
                 lan_scan(0);
                 if (on_hooks && on_hooks->join_address) on_hooks->join_address();
@@ -1795,7 +1893,7 @@ static int phrases_check(void (*report)(const char *page, const char *label, con
 int eb_menu_check_help(void (*report)(const char *page, const char *label, const char *text))
 {
     int bad = phrases_check(report);
-    static const page_t *const all[] = { &online_all, &lan_all, &trade_all, &main_all, &display_all, &view3d_all, &gameinfo_all, &profile_all, &profboss_all };
+    static const page_t *const all[] = { &online_all, &lan_all, &trade_all, &main_all, &display_all, &view3d_all, &gameinfo_all, &profile_all, &profboss_all, &player_all };
     for (int pg = 0; pg < P_COUNT + (int)(sizeof all / sizeof all[0]); pg++) {   /* every page fits its room */
         const page_t *p = pg < P_COUNT ? &pages[pg] : all[pg - P_COUNT];
         if (p->n > PAGE_ITEMS) { bad++; if (report) report(p->title ? p->title : "?", "(page)", "more options than a page has room for"); }
@@ -1964,6 +2062,7 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
     if (page == P_GAMEINFO) filter_gameinfo();
     if (page == P_PROFILE) filter_profile();
     if (page == P_PROFBOSS) filter_profboss();
+    if (page == P_PLAYER) filter_player();
     if (page == P_ONLINE_LAN) filter_lan();
     if (page == P_TRADE) filter_trade();
     int keep = 256 - anim * 18;                 /* fade the game to ~44% */

@@ -109,6 +109,8 @@ void eb_menu_open_online(void);         /* the menu at Online (preview): the lef
 int  eb_menu_online_pick_player(int line);   /* the Online page open: the cursor on player line 0..3 (1 done) */
 void eb_menu_set_info(const char *line);   /* shown on the About page */
 int  eb_menu_active(void);
+/* (the tests) the page shown, the option the cursor is on, its first line */
+const char *eb_menu_where(const char **item, const char **first);
 void eb_menu_close(void);          /* shut it from outside (the game's setup questions stay) */
 /* One frame of menu input. Returns EB_MENU_CHANGED when a setting's value
  * changed (preview it), EB_MENU_SAVE when the player confirmed it with A. */
@@ -130,6 +132,11 @@ void eb_menu_show_game_info(int show);   /* "Game Session" in the menu: only whi
 #define EB_PROFILE_LINES 12
 #define EB_RECORD_BOSSES_MAX 96
 void eb_menu_set_profile(const char *const *lines, int n, const char *bosses, const char *const *boss_lines, int nb);
+/* someone else's profile (Online, a player, View profile): the page opens
+ * titled so with one line ("Asking Paula..."), then their lines come (only
+ * while that page, with that title, is still the one asked for) */
+void eb_menu_profile_wait(const char *title, const char *line);
+void eb_menu_show_profile_of(const char *title, const char *const *lines, int n, const char *bosses, const char *const *boss_lines, int nb);
 /* Questions asked in the game's own new-game setup, as a modal window (no
  * way out except answering). Run them like the menu: eb_menu_update and
  * eb_menu_draw until eb_menu_active() is 0, then read the answer. */
@@ -177,6 +184,8 @@ typedef struct {
     void (*trade)(int action, int with, int item, int money);   /* EB_TRADE_*, with the Trade page's picks */
     void (*join_address)(void);      /* type a host's address and join it (the menu closes) */
     void (*join_code)(void);         /* type a relay code and join through it (the menu closes) */
+    int  (*player)(int line, char *name, int cap);   /* a player line: their name; 0 another player, 1 you, -1 no one */
+    void (*profile)(int line);       /* see their profile (eb_menu_profile_wait, then eb_menu_show_profile_of) */
 } eb_online_hooks;
 enum { EB_TRADE_PICK, EB_TRADE_READY, EB_TRADE_CANCEL,     /* a pick changed; ready (or not); call it off */
        EB_TRADE_ACCEPT, EB_TRADE_DECLINE };                 /* someone asked to trade: yes, or no */

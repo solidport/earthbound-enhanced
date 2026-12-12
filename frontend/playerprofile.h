@@ -20,6 +20,11 @@ int pp_leave_battle(void);
 /* the record of the save being played, and the menu's lines from it */
 const eb_record *pp_record(void);
 void pp_menu_refresh(void);
+/* online: this save's profile for another player to see (eb_profile's
+ * bytes; 0 when no save is being played), and another's shown in the menu
+ * (title: "Paula's profile"; 0 if the bytes aren't a profile) */
+int  pp_profile_bytes(uint8_t *out, int cap);
+int  pp_show_profile_of(const char *title, const uint8_t *data, int n);
 /* New Game+: the bosses beaten so far go on into the new playthrough's
  * save, each playthrough's lines as they were. capture: as the credits
  * start; store: the slot chosen for New Game+ (its file kept beside the

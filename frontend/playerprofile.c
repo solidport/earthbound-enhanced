@@ -323,15 +323,13 @@ static void char_name(int c, char *out, int cap)
 
 /* a boss as the list shows it: no "the" in front, and the name the game
  * puts in its own (Ness's Nightmare: the name the player gave Ness) */
-static void boss_name(int enemy, char *out, int cap)
+static void boss_name(int enemy, const char *ness_name, char *out, int cap)
 {
     char raw[40] = "";
     if (!ei_enemy_name(g_rom, enemy, raw, sizeof raw)) { snprintf(out, (size_t)cap, "Boss %d", enemy); return; }
     const char *r = raw;
     if (!memcmp(r, "the ", 4)) r += 4;                     /* (raw is 40 bytes: in bounds) */
-    char ness[8];
-    char_name(1, ness, sizeof ness);
-    if (!ness[0]) snprintf(ness, sizeof ness, "Ness");
+    const char *ness = ness_name && ness_name[0] ? ness_name : "Ness";
     int k = 0;
     for (; *r && k < cap - 1; r++) {
         if (*r == '|') {                                   /* (the game's code for Ness's name) */
@@ -342,64 +340,103 @@ static void boss_name(int enemy, char *out, int cap)
     if (out[0] >= 'a' && out[0] <= 'z') out[0] = (char)(out[0] - 'a' + 'A');
 }
 
-void pp_menu_refresh(void)
+/* the save being played, as a profile (the party from the game, the record) */
+static void profile_now(eb_profile *p)
 {
-    backfill();
+    memset(p, 0, sizeof *p);
+    int n = g_wram[GS_PARTY_N];
+    for (int i = 0; i < n && i < 6 && p->nparty < 4; i++) {
+        int ch = g_wram[GS_PARTY + i];
+        if (ch >= 1 && ch <= 4) p->party[p->nparty++] = (uint8_t)ch;
+    }
+    for (int c = 1; c <= 4; c++) {
+        char_name(c, p->name[c - 1], sizeof p->name[0]);
+        p->level[c - 1] = g_wram[CHARS + (c - 1) * CH_SIZE + CH_LEVEL];
+    }
+    p->timer = (uint32_t)g_wram[TIMER] | (uint32_t)g_wram[TIMER + 1] << 8 | (uint32_t)g_wram[TIMER + 2] << 16 | (uint32_t)g_wram[TIMER + 3] << 24;
+    p->rec = rec;
+}
+
+/* a profile's lines for the menu: yours (title NULL), or someone's */
+static void profile_show(const eb_profile *p, const char *title)
+{
     static char line[EB_PROFILE_LINES][48];
     const char *lines[EB_PROFILE_LINES];
     int nl = 0;
     char a[16], b[16], c[24];
     /* the party, two to a line */
-    int n = g_wram[GS_PARTY_N], shown = 0;
     char party[2][48] = { "", "" };
-    for (int i = 0; i < n && i < 6; i++) {
-        int ch = g_wram[GS_PARTY + i];
+    for (int i = 0; i < p->nparty && i < 4; i++) {
+        int ch = p->party[i];
         if (ch < 1 || ch > 4) continue;
-        char nm[8];
-        char_name(ch, nm, sizeof nm);
-        char *l = party[shown / 2];
+        char *l = party[i / 2];
         size_t len = strlen(l);
-        snprintf(l + len, sizeof party[0] - len, "%s%s Lv %d", len ? ", " : "", nm, g_wram[CHARS + (ch - 1) * CH_SIZE + CH_LEVEL]);
-        if (++shown >= 4) break;
+        snprintf(l + len, sizeof party[0] - len, "%s%s Lv %d", len ? ", " : "", p->name[ch - 1], p->level[ch - 1]);
     }
     for (int i = 0; i < 2; i++) if (party[i][0]) snprintf(line[nl++], sizeof line[0], "%s", party[i]);
-    uint32_t t = (uint32_t)g_wram[TIMER] | (uint32_t)g_wram[TIMER + 1] << 8 | (uint32_t)g_wram[TIMER + 2] << 16 | (uint32_t)g_wram[TIMER + 3] << 24;
-    long min = (long)((double)t / 60.0988 / 60.0);
+    long min = (long)((double)p->timer / 60.0988 / 60.0);
     snprintf(line[nl++], sizeof line[0], "Play time: %ldh %02ldm", min / 60, min % 60);
-    eb_record_number(rec.battles_won, a, sizeof a);
+    const eb_record *r = &p->rec;
+    eb_record_number(r->battles_won, a, sizeof a);
     snprintf(line[nl++], sizeof line[0], "Battles won: %s", a);
-    eb_record_number(rec.enemies_beaten, a, sizeof a);
+    eb_record_number(r->enemies_beaten, a, sizeof a);
     snprintf(line[nl++], sizeof line[0], "Enemies beaten: %s", a);
-    eb_record_number(rec.game_overs, a, sizeof a);
+    eb_record_number(r->game_overs, a, sizeof a);
     snprintf(line[nl++], sizeof line[0], "Game overs: %s", a);
-    eb_record_number(rec.ran_away, a, sizeof a);
+    eb_record_number(r->ran_away, a, sizeof a);
     snprintf(line[nl++], sizeof line[0], "Ran away: %s", a);
-    eb_record_distance(rec.walked, c, sizeof c);
+    eb_record_distance(r->walked, c, sizeof c);
     snprintf(line[nl++], sizeof line[0], "Walked: %s", c);
-    eb_record_number(rec.hosted, a, sizeof a);
-    eb_record_number(rec.joined, b, sizeof b);
+    eb_record_number(r->hosted, a, sizeof a);
+    eb_record_number(r->joined, b, sizeof b);
     snprintf(line[nl++], sizeof line[0], "Online: %s hosted, %s joined", a, b);
-    eb_record_number(rec.trades, a, sizeof a);
+    eb_record_number(r->trades, a, sizeof a);
     snprintf(line[nl++], sizeof line[0], "Trades: %s", a);
     for (int i = 0; i < nl; i++) lines[i] = line[i];
 
     static char bosses[48];
-    eb_record_number(eb_record_bosses_won(&rec), a, sizeof a);
-    int kinds = eb_record_bosses_kinds(&rec);
-    snprintf(bosses, sizeof bosses, "Bosses beaten: %d (%s %s)", kinds, a, eb_record_bosses_won(&rec) == 1 ? "win" : "wins");
+    eb_record_number(eb_record_bosses_won(r), a, sizeof a);
+    int kinds = eb_record_bosses_kinds(r);
+    snprintf(bosses, sizeof bosses, "Bosses beaten: %d (%s %s)", kinds, a, eb_record_bosses_won(r) == 1 ? "win" : "wins");
 
     /* the bosses: each playthrough's in the order the story meets them */
     static char bl[EB_RECORD_BOSSES][48];
     const char *bls[EB_RECORD_BOSSES];
-    int order[EB_RECORD_BOSSES], nb = eb_record_order(&rec, order);
+    int order[EB_RECORD_BOSSES], nb = eb_record_order(r, order);
     for (int i = 0; i < nb; i++) {
-        const eb_record_boss *x = &rec.boss[order[i]];
+        const eb_record_boss *x = &r->boss[order[i]];
         char name[40] = "", var[24];
-        boss_name(x->enemy, name, sizeof name);
+        boss_name(x->enemy, p->name[0], name, sizeof name);
         eb_record_variant(x, var, sizeof var);
         eb_record_number(x->wins, a, sizeof a);
         snprintf(bl[i], sizeof bl[0], "%s%s: %s", name, var, a);
         bls[i] = bl[i];
     }
-    eb_menu_set_profile(lines, nl, bosses, bls, nb);
+    if (title) eb_menu_show_profile_of(title, lines, nl, bosses, bls, nb);
+    else eb_menu_set_profile(lines, nl, bosses, bls, nb);
+}
+
+void pp_menu_refresh(void)
+{
+    backfill();
+    eb_profile p;
+    profile_now(&p);
+    profile_show(&p, NULL);
+}
+
+int pp_profile_bytes(uint8_t *out, int cap)
+{
+    if (!in_game_now) return 0;
+    backfill();
+    static eb_profile p;
+    profile_now(&p);
+    return eb_profile_write(&p, out, cap);
+}
+
+int pp_show_profile_of(const char *title, const uint8_t *data, int n)
+{
+    static eb_profile p;
+    if (!eb_profile_read(&p, data, n)) return 0;
+    profile_show(&p, title);
+    return 1;
 }

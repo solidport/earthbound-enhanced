@@ -175,6 +175,27 @@ int main(void)
 #undef SETF
     }
 
+    /* a profile for another player: written and read back the same */
+    {
+        eb_profile a, b;
+        memset(&a, 0, sizeof a);
+        eb_record_clear(&a.rec);
+        a.nparty = 2; a.party[0] = 1; a.party[1] = 2;
+        memcpy(a.name[0], "Ness", 5); memcpy(a.name[1], "Paula", 5);
+        a.level[0] = 21; a.level[1] = 14; a.timer = 1234567;
+        a.rec.battles_won = 77; a.rec.trades = 3;
+        for (int i = 0; i < 90; i++) eb_record_boss_add(&a.rec, 2 + i, i % 3, i & 1, (uint32_t)i + 1);
+        static uint8_t buf[EB_PROFILE_FILE];
+        int n = eb_profile_write(&a, buf, sizeof buf);
+        CHECK(n > 41 && n <= EB_PROFILE_FILE);
+        CHECK(eb_profile_read(&b, buf, n));
+        CHECK(b.nparty == 2 && b.party[1] == 2 && !strcmp(b.name[1], "Paula") && b.level[0] == 21 && b.timer == 1234567);
+        CHECK(b.rec.battles_won == 77 && b.rec.trades == 3 && b.rec.nboss == 90 && b.rec.boss[89].wins == 90);
+        CHECK(!eb_profile_read(&b, buf, 30));          /* (cut short: not one) */
+        buf[0] = 'X';
+        CHECK(!eb_profile_read(&b, buf, n));
+    }
+
     /* a battle: who is up, counted as the game's COUNT_CHARS does */
     memset(wram, 0, sizeof wram);
     battler(0, 1, 0, 1, 0, 0);                      /* Ness, up */

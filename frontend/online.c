@@ -64,6 +64,7 @@ static int want_menu;                                      /* show the Online pa
 static int menu_kind;                                      /* or another: 2 the trade question, 3 Trade */
 static int whisper_to = -1;                                /* the chat box is for one player (their id) */
 static int line_player[4];                                 /* the Online page's player lines: ids, -1 none */
+static int line_you[4], line_count;                        /* (which line is you; how many lines) */
 static int pending_player = -1;                            /* a player clicked on the map: the Online page opens on them */
 static int was_state = NP_OFFLINE, in_game_now, scanning, ignore_text;
 static int my_prio = 2;                                    /* the sprite priority the game gave our leader */
@@ -620,10 +621,12 @@ static void menu_lines(void)
             if (nplayers == 3 && n > 4) {                          /* the rest in one line */
                 snprintf(ply[3], sizeof ply[3], "...and %d more", n - 3);
                 line_player[3] = -1;
+                line_you[3] = 0;
                 pp[nplayers++] = ply[3];
                 break;
             }
             line_player[nplayers] = pl[i].is_you ? -1 : pl[i].id;
+            line_you[nplayers] = pl[i].is_you;
             if (pl[i].is_you) snprintf(ply[nplayers], sizeof ply[nplayers], "%s (you)", pl[i].name);
             else if (pl[i].has_presence && (pl[i].presence.flags & NP_PF_BATTLE))
                 snprintf(ply[nplayers], sizeof ply[nplayers], "%s  in a battle", pl[i].name);
@@ -680,6 +683,7 @@ static void menu_lines(void)
         }
     }
     if (state != EB_ONLINE_IN_GAME && state != EB_ONLINE_JOINING) eb_menu_set_online_session("", "", "");
+    line_count = state == EB_ONLINE_IN_GAME ? nplayers : 0;
     eb_menu_online_info(state, status, pp, nplayers, gp, ngames);
     if (pending_player >= 0) {                                  /* picked on the map: the cursor on them */
         int line = -1;
@@ -900,7 +904,10 @@ static void hook_leave(void)
 static void hook_chat(void) { online_open_chat(); }
 
 static void hook_trade(int action, int with, int item, int money);
-static const eb_online_hooks hooks = { hook_host, hook_scan, hook_join, hook_leave, hook_chat, hook_whisper, hook_trade, hook_join_address, hook_join_code };
+static int hook_player(int line, char *name, int cap);
+static void hook_profile(int line);
+static const eb_online_hooks hooks = { hook_host, hook_scan, hook_join, hook_leave, hook_chat, hook_whisper, hook_trade, hook_join_address, hook_join_code,
+                                       hook_player, hook_profile };
 
 
 /* ---- trading --------------------------------------------------------------
@@ -913,7 +920,8 @@ static const eb_online_hooks hooks = { hook_host, hook_scan, hook_join, hook_lea
  * items, nothing equipped) and money up to what the game lets you carry.
  * Nothing changes during a battle. Finished trades are cheered in the chat
  * when both players have Trade announcements on. */
-enum { T_OFFER = 1, T_READY, T_COMMIT, T_DONE, T_CLOSE };
+enum { T_OFFER = 1, T_READY, T_COMMIT, T_DONE, T_CLOSE,
+       T_PROFILE_ASK = 0x20, T_PROFILE_PART };             /* (a profile asked for, and sent: see "profiles") */
 enum { WHY_NO, WHY_GONE, WHY_ROOM, WHY_RICH, WHY_LEFT, WHY_FAR, WHY_BUSY, WHY_CHANGED, WHY_BATTLE, WHY_QUIET, WHY_DECLINED, WHY_SOON };
 #define TRADE_DX 192                   /* "on the screen together": this far apart at most */
 #define TRADE_DY 112
@@ -1151,6 +1159,123 @@ static void tr_start(int peer, int item, uint32_t money)
     tr_send(T_OFFER, tr.my_ver, 0, 0, 0);
 }
 
+/* ---- profiles ---------------------------------------------------------------
+ * A player on the Online page (or picked on the map), View profile: asked
+ * of them; their game sends its Player Profile (eb_profile's bytes) in
+ * parts, as trade messages; shown when all have come. Your own line: yours,
+ * straight away. Nothing comes back from someone not playing a save. */
+#define PROF_PART 180
+static struct {
+    int want;                          /* the player asked (-1: none) */
+    uint8_t req;                       /* the asking's number */
+    uint32_t at;
+    char title[40], name[NP_NAME_MAX + 1];
+    uint8_t buf[EB_PROFILE_FILE];
+    int parts, got;                    /* (bits: the parts come) */
+    uint32_t have;
+    int len;
+} pv = { -1 };
+static uint32_t prof_answered[NP_MAX_PLAYERS];   /* when each player's last asking was answered (not too often) */
+
+static int hook_player(int line, char *name, int cap)
+{
+    if (line < 0 || line >= line_count || line > 3 || !np) return -1;
+    if (line_you[line]) {
+        np_player_t pl[NP_MAX_PLAYERS];
+        int n = np_players(np, pl, NP_MAX_PLAYERS);
+        for (int i = 0; i < n; i++) if (pl[i].is_you) { snprintf(name, (size_t)cap, "%s", pl[i].name); return 1; }
+        return -1;
+    }
+    if (line_player[line] < 0) return -1;                  /* ("...and 2 more") */
+    snprintf(name, (size_t)cap, "%s", player_name(line_player[line]));
+    return 0;
+}
+
+static void hook_profile(int line)
+{
+    char name[NP_NAME_MAX + 1], title[40];
+    int k = hook_player(line, name, sizeof name);
+    if (k < 0) return;
+    if (k == 1) {                                          /* your own */
+        snprintf(title, sizeof title, "Your profile");
+        eb_menu_profile_wait(title, "");
+        static uint8_t b[EB_PROFILE_FILE];
+        int n = pp_profile_bytes(b, sizeof b);
+        if (!n || !pp_show_profile_of(title, b, n)) eb_menu_profile_wait(title, "You're not playing a save just now.");
+        return;
+    }
+    memset(&pv, 0, sizeof pv);
+    pv.want = line_player[line];
+    static uint8_t req;
+    pv.req = ++req;
+    pv.at = SDL_GetTicks();
+    snprintf(pv.name, sizeof pv.name, "%s", name);
+    snprintf(pv.title, sizeof pv.title, "%s's profile", name);
+    char wait[64];
+    snprintf(wait, sizeof wait, "Asking %s...", name);
+    eb_menu_profile_wait(pv.title, wait);
+    uint8_t m[16] = { T_PROFILE_ASK, pv.req };
+    if (np_trade_send(np, pv.want, m, sizeof m) != 0) { eb_menu_profile_wait(pv.title, "They've left the game."); pv.want = -1; }
+    eb_log("online: asked %s for their profile", name);
+}
+
+static void profile_message(int from, const uint8_t *b, int len)
+{
+    if (b[0] == T_PROFILE_ASK) {                           /* asked: this save's profile, in parts */
+        uint32_t now = SDL_GetTicks();
+        if (from < 0 || from >= NP_MAX_PLAYERS || (prof_answered[from] && now - prof_answered[from] < 1500)) return;   /* (not too often) */
+        prof_answered[from] = now ? now : 1;
+        static uint8_t data[EB_PROFILE_FILE];
+        int n = pp_profile_bytes(data, sizeof data);
+        int parts = n ? (n + PROF_PART - 1) / PROF_PART : 0;
+        uint8_t m[8 + PROF_PART];
+        if (!parts) {                                      /* (no save being played: nothing to show) */
+            memset(m, 0, 16);
+            m[0] = T_PROFILE_PART; m[1] = b[1];
+            np_trade_send(np, from, m, 16);
+            return;
+        }
+        for (int i = 0; i < parts; i++) {
+            int k = n - i * PROF_PART < PROF_PART ? n - i * PROF_PART : PROF_PART;
+            memset(m, 0, sizeof m);
+            m[0] = T_PROFILE_PART; m[1] = b[1]; m[2] = (uint8_t)i; m[3] = (uint8_t)parts; m[4] = (uint8_t)k;
+            memcpy(m + 5, data + i * PROF_PART, (size_t)k);
+            np_trade_send(np, from, m, 5 + k < 16 ? 16 : 5 + k);
+        }
+        eb_log("online: profile sent to %s (%d bytes)", player_name(from), n);
+        return;
+    }
+    /* a part of the one asked for */
+    if (from != pv.want || b[1] != pv.req) return;
+    int part = b[2], parts = b[3], k = b[4];
+    if (!parts) {
+        char t[64];
+        snprintf(t, sizeof t, "%s isn't playing a save just now.", pv.name);
+        eb_menu_profile_wait(pv.title, t);
+        pv.want = -1;
+        return;
+    }
+    if (parts > (EB_PROFILE_FILE + PROF_PART - 1) / PROF_PART || part >= parts || k > PROF_PART || len < 5 + k) return;
+    memcpy(pv.buf + part * PROF_PART, b + 5, (size_t)k);
+    if (part == parts - 1) pv.len = part * PROF_PART + k;
+    pv.have |= 1u << part;
+    pv.parts = parts;
+    if (pv.have != (1u << parts) - 1) return;
+    if (!pp_show_profile_of(pv.title, pv.buf, pv.len)) eb_menu_profile_wait(pv.title, "Their profile couldn't be read.");
+    eb_log("online: %s's profile came (%d bytes)", pv.name, pv.len);
+    pv.want = -1;
+}
+
+static void profile_tick(void)
+{
+    if (pv.want >= 0 && SDL_GetTicks() - pv.at > 6000) {  /* no answer */
+        char t[64];
+        snprintf(t, sizeof t, "No answer from %s.", pv.name);
+        eb_menu_profile_wait(pv.title, t);
+        pv.want = -1;
+    }
+}
+
 static void trade_tick(void)
 {
     int st = np_state(np);
@@ -1159,6 +1284,7 @@ static void trade_tick(void)
     uint8_t b[NP_TRADE_MAX];
     while (np_trade_next(np, &from, b, &len)) {
         if (len < 16) continue;                          /* (an older version's message) */
+        if (b[0] == T_PROFILE_ASK || b[0] == T_PROFILE_PART) { profile_message(from, b, len); continue; }
         int kind = b[0], item = b[5], flags = b[14], why = b[15];
         uint32_t tid = get32(b + 1), money = get32(b + 6);
         uint16_t va = (uint16_t)(b[10] | b[11] << 8), vb = (uint16_t)(b[12] | b[13] << 8);
@@ -1906,6 +2032,7 @@ static void tick(int in_game)
     np_chat_t c;
     while (np_chat_next(np, &c)) log_kind_add(c.text, c.kind);
     trade_tick();
+    profile_tick();
     st = np_state(np);
     if (st != was_state) {
         if (st == NP_FAILED) log_add(np_status(np));

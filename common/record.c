@@ -311,3 +311,39 @@ int eb_record_outcome(const uint8_t *wram)
     if (!eb_record_side_up(wram, 0)) return 2;
     return 3;
 }
+
+/* ---- a profile to show another player ------------------------------------ */
+int eb_profile_write(const eb_profile *p, uint8_t *out, int cap)
+{
+    if (cap < 4 + 1 + 4 + 24 + 4 + 4) return 0;
+    memcpy(out, "EBV1", 4);
+    int n = p->nparty > 4 ? 4 : p->nparty;
+    out[4] = (uint8_t)n;
+    for (int i = 0; i < 4; i++) out[5 + i] = i < n ? p->party[i] : 0;
+    for (int c = 0; c < 4; c++) {
+        memset(out + 9 + c * 6, 0, 6);
+        for (int k = 0; k < 5 && p->name[c][k]; k++) out[9 + c * 6 + k] = (uint8_t)p->name[c][k];
+    }
+    for (int c = 0; c < 4; c++) out[33 + c] = p->level[c];
+    put32(out + 37, p->timer);
+    int r = eb_record_write(&p->rec, out + 41, cap - 41);
+    return r ? 41 + r : 0;
+}
+
+int eb_profile_read(eb_profile *p, const uint8_t *in, int n)
+{
+    memset(p, 0, sizeof *p);
+    eb_record_clear(&p->rec);
+    if (n < 41 || memcmp(in, "EBV1", 4)) return 0;
+    p->nparty = in[4] > 4 ? 4 : in[4];
+    for (int i = 0; i < 4; i++) p->party[i] = in[5 + i] >= 1 && in[5 + i] <= 4 ? in[5 + i] : 0;
+    for (int c = 0; c < 4; c++)
+        for (int k = 0; k < 5; k++) {
+            int ch = in[9 + c * 6 + k];
+            if (!ch) break;
+            p->name[c][k] = (char)(ch >= 0x20 && ch < 0x7F ? ch : '?');   /* (only letters the font has) */
+        }
+    for (int c = 0; c < 4; c++) p->level[c] = in[33 + c];
+    p->timer = (uint32_t)in[37] | (uint32_t)in[38] << 8 | (uint32_t)in[39] << 16 | (uint32_t)in[40] << 24;
+    return eb_record_read(&p->rec, in + 41, n - 41);
+}

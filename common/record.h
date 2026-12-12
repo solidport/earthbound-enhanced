@@ -77,4 +77,18 @@ uint32_t eb_record_enemies_down(const uint8_t *wram);
  * the party up), 3 neither (ran away, or the story ended it) */
 int eb_record_outcome(const uint8_t *wram);
 
+/* ---- a profile to show another player (online: asked for, sent over) ---- */
+typedef struct {
+    uint8_t  nparty;                  /* in the party (the four, not guests), in order */
+    uint8_t  party[4];                /* each one's character (1..4) */
+    char     name[4][6];              /* characters 1..4: the names given them (ASCII) */
+    uint8_t  level[4];                /* characters 1..4 */
+    uint32_t timer;                   /* frames played */
+    eb_record rec;
+} eb_profile;
+#define EB_PROFILE_FILE (4 + 1 + 4 + 4 * 6 + 4 + 4 + EB_RECORD_FILE)
+/* "EBV1", then the party and the record's file; returns the length (0: no room) */
+int eb_profile_write(const eb_profile *p, uint8_t *out, int cap);
+int eb_profile_read(eb_profile *p, const uint8_t *in, int n);   /* 1 if it is one */
+
 #endif
