@@ -23,7 +23,8 @@ section here.
   and the one before, as Right and Left do. In someone's goods they turn
   the page, as before.
 - The Online page no longer lists the players or Trade itself: both are in
-  Online players.
+  Online players. The chat's "close by" note says to walk up and press A
+  to trade.
 - The GamePad screen **Players** is now **Online players**, with
   "Online players 3/16" at the top and you first.
 - **Display > GamePad screen** (Wii U) moved out of Camera, just above

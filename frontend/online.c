@@ -1968,7 +1968,7 @@ static void trade_range_news(int quiet)
         if (said[id] && frames - said[id] < 2 * 60 * 60) continue;
         said[id] = frames;
         char t[NP_CHAT_MAX + 32];
-        snprintf(t, sizeof t, "Psst! %s is close by. You can trade now: Online > Trade.", pl[i].name);
+        snprintf(t, sizeof t, "Psst! %s is close by. Walk up and press A to trade.", pl[i].name);
         log_kind_add(t, NP_LINE_WHISPER);
     }
     memcpy(was, now, sizeof was);
