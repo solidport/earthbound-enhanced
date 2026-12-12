@@ -1441,7 +1441,7 @@ static void trade_lines(void)
     if (in_game_now) {
         char num[16];
         eb_record_number(have, num, sizeof num);
-        snprintf(purse, sizeof purse, "Cash on hand: $%s", num);
+        snprintf(purse, sizeof purse, "Cash: $%s", num);
     } else purse[0] = 0;
     eb_trade_info t = {
         status, theirs, with_p, tr_nwith_ids, item_p, tr_nitem_ids, money_p, tr_nmoney_vals,

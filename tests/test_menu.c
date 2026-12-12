@@ -227,12 +227,22 @@ static void test_chat(void)
     CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "Enter puts the emoji in");
     CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "Enter on Emoji again: the emoji again, not sent");
     CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "Enter puts a second one in");
+    for (int k = 0; k < 10; k++) {                  /* (and so on, every time: never sent while on Emoji) */
+        CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "Enter on Emoji, time %d: the emoji, not sent", k + 3);
+        CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "Enter puts emoji %d in", k + 3);
+    }
+    CHECK(strlen(eb_chat_text()) == 12, "twelve emoji in the line: %zu", strlen(eb_chat_text()));
+    press(EBM_X); press(EBM_A);                      /* (one picked with the buttons too) */
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "after A in the emoji: Enter on Emoji still opens them");
+    eb_chat_key(EB_KEY_ESCAPE);                     /* (back to the letters, the cursor still on Emoji) */
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "after Esc: Enter on Emoji still opens them");
+    eb_chat_key(EB_KEY_RETURN);                     /* (one more in) */
     eb_chat_type("!");
     {
         int sent = eb_chat_key(EB_KEY_RETURN);
         const char *l = eb_chat_line();
-        CHECK(sent == 1 && strlen(l) == 3 && eb_emoji_index((unsigned char)l[0]) >= 0 && eb_emoji_index((unsigned char)l[1]) >= 0 && l[2] == '!',
-              "two emoji, then typed: Enter sends: %s", l);
+        CHECK(sent == 1 && strlen(l) == 15 && eb_emoji_index((unsigned char)l[0]) >= 0 && eb_emoji_index((unsigned char)l[13]) >= 0 && l[14] == '!',
+              "fourteen emoji, then typed: Enter sends: %s", l);
     }
     eb_chat_open(); eb_chat_update(0);
     press(EBM_X);
@@ -349,7 +359,7 @@ static void test_profile(const uint8_t *rom, size_t len)
     for (size_t i = 0; i < sizeof lines / sizeof lines[0]; i++)
         CHECK(eb_text_width(lines[i]) <= EB_MENU_TEXT_W, lines[i]);
     CHECK(eb_text_width("Bosses beaten: 99 (99,999 wins)") <= EB_MENU_TEXT_W - 10, "the bosses line (a page: its arrow too)");
-    CHECK(eb_text_width("Cash on hand: $9,999,999") <= EB_MENU_TEXT_W, "the Trade page's money line");
+    CHECK(eb_text_width("Cash: $9,999,999") <= EB_MENU_TEXT_W, "the Trade page's money line");
     CHECK(eb_text_width(EB_CHAT_HINT_EMOJI) <= EB_CHAT_TEXT_W, "the emoji's buttons line");
     CHECK(eb_text_width(EB_CHAT_HINT_PHRASES) + 8 + eb_text_width("L/R: 9 of 9") <= EB_CHAT_TEXT_W, "the phrases' buttons line (and the page)");
     const uint8_t *r = rom + (len & 0x200);                /* (a copier header) */

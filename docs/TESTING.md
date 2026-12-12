@@ -237,7 +237,7 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       the second ":"; "XD" then a space: the laugh. "<30" stays. X, then R:
       the second page of emoji (L/R: 2 of 2); the line under them shows the
       name and what to type. In Online > Join by address: ":)" stays.
-- [ ] 0.9.19 Trade page (online, two players): "Cash on hand: $N" under
+- [ ] 0.9.19 Trade page (online, two players): "Cash: $N" under
       Money, the money the player carries (not the bank); after a trade
       with money in it, the new amount.
 - [ ] 0.9.19 New Game+: beat Giygas, let the credits run, put New Game+ in

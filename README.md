@@ -450,8 +450,8 @@ last address you typed.
   - **Trade**: stand near a friend (both on the screen together), then
     Online > Trade and pick them. They're asked "<you> wants to trade with
     you." and, if they say **Yes**, you're both on the Trade page: pick
-    what you put up (goods, money, or nothing; the page shows the cash you
-    have on hand), and see what they put up.
+    what you put up (goods, money, or nothing; "Cash" on the page is the
+    money you carry), and see what they put up.
     If either of you calls it off, the Trade page closes for both (one
     request every 30 seconds). When you
     both say **Ready**, the swap happens;

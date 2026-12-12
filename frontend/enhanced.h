@@ -199,7 +199,7 @@ typedef struct {
     int ready;                          /* you said ready */
     int locked;                         /* the swap is going through: no changes */
     int others;                         /* anyone else in the game: the Trade page is there */
-    const char *purse;                  /* the money you carry ("Cash on hand: $1,234"; NULL or "": not shown) */
+    const char *purse;                  /* the money you carry ("Cash: $1,234"; NULL or "": not shown) */
 } eb_trade_info;
 void eb_menu_trade(const eb_trade_info *t);
 /* Someone asks to trade with you: "<who> wants to trade with you." with

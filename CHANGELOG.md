@@ -16,8 +16,9 @@ section here.
   (or to start the line); ones that end in a letter or a digit turn once
   you type a space after them or send. The emoji page shows what to type
   for the one picked. Not in a game's name, an address or a relay code.
-- **Cash on hand on the Trade page**: a line under Money shows the money
-  you carry (not what's in the bank), so you know what you can put up.
+- **Your cash on the Trade page**: a line under Money ("Cash: $1,234")
+  shows the money you carry (not what's in the bank), so you know what
+  you can put up.
 - **New Game+ keeps your bosses beaten.** Starting a New Game+ takes the
   Player Profile's boss lines with it into the new save, so the earlier
   playthroughs' bosses ("Master Belch: 2", "Master Belch (NG+1): 1") are
