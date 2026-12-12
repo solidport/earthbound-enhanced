@@ -421,14 +421,17 @@ static void given_check(int ok)
 uint16_t inv_pad(uint16_t pad, int in_game, int battle)
 {
     static uint16_t prev;
+    uint16_t pressed = (uint16_t)(pad & ~prev);       /* (from the buttons as they are) */
+    prev = pad;
     /* the Who? choice (whose goods): as in the game itself, R does nothing
-     * and L picks, as A does (in someone's goods they turn the page) */
+     * and L picks, as A does (in someone's goods they turn the page; L
+     * still held once in there is not a new press) */
     if (!redraw && !empty_page && in_game && !battle && cur_slot >= 1 && (pad & (P_L | P_R)) && in_goods() && goods_state() == 1) {
         if (pad & P_L) pad |= P_A;
+        if (pressed & P_L) pressed |= P_A;
         pad &= (uint16_t)~(P_L | P_R);
+        pressed &= (uint16_t)~(P_L | P_R);
     }
-    uint16_t pressed = (uint16_t)(pad & ~prev);
-    prev = pad;
     g_eb_goods = goods_hook;
     if (note_frames > 0) note_frames--;
     given_check(in_game && !battle && cur_slot >= 1);
