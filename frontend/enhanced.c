@@ -787,7 +787,8 @@ static int pl_kind(void)
 static int hide_player(const item_t *it)
 {
     int k = pl_kind();
-    if (it->kind == K_ACTION && (it->target == A_PL_WHISPER || it->target == A_PL_TRADE)) return k != 0;
+    if (it->kind == K_ACTION && it->target == A_PL_WHISPER) return k < 0;
+    if (it->kind == K_ACTION && it->target == A_PL_TRADE) return k != 0;      /* (not with yourself) */
     if (it->kind == K_ACTION && it->target == A_PL_PROFILE) return k < 0;
     return 0;
 }
@@ -806,23 +807,14 @@ static void filter_player(void)
 }
 static int dimmed(const item_t *it) { return page == P_PLAYER && it->kind == K_ACTION && it->target == A_PL_TRADE && !pl_trade_ok(); }
 /* a player's page, for an Online players line: 0 if there is no one
- * there. Yourself: your profile straight away */
-static int own_from_list;                 /* (your profile, from Online players: B goes back there) */
-static void filter_profile(void);
+ * there (yourself: Whisper, a note only you see, and your profile) */
 static int open_player(int line)
 {
     char name[24] = "";
     int k = on_hooks && on_hooks->player ? on_hooks->player(line, name, sizeof name) : -1;
     if (k < 0) return 0;
     pl_line = line;
-    if (k == 1) {
-        own_from_list = 1;
-        if (on_hooks->profile) on_hooks->profile(line);   /* (eb_menu_profile_wait, then the lines) */
-        if (page != P_PROFILE) { filter_profile(); cursor[P_PROFILE] = 0; go_page(P_PROFILE); }
-        return 1;
-    }
-    own_from_list = 0;
-    snprintf(pl_title, sizeof pl_title, "%s", name);
+    snprintf(pl_title, sizeof pl_title, k == 1 ? "%s (you)" : "%s", name);
     filter_player();
     cursor[P_PLAYER] = 0;
     go_page(P_PLAYER);
@@ -983,22 +975,22 @@ static void build_pages(void)
     /* Online players: everyone in the game, you first */
     p = &players_all;
     *p = (page_t){ on_players_label, {
-        { K_ACTION, on_player[0], 0, 0, 0, A_ON_PLAYER0 + 0, "Whisper to them, see their profile or trade. You: your profile." },
-        { K_ACTION, on_player[1], 0, 0, 0, A_ON_PLAYER0 + 1, "Whisper to them, see their profile or trade. You: your profile." },
-        { K_ACTION, on_player[2], 0, 0, 0, A_ON_PLAYER0 + 2, "Whisper to them, see their profile or trade. You: your profile." },
-        { K_ACTION, on_player[3], 0, 0, 0, A_ON_PLAYER0 + 3, "Whisper to them, see their profile or trade. You: your profile." },
-        { K_ACTION, on_player[4], 0, 0, 0, A_ON_PLAYER0 + 4, "Whisper to them, see their profile or trade. You: your profile." },
-        { K_ACTION, on_player[5], 0, 0, 0, A_ON_PLAYER0 + 5, "Whisper to them, see their profile or trade. You: your profile." },
-        { K_ACTION, on_player[6], 0, 0, 0, A_ON_PLAYER0 + 6, "Whisper to them, see their profile or trade. You: your profile." },
-        { K_ACTION, on_player[7], 0, 0, 0, A_ON_PLAYER0 + 7, "Whisper to them, see their profile or trade. You: your profile." },
-        { K_ACTION, on_player[8], 0, 0, 0, A_ON_PLAYER0 + 8, "Whisper to them, see their profile or trade. You: your profile." },
-        { K_ACTION, on_player[9], 0, 0, 0, A_ON_PLAYER0 + 9, "Whisper to them, see their profile or trade. You: your profile." },
-        { K_ACTION, on_player[10], 0, 0, 0, A_ON_PLAYER0 + 10, "Whisper to them, see their profile or trade. You: your profile." },
-        { K_ACTION, on_player[11], 0, 0, 0, A_ON_PLAYER0 + 11, "Whisper to them, see their profile or trade. You: your profile." },
-        { K_ACTION, on_player[12], 0, 0, 0, A_ON_PLAYER0 + 12, "Whisper to them, see their profile or trade. You: your profile." },
-        { K_ACTION, on_player[13], 0, 0, 0, A_ON_PLAYER0 + 13, "Whisper to them, see their profile or trade. You: your profile." },
-        { K_ACTION, on_player[14], 0, 0, 0, A_ON_PLAYER0 + 14, "Whisper to them, see their profile or trade. You: your profile." },
-        { K_ACTION, on_player[15], 0, 0, 0, A_ON_PLAYER0 + 15, "Whisper to them, see their profile or trade. You: your profile." },
+        { K_ACTION, on_player[0], 0, 0, 0, A_ON_PLAYER0 + 0, "Whisper to them, see their profile or trade." },
+        { K_ACTION, on_player[1], 0, 0, 0, A_ON_PLAYER0 + 1, "Whisper to them, see their profile or trade." },
+        { K_ACTION, on_player[2], 0, 0, 0, A_ON_PLAYER0 + 2, "Whisper to them, see their profile or trade." },
+        { K_ACTION, on_player[3], 0, 0, 0, A_ON_PLAYER0 + 3, "Whisper to them, see their profile or trade." },
+        { K_ACTION, on_player[4], 0, 0, 0, A_ON_PLAYER0 + 4, "Whisper to them, see their profile or trade." },
+        { K_ACTION, on_player[5], 0, 0, 0, A_ON_PLAYER0 + 5, "Whisper to them, see their profile or trade." },
+        { K_ACTION, on_player[6], 0, 0, 0, A_ON_PLAYER0 + 6, "Whisper to them, see their profile or trade." },
+        { K_ACTION, on_player[7], 0, 0, 0, A_ON_PLAYER0 + 7, "Whisper to them, see their profile or trade." },
+        { K_ACTION, on_player[8], 0, 0, 0, A_ON_PLAYER0 + 8, "Whisper to them, see their profile or trade." },
+        { K_ACTION, on_player[9], 0, 0, 0, A_ON_PLAYER0 + 9, "Whisper to them, see their profile or trade." },
+        { K_ACTION, on_player[10], 0, 0, 0, A_ON_PLAYER0 + 10, "Whisper to them, see their profile or trade." },
+        { K_ACTION, on_player[11], 0, 0, 0, A_ON_PLAYER0 + 11, "Whisper to them, see their profile or trade." },
+        { K_ACTION, on_player[12], 0, 0, 0, A_ON_PLAYER0 + 12, "Whisper to them, see their profile or trade." },
+        { K_ACTION, on_player[13], 0, 0, 0, A_ON_PLAYER0 + 13, "Whisper to them, see their profile or trade." },
+        { K_ACTION, on_player[14], 0, 0, 0, A_ON_PLAYER0 + 14, "Whisper to them, see their profile or trade." },
+        { K_ACTION, on_player[15], 0, 0, 0, A_ON_PLAYER0 + 15, "Whisper to them, see their profile or trade." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the Online page." },
     }, 17 };
     pages[P_PLAYERS] = players_all;
@@ -1206,7 +1198,7 @@ static void build_pages(void)
 
     p = &player_all;
     *p = (page_t){ pl_title, {
-        { K_ACTION, "Whisper", 0, 0, 0, A_PL_WHISPER, "Say something to this player only." },
+        { K_ACTION, "Whisper", 0, 0, 0, A_PL_WHISPER, "Say something to this player only (yourself: a note only you see)." },
         { K_ACTION, "View profile", 0, 0, 0, A_PL_PROFILE, "Their record: levels, play time, battles, bosses beaten and more." },
         { K_ACTION, "Trade", 0, 0, 0, A_PL_TRADE, trade_help_on },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to Online players." },
@@ -1441,7 +1433,6 @@ static void back(void)
     else if (page == P_ONLINE_LAN) { lan_scan(0); go_page(P_ONLINE); }
     else if (page == P_HOSTNET || page == P_TRADE) go_page(P_ONLINE);   /* pages inside Online */
     else if (page == P_PROFBOSS) { filter_profile(); go_page(P_PROFILE); }   /* inside Player Profile */
-    else if (page == P_PROFILE && pv_mode && own_from_list) { own_from_list = 0; filter_players(); go_page(P_PLAYERS); }   /* yours, from the list */
     else if (page == P_PROFILE && pv_mode) { filter_player(); go_page(P_PLAYER); }   /* someone's: back to them */
     else if (page == P_PLAYER) { filter_players(); go_page(P_PLAYERS); }
     else if (page == P_PLAYERS) { filter_online(); go_page(P_ONLINE); }
@@ -1898,7 +1889,6 @@ int eb_menu_update(uint16_t pad, int close_pressed)
                 if (on_hooks && on_hooks->whisper) on_hooks->whisper(pl_line);
                 if (eb_chat_active()) active = 0;           /* typing to them */
             } else if (it->target == A_PL_PROFILE) {
-                own_from_list = 0;
                 if (on_hooks && on_hooks->profile) on_hooks->profile(pl_line);   /* (eb_menu_profile_wait, then the lines) */
             } else if (it->target == A_ON_JOINADDR) {
                 lan_scan(0);

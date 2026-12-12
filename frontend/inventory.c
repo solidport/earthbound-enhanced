@@ -421,11 +421,10 @@ static void given_check(int ok)
 uint16_t inv_pad(uint16_t pad, int in_game, int battle)
 {
     static uint16_t prev;
-    /* the Who? choice (whose goods): R and L pick the next and the one
-     * before, as Right and Left do (in someone's goods they turn the page) */
+    /* the Who? choice (whose goods): as in the game itself, R does nothing
+     * and L picks, as A does (in someone's goods they turn the page) */
     if (!redraw && !empty_page && in_game && !battle && cur_slot >= 1 && (pad & (P_L | P_R)) && in_goods() && goods_state() == 1) {
-        if (pad & P_R) pad |= P_RIGHT;
-        if (pad & P_L) pad |= P_LEFT;
+        if (pad & P_L) pad |= P_A;
         pad &= (uint16_t)~(P_L | P_R);
     }
     uint16_t pressed = (uint16_t)(pad & ~prev);
@@ -543,7 +542,7 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
         int st = goods_state(), ch = st == 2 ? list_char() : 0;
         char t[48];
         if (st == 1) {
-            /* (the Who? choice: L and R became Left and Right above) */
+            /* (the Who? choice: L became A above, R does nothing) */
         } else if (other_empty(ch)) {
             empty_page = pages.shown ? 1 : 2; empty_from_who = 0;
             snprintf(t, sizeof t, "Goods page %d", empty_page);
@@ -608,7 +607,7 @@ void inv_draw(uint16_t *buf, int width)
     if (pause && empty_page) draw_empty(buf, width);
     char t[64];
     if (note_frames > 0) snprintf(t, sizeof t, "%s", note);
-    else if (pause && goods_state() == 1) snprintf(t, sizeof t, "Page %d of 2", pages.shown + 1);   /* (Who?: L/R pick whose; they turn the page once in their goods) */
+    else if (pause && goods_state() == 1) snprintf(t, sizeof t, "Page %d of 2", pages.shown + 1);   /* (Who?: L/R turn the page once in their goods) */
     else snprintf(t, sizeof t, "Page %d of 2   L/R", empty_page ? empty_page : pages.shown + 1);
     /* on the goods window's top edge, at its right (its title, the
      * character's name, is at the left) */

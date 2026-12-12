@@ -408,9 +408,7 @@ last address you typed.
   come in and something else moves to page 2 to make room. Whoever finds
   something keeps it while either of their pages has room, before it goes
   to the next one in the party. In the menu's
-  Goods, while you choose whose goods (Who?), **R** and **L** move to the
-  next one in the party and the one before, as Right and Left do; once
-  you're in someone's goods (after **A**), press **L** or **R**
+  Goods, once you're in someone's goods (after **A**), press **L** or **R**
   to look in page 2 of their goods (moving on to someone else's starts at
   their page 1): you can use,
   give or drop goods from there (what you give goes to page 1 when there's
@@ -473,7 +471,8 @@ last address you typed.
     only, **View profile** (their Player Profile from the save they're
     playing: levels, the device they play on, play time, battles, bosses
     beaten) or **Trade** (greyed out until you're on the screen together).
-    Picking yourself shows your own profile. While you're online, neither Enhanced Options nor
+    Pick yourself to **Whisper** a note to yourself (only you see it; it's
+    never sent) or see your own profile. While you're online, neither Enhanced Options nor
     the game's own menu stops the world: everyone else on the map keeps
     going. In a battle you stay on the map for everyone else, with
     "(battle!)" on your name tag.

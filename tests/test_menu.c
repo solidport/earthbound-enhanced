@@ -438,9 +438,9 @@ static void test_online_joining(void)
     eb_menu_show_game_info(0);
 }
 
-/* ---- Online players (Online page): a line each, you first; yourself: your
- * profile; another: Whisper, View profile, Trade (greyed unless they're on
- * the screen with you); their profile comes later */
+/* ---- Online players (Online page): a line each, you first; yourself:
+ * Whisper and View profile; another: Whisper, View profile, Trade (greyed
+ * unless they're on the screen with you); their profile comes later */
 static int hook_whispered = -1, hook_profiled = -1, hook_traded = -1, trade_near;
 static int h_player(int line, char *name, int cap)
 {
@@ -489,13 +489,33 @@ static void test_online_players(void)
     mpress(EBM_A);
     title = eb_menu_where(&item, &first);
     CHECK(!strcmp(title, "Online players 2/16") && !strcmp(item, "Ness (you)"), "Online players: you first (%s / %s)", title, item);
-    /* yourself: your profile, and back to the list */
+    /* yourself: Whisper (a note only you see) and View profile; no Trade */
     mpress(EBM_A);
+    title = eb_menu_where(&item, &first);
+    CHECK(!strcmp(title, "Ness (you)") && !strcmp(item, "Whisper"), "you: %s / %s", title, item);
+    item = find_item("Trade", 4);
+    CHECK(strcmp(item, "Trade"), "you: no Trade");
+    eb_menu_close(); eb_menu_open_online(); eb_menu_update(0, 0);
+    item = find_item("Online players 2/16", 14);
+    mpress(EBM_A);
+    mpress(EBM_A);                                 /* (on yourself) */
+    mpress(EBM_A);                                 /* Whisper */
+    CHECK(hook_whispered == 0, "whisper to yourself (%d)", hook_whispered);
+    hook_whispered = -1;
+    eb_menu_open_online(); eb_menu_update(0, 0);
+    item = find_item("Online players 2/16", 14);
+    mpress(EBM_A);
+    mpress(EBM_A);
+    mpress(EBM_DOWN);
+    mpress(EBM_A);                                 /* View profile */
     title = eb_menu_where(&item, &first);
     CHECK(hook_profiled == 0 && !strcmp(title, "Your profile"), "your profile: %s", title);
     esc();
     title = eb_menu_where(&item, &first);
-    CHECK(!strcmp(title, "Online players 2/16") && !strcmp(item, "Ness (you)"), "back from your profile: %s / %s", title, item);
+    CHECK(!strcmp(title, "Ness (you)"), "back from your profile: %s", title);
+    esc();
+    title = eb_menu_where(&item, &first);
+    CHECK(!strcmp(title, "Online players 2/16") && !strcmp(item, "Ness (you)"), "back on your line: %s / %s", title, item);
     /* Paula: Whisper, View profile, Trade */
     mpress(EBM_DOWN);
     mpress(EBM_A);

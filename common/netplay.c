@@ -1004,10 +1004,14 @@ int np_chat(np_t *np, const char *text)
 int np_whisper(np_t *np, int to, const char *text)
 {
     if (np->state != NP_HOSTING && np->state != NP_CONNECTED) return -1;
-    if (to < 0 || to >= NP_MAX_PLAYERS || to == np->my_id || !np->pl[to].used) return -1;
+    if (to < 0 || to >= NP_MAX_PLAYERS || !np->pl[to].used) return -1;
     char t[NP_CHAT_MAX + 1];
     clean(t, text, NP_CHAT_MAX);
     if (!t[0]) return -1;
+    if (to == np->my_id) {                       /* to yourself: a note on your own screen, never sent */
+        log_kind(np, np->my_id, NP_LINE_WHISPER, "(to yourself) %s", t, "");
+        return 0;
+    }
     uint8_t b[2 + NP_CHAT_MAX];
     b[0] = np->my_id; b[1] = (uint8_t)to;
     int tl = (int)strlen(t);

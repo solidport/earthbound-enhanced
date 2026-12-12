@@ -226,15 +226,17 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] 0.9.20 Goods with two or more in the party: Right to Paula on the
       Who? choice, then L or R: nothing happens (the tag says "Page 1 of
       2", no L/R). A into her goods, then L or R: her page 2, and back.
-- [ ] 0.9.21 Goods with two or more in the party: on Who?, R goes to the
-      next one (Paula), again to the next, round to Ness; L the other way.
-      With page 2 shown, moving on starts at their page 1. A into their
-      goods, then L or R: their page 2, and back.
+- [ ] 0.9.21 Goods with two or more in the party: on Who?, as in the game
+      itself: R does nothing, L opens their goods (as A does). In their
+      goods, L or R: their page 2, and back.
 - [ ] 0.9.21 Online (two players): the Online page shows "Online players
       2/16", no player lines and no Trade. In it: "Ness (you)" first, the
       other below; D-pad, stick and keyboard arrows move, A/Enter picks,
-      B/Esc goes back. Yourself: your profile, B back to the list. The
-      other: Whisper, View profile, Trade.
+      B/Esc goes back. Yourself: Whisper (type a line: "(to yourself)
+      ..." in your chat only; the other player sees nothing) and View
+      profile, no Trade. The other: Whisper, View profile, Trade. Walk onto
+      the other's screen: "Psst! You're close to ... You can trade now.
+      How about it?"
 - [ ] 0.9.21 Trade on a player's page: far apart (different screens):
       greyed, its help says to get on the same screen, A does nothing.
       On the screen together: A asks them; they're asked "... wants to

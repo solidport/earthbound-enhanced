@@ -10,7 +10,8 @@ section here.
   many are in the game, of the 16 it can take): everyone in the game, you
   first, in a list you go through with the D-pad, the stick or the arrow
   keys, A or Enter to pick, B or Esc to go back. Pick someone to
-  **Whisper**, **View profile** or **Trade**; pick yourself for your own
+  **Whisper**, **View profile** or **Trade**; pick yourself to Whisper a
+  note to yourself (only you see it; it's never sent) or see your own
   profile. Games with more than four players list everyone.
 - **Trade on a player's page**, however you get there: Online players,
   walking up to them and pressing A, or clicking or tapping them. It's
@@ -19,12 +20,12 @@ section here.
   Windows, Windows ARM, Linux), yours and other players'.
 
 ### Changed
-- **Goods, Who?: R and L pick whose goods**, the next one in the party
-  and the one before, as Right and Left do. In someone's goods they turn
-  the page, as before.
+- **Goods, Who?: L and R as in the game itself**: L picks, as A does, and
+  R does nothing (0.9.20 had both do nothing there). In someone's goods
+  they turn the page, as before.
 - The Online page no longer lists the players or Trade itself: both are in
-  Online players. The chat's "close by" note says to walk up and press A
-  to trade.
+  Online players. The chat's "close by" note now reads "Psst! You're close
+  to Paula. You can trade now. How about it?"
 - The GamePad screen **Players** is now **Online players**, with
   "Online players 3/16" at the top and you first.
 - **Display > GamePad screen** (Wii U) moved out of Camera, just above

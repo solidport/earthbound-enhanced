@@ -892,7 +892,14 @@ int online_take_menu_request(void)
 }
 static void hook_whisper(int line)
 {
-    if (line < 0 || line >= line_count || line_player[line] < 0 || !online_can_chat()) return;
+    if (line < 0 || line >= line_count || !online_can_chat()) return;
+    if (line_you[line]) {                                   /* to yourself: a note only you see */
+        whisper_to = np_my_id(np);
+        eb_chat_open_as("To yourself:", "");
+        ignore_text = 1;
+        return;
+    }
+    if (line_player[line] < 0) return;
     np_player_t pl[NP_MAX_PLAYERS];
     int n = np_players(np, pl, NP_MAX_PLAYERS);
     for (int i = 0; i < n; i++) if (pl[i].id == line_player[line]) {
@@ -1968,7 +1975,7 @@ static void trade_range_news(int quiet)
         if (said[id] && frames - said[id] < 2 * 60 * 60) continue;
         said[id] = frames;
         char t[NP_CHAT_MAX + 32];
-        snprintf(t, sizeof t, "Psst! %s is close by. Walk up and press A to trade.", pl[i].name);
+        snprintf(t, sizeof t, "Psst! You're close to %s. You can trade now. How about it?", pl[i].name);
         log_kind_add(t, NP_LINE_WHISPER);
     }
     memcpy(was, now, sizeof was);

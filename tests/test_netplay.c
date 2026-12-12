@@ -250,14 +250,14 @@ static void test_private(void)
     CHECK(!strcmp(np_game_name(bob), "Ness's game"), "bob's game name: %s", np_game_name(bob));
     drain(host, log, sizeof log); drain(ann, log, sizeof log); drain(bob, log, sizeof log);
     CHECK(np_whisper(ann, 2, "psst bob") == 0, "ann whispers to bob");
-    CHECK(np_whisper(ann, 1, "to myself") != 0, "not to yourself");
+    CHECK(np_whisper(ann, 1, "to myself") == 0, "to yourself: a note on your own screen");
     run(all, 3, 200);
     drain(bob, log, sizeof log);
     CHECK(!strcmp(log, "Ann (to you): psst bob|"), "bob: %s", log);
     drain(host, log, sizeof log);
     CHECK(!strcmp(log, ""), "the host doesn't see it: %s", log);
     drain(ann, log, sizeof log);
-    CHECK(!strcmp(log, "(to Bob) psst bob|"), "ann's own: %s", log);
+    CHECK(!strcmp(log, "(to Bob) psst bob|(to yourself) to myself|"), "ann's own: %s", log);   /* (bob and the host: not the note) */
     CHECK(np_whisper(bob, 0, "hi host") == 0, "bob whispers to the host");
     run(all, 3, 200);
     drain(host, log, sizeof log);
