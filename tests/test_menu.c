@@ -149,7 +149,18 @@ static void test_chat(void)
     eb_chat_open(); eb_chat_update(0);
     presses(EBM_DOWN, 6);                           /* (on Space) */
     eb_chat_type("hi");
-    CHECK(eb_chat_key(EB_KEY_RETURN) == 1 && !strcmp(eb_chat_line(), "hi"), "typed after moving: Enter sends: %s", eb_chat_line());
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "typed, the cursor on Space: Enter is Space");
+    eb_chat_type("yo");
+    CHECK(eb_chat_key(EB_KEY_BACKSPACE) == 0 && eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "and still Space after Backspace");
+    presses(EBM_RIGHT, 4);                          /* (on Send) */
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 1 && !strcmp(eb_chat_line(), "hi y "), "on Send: Enter sends: %s", eb_chat_line());
+    eb_chat_open(); eb_chat_update(0);
+    presses(EBM_DOWN, 6);
+    press(EBM_RIGHT);                               /* (on Delete) */
+    eb_chat_type("abc");
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_key(EB_KEY_RETURN) == 0 && !strcmp(eb_chat_text(), "a"), "on Delete: Enter deletes, every time: %s", eb_chat_text());
+    press(EBM_UP);                                  /* (on a letter) */
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 1 && !strcmp(eb_chat_line(), "a"), "on a letter: Enter sends: %s", eb_chat_line());
     eb_chat_open(); eb_chat_update(0);
     press(EBM_RIGHT);                               /* on a letter */
     eb_chat_type("yo");
@@ -161,7 +172,10 @@ static void test_chat(void)
     eb_chat_key(EB_KEY_RETURN);                     /* the phrases */
     CHECK(eb_chat_key(EB_KEY_ESCAPE) == 0 && eb_chat_active(), "Esc in the phrases: back to the letters");
     eb_chat_type("ok");
-    CHECK(eb_chat_key(EB_KEY_RETURN) == 1 && !strcmp(eb_chat_line(), "ok"), "then the letters again: %s", eb_chat_line());
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "typed, still on Phrases: Enter opens them again");
+    eb_chat_key(EB_KEY_ESCAPE);
+    press(EBM_UP);                                  /* (onto the letters) */
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 1 && !strcmp(eb_chat_line(), "ok"), "then on the letters: Enter sends: %s", eb_chat_line());
     /* the emoji: Enter puts the one picked in the line (not sent), Esc goes back */
     eb_chat_open(); eb_chat_update(0);
     eb_chat_type("A");
@@ -238,11 +252,14 @@ static void test_chat(void)
     CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "after Esc: Enter on Emoji still opens them");
     eb_chat_key(EB_KEY_RETURN);                     /* (one more in) */
     eb_chat_type("!");
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "typed, still on Emoji: Enter opens them");
+    eb_chat_key(EB_KEY_ESCAPE);
+    press(EBM_RIGHT);                               /* (on Send) */
     {
         int sent = eb_chat_key(EB_KEY_RETURN);
         const char *l = eb_chat_line();
         CHECK(sent == 1 && strlen(l) == 15 && eb_emoji_index((unsigned char)l[0]) >= 0 && eb_emoji_index((unsigned char)l[13]) >= 0 && l[14] == '!',
-              "fourteen emoji, then typed: Enter sends: %s", l);
+              "fourteen emoji, then typed, on Send: Enter sends: %s", l);
     }
     eb_chat_open(); eb_chat_update(0);
     press(EBM_X);

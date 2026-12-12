@@ -61,9 +61,12 @@ section here.
 - **"Update available" shows once at start-up.** The check now waits until
   the logos and the splash are over; a notice that came up before them
   showed again after them.
-- Chat: after **Enter** put an emoji in the line, **Enter** again sent the
-  line instead of opening the emoji once more (the cursor was still on
-  Emoji). Now it opens them.
+- Chat with a keyboard: **Enter** on a button along the bottom (Space,
+  Delete, Phrases, Emoji) now always presses that button, as A does; on
+  the letters or Send it sends the line. Before, it pressed the button
+  only right after the cursor moved there: after an emoji went in (or
+  after typing) the next **Enter** sent the line instead of opening the
+  emoji again.
 - Chat: the emoji and phrases pages now say the keyboard's keys too ("A or
   Enter: add it", "B, X or Esc: letters").
 - Player Profile's explanation in Enhanced Options was cut off at the end

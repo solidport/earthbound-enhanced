@@ -232,8 +232,9 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       Onett), the bass line is as clear as with the CPU; switch between
       them and listen: about the same balance, nothing missing.
 - [ ] 0.9.19 Chat with a keyboard: move onto Emoji, Enter (the emoji),
-      Enter (one in the line), Enter again: the emoji open again (not
-      sent). Type "hi :)": the smile as you type ")"; ":pizza:" a pizza at
+      Enter (one in the line), Enter again and again: the emoji open every
+      time (never sent). On Space, type, Enter: a space (not sent); on
+      Phrases: the phrases; on a letter or Send: sent. Type "hi :)": the smile as you type ")"; ":pizza:" a pizza at
       the second ":"; "XD" then a space: the laugh. "<30" stays. X, then R:
       the second page of emoji (L/R: 2 of 2); the line under them shows the
       name and what to type. In Online > Join by address: ":)" stays.

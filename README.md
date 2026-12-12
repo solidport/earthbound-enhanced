@@ -187,7 +187,8 @@ and **+** together always open Enhanced Options too.
 | Type | D-pad and A on the letters (or tap them) | Type |
 | Delete a letter (the one before the typing cursor) | B (on an empty line: close) | Backspace |
 | Move the typing cursor along the line | L and R (R at the end of the line: a space) | |
-| Send | + (or Send) | Enter |
+| Send | + (or Send) | Enter (with the cursor on the letters or Send) |
+| Press the button the cursor is on (Space, Delete, Phrases, Emoji) | A | Enter |
 | Close without sending | B on an empty line | Esc |
 | Ready-made phrases: turn the page | L and R | Mouse wheel |
 | Ready-made phrases: send the one picked, or go back | A, or B | Enter, or Esc |
@@ -432,7 +433,9 @@ last address you typed.
     page shows what to type for the one picked. Each needs a space before
     it (or to start the line), so a web address stays as it is. With a keyboard (on PC, or a USB
     keyboard plugged into the Wii U), press **Enter**, type, and **Enter**
-    again to send (**Esc** closes it). A small see-through chat window in the
+    again to send (**Esc** closes it); with the cursor on a button along
+    the bottom (Space, Delete, Phrases, Emoji), Enter presses that button
+    instead, every time. A small see-through chat window in the
     bottom-left corner keeps the last lines, each with the time it came
     (Online > Chat window to show it only for new lines, or hide it; **Chat
     size** makes it Small, Medium or Large). Its letters are drawn sharp at

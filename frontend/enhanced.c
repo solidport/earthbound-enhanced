@@ -2098,10 +2098,9 @@ static int phrases_check(void (*report)(const char *page, const char *label, con
         if (eb_text_width(phrases[i]) > 104) { bad++; if (report) report("Chat phrases", phrases[i], phrases[i]); }
     return bad;
 }
-/* the cursor was just moved (arrows, D-pad, stick): Enter on a keyboard then
- * presses the button under it (Space, Delete, Phrases, Send), as A does;
- * on the letters, or after typing, Enter sends */
-static int chat_nav;
+/* Enter on a keyboard: on a button along the bottom (Space, Delete,
+ * Phrases, Emoji) it presses that button, as A does, every time; on the
+ * letters (or Send) it sends the line */
 static uint16_t chat_prev;
 static char chat_buf[CHAT_MAX + 1], chat_out[CHAT_MAX + 1], chat_prompt[24] = "Say:";
 static int chat_caret;                    /* the typing cursor: letters go in before chat_buf[chat_caret] */
@@ -2113,7 +2112,6 @@ void eb_chat_open_as(const char *prompt, const char *initial)
     chat_phrases = chat_pick = 0;
     chat_emoji = 0;
     chat_emoji_ok = 1;
-    chat_nav = 0;
     snprintf(chat_prompt, sizeof chat_prompt, "%s", prompt ? prompt : "Say:");
     snprintf(chat_buf, sizeof chat_buf, "%s", initial ? initial : "");
     chat_caret = (int)strlen(chat_buf);
@@ -2184,7 +2182,6 @@ void eb_chat_type(const char *utf8)
     if (!chat_on || !utf8) return;
     for (const unsigned char *u = (const unsigned char *)utf8; *u; u++)
         if (*u < 0x80) chat_add((char)*u);         /* other characters: the game's font has none */
-    chat_nav = 0;
 }
 
 static int chat_press_key(void);
@@ -2197,9 +2194,9 @@ int eb_chat_key(int key)
         if (chat_emoji) { chat_add_emoji(emoji_pick); chat_emoji = 0; return 0; }   /* the emoji into the line (the cursor
                                                      * still on Emoji: Enter opens them again) */
         if (chat_phrases) return chat_send(phrases[chat_pick]) ? 1 : 0;
-        if (chat_nav && chat_row == KB_ROWS) return chat_press_key();   /* moved onto Space, Delete, Phrases or Send: that */
-        return chat_send(chat_buf) ? 1 : 0;        /* (an empty line: nothing to send, the box stays) */
-    case EB_KEY_BACKSPACE: if (n) chat_delete(); chat_nav = 0; return 0;
+        if (chat_row == KB_ROWS) return chat_press_key();   /* on Space, Delete, Phrases, Emoji or Send: that button */
+        return chat_send(chat_buf) ? 1 : 0;        /* (on the letters. An empty line: nothing to send, the box stays) */
+    case EB_KEY_BACKSPACE: if (n) chat_delete(); return 0;
     case EB_KEY_ESCAPE:
         if (chat_emoji || chat_phrases) { chat_emoji = 0; chat_phrases = 0; return 0; }   /* back to the letters */
         chat_on = 0; return -1;
@@ -2233,7 +2230,6 @@ int eb_chat_update(uint16_t pad)
         if (++chat_held > 18 && chat_held % 4 == 0) press |= pad & (EBM_UP | EBM_DOWN | EBM_LEFT | EBM_RIGHT | EBM_B | EBM_L | EBM_R);
     } else chat_held = 0;
     chat_prev = pad;
-    if (press & (EBM_UP | EBM_DOWN | EBM_LEFT | EBM_RIGHT)) chat_nav = 1;
 
     if (chat_emoji) {                                /* D-pad: which one; A: in the line; B or X: the letters */
         if (press & EBM_LEFT) emoji_pick = (emoji_pick + EB_EMOJI_COUNT - 1) % EB_EMOJI_COUNT;
