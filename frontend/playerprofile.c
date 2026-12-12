@@ -260,7 +260,7 @@ static void boss_name(int enemy, char *out, int cap)
     char raw[40] = "";
     if (!ei_enemy_name(g_rom, enemy, raw, sizeof raw)) { snprintf(out, (size_t)cap, "Boss %d", enemy); return; }
     const char *r = raw;
-    if (!strncmp(r, "the ", 4)) r += 4;
+    if (!memcmp(r, "the ", 4)) r += 4;                     /* (raw is 40 bytes: in bounds) */
     char ness[8];
     char_name(1, ness, sizeof ness);
     if (!ness[0]) snprintf(ness, sizeof ness, "Ness");
