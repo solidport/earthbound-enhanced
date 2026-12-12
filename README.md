@@ -255,14 +255,14 @@ fallback). Prefer to open the door by hand? Here's how, once:
    **Y** while you play) and choose **Host a game**. Name it,
    or keep "Ness's game".
 2. While you host, the top of the Online page shows two addresses: your
-   console's address **on your network** (like `192.168.1.23`) and your
-   address **on the internet**. Note the first one.
+   console's IP address **on your network** and your IP address **on the
+   internet**. Note the first one.
 3. Give the console that address for good, so the next step keeps working:
    in your router's settings, look for **DHCP reservation**, **static lease**
    or **address reservation** and reserve the address for your Wii U (or PC).
-4. Forward the game's port to it. In your router's settings (usually at
-   `192.168.0.1` or `192.168.1.1` in a web browser; the address and password
-   are often on a sticker on the router), find **Port forwarding** (also
+4. Forward the game's port to it. In your router's settings (open the
+   router's IP address in a web browser; it and the password are often on
+   a sticker on the router), find **Port forwarding** (also
    called **Virtual server**, **NAT** or **Applications**) and add a rule:
 
    | Setting | Value |
@@ -270,7 +270,7 @@ fallback). Prefer to open the door by hand? Here's how, once:
    | Protocol | **UDP** |
    | External (public) port | **52525** |
    | Internal (private) port | **52525** |
-   | Internal IP / device | your console's address from step 2 |
+   | Internal IP / device | your console's IP address from step 2 |
 
    Save, and that's it. Hosting on PC? Also allow EarthBound Enhanced
    through the firewall when Windows asks (tick both private and public
@@ -292,10 +292,10 @@ their Game Session). If the relay doesn't answer
 straight away, the game tries twice more by itself.
 
 **Join by address**: on the same page, choose **Join by address** and type
-the host's internet address (the second one on their Online page, like
-`203.0.113.7`) or a name that points to it (like a free dynamic DNS name,
-`mygame.example.com`). Add `:port` if they host on a port other than
-52525. The game remembers the last address you typed.
+the host's IP address on the internet (the second one on their Online
+page) or a name that points to it (like a free dynamic DNS name). Add
+`:port` if they host on a port other than 52525. The game remembers the
+last address you typed.
 
 **Nobody can join?**
 - Check the rule says **UDP** (not only TCP) and port **52525** both ways,

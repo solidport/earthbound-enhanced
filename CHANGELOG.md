@@ -289,10 +289,10 @@ section here.
   Your own version's games come first.
 
 ### Added
-- **Join by address** (Online > Join a game): type the host's address,
-  like `203.0.113.7`, or a name, like `mygame.example.com`, and `:port` if
-  it isn't 52525. The last address is remembered for next time, and the
-  Online page shows how the join goes.
+- **Join by address** (Online > Join a game): type the host's IP address,
+  or a name that points to it, and `:port` if it isn't 52525. The last
+  address is remembered for next time, and the Online page shows how the
+  join goes.
 - Hosting: if your internet address keeps changing while you host, the
   game tells you players outside your network can't reach you, and the
   Online page shows "(changing)" where your internet address was.
