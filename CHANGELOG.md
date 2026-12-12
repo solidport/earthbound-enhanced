@@ -14,6 +14,13 @@ section here.
 - **Display mode** (PC): Display > Display mode, **Window** or **Full
   screen**. **F11** switches it too, and the game remembers which you
   chose.
+- **Who joined, and how, said to you alone**: as you start hosting, the chat
+  tells you your IP address (on your network, and on the internet once
+  it's known). When someone joins your game you're told which device
+  they play on and the IP address they came from, or that they came
+  through your relay room and its code. When you join a game you're told
+  whose game it is and how you got in: the host's IP address, the relay
+  code, or both, whichever there were. Nobody else sees these lines.
 - **Buzz Buzz in the chat**: online, everyone hears when he joins your
   party ("Buzz Buzz joined Ness's party! A warrior from the future!
   Bzzz!"). The game doesn't count him as a party member, so the chat

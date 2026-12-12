@@ -92,6 +92,7 @@ struct np {
     uint32_t session, token;
     char     my_name[NP_NAME_MAX + 1], game_name[NP_NAME_MAX + 1];
     char     platform[NP_PLATFORM_MAX + 1];   /* this device (np_set_platform) */
+    char     room_code[12];                    /* the host's relay room, while open (np_set_room_code) */
     int      max_players;
     conn_t   conn[NP_MAX_PLAYERS];        /* host: by player id; joiner: [0] = host */
     player_t pl[NP_MAX_PLAYERS];
@@ -256,6 +257,25 @@ static void joined_line(np_t *np, int id)
     const player_t *pl = &np->pl[id];
     if (pl->platform[0]) log_line(np, 0xFF, lines[id % 4], pl->name, pl->platform);
     else log_line(np, 0xFF, "%s joined the game.%s", pl->name, "");
+}
+
+/* to the host alone: how the newcomer came in (their device, and their IP
+ * address, or the relay room and its code for someone who came that way) */
+static void joined_note(np_t *np, int id, uint32_t ip)
+{
+    const player_t *pl = &np->pl[id];
+    char how[64], t[NP_CHAT_MAX + 32];
+    if ((ip & ~0xFFu) == NP_RELAY_IP(0)) {
+        if (np->room_code[0]) snprintf(how, sizeof how, "through your relay room (code %s)", np->room_code);
+        else snprintf(how, sizeof how, "through your relay room");
+    } else {
+        char a[16];
+        eb_udp_format_ip(ip, a);
+        snprintf(how, sizeof how, "from IP address %s", a);
+    }
+    if (pl->platform[0]) snprintf(t, sizeof t, "(to you) %s is playing on %s and came in %s.", pl->name, pl->platform, how);
+    else snprintf(t, sizeof t, "(to you) %s came in %s.", pl->name, how);
+    log_kind(np, 0xFF, NP_LINE_WHISPER, "%s%s", t, "");
 }
 
 static void drop_conn(np_t *np, int id, int why)
@@ -521,6 +541,7 @@ static void host_on_connect(np_t *np, uint32_t ip, uint16_t port, rb_t *r)
             if (np->pl[i].used) queue(&np->conn[id], M_JOINED, m, joined_msg(np, i, 0, m));
         queue_all(np, id, M_JOINED, m, joined_msg(np, id, 1, m));
         joined_line(np, id);
+        joined_note(np, id, ip);
     }
     head(&w, buf, P_ACCEPT);
     w32(&w, token); w32(&w, np->session); w8(&w, id); wstr(&w, np->game_name, NP_NAME_MAX);
@@ -743,6 +764,11 @@ np_t *np_create(const char *version)
 }
 
 void np_set_relay(np_t *np, eb_relay_t *relay) { np->relay = relay; }
+
+void np_set_room_code(np_t *np, const char *code)
+{
+    snprintf(np->room_code, sizeof np->room_code, "%s", code ? code : "");
+}
 
 void np_set_platform(np_t *np, const char *platform)
 {

@@ -300,8 +300,12 @@ static void test_platform(void)
     CHECK(np_state(bob) == NP_CONNECTED, "bob connected");
     drain(host, log, sizeof log);
     CHECK(strstr(log, "Ann hopped in from Wii U!") && strstr(log, "Bob arrived from Windows."), "host's log: %s", log);
+    /* the host alone hears how each came in: device and IP address */
+    CHECK(strstr(log, "(to you) Ann is playing on Wii U and came in from IP address 127.0.0.1.") &&
+          strstr(log, "(to you) Bob is playing on Windows and came in from IP address 127.0.0.1."), "host's note: %s", log);
     drain(ann, log, sizeof log);
     CHECK(strstr(log, "Bob arrived from Windows. Say hi, everybody!"), "ann's log: %s", log);
+    CHECK(!strstr(log, "(to you)") && !strstr(log, "IP address"), "ann isn't told bob's address: %s", log);
     /* news from New Game+: its cycle comes along, for its colour */
     CHECK(np_note_tier(ann, "Ann beat Frank (NG+2)!", 2) == 0, "note sent");
     run(all, 3, 100);

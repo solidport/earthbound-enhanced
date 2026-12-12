@@ -195,6 +195,11 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] Show ticket: hand it in at the Chaos Theater, walk inside, Restart
       (Save when closing On), load: at the Dad spot; the ticket taker asks
       for a ticket again; buying one gets you in.
+- [ ] Host: the chat says (to you) your IP address on your network (and on
+      the internet once listed). Someone joins: (to you) their device and
+      IP address, or "through your relay room (code ...)". The joiner: (to
+      you) whose game and the host's IP address and/or relay code; no one
+      else sees these lines.
 - [ ] Story scenes where the camera moves (the Runaway Five's show, the
       bus): the log has "camera: mode 2" lines with where the party is.
 - [ ] Chat box (and Game name, Join by address, Join by relay code): type

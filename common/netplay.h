@@ -82,6 +82,9 @@ np_t *np_create(const char *version);       /* this game's version string */
 void  np_destroy(np_t *np);                 /* leaves any game first */
 /* what this device is, for the others' "joined from..." line ("" not said) */
 void  np_set_platform(np_t *np, const char *platform);
+/* hosting with a relay room open: its code, for the host's note of how
+ * someone came in ("" or NULL: no room) */
+void  np_set_room_code(np_t *np, const char *code);
 /* the internet relay to use (its packets come and go as above), or NULL;
  * the caller keeps it and opens it (host a room, or join one: then join
  * NP_RELAY_IP(0):NP_RELAY_PORT); np_tick drives it */

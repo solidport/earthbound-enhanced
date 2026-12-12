@@ -113,7 +113,12 @@ static void game(const char *where)
     np_chat_t c;
     int heard = 0, joined = 0;
     while (np_chat_next(bob, &c)) { if (strstr(c.text, "Hi from Ann!")) heard = 1; }
-    while (np_chat_next(host, &c)) { if (strstr(c.text, "from Windows")) joined = 1; }
+    int note = 0;
+    while (np_chat_next(host, &c)) {
+        if (strstr(c.text, "from Windows")) joined = 1;
+        if (strstr(c.text, "(to you) Bob") && strstr(c.text, "through your relay room")) note = 1;
+    }
+    CHECK(note, "the host was told bob came in through the relay room");
     CHECK(heard, "bob hears ann");
     CHECK(joined, "the host was told ann plays on Windows");
     int seen = 0;
