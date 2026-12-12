@@ -33,10 +33,10 @@ section here.
   means beaten in New Game+ n. L and R turn the pages."
 
 ### Fixed
-- **Deep bass notes with Sound: Played by: DSP.**
-  Low bass notes that began part-way through a frame started late, up to a
-  quarter of a second, and short ones not at all, so tunes such as Pokey's
-  theme lost much of their bass. Every note now starts on time whatever its
+- **DSP fix: the deep bass is back** (Sound: Played by: DSP). Low bass
+  notes could start up to a quarter of a second late, and short ones not at
+  all, so tunes such as Pokey's theme lost much of their bass. Every note,
+  in all the music and sound effects, now starts on time whatever its
   pitch, as with CPU.
 - **A USB keyboard and mouse plugged into the Wii U no longer lock up the
   buttons.** Some keyboard receivers report a key held that nobody is
