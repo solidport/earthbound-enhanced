@@ -2553,7 +2553,6 @@ static uint16_t saves_frame(uint16_t pad)
     if (key != slot_key) {
         slot_key = key;
         inv_slot(cur_page, key ? slot : 0, key && slot_in_use(slot));
-        if (key && ngp_apply) pp_ngplus_start(cur_page, slot);   /* (a New Game+: the bosses beaten before) */
         eb_slot_meta m;
         saves_get(cur_page, key ? slot : 0, &m);
         apply_slot(&m.rando, m.ngplus);

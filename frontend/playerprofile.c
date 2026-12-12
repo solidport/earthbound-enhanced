@@ -97,48 +97,6 @@ static int empty(const eb_record *r)
         && !r->hosted && !r->joined && !r->trades && !r->nboss;
 }
 
-/* the saves (inventory.c tells): which is played, saved, erased, copied */
-static void save_news(int what, int page, int slot, int from)
-{
-    if (next_news) next_news(what, page, slot, from);
-    if (what == 0) {
-        cur_page = page; cur_slot = slot;
-        eb_record_clear(&rec);
-        if (from && page >= 1 && page <= 8 && slot >= 1 && slot <= 3) load_file(page, slot, &rec);   /* (from: in use) */
-        bt_on = ep_on = 0; walk_known = 0;
-        return;
-    }
-    if (what != 4 && (page < 1 || page > 8 || slot < 1 || slot > 3)) return;
-    switch (what) {
-    case 1:                                                /* saved: the record as it is now goes with it */
-        if (page == cur_page && slot == cur_slot) backfill();
-        pend[page][slot] = rec;
-        pending[page][slot] = 1;
-        break;
-    case 2:
-        pending[page][slot] = 2;
-        break;
-    case 3:
-        if (from >= 1 && from <= 3) {
-            if (pending[page][from] == 1) pend[page][slot] = pend[page][from];
-            else load_file(page, from, &pend[page][slot]);
-            pending[page][slot] = 1;
-        }
-        break;
-    case 4:
-        for (int pg = 1; pg <= 8; pg++)
-            for (int sl = 1; sl <= 3; sl++) {
-                if (!pending[pg][sl]) continue;
-                char p[256];
-                path(pg, sl, p, sizeof p);
-                if (pending[pg][sl] == 2 || empty(&pend[pg][sl])) remove(p);
-                else if (write_file(pg, sl, &pend[pg][sl]) == 0) eb_log("profile: saved with page %d slot %d", pg, sl);
-                pending[pg][sl] = 0;
-            }
-        break;
-    }
-}
-
 /* ---- New Game+ ----------------------------------------------------------- */
 static eb_record ngp_rec;                 /* the bosses as the credits started */
 static int ngp_have;
@@ -175,7 +133,8 @@ void pp_ngplus_store(int page, int slot)
     eb_log("profile: New Game+ in page %d slot %d: %d boss lines kept for it", page, slot, ngp_rec.nboss);
 }
 
-void pp_ngplus_start(int page, int slot)
+/* a new game begun in a slot set up for New Game+: the bosses beaten before */
+static void ngp_start(int page, int slot)
 {
     char p[256];
     ngp_path(page, slot, p, sizeof p);
@@ -196,6 +155,51 @@ void pp_ngplus_done(int page, int slot)
     char p[256];
     ngp_path(page, slot, p, sizeof p);
     remove(p);
+}
+
+/* the saves (inventory.c tells): which is played, saved, erased, copied */
+static void save_news(int what, int page, int slot, int from)
+{
+    if (next_news) next_news(what, page, slot, from);
+    if (what == 0) {
+        cur_page = page; cur_slot = slot;
+        eb_record_clear(&rec);
+        if (page >= 1 && page <= 8 && slot >= 1 && slot <= 3) {
+            if (from) load_file(page, slot, &rec);                 /* (from: in use) */
+            else ngp_start(page, slot);                            /* (a new game: New Game+'s, if it is one) */
+        }
+        bt_on = ep_on = 0; walk_known = 0;
+        return;
+    }
+    if (what != 4 && (page < 1 || page > 8 || slot < 1 || slot > 3)) return;
+    switch (what) {
+    case 1:                                                /* saved: the record as it is now goes with it */
+        if (page == cur_page && slot == cur_slot) backfill();
+        pend[page][slot] = rec;
+        pending[page][slot] = 1;
+        break;
+    case 2:
+        pending[page][slot] = 2;
+        break;
+    case 3:
+        if (from >= 1 && from <= 3) {
+            if (pending[page][from] == 1) pend[page][slot] = pend[page][from];
+            else load_file(page, from, &pend[page][slot]);
+            pending[page][slot] = 1;
+        }
+        break;
+    case 4:
+        for (int pg = 1; pg <= 8; pg++)
+            for (int sl = 1; sl <= 3; sl++) {
+                if (!pending[pg][sl]) continue;
+                char p[256];
+                path(pg, sl, p, sizeof p);
+                if (pending[pg][sl] == 2 || empty(&pend[pg][sl])) remove(p);
+                else if (write_file(pg, sl, &pend[pg][sl]) == 0) eb_log("profile: saved with page %d slot %d", pg, sl);
+                pending[pg][sl] = 0;
+            }
+        break;
+    }
 }
 
 void pp_init(void)
