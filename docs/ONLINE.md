@@ -1,6 +1,6 @@
 # Online Mode design
 
-Model: classic Diablo II "Open / TCP-IP" play. A player hosts a game on their
+Model: classic host-and-join play. A player hosts a game on their
 own console or PC, friends join it, and everyone shares one world. There is no
 dedicated server to run 24/7.
 
@@ -14,7 +14,7 @@ ONLINE MODE
  |   '- Connect to...   (hostname/DNS or IP:port, recent hosts remembered)
 ```
 
-## Characters and progress (Diablo II / PSO style)
+## Characters and progress
 One character works in both Offline and Online modes. Internally each save is
 split into two parts:
 
