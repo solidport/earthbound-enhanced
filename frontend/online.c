@@ -2010,6 +2010,7 @@ static void trade_range_news(int quiet)
     static uint8_t was[NP_MAX_PLAYERS];
     static uint32_t last_near[NP_MAX_PLAYERS];      /* the last frame they were in range (0: never) */
     if (frames % 15) return;
+    if (quiet) { memset(was, 0, sizeof was); return; }   /* (just in: those already close get it once it's over) */
     np_player_t pl[NP_MAX_PLAYERS];
     int n = np_players(np, pl, NP_MAX_PLAYERS);
     uint8_t now[NP_MAX_PLAYERS] = { 0 }, here[NP_MAX_PLAYERS] = { 0 };
@@ -2021,7 +2022,7 @@ static void trade_range_news(int quiet)
         if (!now[id]) continue;
         int away_long = !last_near[id] || frames - last_near[id] >= TRADE_NEWS_GAP;
         last_near[id] = frames | 1;
-        if (quiet || was[id] || tr.on || !away_long) continue;
+        if (was[id] || tr.on || !away_long) continue;
         char t[NP_CHAT_MAX + 32];
         snprintf(t, sizeof t, "Psst! You're close to %s. You can Trade now. How about it?", pl[i].name);
         log_trade_link(t, id);                           /* ("Trade": a tap or a click asks them) */
