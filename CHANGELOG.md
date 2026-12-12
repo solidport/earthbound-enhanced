@@ -26,6 +26,8 @@ section here.
   (Paula's, say), turning the page no longer shows the first one's goods
   and the cursor moving back to Paula along the way: her list stays as it
   is until her other page is up.
+- **Player Profile > Bosses beaten** explains the tag at the bottom: "(NG+n)
+  means beaten in New Game+ n. L and R turn the pages."
 
 ### Fixed
 - **A USB keyboard and mouse plugged into the Wii U no longer lock up the

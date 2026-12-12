@@ -1165,7 +1165,7 @@ static void build_pages(void)
         { K_TEXT, pb_line[8], 0, 0, 0, 0, "" }, { K_TEXT, pb_line[9], 0, 0, 0, 0, "" },
         { K_ACTION, "Next page", 0, 0, 0, A_PB_NEXT, "The next bosses. R turns the page too." },
         { K_ACTION, "Previous page", 0, 0, 0, A_PB_PREV, "The bosses before. L turns back too." },
-        { K_ACTION, "Back", 0, 0, 0, A_BACK, "(NG+2): beaten in New Game+ 2. L and R turn the pages." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "(NG+n) means beaten in New Game+ n. L and R turn the pages." },
     }, 13 };
     pages[P_PROFBOSS] = profboss_all;
 
