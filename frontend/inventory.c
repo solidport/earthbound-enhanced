@@ -419,6 +419,22 @@ static void given_check(int ok)
 }
 
 int inv_redrawing(void) { return redraw != 0; }
+uint32_t inv_goods_print(const uint16_t *pic)
+{
+    uint16_t ent = w16(WR_OPEN_WINDOWS + WIN_GOODS * 2);
+    if (ent >= 8 || !pic) return 0;
+    uint32_t st = WR_WINDOW_STATS + (uint32_t)ent * WIN_STATS_SIZE;
+    int x0 = w16(st + 6) * 8, y0 = w16(st + 8) * 8;
+    int x1 = (w16(st + 6) + w16(st + 10) + 2) * 8, y1 = (w16(st + 8) + w16(st + 12) + 2) * 8;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > 256) x1 = 256;
+    if (y1 > 224) y1 = 224;
+    uint32_t h = 2166136261u;
+    for (int y = y0; y < y1; y++)
+        for (int x = x0; x < x1; x++) h = (h ^ pic[y * 256 + x]) * 16777619u;
+    return h | 1;
+}
 static int tag_x = -1, tag_y;          /* where the page tag was last drawn on the goods window (kept while it's redrawn) */
 
 uint16_t inv_pad(uint16_t pad, int in_game, int battle)
@@ -433,10 +449,16 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
         /* Goods again, so the list shows the other page: B closes it, then A
          * (once or twice: the commands, the choice of character) brings back
          * where the player was, each once the menu has settled and listens */
-        static int settle, presses, last, last_ch, moves;
+        static int settle, presses, last, last_ch, moves, right_at, right_left, still;
+        static uint32_t last_print;
         int f = redraw++, st = goods_state();
-        if (f < 2) { settle = 0; presses = 0; last = -9; last_ch = -1; moves = 0; return P_B; }
-        if (f == 2) { settle = 0; presses = 0; last = -9; last_ch = -1; moves = 0; }   /* (started here: no B) */
+        if (f < 2) { settle = 0; presses = 0; last = -9; last_ch = -1; moves = 0; right_at = -100; right_left = 0; still = 0; return P_B; }
+        if (f == 2) { settle = 0; presses = 0; last = -9; last_ch = -1; moves = 0; right_at = -100; right_left = 0; still = 0; }   /* (started here: no B) */
+        {   /* the goods window's picture: still (its list printed) or not */
+            uint32_t p = inv_goods_print(g_frame);
+            still = p == last_print ? still + 1 : 0;
+            last_print = p;
+        }
         if (redraw > 240 || win_open(WIN_TEXT)) { redraw = 0; return 0; }      /* (gave up: the player carries on) */
         if (f < 6) return 0;
         /* choosing whose: the same one as before (the game starts at the
@@ -448,11 +470,12 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
         if (st != last) { last = st; settle = 0; last_ch = ch; return 0; }
         settle++;
         if (st == 1 && !at_char) {
-            if (ch != last_ch) { last_ch = ch; settle = 0; return 0; }          /* (moved: settle again) */
-            /* (the choice of whose listens a little later than the commands
-             * do: Right a few frames on, and again soon if it wasn't taken) */
-            if (settle == 14 || settle == 15) { if (settle == 15) moves++; return P_RIGHT; }
-            if (settle >= 32) settle = 0;                                        /* not listening yet: again */
+            if (ch != last_ch) { last_ch = ch; settle = 0; right_at = -100; right_left = 0; return 0; }   /* (moved: settle again) */
+            /* the choice of whose listens once the first one's list has
+             * printed: Right then (two frames), and again if it wasn't taken */
+            if (right_left > 0) { if (--right_left == 0) moves++; return P_RIGHT; }
+            int ready = settle >= 6 && (still >= 3 || settle >= 40);           /* (never still: on anyway) */
+            if (ready && (right_at < 0 || settle - right_at >= 30)) { right_at = settle; right_left = 1; return P_RIGHT; }
             return 0;
         }
         if (st >= 0 && st < redraw_to && presses < 3) {

@@ -2800,15 +2800,23 @@ void hw_frame_hook(void)
     {   /* Goods closing and opening again for a page turned: a still picture
          * of the list meanwhile, let go a few frames after it's back (the
          * picture is a frame behind the game) */
-        static int after;
+        static int after, same;
+        static uint32_t last_print;
         if (inv_redrawing() && in_game && !g_wide_battle && !eb_menu_active()) {
             if (!goods_hold) {
                 memcpy(held_frame, g_frame, sizeof held_frame);
                 memcpy(held_wide, g_frame_wide, sizeof held_wide);
                 goods_hold = 1;
             }
-            after = 0;
-        } else if (goods_hold && ++after >= 3) goods_hold = 0;
+            after = 0; same = 0; last_print = 0;
+        } else if (goods_hold) {
+            /* back: once the list has finished printing (the goods window's
+             * picture the same three frames running), at most a second on */
+            uint32_t p = inv_goods_print(g_frame);
+            same = p == last_print ? same + 1 : 0;
+            last_print = p;
+            if (++after >= 60 || (after >= 3 && same >= 3)) goods_hold = 0;
+        }
     }
     /* with the frame number, so tools/native/replay.py can play a session
      * back exactly (the game is deterministic given its inputs) */
