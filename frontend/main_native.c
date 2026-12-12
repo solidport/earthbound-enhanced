@@ -704,7 +704,7 @@ static SDL_Rect picture_rect(int width)
     default:              h = out_h; w = out_h * 4 / 3; break;
     }
     if (w > out_w) { h = h * out_w / w; w = out_w; }
-    /* Picture width and height (Graphics): smaller, for a TV that hides its
+    /* Picture width and height (Display): smaller, for a TV that hides its
      * edges (each on its own, 100% down to 80%) */
     int pw = g_settings.pic_width >= 0 && g_settings.pic_width <= 20 ? g_settings.pic_width : 0;
     int ph = g_settings.pic_height >= 0 && g_settings.pic_height <= 20 ? g_settings.pic_height : 0;

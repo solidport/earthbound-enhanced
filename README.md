@@ -311,7 +311,8 @@ the host's internet address (the second one on their Online page, like
 - **Enhanced Options** (left stick button, or **-** and **+** together; a frame at the bottom explains whatever the cursor is on; Camera and Online show while you're in a game). While you play a save, the game goes on behind it, as it does online: your party just stands and waits:
   - Back to the game
   - **Online (preview)**, right under it (more below)
-  - Graphics: native TV resolution (1080p), 4:3, pixel perfect, square pixels,
+  - Display: **Camera (experimental)** at the top (its own page, below),
+    then native TV resolution (1080p), 4:3, pixel perfect, square pixels,
     16:9 stretch and **true 16:9 widescreen** (more of the world on the
     overworld and in battles), smoothing (off / sharp / soft), **pixel
     filters** (Smooth edges, Extra smooth), scanlines, ambient side
@@ -319,7 +320,7 @@ the host's internet address (the second one on their Online page, like
     Greyscale, Game Boy), **day and night** (outdoors follows your real
     clock), **picture width and height** (down to 80% each, for a TV
     that hides the picture's edges), and **Show FPS**
-  - Camera: Original (the game as it was), or walk around in **third person** or in
+  - Display > Camera: Original (the game as it was), or walk around in **third person** or in
     **first person** (the **Renderer** setting picks the Wii U's **graphics chip** (GPU) or the CPU; Original is always the game's own 2D picture, scaled to the screen by the GPU), looking around freely with the right stick (up and
     down too); buildings and trees stand up (solid from every side: the
     third person camera keeps out of them, and starts at a right angle with

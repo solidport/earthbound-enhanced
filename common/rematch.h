@@ -61,6 +61,10 @@ int eb_rm_space_ok(const uint8_t *rom, size_t len);
 int  eb_rm_scale(uint8_t *rom, size_t len, int group, uint8_t *keep, int keep_cap);
 void eb_rm_unscale(uint8_t *rom, size_t len, const uint8_t *keep, int kept);
 
+/* A battle of the story's bosses (ENEMY_GROUP::BOSS_START on): its boss,
+ * the first enemy in it the game marks as one; 0 for any other battle */
+int  eb_rm_group_boss(const uint8_t *rom, size_t len, int group);
+
 /* back yet? beaten: its flag is set; last: when it was last beaten (0 not
  * known: beaten before this was kept, so back now) */
 int eb_rm_ready(int beaten, long long last, long long now);

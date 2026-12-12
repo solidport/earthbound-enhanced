@@ -620,6 +620,7 @@ static void filter_page(int pg, const page_t *all, int (*hide)(const item_t *))
 /* side borders: not with a picture that fills the screen */
 static int hide_display(const item_t *it)
 {
+    if (it->kind == K_PAGE && it->target == P_VIEW3D) return !game_info_shown;   /* (the camera: while playing) */
     int full = g_settings.picture_size == EB_SIZE_STRETCH || g_settings.picture_size == EB_SIZE_WIDE;
     return full && it->value == &g_settings.border;
 }
@@ -761,9 +762,9 @@ static void filter_main(void)
     page_t *p = &pages[P_MAIN];
     int n = 0;
     for (int i = 0; i < main_all.n; i++) {
-        /* the game's own pages (the save, the camera, online play): only while playing */
+        /* the game's own pages (the save, online play): only while playing */
         if (!game_info_shown && main_all.items[i].kind == K_PAGE
-            && (main_all.items[i].target == P_GAMEINFO || main_all.items[i].target == P_VIEW3D || main_all.items[i].target == P_ONLINE)) continue;
+            && (main_all.items[i].target == P_GAMEINFO || main_all.items[i].target == P_ONLINE)) continue;
         p->items[n++] = main_all.items[i];
     }
     p->n = n;
@@ -778,8 +779,7 @@ static void build_pages(void)
     *p = (page_t){ "Enhanced Options", {
         { K_ACTION, "Back to the game", 0, 0, 0, A_RESUME, "Close this menu and carry on. Your settings are saved." },
         { K_PAGE, "Online (preview)", 0, 0, 0, P_ONLINE, "Play alongside friends: host, join, chat and trade. Y (see Controls) or Tab opens this." },
-        { K_PAGE, "Graphics", 0, 0, 0, P_DISPLAY, "How the game looks: picture size, filters, colours, day and night, and FPS." },
-        { K_PAGE, "Camera (experimental)", 0, 0, 0, P_VIEW3D, "Original, or walk around in 3D (still being worked on), and what the GamePad shows." },
+        { K_PAGE, "Display", 0, 0, 0, P_DISPLAY, "How the game looks: the camera, picture size, filters, colours, day and night, FPS." },
         { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "How loud the music and sound effects are." },
         { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what, the left stick, and rumble." },
         { K_PAGE, "Gameplay", 0, 0, 0, P_GAMEPLAY, "Instant text, quick battle text, and saving when you close the game." },
@@ -792,7 +792,7 @@ static void build_pages(void)
 #endif
         { K_ACTION, restart_label, 0, 0, 0, A_RESTART, "Back to the title screen. With an update installed, the app restarts to use it." },
         { K_ACTION, exit_label, 0, 0, 0, A_EXIT, "Close EarthBound Enhanced and go back to the Wii U Menu." },
-    }, 12 };
+    }, 11 };
     main_all = pages[P_MAIN];
 
     p = &online_all;
@@ -876,7 +876,8 @@ static void build_pages(void)
 #endif
 
     p = &pages[P_DISPLAY];
-    *p = (page_t){ "Graphics", {
+    *p = (page_t){ "Display", {
+        { K_PAGE, "Camera (experimental)", 0, 0, 0, P_VIEW3D, "Original, or walk around in 3D (still being worked on), and what the GamePad shows." },
         { K_CHOICE, "Picture size", &s->picture_size, EB_SIZE_COUNT, eb_size_names, 0,
           "The shape and size of the picture.", size_help },
         { K_CHOICE, "Smoothing", &s->smoothing, EB_SMOOTH_COUNT, eb_smooth_names, 0,
@@ -897,7 +898,7 @@ static void build_pages(void)
           "Shorter, if your TV hides the picture's top and bottom edges." },
         { K_CHOICE, "Show FPS", &s->show_fps, 2, onoff_names, 0, "Shows frames per second in the top left corner." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 11 };
+    }, 12 };
     display_all = pages[P_DISPLAY];
     view3d_all = pages[P_VIEW3D];
 
@@ -1145,6 +1146,7 @@ static void back(void)
     }
     if (page == P_MAIN) active = 0;
     else if (page == P_ABOUT) go_page(P_ADVANCED);                       /* a page inside Advanced */
+    else if (page == P_VIEW3D) go_page(P_DISPLAY);                       /* the camera: inside Display */
     else if (page == P_UPDREADY || page == P_NOTES) go_page(P_UPDATES);
     else if (page == P_ONLINE_LAN) { lan_scan(0); go_page(P_ONLINE); }
     else if (page == P_HOSTNET || page == P_TRADE) go_page(P_ONLINE);   /* pages inside Online */

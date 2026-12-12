@@ -14,12 +14,12 @@ section here.
   sending it, so you can go on typing. Everyone sees them in the chat.
 - **Boss fights in the chat**: online, everyone hears when your party
   squares off against a boss ("Uh-oh! Ness is squaring off against Frank!
-  Go get 'em!"), as well as when you beat it, as before.
+  Go get 'em!"), as well as when you beat it.
 - **SMAAAASH!! in the chat**: online, everyone hears about it when one of
   your party lands a SMAAAASH!! on an enemy, in green ("SMAAAASH!! Ness
   walloped the Spiteful Crow! Whoa!"), and when an enemy lands one on your
   party, in red ("SMAAAASH!! The Skate Punk gave Paula a nasty whack!").
-- **Picture width and Picture height** in Graphics (100% down to 80%,
+- **Picture width and Picture height** in Display (100% down to 80%,
   each on its own): shrink the picture to fit a TV that hides its edges.
 - **The menu buttons in Controls.** Enhanced Options, Online (preview) and
   Switch camera have their own lines there, so you can give them any
@@ -29,8 +29,11 @@ section here.
 ### Changed
 - **A Gameplay page in Enhanced Options**, under Controls: Instant text,
   Quick battle text and Save when closing are there now. The FPS counter
-  moved to Graphics as **Show FPS**, and Advanced keeps the logs, the chip
+  moved to Display as **Show FPS**, and Advanced keeps the logs, the chip
   tests and About (the Interface page is gone).
+- **Graphics is now Display, with Camera (experimental) inside it** (at
+  the top, while you play a save). B or Esc on the Camera page goes back
+  to Display.
 - **Y opens Online (preview)**, as in Phantasy Star Online (the game itself
   has no use for Y). The left stick button still opens Enhanced Options.
   Pressing a menu's button again closes it.
@@ -65,6 +68,9 @@ section here.
   button in Controls, Esc calls it off. F1 still closes the menu from
   anywhere.
 - **Back from Trade goes to the Online page** (it went to the first page).
+- **Beating Mondo Mole and the other bosses is cheered in the chat every
+  time**: the boss now comes from the battle itself, not from what's on
+  the screen (beating Mondo Mole could go unannounced).
 - **"Disconnected. Host or join a game to start"** on the Online page when
   a host over the internet doesn't answer (it said "No answer: is their
   port 52525 open?").

@@ -187,7 +187,7 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] Controls > Y (none), press the Online button: refused ("That one
       opens a menu: pick another"); Online keeps its button.
 - [ ] A settings file from 0.9.16: Y opens Online, the game's Y has none.
-- [ ] Graphics > Picture width 90%: the picture narrower, centred; Picture
+- [ ] Display > Picture width 90%: the picture narrower, centred; Picture
       height 90%: shorter; both kept after a restart. Taps and clicks still
       land where they should; the chat window follows the picture.
 - [ ] Online, in 16:9 widescreen: the chat window's first letter (the
@@ -210,15 +210,19 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] Quick battle text On, Instant text Off: in a battle the messages
       appear at once and move on after a moment; outside battles text is
       as the save's speed. (Slow: still waits for a button.)
-- [ ] Keyboard Esc in Enhanced Options: Graphics > Esc: the first page;
+- [ ] Keyboard Esc in Enhanced Options: Display > Esc: the first page;
       Esc again: closed. Advanced > About > Esc: Advanced. Controls,
       picking a button, Esc: called off, still in Controls. Trade > Back:
       Online.
 - [ ] Online, a battle: the chat window stays (Shown), in the bottom-left
       corner as always. New lines: only briefly, as before.
 - [ ] Enhanced Options: Gameplay (under Controls) has Instant text, Quick
-      battle text and Save when closing; Graphics ends with Show FPS;
+      battle text and Save when closing; Display ends with Show FPS;
       Advanced has no Interface page. Settings from 0.9.16 keep their values.
+- [ ] Enhanced Options: Display (no Graphics), Camera (experimental) at its
+      top only while playing a save; B on Camera: back to Display.
+- [ ] Online, a guardian (Mondo Mole, Titanic Ant...): the line as it
+      begins and the beaten line (log: "online: a boss battle begins").
 - [ ] Online, a boss battle (Frank, or a rematch): a line as it begins
       ("... squaring off against Frank!" or the like), and the beaten line
       when it's won; New Game+: "(NG+n)" in that round's colour. A

@@ -82,6 +82,11 @@ int main(void)
     /* the Titanic Ant guards Giant Step: the shadowy guardian, flag 0xBE */
     CHECK(b[0].ok && b[0].group == 450 && b[0].enemy == 37 && b[0].flag == 0xBE && b[0].sprite == 333);
     CHECK(b[0].x == 1088 && b[0].y == 2144);
+    /* a battle's own boss (boss battles only): the Titanic Ant's, Mondo Mole's; none in an ordinary one */
+    CHECK(eb_rm_group_boss(rom, len, 450) == 37);
+    CHECK(eb_rm_group_boss(rom, len, 455) == b[1].enemy && b[1].enemy);
+    CHECK(eb_rm_group_boss(rom, len, 100) == 0 && eb_rm_group_boss(rom, len, 999) == 0);
+    for (int i = 0; i < EB_RM_COUNT; i++) CHECK(eb_rm_group_boss(rom, len, b[i].group) == b[i].enemy);
     char name[40];
     CHECK(eb_rm_name(rom, &b[0], 1, name, sizeof name) && !strcmp(name, "Titanic Ant"));
     CHECK(eb_rm_name(rom, &b[9], 1, name, sizeof name) && !strcmp(name, "The Guardian Digger"));

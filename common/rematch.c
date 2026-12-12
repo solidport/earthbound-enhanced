@@ -82,6 +82,19 @@ static int find_spot(const uint8_t *rom, size_t len, unsigned npc, int16_t *x, i
     return 0;
 }
 
+int eb_rm_group_boss(const uint8_t *rom, size_t len, int group)
+{
+    if (!rom || group < BOSS_GROUPS || group > LAST_GROUP) return 0;
+    const uint8_t *l = battle_list(rom, len, group);
+    if (!l) return 0;
+    for (int k = 0; k < 8 && l[3 * k] != 0xFF; k++) {         /* (count, enemy) pairs up to 0xFF */
+        unsigned e = rd16(l + 3 * k + 1);
+        if (!e || e >= ENEMY_COUNT || ENEMIES + (size_t)(e + 1) * ENEMY_SIZE > len) continue;
+        if (rom[ENEMIES + (size_t)e * ENEMY_SIZE + EN_BOSS]) return (int)e;
+    }
+    return 0;
+}
+
 int eb_rm_bosses(const uint8_t *rom, size_t len, eb_rm_boss out[EB_RM_COUNT])
 {
     int n = 0;
