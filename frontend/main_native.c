@@ -184,6 +184,7 @@ static void save_on_leave(const char *why);
 static int can_save_here(void);
 static int snapshot_ready(void);
 static void snapshot_frame(void);
+static void entity_list(void);
 static int save_locked;
 static void text_options(int in_game);
 static void rumble_frame(void);
@@ -446,6 +447,7 @@ static void menu_begin(int kind)
     g_ppu_skip_map = 0;
     if (kind == MENU_OPTIONS) {
         eb_log("menu: Enhanced Options opened%s", live_menu ? " (the game goes on)" : "");
+        if (playing) entity_list();
         refresh_game_info();
         eb_menu_set_can_save(can_save_here() || snapshot_ready(), current_slot());
         eb_menu_set_save_forced(save_locked);
@@ -2212,6 +2214,22 @@ static void camera_log(void)
  * logged once each, with the code that moves it, so a stray copy of a party
  * member (a scene's stand-in left behind) can be traced. */
 #define PARTY_MEMBER_TICK 0xC04D78u              /* the routine that walks each party member after the leader */
+/* everyone on the map, as Enhanced Options opens (for bug reports): the
+ * slot, sprite group, where they are, and the code that moves them */
+static void entity_list(void)
+{
+    char b[512];
+    int k = snprintf(b, sizeof b, "entities: here:"), x = (int16_t)wram16(0x0A50), guard = 0;
+    while (x >= 0 && x < 60 && guard++ < 30) {
+        uint32_t tick = (uint32_t)g_wram[0x10B6 + (unsigned)x] << 16 | wram16(0x107A + (unsigned)x);
+        k += snprintf(b + k, sizeof b - (size_t)k, " %d:%u@%d,%d/%06X", x / 2, wram16(0x2C22 + (unsigned)x),
+                      (int16_t)wram16(0x0B8E + (unsigned)x), (int16_t)wram16(0x0BCA + (unsigned)x), (unsigned)(tick & 0xFFFFFF));
+        if (k > (int)sizeof b - 40) { eb_log("%s", b); k = snprintf(b, sizeof b, "entities: here (more):"); }
+        x = (int16_t)wram16(0x0A9E + (unsigned)x);
+    }
+    eb_log("%s", b);
+}
+
 static void entity_census(void)
 {
     static uint32_t seen[30];
