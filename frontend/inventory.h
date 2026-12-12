@@ -14,6 +14,11 @@ void inv_slot(int page, int slot, int in_use);
 void inv_watch(int page, int in_game);
 /* the save file was just written: write the page files that go with it */
 void inv_flush(void);
+/* the game's progress was just put into a slot directly (Save when
+ * closing), not by the game saving: the second page goes with it as given
+ * (taken at the same moment as the rest), and the others who keep a file
+ * with each save are told (inv_save_news 1); written by inv_flush */
+void inv_saved_now(int page, int slot, const ei_pages_t *pg);
 /* the save page is about to change (another SRAM): nothing saved meanwhile */
 void inv_page_switch(void);
 /* the buttons for this frame: L/R in Goods turn the page; afterwards the

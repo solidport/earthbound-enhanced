@@ -6,6 +6,8 @@
 #include "enhanced.h"
 #include "emoji.h"
 #include "updater.h"
+#include "rematch.h"
+#include "eb_items.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -273,6 +275,35 @@ static void test_online_joining(void)
     eb_menu_show_game_info(0);
 }
 
+/* Player Profile: its longest lines fit the window, and so does every
+ * boss's line with the longest variant and a big count */
+int eb_text_width(const char *s);
+static void test_profile(const uint8_t *rom, size_t len)
+{
+    static const char *const lines[] = {
+        "MMMMM Lv 99, MMMMM Lv 99", "Play time: 999h 59m", "Battles won: 999,999", "Enemies beaten: 9,999,999",
+        "Game overs: 99,999", "Ran away: 99,999", "Walked: 99,999 km", "Online: 9,999 hosted, 9,999 joined", "Trades: 99,999",
+    };
+    for (size_t i = 0; i < sizeof lines / sizeof lines[0]; i++)
+        CHECK(eb_text_width(lines[i]) <= EB_MENU_TEXT_W, lines[i]);
+    CHECK(eb_text_width("Bosses beaten: 99 (99,999 wins)") <= EB_MENU_TEXT_W - 10, "the bosses line (a page: its arrow too)");
+    const uint8_t *r = rom + (len & 0x200);                /* (a copier header) */
+    int seen[0x10000 / 8 + 1] = { 0 }, n = 0;
+    for (int g = 0; g < 484; g++) {
+        int e = eb_rm_group_boss(r, 0x300000, g);
+        if (e <= 0 || (seen[e / 32] >> (e % 32) & 1)) continue;
+        seen[e / 32] |= 1 << (e % 32);
+        char name[40], line[64];
+        if (!ei_enemy_name(r, e, name, sizeof name)) continue;
+        if (name[0] >= 'a' && name[0] <= 'z') name[0] = (char)(name[0] - 'a' + 'A');
+        snprintf(line, sizeof line, "%s NG+9 (rematch): 999", name);
+        n++;
+        if (eb_text_width(line) > EB_MENU_TEXT_W) { printf("does not fit: %s (%d)\n", line, eb_text_width(line)); fails++; }
+    }
+    CHECK(n > 20, "the bosses found in the ROM");
+    printf("player profile: %d bosses' lines checked\n", n);
+}
+
 int main(int argc, char **argv)
 {
     test_binds();
@@ -290,6 +321,8 @@ int main(int argc, char **argv)
     if (!eb_menu_init(rom, n)) { printf("menu test: not a ROM the menu can use\n"); return 1; }
     test_chat_draw();
     if (fails) return 1;
+    test_profile(rom, n);
+    if (fails) { printf("player profile: %d failed\n", fails); return 1; }
     test_online_joining();
     if (fails) { printf("online page: %d failed\n", fails); return 1; }
     printf("online page: all passed\n");

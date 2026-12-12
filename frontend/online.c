@@ -12,6 +12,7 @@
 #include "eb_items.h"
 #include "inventory.h"
 #include "rematch.h"
+#include "playerprofile.h"
 #include "../common/rematch.h"      /* (eb_rm_facing) */
 #include "upnp.h"
 #include "relay.h"
@@ -1112,6 +1113,7 @@ static void trade_finished(void)
     describe(gave, sizeof gave, tr.my_item, tr.my_money);
     describe(got, sizeof got, tr.their_item, tr.their_money);
     trade_note("Trade done!", "Traded with %s: you gave %s and got %s.", player_name(tr.peer), gave, got);
+    pp_online(2);
 }
 
 /* the lower number: both ready on the same offers, near, not in a battle: go */
@@ -1903,11 +1905,13 @@ static void tick(int in_game)
         if (st == NP_OFFLINE || st == NP_FAILED) relay_stop();   /* (out of the game: out of the room) */
         if (st == NP_CONNECTED) {
             log_add("You joined the game.");
+            pp_online(1);
             joined_note_at = frames | 1;                     /* (to you: whose game, how: once the host's name is in) */
             eb_menu_close();                                 /* joined: straight back into the game */
         }
         if (st == NP_HOSTING && was_state != NP_HOSTING) {
             log_add("You are hosting. Others can join from Online.");
+            pp_online(0);
             hosting_note();
         }
         if (st == NP_OFFLINE || st == NP_FAILED) eb_chat_close();

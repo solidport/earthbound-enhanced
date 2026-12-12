@@ -33,6 +33,7 @@ extern uint8_t g_wram[0x20000];          /* the game's RAM (cpu65.h, included fu
 #include "online.h"
 #include "inventory.h"
 #include "rematch.h"
+#include "playerprofile.h"
 extern int g_wide_battle;              /* widescreen.c: a battle on screen */
 #include "walk3d.h"
 
@@ -447,6 +448,7 @@ static void menu_begin(int kind)
     if (kind == MENU_OPTIONS) {
         eb_log("menu: Enhanced Options opened%s", live_menu ? " (the game goes on)" : "");
         refresh_game_info();
+        if (playing) pp_menu_refresh();
         eb_menu_set_can_save(can_save_here() || snapshot_ready(), current_slot());
         eb_menu_set_save_forced(save_locked);
         eb_menu_show_game_info(in_game);
@@ -1084,8 +1086,31 @@ static void screen_mode_toggle(void)
 #endif
 
 /* px is width x 224: 256 (normal) or EB_WIDE_W (widescreen). */
+/* (development, temporary) the picture shown switching between two, frame
+ * after frame: said in the log, with the game's sprite list (OAM) at the
+ * time, to tell the game's own frames from the way they reach the screen */
+static void alt_check(const uint16_t *px, int width)
+{
+    static uint32_t p1, p2, o1, o2;
+    static int run, orun, said;
+    uint32_t h = 2166136261u, ho = 2166136261u;
+    for (int i = 0; i < width * 224; i += 7) h = (h ^ px[i]) * 16777619u;
+    for (int i = 0; i < 544; i++) ho = (ho ^ g_ppu.oam[i]) * 16777619u;
+    run = h == p2 && h != p1 ? run + 1 : 0;
+    orun = ho == o2 && ho != o1 ? orun + 1 : 0;
+    if ((run == 30 || orun == 30) && said < 8) {
+        said++;
+        eb_log("picture: two in turn for half a second (picture %s, sprite list %s; display %u, next %u, OAM1 %08X OAM2 %08X; frame %u)",
+               run >= 30 ? "yes" : "no", orun >= 30 ? "yes" : "no", g_wram[0x2C], g_wram[0x2E],
+               (unsigned)(g_wram[0x500] | g_wram[0x501] << 8 | g_wram[0x502] << 16 | g_wram[0x503] << 24),
+               (unsigned)(g_wram[0x800] | g_wram[0x801] << 8 | g_wram[0x802] << 16 | g_wram[0x803] << 24), g_hw.frame);
+    }
+    p2 = p1; p1 = h; o2 = o1; o1 = ho;
+}
+
 static void present(const uint16_t *px, int width)
 {
+    alt_check(px, width);
 #ifndef __WIIU__
     screen_mode_sync();
     pc_pace();
@@ -2071,6 +2096,7 @@ static void at_last_save(uint8_t *gs, int slot)
  * game, this slot), with the place already the last save's: what is kept
  * when the game is closed in a battle, a scene or a menu */
 static uint8_t snap_gs[SAVE_GS_SIZE], snap_chars[SAVE_CHARS_SIZE], snap_flags[SAVE_FLAGS_SIZE];
+static ei_pages_t snap_pages;            /* the second page of goods, taken with the rest */
 static int snap_slot;                    /* 0: none */
 static int snap_dead;                    /* a game over is in it (taken once: the money halved) */
 static int party_down;                   /* the whole party knocked out: a game over (snapshot_frame) */
@@ -2101,6 +2127,19 @@ static void as_continued_chars(const uint8_t *gs, uint8_t *chars)
     ch[CH_HP + 1] = ch[CH_HP + 3] = ch[CH_MAX_HP + 1];
     memset(ch + CH_PP, 0, 4);
 }
+/* closed in a battle that wasn't won: the party knocked out, as the game
+ * has it after losing one (and then the continue, as above) */
+#define GS_PARTY_N    175                /* GAME_STATE::party_count */
+static void as_knocked_out(const uint8_t *gs, uint8_t *chars)
+{
+    for (int i = 0; i < gs[GS_PARTY_N] && i < 6; i++) {
+        int c = gs[GS_PARTY + i];
+        if (c < 1 || c > 4) continue;                    /* (the four; not a guest) */
+        uint8_t *ch = chars + (c - 1) * CH_SIZE;
+        ch[CH_AILMENTS] = 1;                             /* unconscious */
+        memset(ch + CH_HP, 0, 4);
+    }
+}
 static void as_continued_money(uint8_t *gs)
 {
     uint32_t m = (uint32_t)gs[GS_MONEY] | (uint32_t)gs[GS_MONEY + 1] << 8 | (uint32_t)gs[GS_MONEY + 2] << 16 | (uint32_t)gs[GS_MONEY + 3] << 24;
@@ -2114,6 +2153,7 @@ static void snapshot_take(void)
     memcpy(snap_gs + 468, &g_wram[WR_TIMER], 4);                 /* GAME_STATE::timer = TIMER, as the game saves it */
     memcpy(snap_chars, &g_wram[WR_PARTY_CHARS], SAVE_CHARS_SIZE);
     memcpy(snap_flags, &g_wram[WR_EVENT_FLAGS], SAVE_FLAGS_SIZE);
+    snap_pages = *inv_pages();
     at_last_save(snap_gs, slot);
     as_back_at_save(snap_flags);
     snap_slot = slot;
@@ -2122,12 +2162,16 @@ static void snapshot_take(void)
 }
 /* In a battle (and at a game over) the party as it is now: HP, PP, what's
  * wrong with them, the goods used; the rest (the story, the money) is as
- * it was when the battle began, so nothing half-done in a scene is kept */
-static void snapshot_party(int wiped)
+ * it was when the battle began, so nothing half-done in a scene is kept.
+ * how: 0 as it is, 1 a game over (the party is down), 2 closed in a battle
+ * not won: knocked out, then the same as a game over */
+static void snapshot_party(int how)
 {
     memcpy(snap_chars, &g_wram[WR_PARTY_CHARS], SAVE_CHARS_SIZE);
     memcpy(snap_gs + 468, &g_wram[WR_TIMER], 4);
-    if (wiped) {
+    snap_pages = *inv_pages();
+    if (how) {
+        if (how == 2) as_knocked_out(snap_gs, snap_chars);
         if (!snap_dead) { as_continued_money(snap_gs); snap_dead = 1; }
         as_continued_chars(snap_gs, snap_chars);
     }
@@ -2150,6 +2194,7 @@ static int snapshot_write(void)
         memcpy(b + 32 + SAVE_GS_SIZE + SAVE_CHARS_SIZE, snap_flags, SAVE_FLAGS_SIZE);
         eb_save_checksum(b);
     }
+    inv_saved_now(cur_page, slot, &snap_pages);          /* (the second page of goods, and the files kept with it) */
     sram_flush();
     eb_log("save: progress saved (slot %d, back at the last save %d,%d; as of frame %u%s)", slot,
            rd16s(snap_gs + 130), rd16s(snap_gs + 134), snap_frame, snap_dead ? ", with the game over" : "");
@@ -2162,6 +2207,13 @@ static int save_here(void)
 {
     if (can_save_here() && !party_down) snapshot_take();
     else if (!snapshot_ready()) return 0;
+    else {
+        /* closed in a battle: won (no enemy left up), as it is; else a
+         * knockout, kept as a game over would be */
+        int won = pp_leave_battle();                     /* (-1: no battle on) */
+        if (won == 1) snapshot_party(0);
+        else if (won == 0) { snapshot_party(2); eb_log("save: closed in a battle: kept as a knockout (a game over)"); }
+    }
     return snapshot_write();
 }
 
@@ -2643,6 +2695,7 @@ void hw_frame_hook(void)
     snapshot_frame();
     pad = view3d_input(pad);
     inv_watch(cur_page, in_game);
+    pp_frame(playing);
     pad = inv_pad(pad, in_game, g_wide_battle);
     /* with the frame number, so tools/native/replay.py can play a session
      * back exactly (the game is deterministic given its inputs) */
@@ -3308,6 +3361,7 @@ static int engine_body(int argc, char **argv)
             if (!eb_menu_init(rom + info.offset, info.size)) eb_log("menu: font not found");
             online_init(EB_VERSION_STRING);
             rematch_init();
+            pp_init();                                 /* (after rematch_init: both hear about the saves) */
             g_eb_logos_done = splash_run;
             int self_built = 0;
             if (!g_game) {

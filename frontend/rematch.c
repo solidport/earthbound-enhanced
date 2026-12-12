@@ -297,6 +297,8 @@ void rematch_frame(int in_game, int online)
     }
 }
 
+int rematch_fighting(void) { return asked >= 0 && fighting; }
+
 int rematch_figure(int i, eb_remote_t *out)
 {
     if (i < 0 || i >= nfig) return 0;

@@ -125,6 +125,11 @@ void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3, const
 void eb_menu_set_online_session(const char *game, const char *address, const char *room);
 #define EB_MENU_TEXT_W 192    /* a line of text's room in the menu window, in pixels (eb_text_width) */
 void eb_menu_show_game_info(int show);   /* "Game Session" in the menu: only while playing */
+/* "Player Profile" (shown with Game Session): its lines, the bosses line
+ * (opens the boss pages) and a line for each boss variant beaten */
+#define EB_PROFILE_LINES 12
+#define EB_RECORD_BOSSES_MAX 96
+void eb_menu_set_profile(const char *const *lines, int n, const char *bosses, const char *const *boss_lines, int nb);
 /* Questions asked in the game's own new-game setup, as a modal window (no
  * way out except answering). Run them like the menu: eb_menu_update and
  * eb_menu_draw until eb_menu_active() is 0, then read the answer. */

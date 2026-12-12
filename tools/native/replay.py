@@ -57,10 +57,12 @@ def parse(log, segment):
 def build(tmp):
     inc = ['-I' + R + d for d in ('/native/runtime', '/common', '/native/translator', '/native/test')]
     rt = [R + '/native/runtime/' + f for f in ('snes_hw.c', 'ppu_render.c', 'widescreen.c', 'view3d.c', 'spc.c', 'dsp.c', 'dsp_hw.c', 'game_hooks.c', 'remote.c', 'jit_rt.c', 'jit_spc_rt.c', 'jit_spc.c')]
-    rt += [R + '/common/' + f for f in ('rominfo.c', 'sha1.c', 'randomizer.c', 'ngplus.c', 'levels.c', 'eb_items.c')]
-    rt += [R + '/native/translator/' + f for f in ('recomp65.c', 'recomp_spc.c', 'optables.c', 'sbuf.c', 'mc.c', 'mc_x64.c')]
+    rt += [R + '/common/' + f for f in ('rominfo.c', 'sha1.c', 'randomizer.c', 'ngplus.c', 'levels.c', 'eb_items.c', 'rematch.c', 'record.c')]
+    ppc = bool(os.environ.get('EB_PPC'))          # the Wii U's code generator, run in the PowerPC simulator (slow)
+    rt += [R + '/native/translator/' + f for f in ('recomp65.c', 'recomp_spc.c', 'optables.c', 'sbuf.c', 'mc.c', 'mc_ppc.c' if ppc else 'mc_x64.c')]
+    if ppc: rt += [R + '/native/test/ppcsim.c']
     exe = os.path.join(tmp, 'jittest')
-    subprocess.check_call(['cc', '-O2', '-w', *inc, '-DJIT', '-DJT_RANDO', *(['-DJT_SLOG'] if os.environ.get('EB_SLOG') or os.environ.get('EB_WATCH') else []), *(['-DJT_WIDTH'] if os.environ.get('EB_WIDTH') else []), '-DEB_ENGINE_MODULE', *rt,
+    subprocess.check_call(['cc', '-O2', '-w', *inc, '-DJIT', *(['-DJIT_PPC'] if ppc else []), '-DJT_RANDO', *(['-DJT_SLOG'] if os.environ.get('EB_SLOG') or os.environ.get('EB_WATCH') else []), *(['-DJT_WIDTH'] if os.environ.get('EB_WIDTH') else []), '-DEB_ENGINE_MODULE', *rt,
                            R + '/native/test/jittest.c', R + '/native/test/v3soft.c', R + '/native/test/ax_model.c', '-o', exe, '-lm'])
     return exe
 

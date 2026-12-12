@@ -413,10 +413,10 @@ void eb_dim(uint16_t *px, size_t n)
 
 /* ----------------------------------------------------------------- menu */
 enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
-enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_GAMEPLAY, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_NOTES, P_HOSTNET, P_TRADEASK, P_COUNT };
+enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_GAMEPLAY, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_NOTES, P_HOSTNET, P_TRADEASK, P_PROFILE, P_PROFBOSS, P_COUNT };
 enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE, A_RESTART, A_EXIT,
        A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER, A_UPD_NOW, A_GPU_TEST, A_SND_TEST,
-       A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5, A_ON_PLAYER0, A_ON_PLAYER3 = A_ON_PLAYER0 + 3, A_TR_READY, A_TR_CANCEL, A_ON_JOINADDR, A_ON_JOINCODE, A_TR_ACCEPT, A_TR_DECLINE };
+       A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5, A_ON_PLAYER0, A_ON_PLAYER3 = A_ON_PLAYER0 + 3, A_TR_READY, A_TR_CANCEL, A_ON_JOINADDR, A_ON_JOINCODE, A_TR_ACCEPT, A_TR_DECLINE, A_PB_NEXT, A_PB_PREV };
 
 typedef struct {
     int kind;
@@ -460,6 +460,12 @@ static char on_lan_status[64] = "Looking for games...";
 /* the Trade page */
 static char tr_status[64] = "", tr_offer[64] = "", tr_ready_label[32] = "Ready to trade";
 static char tr_ask_line[64] = "";                 /* "<who> wants to trade with you." */
+/* Player Profile: its lines, and the bosses beaten, a page of them at a time */
+#define PB_PER_PAGE 10
+static char pf_line[EB_PROFILE_LINES][48], pf_bosses[48] = "Bosses beaten";
+static int pf_n;
+static char pb_all[EB_RECORD_BOSSES_MAX][48], pb_line[PB_PER_PAGE][48], pb_title[40] = "Bosses beaten";
+static int pb_n, pb_page;
 static char tr_with_s[NP_TRADE_PLAYERS][20], tr_item_s[EB_TRADE_LIST][32], tr_money_s[12][20];
 static const char *tr_with_n[NP_TRADE_PLAYERS], *tr_item_n[EB_TRADE_LIST], *tr_money_n[12];
 static int tr_with, tr_item, tr_money, tr_nwith, tr_has_offer, tr_session, tr_locked, tr_others;
@@ -524,6 +530,31 @@ void eb_menu_set_game_info(const char *l1, const char *l2, const char *l3, const
     snprintf(game_line1, sizeof game_line1, "%s", l1 ? l1 : "");
     snprintf(game_line2, sizeof game_line2, "%s", l2 ? l2 : "");
     snprintf(game_line3, sizeof game_line3, "%s", l3 ? l3 : "");
+}
+
+static void pb_fill(void)
+{
+    int pages_n = pb_n ? (pb_n + PB_PER_PAGE - 1) / PB_PER_PAGE : 1;
+    if (pb_page >= pages_n) pb_page = pages_n - 1;
+    if (pb_page < 0) pb_page = 0;
+    for (int i = 0; i < PB_PER_PAGE; i++) {
+        int k = pb_page * PB_PER_PAGE + i;
+        snprintf(pb_line[i], sizeof pb_line[i], "%s", k < pb_n ? pb_all[k] : (k == 0 ? "None yet." : ""));
+    }
+    if (pages_n > 1) snprintf(pb_title, sizeof pb_title, "Bosses beaten (%d of %d)", pb_page + 1, pages_n);
+    else snprintf(pb_title, sizeof pb_title, "Bosses beaten");
+}
+
+void eb_menu_set_profile(const char *const *lines, int n, const char *bosses, const char *const *boss_lines, int nb)
+{
+    if (n > EB_PROFILE_LINES) n = EB_PROFILE_LINES;
+    for (int i = 0; i < EB_PROFILE_LINES; i++) snprintf(pf_line[i], sizeof pf_line[i], "%s", i < n && lines[i] ? lines[i] : "");
+    pf_n = n;
+    snprintf(pf_bosses, sizeof pf_bosses, "%s", bosses ? bosses : "Bosses beaten");
+    if (nb > EB_RECORD_BOSSES_MAX) nb = EB_RECORD_BOSSES_MAX;
+    for (int i = 0; i < nb; i++) snprintf(pb_all[i], sizeof pb_all[i], "%s", boss_lines[i] ? boss_lines[i] : "");
+    pb_n = nb < 0 ? 0 : nb;
+    pb_fill();
 }
 
 
@@ -689,6 +720,19 @@ static int hide_gameinfo(const item_t *it)
     return 0;
 }
 static void filter_gameinfo(void) { filter_page(P_GAMEINFO, &gameinfo_all, hide_gameinfo); }
+/* Player Profile: the lines there are; the boss pages' turns where they go */
+static page_t profile_all, profboss_all;
+static int hide_profile(const item_t *it) { return it->kind == K_TEXT && !it->label[0]; }
+static int hide_profboss(const item_t *it)
+{
+    int pages_n = pb_n ? (pb_n + PB_PER_PAGE - 1) / PB_PER_PAGE : 1;
+    if (it->kind == K_TEXT) return !it->label[0];
+    if (it->kind == K_ACTION && it->target == A_PB_NEXT) return pb_page >= pages_n - 1;
+    if (it->kind == K_ACTION && it->target == A_PB_PREV) return pb_page <= 0;
+    return 0;
+}
+static void filter_profile(void) { filter_page(P_PROFILE, &profile_all, hide_profile); }
+static void filter_profboss(void) { filter_page(P_PROFBOSS, &profboss_all, hide_profboss); }
 static void filter_lan(void)
 {
     static int had_games;
@@ -773,7 +817,7 @@ static void filter_main(void)
     for (int i = 0; i < main_all.n; i++) {
         /* the game's own pages (the save, online play): only while playing */
         if (!game_info_shown && main_all.items[i].kind == K_PAGE
-            && (main_all.items[i].target == P_GAMEINFO || main_all.items[i].target == P_ONLINE)) continue;
+            && (main_all.items[i].target == P_GAMEINFO || main_all.items[i].target == P_ONLINE || main_all.items[i].target == P_PROFILE)) continue;
         p->items[n++] = main_all.items[i];
     }
     p->n = n;
@@ -793,6 +837,7 @@ static void build_pages(void)
         { K_PAGE, "Controls", 0, 0, 0, P_CONTROLS, "Choose which button does what, the left stick, and rumble." },
         { K_PAGE, "Gameplay", 0, 0, 0, P_GAMEPLAY, "Instant text, quick battle text, and saving when you close the game." },
         { K_PAGE, "Game Session", 0, 0, 0, P_GAMEINFO, "The save you are playing: slot, play time, game mode, randomizer, online game." },
+        { K_PAGE, "Player Profile", 0, 0, 0, P_PROFILE, "Your record in this save: levels, battles won, bosses beaten (each New Game+ apart), game overs." },
         { K_PAGE, updates_label, 0, 0, 0, P_UPDATES, "Check for and install new versions." },
 #if EB_MENU_WIIU
         { K_PAGE, "Advanced", 0, 0, 0, P_ADVANCED, "Logs, tests of the graphics and sound chips, and About." },
@@ -801,7 +846,7 @@ static void build_pages(void)
 #endif
         { K_ACTION, restart_label, 0, 0, 0, A_RESTART, "Back to the title screen. With an update installed, the app restarts to use it." },
         { K_ACTION, exit_label, 0, 0, 0, A_EXIT, "Close EarthBound Enhanced and go back to the Wii U Menu." },
-    }, 11 };
+    }, 12 };
     main_all = pages[P_MAIN];
 
     p = &online_all;
@@ -1010,6 +1055,31 @@ static void build_pages(void)
     }, 9 };
     gameinfo_all = pages[P_GAMEINFO];
 
+    p = &profile_all;
+    *p = (page_t){ "Player Profile", {
+        { K_TEXT, pf_line[0], 0, 0, 0, 0, "" }, { K_TEXT, pf_line[1], 0, 0, 0, 0, "" },
+        { K_TEXT, pf_line[2], 0, 0, 0, 0, "" }, { K_TEXT, pf_line[3], 0, 0, 0, 0, "" },
+        { K_TEXT, pf_line[4], 0, 0, 0, 0, "" }, { K_TEXT, pf_line[5], 0, 0, 0, 0, "" },
+        { K_TEXT, pf_line[6], 0, 0, 0, 0, "" }, { K_TEXT, pf_line[7], 0, 0, 0, 0, "" },
+        { K_TEXT, pf_line[8], 0, 0, 0, 0, "" }, { K_TEXT, pf_line[9], 0, 0, 0, 0, "" },
+        { K_PAGE, pf_bosses, 0, 0, 0, P_PROFBOSS, "Each boss you have beaten and how often, each New Game+ cycle apart." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "As things are now in this save. They are kept when the game saves." },
+    }, 12 };
+    pages[P_PROFILE] = profile_all;
+
+    p = &profboss_all;
+    *p = (page_t){ pb_title, {
+        { K_TEXT, pb_line[0], 0, 0, 0, 0, "" }, { K_TEXT, pb_line[1], 0, 0, 0, 0, "" },
+        { K_TEXT, pb_line[2], 0, 0, 0, 0, "" }, { K_TEXT, pb_line[3], 0, 0, 0, 0, "" },
+        { K_TEXT, pb_line[4], 0, 0, 0, 0, "" }, { K_TEXT, pb_line[5], 0, 0, 0, 0, "" },
+        { K_TEXT, pb_line[6], 0, 0, 0, 0, "" }, { K_TEXT, pb_line[7], 0, 0, 0, 0, "" },
+        { K_TEXT, pb_line[8], 0, 0, 0, 0, "" }, { K_TEXT, pb_line[9], 0, 0, 0, 0, "" },
+        { K_ACTION, "Next page", 0, 0, 0, A_PB_NEXT, "The next bosses." },
+        { K_ACTION, "Previous page", 0, 0, 0, A_PB_PREV, "The bosses before." },
+        { K_ACTION, "Back", 0, 0, 0, A_BACK, "NG+2: beaten in New Game+ cycle 2. Rematch: online, twice as tough." },
+    }, 13 };
+    pages[P_PROFBOSS] = profboss_all;
+
     p = &pages[P_NEWGAME];
     *p = (page_t){ "Item Randomizer", {
         { K_ACTION, "Original game", 0, 0, 0, A_NG_ORIGINAL, "Every item where it always was." },
@@ -1201,6 +1271,7 @@ static void back(void)
     else if (page == P_UPDREADY || page == P_NOTES) go_page(P_UPDATES);
     else if (page == P_ONLINE_LAN) { lan_scan(0); go_page(P_ONLINE); }
     else if (page == P_HOSTNET || page == P_TRADE) go_page(P_ONLINE);   /* pages inside Online */
+    else if (page == P_PROFBOSS) { filter_profile(); go_page(P_PROFILE); }   /* inside Player Profile */
     else go_page(P_MAIN);
 }
 
@@ -1509,6 +1580,8 @@ int eb_menu_update(uint16_t pad, int close_pressed)
     if (page == P_HOSTNET && on_state != EB_ONLINE_OFF) go_page(P_ONLINE);
     if (page == P_ONLINE) filter_online();
     if (page == P_GAMEINFO) filter_gameinfo();
+    if (page == P_PROFILE) filter_profile();
+    if (page == P_PROFBOSS) filter_profboss();
     if (page == P_ONLINE_LAN) filter_lan();
     if (page == P_TRADE) filter_trade();
     page_t *p = &pages[page];
@@ -1559,6 +1632,8 @@ int eb_menu_update(uint16_t pad, int close_pressed)
         case K_PAGE:
             if (it->target == P_ONLINE) filter_online();
             if (it->target == P_GAMEINFO) filter_gameinfo();
+            if (it->target == P_PROFILE) filter_profile();
+            if (it->target == P_PROFBOSS) { pb_page = 0; pb_fill(); filter_profboss(); }
             if (it->target == P_ONLINE_LAN) { filter_lan(); lan_scan(1); }
             if (it->target == P_TRADE) filter_page(P_TRADE, &trade_all, hide_trade);
             if (it->target == P_HOSTNET) cursor[P_HOSTNET] = 3;     /* on Continue: A again hosts as set */
@@ -1620,6 +1695,11 @@ int eb_menu_update(uint16_t pad, int close_pressed)
                 if (on_hooks && on_hooks->trade) on_hooks->trade(a, tr_with, tr_item, tr_money);
             } else if (it->target == A_TR_ACCEPT) {
                 if (on_hooks && on_hooks->trade) on_hooks->trade(EB_TRADE_ACCEPT, 0, 0, 0);   /* (then the Trade page: eb_menu_open_trade) */
+            } else if (it->target == A_PB_NEXT || it->target == A_PB_PREV) {
+                pb_page += it->target == A_PB_NEXT ? 1 : -1;
+                pb_fill();
+                filter_profboss();
+                cursor[P_PROFBOSS] = first_selectable(P_PROFBOSS);
             } else if (it->target == A_TR_DECLINE) {
                 if (on_hooks && on_hooks->trade) on_hooks->trade(EB_TRADE_DECLINE, 0, 0, 0);
                 active = 0;
@@ -1864,6 +1944,8 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
     if (page == P_VIEW3D) filter_view3d();
     if (page == P_ONLINE) filter_online();
     if (page == P_GAMEINFO) filter_gameinfo();
+    if (page == P_PROFILE) filter_profile();
+    if (page == P_PROFBOSS) filter_profboss();
     if (page == P_ONLINE_LAN) filter_lan();
     if (page == P_TRADE) filter_trade();
     int keep = 256 - anim * 18;                 /* fade the game to ~44% */

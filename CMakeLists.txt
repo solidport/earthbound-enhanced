@@ -52,7 +52,7 @@ if(EB_NATIVE_GEN AND NOT EB_WIIU)
 endif()
 
 add_library(ebcommon STATIC common/sha1.c common/rominfo.c common/randomizer.c common/ngplus.c common/levels.c
-            common/udp.c common/netplay.c common/lobby.c common/eb_items.c common/rematch.c common/upnp.c common/relay.c common/savefix.c common/emoji.c)
+            common/udp.c common/netplay.c common/lobby.c common/eb_items.c common/rematch.c common/record.c common/upnp.c common/relay.c common/savefix.c common/emoji.c)
 target_include_directories(ebcommon PUBLIC common)
 # the release notes the Enhanced menu shows (Updates > View release notes)
 add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/notes_data.c
@@ -101,12 +101,12 @@ if(EB_WIIU)
         DEPENDS data/codemap.bin cmake/embed_codemap.cmake)
     add_library(eb_engine_obj OBJECT ${EB_RT_SOURCES}
                 frontend/main_native.c frontend/enhanced.c frontend/looks.c frontend/townmap.c frontend/log.c frontend/updater.c frontend/gpu_wiiu.c frontend/hwsnd_wiiu.c
-                frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c frontend/online.c frontend/chatlayer.c frontend/inventory.c frontend/rematch.c frontend/walk3d.c frontend/splash.c native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
+                frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c frontend/online.c frontend/chatlayer.c frontend/inventory.c frontend/rematch.c frontend/playerprofile.c frontend/walk3d.c frontend/splash.c native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
                 native/translator/recomp65.c native/translator/recomp_spc.c native/translator/optables.c
                 native/translator/sbuf.c native/translator/mc.c native/translator/mc_ppc.c
                 ${CMAKE_BINARY_DIR}/codemap_data.c ${CMAKE_BINARY_DIR}/notes_data.c
                 common/sha1.c common/rominfo.c common/randomizer.c common/ngplus.c common/levels.c
-                common/udp.c common/netplay.c common/lobby.c common/eb_items.c common/rematch.c common/upnp.c common/relay.c common/savefix.c common/emoji.c)
+                common/udp.c common/netplay.c common/lobby.c common/eb_items.c common/rematch.c common/record.c common/upnp.c common/relay.c common/savefix.c common/emoji.c)
     target_include_directories(eb_engine_obj PRIVATE frontend common native/runtime native/translator)
     target_compile_definitions(eb_engine_obj PRIVATE EB_ENGINE_MODULE EB_HAVE_NET EB_HAVE_LOBBY)
     target_compile_options(eb_engine_obj PRIVATE ${EB_MODULE_FLAGS} -Wall)
@@ -213,6 +213,9 @@ else()
     add_executable(test_rematch tests/test_rematch.c)
     target_link_libraries(test_rematch PRIVATE ebcommon)
     add_test(NAME rematch COMMAND test_rematch)
+    add_executable(test_record tests/test_record.c)
+    target_link_libraries(test_record PRIVATE ebcommon)
+    add_test(NAME record COMMAND test_record)
     add_executable(test_upnp tests/test_upnp.c)
     target_link_libraries(test_upnp PRIVATE ebcommon)
     add_test(NAME upnp COMMAND test_upnp)
@@ -270,7 +273,7 @@ else()
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/embed_codemap.cmake
             DEPENDS data/codemap.bin cmake/embed_codemap.cmake)
         add_executable(earthbound-enhanced WIN32 ${EB_RT_SOURCES}
-            frontend/main_native.c frontend/enhanced.c frontend/looks.c frontend/townmap.c frontend/log.c frontend/updater.c frontend/gpu_wiiu.c frontend/hwsnd_wiiu.c frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c frontend/online.c frontend/chatlayer.c frontend/inventory.c frontend/rematch.c frontend/walk3d.c frontend/splash.c
+            frontend/main_native.c frontend/enhanced.c frontend/looks.c frontend/townmap.c frontend/log.c frontend/updater.c frontend/gpu_wiiu.c frontend/hwsnd_wiiu.c frontend/selfbuild.c frontend/selfupdate.c frontend/profiles.c frontend/saves.c frontend/online.c frontend/chatlayer.c frontend/inventory.c frontend/rematch.c frontend/playerprofile.c frontend/walk3d.c frontend/splash.c
             native/runtime/jit_rt.c native/runtime/jit_spc_rt.c native/runtime/jit_spc.c
             ${EB_TRANSLATOR_SOURCES} native/translator/mc.c native/translator/mc_x64.c
             ${CMAKE_BINARY_DIR}/codemap_data.c ${CMAKE_BINARY_DIR}/notes_data.c

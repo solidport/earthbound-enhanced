@@ -31,6 +31,8 @@
  * Built with -DJT_RANDO (and common/randomizer.c): EB_RANDO=mode,seed,g,s,d
  */
 #include "snes_hw.h"
+#include "record.h"
+#include "rematch.h"
 #include "v3scene.h"
 #include "cpu65.h"
 #include "eb_game.h"
@@ -421,6 +423,27 @@ void hw_frame_hook(void)
 #undef W16
             if (strcmp(b, last)) { fprintf(stderr, "P%u %s\n", g_hw.frame, b); strcpy(last, b); }
         }
+    }
+    if (getenv("EB_RECORD")) {                 /* (debug) battles as the Player Profile counts them (frontend/playerprofile.c) */
+        static int bt, ep, fought; static uint32_t down, exp0;
+#define W16(a) (g_wram[(a)] | g_wram[(a) + 1] << 8)
+        int mode = W16(0x4DC2) != 0, flag = W16(0x9643) != 0;
+        uint32_t exps = 0;
+        for (int i = 0; i < g_wram[0x97F5 + 175] && i < 6; i++) {
+            int c = g_wram[0x97F5 + 122 + i];
+            if (c >= 1 && c <= 4) { const uint8_t *e = &g_wram[0x99CE + (c - 1) * 95 + 6]; exps += e[0] | e[1] << 8 | e[2] << 16 | (uint32_t)e[3] << 24; }
+        }
+        if (mode && !ep) { ep = 1; fought = 0; exp0 = exps; }
+        if (flag && !bt) { bt = 1; fought = 1; down = eb_record_enemies_down(g_wram);
+            fprintf(stderr, "R F%u battle: group %d boss %d\n", g_hw.frame, W16(0x4A8C), eb_rm_group_boss(g_rom, 0x300000, W16(0x4A8C))); }
+        if (bt) {
+            uint32_t d = eb_record_enemies_down(g_wram), nw = d & ~down;
+            if (nw) fprintf(stderr, "R F%u enemy down (%08X)\n", g_hw.frame, nw);
+            down = d;
+            if (!flag) { int o = eb_record_outcome(g_wram); fprintf(stderr, "R F%u battle over: %s\n", g_hw.frame, o == 1 ? "won" : o == 2 ? "lost" : "ran/ended"); bt = 0; }
+        }
+        if (!mode && ep) { ep = 0; if (!fought && exps > exp0) fprintf(stderr, "R F%u won straight away (%d enemies)\n", g_hw.frame, W16(0x9F8A)); }
+#undef W16
     }
     if (getenv("EB_MATHLOG")) {
         extern int g_v3_math; extern int g_v3_ready;

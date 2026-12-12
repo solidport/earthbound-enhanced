@@ -18,6 +18,8 @@ void rematch_frame(int in_game, int online);
 /* the bosses waiting nearby, to be drawn with the other players: the
  * i-th one (0 first), 1 if there is one */
 int rematch_figure(int i, eb_remote_t *out);
+/* 1 while a rematch's battle is being fought */
+int rematch_fighting(void);
 
 /* main_native.c: the ROM image the game reads, made writable (a copy of
  * it, the same until changed); its length. NULL if there's no room */

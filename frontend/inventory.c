@@ -155,6 +155,15 @@ void inv_watch(int page, int in_game)
     memcpy(sram_prev, g_sram, sizeof sram_prev);
 }
 
+void inv_saved_now(int page, int slot, const ei_pages_t *pg)
+{
+    if (page < 1 || page > 8 || slot < 1 || slot > 3) return;
+    pending[page][slot] = 1;
+    pending_pages[page][slot] = pg ? *pg : pages;
+    if (inv_save_news) inv_save_news(1, page, slot, 0);
+    if (page == cur_page && sram_known) memcpy(sram_prev, g_sram, sizeof sram_prev);   /* (not taken for a copy later) */
+}
+
 void inv_flush(void)
 {
     if (inv_save_news) inv_save_news(4, 0, 0, 0);
