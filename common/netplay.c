@@ -980,6 +980,7 @@ int np_players(const np_t *np, np_player_t *out, int max)
         o->presence_ms = pl->pres_ms;
         o->ping_ms = pl->ping;
         o->is_you = i == np->my_id;
+        snprintf(o->platform, sizeof o->platform, "%s", o->is_you && np->platform[0] ? np->platform : pl->platform);
     }
     return n;
 }

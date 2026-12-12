@@ -413,7 +413,7 @@ static void test_online_joining(void)
     eb_menu_set_online(&h);
     eb_menu_show_game_info(1);
     eb_menu_set_online_session("Ness's game", "Host's address: 203.0.113.7", "Game join code: K7Q2PX");
-    eb_menu_online_info(EB_ONLINE_JOINING, "Ness's game: Connecting...", NULL, 0, NULL, 0);
+    eb_menu_online_info(EB_ONLINE_JOINING, "Ness's game: Connecting...", NULL, 0, 16, NULL, 0);
     eb_menu_open_online();
     eb_menu_update(0, 0);
     mpress(EBM_DOWN);                                /* (Leave the only option: Down comes back to it) */
@@ -427,20 +427,21 @@ static void test_online_joining(void)
     CHECK(hook_leave == 2 && !hook_chat, "joining: no Chat, no settings, no Back (%d %d)", hook_leave, hook_chat);
     eb_menu_close();
     const char *me[1] = { "Ness (you)" };
-    eb_menu_online_info(EB_ONLINE_IN_GAME, "Ness's game: Connected.", me, 1, NULL, 0);   /* in: Chat first */
+    eb_menu_online_info(EB_ONLINE_IN_GAME, "Ness's game: Connected.", me, 1, 16, NULL, 0);   /* in: Chat first */
     eb_menu_open_online();
     eb_menu_update(0, 0);
     mpress(EBM_A);
     CHECK(hook_chat == 1 && hook_leave == 2, "joined: Chat (%d %d)", hook_leave, hook_chat);
     eb_menu_close();
-    eb_menu_online_info(EB_ONLINE_OFF, "", NULL, 0, NULL, 0);
+    eb_menu_online_info(EB_ONLINE_OFF, "", NULL, 0, 16, NULL, 0);
     eb_menu_set_online_session("", "", "");
     eb_menu_show_game_info(0);
 }
 
-/* ---- a player on the Online page: Whisper and View profile (yourself:
- * your profile only; "...and 3 more": nothing); their profile comes later */
-static int hook_whispered = -1, hook_profiled = -1;
+/* ---- Online players (Online page): a line each, you first; yourself: your
+ * profile; another: Whisper, View profile, Trade (greyed unless they're on
+ * the screen with you); their profile comes later */
+static int hook_whispered = -1, hook_profiled = -1, hook_traded = -1, trade_near;
 static int h_player(int line, char *name, int cap)
 {
     static const char *const names[] = { "Ness", "Paula" };
@@ -454,6 +455,8 @@ static void h_profile(int line)
     hook_profiled = line;
     eb_menu_profile_wait(line ? "Paula's profile" : "Your profile", line ? "Asking Paula..." : "");
 }
+static int h_trade_ok(int line) { return line == 1 && trade_near; }
+static void h_trade_with(int line) { hook_traded = line; }
 static const char *find_item(const char *want, int presses)
 {
     const char *item = "", *first;
@@ -466,42 +469,57 @@ static void test_online_players(void)
 {
     static eb_online_hooks h;
     h.leave = h_leave; h.chat = h_chat; h.whisper = h_whisper; h.player = h_player; h.profile = h_profile;
+    h.trade_ok = h_trade_ok; h.trade_with = h_trade_with;
     eb_menu_set_online(&h);
-    const char *pl[3] = { "Ness (you)", "Paula  40 ms", "...and 3 more" };
+    const char *pl[2] = { "Ness (you)", "Paula  40 ms" };
     eb_menu_show_game_info(1);                     /* (in a game) */
-    eb_menu_online_info(EB_ONLINE_IN_GAME, "Ness's game: Connected.", pl, 3, NULL, 0);
+    eb_menu_online_info(EB_ONLINE_IN_GAME, "Ness's game: Connected.", pl, 2, 16, NULL, 0);
     const char *item = "", *title, *first = "";
-    /* yourself: no Whisper */
+    /* the Online page: Online players 2/16; no player lines, no Trade */
     eb_menu_open_online();
     eb_menu_update(0, 0);
-    item = find_item("Ness (you)", 12);
+    item = find_item("Paula  40 ms", 14);
+    CHECK(strcmp(item, "Paula  40 ms"), "Online page: no player lines");
+    eb_menu_close(); eb_menu_open_online(); eb_menu_update(0, 0);
+    item = find_item("Trade", 14);
+    CHECK(strcmp(item, "Trade"), "Online page: no Trade");
+    eb_menu_close(); eb_menu_open_online(); eb_menu_update(0, 0);
+    item = find_item("Online players 2/16", 14);
+    CHECK(!strcmp(item, "Online players 2/16"), "Online page: Online players 2/16 (%s)", item);
     mpress(EBM_A);
     title = eb_menu_where(&item, &first);
-    CHECK(!strcmp(title, "Ness") && !strcmp(item, "View profile"), "you: %s / %s", title, item);
+    CHECK(!strcmp(title, "Online players 2/16") && !strcmp(item, "Ness (you)"), "Online players: you first (%s / %s)", title, item);
+    /* yourself: your profile, and back to the list */
     mpress(EBM_A);
     title = eb_menu_where(&item, &first);
     CHECK(hook_profiled == 0 && !strcmp(title, "Your profile"), "your profile: %s", title);
     esc();
     title = eb_menu_where(&item, &first);
-    CHECK(!strcmp(title, "Ness"), "back from your profile: %s", title);
-    esc();
-    /* Paula: Whisper, View profile */
-    title = eb_menu_where(&item, &first);
-    CHECK(!strcmp(item, "Ness (you)"), "back on your line: %s / %s", title, item);
+    CHECK(!strcmp(title, "Online players 2/16") && !strcmp(item, "Ness (you)"), "back from your profile: %s / %s", title, item);
+    /* Paula: Whisper, View profile, Trade */
     mpress(EBM_DOWN);
     mpress(EBM_A);
     title = eb_menu_where(&item, &first);
     CHECK(!strcmp(title, "Paula") && !strcmp(item, "Whisper"), "Paula: %s / %s", title, item);
-    mpress(EBM_DOWN);
+    item = find_item("Trade", 4);
+    CHECK(!strcmp(item, "Trade"), "her page: Trade (%s)", item);
+    trade_near = 0;
+    mpress(EBM_A);
+    CHECK(hook_traded == -1, "Trade greyed (not near): nothing (%d)", hook_traded);
+    trade_near = 1;
+    eb_menu_update(0, 0);
+    mpress(EBM_A);
+    CHECK(hook_traded == 1, "Trade (near): asked (%d)", hook_traded);
+    mpress(EBM_UP);
     mpress(EBM_A);
     title = eb_menu_where(&item, &first);
     CHECK(hook_profiled == 1 && !strcmp(title, "Paula's profile") && !strcmp(first, "Asking Paula..."), "asking: %s / %s", title, first);
-    static const char *const lines[] = { "Paula Lv 30", "Play time: 12h 05m", "Battles won: 345" };
+    static const char *const lines[] = { "Paula Lv 30", "Device: Wii U", "Play time: 12h 05m", "Battles won: 345" };
     static const char *const bosses[] = { "Frank: 1", "Titanic Ant: 1" };
-    eb_menu_show_profile_of("Someone's profile", lines, 3, "Bosses beaten: 2 (2 wins)", bosses, 2);   /* (not the one asked for) */
+    eb_menu_show_profile_of("Someone's profile", lines, 4, "Bosses beaten: 2 (2 wins)", bosses, 2);   /* (not the one asked for) */
     title = eb_menu_where(&item, &first);
     CHECK(!strcmp(first, "Asking Paula..."), "another's lines: not shown (%s)", first);
-    eb_menu_show_profile_of("Paula's profile", lines, 3, "Bosses beaten: 2 (2 wins)", bosses, 2);
+    eb_menu_show_profile_of("Paula's profile", lines, 4, "Bosses beaten: 2 (2 wins)", bosses, 2);
     eb_menu_update(0, 0);
     title = eb_menu_where(&item, &first);
     CHECK(!strcmp(title, "Paula's profile") && !strcmp(first, "Paula Lv 30"), "hers: %s / %s", title, first);
@@ -513,8 +531,8 @@ static void test_online_players(void)
     esc();
     title = eb_menu_where(&item, &first);
     CHECK(!strcmp(title, "Paula"), "back to her: %s", title);
-    mpress(EBM_UP);
-    eb_menu_where(&item, &first);
+    item = find_item("Whisper", 4);
+    if (strcmp(item, "Whisper")) { mpress(EBM_DOWN); eb_menu_where(&item, &first); }
     CHECK(!strcmp(item, "Whisper"), "on Whisper: %s", item);
     mpress(EBM_A);
     CHECK(hook_whispered == 1, "whisper to her (%d)", hook_whispered);
@@ -529,7 +547,8 @@ static void test_online_players(void)
     title = eb_menu_where(&item, &first);
     CHECK(!strcmp(title, "Player Profile") && !strcmp(first, "Ness Lv 12"), "yours again: %s / %s", title, first);
     eb_menu_close();
-    /* picked on the map: their page */
+    /* picked on the map: their page; back: Online players, on their line;
+     * back again: the Online page */
     eb_menu_open_online();
     eb_menu_update(0, 0);
     CHECK(eb_menu_online_pick_player(1), "picked");
@@ -537,17 +556,25 @@ static void test_online_players(void)
     CHECK(!strcmp(title, "Paula"), "picked: %s", title);
     esc();
     title = eb_menu_where(&item, &first);
-    CHECK(!strcmp(item, "Paula  40 ms"), "back on her line: %s", item);
+    CHECK(!strcmp(title, "Online players 2/16") && !strcmp(item, "Paula  40 ms"), "back on her line: %s / %s", title, item);
+    esc();
+    title = eb_menu_where(&item, &first);
+    CHECK(!strncmp(title, "Online", 6) && strcmp(title, "Online players 2/16"), "back to Online: %s", title);
     eb_menu_close();
-    /* "...and 3 more": nothing */
+    /* a full game: sixteen lines, the last one reached */
+    static char many[16][24];
+    const char *mp[16];
+    for (int i = 0; i < 16; i++) { snprintf(many[i], sizeof many[i], i ? "Player%d  20 ms" : "Ness (you)", i); mp[i] = many[i]; }
+    eb_menu_online_info(EB_ONLINE_IN_GAME, "Ness's game: Hosting.", mp, 16, 16, NULL, 0);
     eb_menu_open_online();
     eb_menu_update(0, 0);
-    item = find_item("...and 3 more", 12);
+    item = find_item("Online players 16/16", 14);
+    CHECK(!strcmp(item, "Online players 16/16"), "full: %s", item);
     mpress(EBM_A);
-    title = eb_menu_where(&item, &first);
-    CHECK(!strcmp(item, "...and 3 more"), "more: stays (%s)", item);
+    item = find_item("Player15  20 ms", 20);
+    CHECK(!strcmp(item, "Player15  20 ms"), "full: the last line (%s)", item);
     eb_menu_close();
-    eb_menu_online_info(EB_ONLINE_OFF, "", NULL, 0, NULL, 0);
+    eb_menu_online_info(EB_ONLINE_OFF, "", NULL, 0, 16, NULL, 0);
     eb_menu_show_game_info(0);
 }
 
@@ -670,13 +697,13 @@ int main(int argc, char **argv)
         eb_gp_player pl[12];
         static const char *const names[12] = { "Ness", "Paula", "WWWWW", "Poo", "Jeff", "A", "B", "C", "D", "E", "F", "G" };
         for (int i = 0; i < 12; i++) { pl[i].name = names[i]; pl[i].detail = i == 2 ? "in a battle" : i == 0 ? "you, host" : "999 ms"; pl[i].away = i == 1; pl[i].you = i == 0; }
-        eb_draw_players_screen(pic, 256, "Ness's game: hosting", pl, 3);
+        eb_draw_players_screen(pic, 256, "Ness's game: hosting", pl, 3, 16);
         int green = 0, yellow = 0;
         for (int i = 0; i < 256 * 224; i++) { green += pic[i] == (uint16_t)(((88 >> 3) << 11) | ((216 >> 2) << 5) | (104 >> 3)); yellow += pic[i] == (uint16_t)(((240 >> 3) << 11) | ((200 >> 2) << 5) | (64 >> 3)); }
         CHECK(green > 20 && yellow > 10, "players: green and yellow dots and labels (%d %d)", green, yellow);
         CHECK(eb_players_screen_hit(60, 52) == 0 && eb_players_screen_hit(60, 52 + 15) == 1 && eb_players_screen_hit(60, 52 + 30) == 2, "players: rows tapped");
         CHECK(eb_players_screen_hit(2, 60) == -1 && eb_players_screen_hit(60, 20) == -1, "players: outside the rows");
-        eb_draw_players_screen(pic, 256, "A game with a very long name indeed, longer than fits", pl, 12);   /* (no crash; "...and 3 more") */
+        eb_draw_players_screen(pic, 256, "A game with a very long name indeed, longer than fits", pl, 12, 16);   /* (no crash; "...and 3 more") */
         CHECK(eb_text_width(EB_PLAYERS_HINT) > 0 && (int)strlen(EB_PLAYERS_HINT) * 6 <= 216, "players: the hint fits");
         eb_draw_chat_screen(pic, 256, 0);
         CHECK(eb_chat_box_hit(128, 200, 256) && !eb_chat_box_hit(128, 40, 256), "chat screen: the box at the bottom");

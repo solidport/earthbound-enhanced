@@ -4,6 +4,31 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.21] - 2026-12-13
+### Added
+- **Online players** on the Online page, as "Online players 3/16" (how
+  many are in the game, of the 16 it can take): everyone in the game, you
+  first, in a list you go through with the D-pad, the stick or the arrow
+  keys, A or Enter to pick, B or Esc to go back. Pick someone to
+  **Whisper**, **View profile** or **Trade**; pick yourself for your own
+  profile. Games with more than four players list everyone.
+- **Trade on a player's page**, however you get there: Online players,
+  walking up to them and pressing A, or clicking or tapping them. It's
+  greyed out until you're on the screen together.
+- **Device in Player Profile**: what the save is played on (Wii U,
+  Windows, Windows ARM, Linux), yours and other players'.
+
+### Changed
+- **Goods, Who?: R and L pick whose goods**, the next one in the party
+  and the one before, as Right and Left do. In someone's goods they turn
+  the page, as before.
+- The Online page no longer lists the players or Trade itself: both are in
+  Online players.
+- The GamePad screen **Players** is now **Online players**, with
+  "Online players 3/16" at the top and you first.
+- **Display > GamePad screen** (Wii U) moved out of Camera, just above
+  Show FPS.
+
 ## [0.9.20] - 2026-12-12
 ### Added
 - **Two more GamePad screens for online play** (Display > Camera >

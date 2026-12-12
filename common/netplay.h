@@ -52,6 +52,7 @@ typedef struct {
     uint32_t presence_ms;      /* when it last changed */
     uint32_t ping_ms;          /* to the host (the host itself: 0) */
     int      is_you;
+    char     platform[NP_PLATFORM_MAX + 1];   /* what they play on ("" not said) */
 } np_player_t;
 
 enum { NP_LINE_CHAT, NP_LINE_GAME, NP_LINE_WHISPER, NP_LINE_NOTE,

@@ -226,6 +226,25 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] 0.9.20 Goods with two or more in the party: Right to Paula on the
       Who? choice, then L or R: nothing happens (the tag says "Page 1 of
       2", no L/R). A into her goods, then L or R: her page 2, and back.
+- [ ] 0.9.21 Goods with two or more in the party: on Who?, R goes to the
+      next one (Paula), again to the next, round to Ness; L the other way.
+      With page 2 shown, moving on starts at their page 1. A into their
+      goods, then L or R: their page 2, and back.
+- [ ] 0.9.21 Online (two players): the Online page shows "Online players
+      2/16", no player lines and no Trade. In it: "Ness (you)" first, the
+      other below; D-pad, stick and keyboard arrows move, A/Enter picks,
+      B/Esc goes back. Yourself: your profile, B back to the list. The
+      other: Whisper, View profile, Trade.
+- [ ] 0.9.21 Trade on a player's page: far apart (different screens):
+      greyed, its help says to get on the same screen, A does nothing.
+      On the screen together: A asks them; they're asked "... wants to
+      trade with you."; Yes: both on the Trade page. The same from walking
+      up and pressing A, a mouse click, and a GamePad tap on them.
+- [ ] 0.9.21 Player Profile: "Device: Wii U" under the party (yours, and
+      another player's from View profile; a PC player's "Windows").
+- [ ] 0.9.21 Display: GamePad screen just above Show FPS; not in Camera.
+      GamePad screen Online players: "Online players 2/16" at the top,
+      you first; tap the other player: their page.
 - [ ] 0.9.20 Sound: Played by: DSP: the first night, Pokey's theme
       in Ness's house has its deep bass, as with CPU (switch
       between the two in Enhanced Options to compare). Other tunes and

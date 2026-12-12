@@ -357,8 +357,26 @@ static void profile_now(eb_profile *p)
     p->rec = rec;
 }
 
-/* a profile's lines for the menu: yours (title NULL), or someone's */
-static void profile_show(const eb_profile *p, const char *title)
+const char *pp_device_name(void)
+{
+#if defined(__WIIU__)
+    return "Wii U";
+#elif defined(_WIN32) && (defined(_M_ARM64) || defined(__aarch64__))
+    return "Windows ARM";
+#elif defined(_WIN32)
+    return "Windows";
+#elif defined(__ANDROID__)
+    return "Android";
+#elif defined(__APPLE__)
+    return "a Mac";
+#else
+    return "Linux";
+#endif
+}
+
+/* a profile's lines for the menu: yours (title NULL), or someone's (device:
+ * what they play on, "" not known) */
+static void profile_show(const eb_profile *p, const char *title, const char *device)
 {
     static char line[EB_PROFILE_LINES][48];
     const char *lines[EB_PROFILE_LINES];
@@ -374,6 +392,7 @@ static void profile_show(const eb_profile *p, const char *title)
         snprintf(l + len, sizeof party[0] - len, "%s%s Lv %d", len ? ", " : "", p->name[ch - 1], p->level[ch - 1]);
     }
     for (int i = 0; i < 2; i++) if (party[i][0]) snprintf(line[nl++], sizeof line[0], "%s", party[i]);
+    if (device && device[0]) snprintf(line[nl++], sizeof line[0], "Device: %s", device);
     long min = (long)((double)p->timer / 60.0988 / 60.0);
     snprintf(line[nl++], sizeof line[0], "Play time: %ldh %02ldm", min / 60, min % 60);
     const eb_record *r = &p->rec;
@@ -421,7 +440,7 @@ void pp_menu_refresh(void)
     backfill();
     eb_profile p;
     profile_now(&p);
-    profile_show(&p, NULL);
+    profile_show(&p, NULL, pp_device_name());
 }
 
 int pp_profile_bytes(uint8_t *out, int cap)
@@ -433,10 +452,10 @@ int pp_profile_bytes(uint8_t *out, int cap)
     return eb_profile_write(&p, out, cap);
 }
 
-int pp_show_profile_of(const char *title, const uint8_t *data, int n)
+int pp_show_profile_of(const char *title, const uint8_t *data, int n, const char *device)
 {
     static eb_profile p;
     if (!eb_profile_read(&p, data, n)) return 0;
-    profile_show(&p, title);
+    profile_show(&p, title, device);
     return 1;
 }

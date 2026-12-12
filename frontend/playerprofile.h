@@ -24,7 +24,10 @@ void pp_menu_refresh(void);
  * bytes; 0 when no save is being played), and another's shown in the menu
  * (title: "Paula's profile"; 0 if the bytes aren't a profile) */
 int  pp_profile_bytes(uint8_t *out, int cap);
-int  pp_show_profile_of(const char *title, const uint8_t *data, int n);
+int  pp_show_profile_of(const char *title, const uint8_t *data, int n, const char *device);
+/* what this game runs on ("Wii U", "Windows", "Windows ARM", "Linux"...):
+ * the profile's Device line, and what the others are told online */
+const char *pp_device_name(void);
 /* New Game+: the bosses beaten so far go on into the new playthrough's
  * save, each playthrough's lines as they were. capture: as the credits
  * start; store: the slot chosen for New Game+ (its file kept beside the

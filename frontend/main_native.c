@@ -1310,7 +1310,7 @@ static void drc_online_screen(void)
     if (!in_game || eb_menu_active()) return;
     if (!online_can_chat()) {
         for (int i = 0; i < 256 * 224; i++) gp_buf[i] = 0x0841;
-        eb_draw_panel(gp_buf, 256, 84, view == 3 ? "Players" : "Chat", "Host or join a game (Online)",
+        eb_draw_panel(gp_buf, 256, 84, view == 3 ? "Online players" : "Chat", "Host or join a game (Online)",
                       view == 3 ? "to see everyone here." : "to chat here.", "", 0);
         drc_px = gp_buf; drc_w = 256;
         return;

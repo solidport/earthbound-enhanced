@@ -187,12 +187,16 @@ typedef struct {
     void (*join_code)(void);         /* type a relay code and join through it (the menu closes) */
     int  (*player)(int line, char *name, int cap);   /* a player line: their name; 0 another player, 1 you, -1 no one */
     void (*profile)(int line);       /* see their profile (eb_menu_profile_wait, then eb_menu_show_profile_of) */
+    int  (*trade_ok)(int line);      /* 1: they can be asked to trade (on the screen with you) */
+    void (*trade_with)(int line);    /* ask them to trade (then eb_menu_open_trade) */
 } eb_online_hooks;
+#define EB_ONLINE_PLAYERS 16         /* Online players: lines at most */
 enum { EB_TRADE_PICK, EB_TRADE_READY, EB_TRADE_CANCEL,     /* a pick changed; ready (or not); call it off */
        EB_TRADE_ACCEPT, EB_TRADE_DECLINE };                 /* someone asked to trade: yes, or no */
 void eb_menu_set_online(const eb_online_hooks *h);
-/* state: EB_ONLINE_*; status: one line; players: up to 4 lines; games: up to 6 */
-void eb_menu_online_info(int state, const char *status, const char *const *players, int nplayers,
+/* state: EB_ONLINE_*; status: one line; players: up to EB_ONLINE_PLAYERS
+ * lines (you first), of max_players in a game; games: up to 6 */
+void eb_menu_online_info(int state, const char *status, const char *const *players, int nplayers, int max_players,
                          const char *const *games, int ngames);
 /* the Trade page: a swap with one player near you. Each puts up goods
  * and money (the picks), each says ready; when both are ready on the same
@@ -270,12 +274,12 @@ void eb_chat_draw(uint16_t *buf, int width);
  * type"). eb_chat_box_hit: x, y on the box (closed or open) */
 void eb_draw_chat_screen(uint16_t *buf, int width, int has_lines);
 int  eb_chat_box_hit(int x, int y, int width);
-/* GamePad screen "Players": everyone in the online game, a dot by each name
+/* GamePad screen "Online players": everyone in the online game, a dot by each name
  * (green: playing, yellow: away) with "Online" or "Away" beside it, and
  * what they're doing; more than fit: "...and N more" */
 #define EB_PLAYERS_ROWS 10
 typedef struct { const char *name, *detail; int away, you; } eb_gp_player;
-void eb_draw_players_screen(uint16_t *buf, int width, const char *game, const eb_gp_player *pl, int n);
+void eb_draw_players_screen(uint16_t *buf, int width, const char *game, const eb_gp_player *pl, int n, int max);
 int  eb_players_screen_hit(int x, int y);   /* the row tapped, or -1 */
 #define EB_PLAYERS_HINT "Tap a player: whisper or profile"
 /* the last chat lines, bottom left; fade: 0..256 each (256 = solid) */

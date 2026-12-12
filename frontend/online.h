@@ -43,7 +43,7 @@ int  online_chat_view_gamepad(eb_chat_view *v, unsigned *version);
 /* a button, key, tap or click: not away. Away (15 minutes without one) shows
  * yellow on the others' Players screen and "away" on their Online page */
 void online_activity(void);
-/* GamePad screen "Players": everyone in the online game, drawn in a picture
+/* GamePad screen "Online players": everyone in the online game, drawn in a picture
  * 256 wide (0: not in an online game), and a tap on it (1: someone picked:
  * Enhanced Options opens on their page) */
 int  online_draw_players(uint16_t *buf);

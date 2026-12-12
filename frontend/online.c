@@ -63,8 +63,8 @@ static char addr_note[64];                                 /* Join by address: w
 static int want_menu;                                      /* show the Online page (a join by address under way) */
 static int menu_kind;                                      /* or another: 2 the trade question, 3 Trade */
 static int whisper_to = -1;                                /* the chat box is for one player (their id) */
-static int line_player[4];                                 /* the Online page's player lines: ids, -1 none */
-static int line_you[4], line_count;                        /* (which line is you; how many lines) */
+static int line_player[NP_MAX_PLAYERS];                    /* the Online players lines: ids (you: -1) */
+static int line_you[NP_MAX_PLAYERS], line_count;           /* (which line is you; how many lines) */
 static uint32_t last_activity;                             /* a button, key, tap or click (SDL_GetTicks) */
 #define AWAY_MS (15u * 60u * 1000u)
 void online_activity(void) { last_activity = SDL_GetTicks() | 1; }
@@ -596,8 +596,8 @@ static void fit_line(char *out, size_t cap, const char *label, const char *short
 }
 static void menu_lines(void)
 {
-    static char status[64], ply[4][48], games[6][48];
-    const char *pp[4], *gp[6];
+    static char status[64], ply[NP_MAX_PLAYERS][48], games[6][48];
+    const char *pp[NP_MAX_PLAYERS], *gp[6];
     int st = np_state(np), state, nplayers = 0, ngames = 0;
     if (!eb_udp_available()) {
         state = EB_ONLINE_UNAVAILABLE;
@@ -629,29 +629,23 @@ static void menu_lines(void)
             eb_menu_set_online_session(np_game_name(np), addr, room);
         } else if (np_game_name(np)[0]) snprintf(status, sizeof status, "%s: %s", np_game_name(np), np_status(np));
         else snprintf(status, sizeof status, "%s", np_status(np));   /* (the name comes when the host answers) */
+        /* Online players: you first, then everyone else */
         np_player_t pl[NP_MAX_PLAYERS];
         int n = np_players(np, pl, NP_MAX_PLAYERS);
-        if (n > 4 && pending_player >= 0)                          /* (picked further down: on a line of its own) */
-            for (int i = 3; i < n; i++) if (pl[i].id == pending_player) { np_player_t t = pl[2]; pl[2] = pl[i]; pl[i] = t; break; }
-        for (int i = 0; i < n && nplayers < 4; i++) {
-            if (nplayers == 3 && n > 4) {                          /* the rest in one line */
-                snprintf(ply[3], sizeof ply[3], "...and %d more", n - 3);
-                line_player[3] = -1;
-                line_you[3] = 0;
-                pp[nplayers++] = ply[3];
-                break;
+        for (int pass = 0; pass < 2; pass++)
+            for (int i = 0; i < n && nplayers < NP_MAX_PLAYERS; i++) {
+                if (pl[i].is_you != !pass) continue;
+                line_player[nplayers] = pl[i].is_you ? -1 : pl[i].id;
+                line_you[nplayers] = pl[i].is_you;
+                if (pl[i].is_you) snprintf(ply[nplayers], sizeof ply[nplayers], "%s (you)", pl[i].name);
+                else if (pl[i].has_presence && (pl[i].presence.flags & NP_PF_BATTLE))
+                    snprintf(ply[nplayers], sizeof ply[nplayers], "%s  in a battle", pl[i].name);
+                else if (pl[i].has_presence && (pl[i].presence.flags & NP_PF_AWAY))
+                    snprintf(ply[nplayers], sizeof ply[nplayers], "%s  away", pl[i].name);
+                else snprintf(ply[nplayers], sizeof ply[nplayers], "%s  %u ms", pl[i].name, (unsigned)pl[i].ping_ms);
+                pp[nplayers] = ply[nplayers];
+                nplayers++;
             }
-            line_player[nplayers] = pl[i].is_you ? -1 : pl[i].id;
-            line_you[nplayers] = pl[i].is_you;
-            if (pl[i].is_you) snprintf(ply[nplayers], sizeof ply[nplayers], "%s (you)", pl[i].name);
-            else if (pl[i].has_presence && (pl[i].presence.flags & NP_PF_BATTLE))
-                snprintf(ply[nplayers], sizeof ply[nplayers], "%s  in a battle", pl[i].name);
-            else if (pl[i].has_presence && (pl[i].presence.flags & NP_PF_AWAY))
-                snprintf(ply[nplayers], sizeof ply[nplayers], "%s  away", pl[i].name);
-            else snprintf(ply[nplayers], sizeof ply[nplayers], "%s  %u ms", pl[i].name, (unsigned)pl[i].ping_ms);
-            pp[nplayers] = ply[nplayers];
-            nplayers++;
-        }
     } else if (!in_game_now) {
         state = EB_ONLINE_UNAVAILABLE;
         snprintf(status, sizeof status, "Load a save to play online.");
@@ -702,10 +696,10 @@ static void menu_lines(void)
     }
     if (state != EB_ONLINE_IN_GAME && state != EB_ONLINE_JOINING) eb_menu_set_online_session("", "", "");
     line_count = state == EB_ONLINE_IN_GAME ? nplayers : 0;
-    eb_menu_online_info(state, status, pp, nplayers, gp, ngames);
+    eb_menu_online_info(state, status, pp, nplayers, MAX_PLAYERS_HOSTED, gp, ngames);
     if (pending_player >= 0) {                                  /* picked on the map: the cursor on them */
         int line = -1;
-        for (int n = 0; n < nplayers && n < 4; n++) if (line_player[n] == pending_player) line = n;
+        for (int n = 0; n < nplayers; n++) if (line_player[n] == pending_player) line = n;
         if (line < 0 || eb_menu_online_pick_player(line)) pending_player = -1;
     }
 }
@@ -898,7 +892,7 @@ int online_take_menu_request(void)
 }
 static void hook_whisper(int line)
 {
-    if (line < 0 || line > 3 || line_player[line] < 0 || !online_can_chat()) return;
+    if (line < 0 || line >= line_count || line_player[line] < 0 || !online_can_chat()) return;
     np_player_t pl[NP_MAX_PLAYERS];
     int n = np_players(np, pl, NP_MAX_PLAYERS);
     for (int i = 0; i < n; i++) if (pl[i].id == line_player[line]) {
@@ -924,8 +918,10 @@ static void hook_chat(void) { online_open_chat(); }
 static void hook_trade(int action, int with, int item, int money);
 static int hook_player(int line, char *name, int cap);
 static void hook_profile(int line);
+static int hook_trade_ok(int line);
+static void hook_trade_with(int line);
 static const eb_online_hooks hooks = { hook_host, hook_scan, hook_join, hook_leave, hook_chat, hook_whisper, hook_trade, hook_join_address, hook_join_code,
-                                       hook_player, hook_profile };
+                                       hook_player, hook_profile, hook_trade_ok, hook_trade_with };
 
 
 /* ---- trading --------------------------------------------------------------
@@ -1187,7 +1183,7 @@ static struct {
     int want;                          /* the player asked (-1: none) */
     uint8_t req;                       /* the asking's number */
     uint32_t at;
-    char title[40], name[NP_NAME_MAX + 1];
+    char title[40], name[NP_NAME_MAX + 1], device[NP_PLATFORM_MAX + 1];
     uint8_t buf[EB_PROFILE_FILE];
     int parts, got;                    /* (bits: the parts come) */
     uint32_t have;
@@ -1197,7 +1193,7 @@ static uint32_t prof_answered[NP_MAX_PLAYERS];   /* when each player's last aski
 
 static int hook_player(int line, char *name, int cap)
 {
-    if (line < 0 || line >= line_count || line > 3 || !np) return -1;
+    if (line < 0 || line >= line_count || !np) return -1;
     if (line_you[line]) {
         np_player_t pl[NP_MAX_PLAYERS];
         int n = np_players(np, pl, NP_MAX_PLAYERS);
@@ -1219,7 +1215,7 @@ static void hook_profile(int line)
         eb_menu_profile_wait(title, "");
         static uint8_t b[EB_PROFILE_FILE];
         int n = pp_profile_bytes(b, sizeof b);
-        if (!n || !pp_show_profile_of(title, b, n)) eb_menu_profile_wait(title, "You're not playing a save just now.");
+        if (!n || !pp_show_profile_of(title, b, n, pp_device_name())) eb_menu_profile_wait(title, "You're not playing a save just now.");
         return;
     }
     memset(&pv, 0, sizeof pv);
@@ -1229,6 +1225,11 @@ static void hook_profile(int line)
     pv.at = SDL_GetTicks();
     snprintf(pv.name, sizeof pv.name, "%s", name);
     snprintf(pv.title, sizeof pv.title, "%s's profile", name);
+    {   /* what they play on, as their game told everyone when they came in */
+        np_player_t pl[NP_MAX_PLAYERS];
+        int n = np_players(np, pl, NP_MAX_PLAYERS);
+        for (int i = 0; i < n; i++) if (pl[i].id == pv.want) snprintf(pv.device, sizeof pv.device, "%s", pl[i].platform);
+    }
     char wait[64];
     snprintf(wait, sizeof wait, "Asking %s...", name);
     eb_menu_profile_wait(pv.title, wait);
@@ -1279,7 +1280,7 @@ static void profile_message(int from, const uint8_t *b, int len)
     pv.have |= 1u << part;
     pv.parts = parts;
     if (pv.have != (1u << parts) - 1) return;
-    if (!pp_show_profile_of(pv.title, pv.buf, pv.len)) eb_menu_profile_wait(pv.title, "Their profile couldn't be read.");
+    if (!pp_show_profile_of(pv.title, pv.buf, pv.len, pv.device)) eb_menu_profile_wait(pv.title, "Their profile couldn't be read.");
     eb_log("online: %s's profile came (%d bytes)", pv.name, pv.len);
     pv.want = -1;
 }
@@ -1512,6 +1513,35 @@ static void hook_trade(int action, int with, int item, int money)
         tr_close(WHY_NO);
         eb_menu_trade_off();
     }
+}
+
+/* a player's page: Trade, for someone on the screen with you (or already
+ * trading with you) */
+static int hook_trade_ok(int line)
+{
+    if (line < 0 || line >= line_count || line_player[line] < 0 || !in_game_now) return 0;
+    int st = np_state(np);
+    if (st != NP_HOSTING && st != NP_CONNECTED) return 0;
+    return (tr.on && tr.peer == line_player[line]) || near_player(line_player[line]);
+}
+static void hook_trade_with(int line)
+{
+    if (line < 0 || line >= line_count || line_player[line] < 0) return;
+    int peer = line_player[line];
+    if (tr.on && tr.peer == peer) { eb_menu_open_trade(); return; }   /* (trading with them already: back to it) */
+    if (!hook_trade_ok(line)) { tr_say("Get on the screen with them to trade."); return; }
+    if (tr.committing || tr.done_pending) { tr_say("Just a moment: the swap is going through."); return; }
+    if (asked_at && SDL_GetTicks() - asked_at < TRADE_ASK_GAP_MS) {
+        char t[64];
+        snprintf(t, sizeof t, "Wait %u seconds to ask again.", (unsigned)((TRADE_ASK_GAP_MS - (SDL_GetTicks() - asked_at)) / 1000 + 1));
+        tr_say(t);
+        return;
+    }
+    if (tr.on) { tr_close(WHY_NO); eb_menu_trade_off(); }       /* (someone else: that one's off) */
+    asked_at = SDL_GetTicks() | 1;
+    tr_start(peer, 0, 0);
+    trade_note("Waiting for their answer.", "You asked %s to trade.%s%s", player_name(peer), "", "");
+    eb_menu_open_trade();
 }
 
 /* the Trade page's lines */
@@ -1948,17 +1978,7 @@ static void trade_range_news(int quiet)
 void online_init(const char *version)
 {
     if (!np) np = np_create(version);
-#if defined(__WIIU__)
-    np_set_platform(np, "Wii U");
-#elif defined(_WIN32)
-    np_set_platform(np, "Windows");
-#elif defined(__ANDROID__)
-    np_set_platform(np, "Android");
-#elif defined(__APPLE__)
-    np_set_platform(np, "a Mac");
-#else
-    np_set_platform(np, "Linux");
-#endif
+    np_set_platform(np, pp_device_name());
     eb_menu_set_online(&hooks);
     if (!eb_udp_available()) eb_log("online: not available (%s)", eb_udp_error());
 }
@@ -2511,7 +2531,7 @@ void online_chat_screen_tap(int x, int y, int width)
     online_touch(1, x, y, width);
 }
 
-/* GamePad screen "Players": everyone in the game, green while they're
+/* GamePad screen "Online players": everyone in the game (you first), green while they're
  * playing, yellow when away; a tap on someone opens their page */
 static int players_ids[EB_PLAYERS_ROWS];
 static int players_n;
@@ -2524,7 +2544,9 @@ int online_draw_players(uint16_t *buf)
     static char details[NP_MAX_PLAYERS][24];
     eb_gp_player rows[NP_MAX_PLAYERS];
     int k = 0;
+    for (int pass = 0; pass < 2; pass++)
     for (int i = 0; i < n && k < NP_MAX_PLAYERS; i++) {
+        if (pl[i].is_you != !pass) continue;
         int away = pl[i].is_you ? me_away() : pl[i].has_presence && (pl[i].presence.flags & NP_PF_AWAY);
         if (pl[i].is_you) snprintf(details[k], sizeof details[k], pl[i].id == 0 ? "you, host" : "you");
         else if (pl[i].has_presence && (pl[i].presence.flags & NP_PF_BATTLE)) snprintf(details[k], sizeof details[k], "in a battle");
@@ -2541,7 +2563,7 @@ int online_draw_players(uint16_t *buf)
     char sub[64];
     int st = np_state(np);
     snprintf(sub, sizeof sub, "%s%s", np_game_name(np)[0] ? np_game_name(np) : "Online", st == NP_HOSTING ? ": hosting" : "");
-    eb_draw_players_screen(buf, 256, sub, rows, k);
+    eb_draw_players_screen(buf, 256, sub, rows, k, MAX_PLAYERS_HOSTED);
     return 1;
 }
 int online_players_tap(int x, int y)

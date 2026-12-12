@@ -327,7 +327,8 @@ last address you typed.
     borders, **colours** (Original, Warm TV, Vivid, Pastel, Sepia,
     Greyscale, Game Boy), **day and night** (outdoors follows your real
     clock), **picture width and height** (down to 80% each, for a TV
-    that hides the picture's edges), and **Show FPS**
+    that hides the picture's edges), on Wii U the **GamePad screen**
+    (below), and **Show FPS**
   - Display > Camera: Original (the game as it was), or walk around in **third person** or in
     **first person** (the **Renderer** setting picks the Wii U's **graphics chip** (GPU) or the CPU; Original is always the game's own 2D picture, scaled to the screen by the GPU), looking around freely with the right stick (up and
     down too); buildings and trees stand up (solid from every side: the
@@ -335,13 +336,15 @@ last address you typed.
     room after a door), characters turn to show the side they face you, and you see far across the world, with smooth
     distant ground and soft shadows. Story scenes stay in the 3D view too
     (the camera looks where the game's does, even when it follows someone
-    else); battles stay as they are. On Wii U the **GamePad screen** can show the same as the
-    TV, the original 2D view, a live **town map** (the game's own map,
-    labels and Ness's marker, once you have a Town map), and while you play
-    online **Players** (everyone in the game, with a green dot and "Online",
-    or a yellow dot and "Away" after 15 minutes without a button; tap
-    someone to whisper or see their profile) or **Chat** (all the chat
-    above the chat keyboard: tap a letter to start typing)
+    else); battles stay as they are.
+  - Display > **GamePad screen** (Wii U): the same as the TV, the original
+    2D view, a live **town map** (the game's own map, labels and Ness's
+    marker, once you have a Town map), and while you play online **Online
+    players** ("Online players 3/16": everyone in the game, you first,
+    with a green dot and "Online", or a yellow dot and "Away" after 15
+    minutes without a button; tap someone to whisper, see their profile or
+    trade) or **Chat** (all the chat above the chat keyboard: tap a letter
+    to start typing)
   - Sound: volume, and on Wii U what plays it: the Wii U's **DSP** sound chip (the default) or the CPU
   - Controls: remap every game button, left stick on/off, and **rumble**
     on SMAAAAASH!! hits (off at first; GamePad, Pro Controller, Wii Remote
@@ -361,7 +364,8 @@ last address you typed.
     mode and seed, and while you're online the game's name, the host's
     address and the Game join code (the Online page shows them too)
   - **Player Profile**: your record in the save you're playing: the
-    party's levels, play time, battles won, enemies beaten, game overs,
+    party's levels, the **device** it's played on (Wii U, Windows, Windows
+    ARM, Linux), play time, battles won, enemies beaten, game overs,
     battles you ran from, how far you've walked, online games and trades,
     and **Bosses beaten**, pages of every boss you've beaten and how
     often, in story order and then again for each New Game+ cycle, which
@@ -404,7 +408,9 @@ last address you typed.
   come in and something else moves to page 2 to make room. Whoever finds
   something keeps it while either of their pages has room, before it goes
   to the next one in the party. In the menu's
-  Goods, once you're in someone's goods (after **A**), press **L** or **R**
+  Goods, while you choose whose goods (Who?), **R** and **L** move to the
+  next one in the party and the one before, as Right and Left do; once
+  you're in someone's goods (after **A**), press **L** or **R**
   to look in page 2 of their goods (moving on to someone else's starts at
   their page 1): you can use,
   give or drop goods from there (what you give goes to page 1 when there's
@@ -460,15 +466,20 @@ last address you typed.
     is said to you once, as you start hosting or join; after that, type
     **/showip** to see it again, or **/showjoin** for the game's join code
     (only you see the answer: nothing is sent).
-    Pick a player on the Online page (or click or tap them on the
-    map, or walk up to them and press **A**) to **Whisper** to them only,
-    or **View profile**: their Player Profile from the save they're
-    playing (levels, play time, battles, bosses beaten). While you're online, neither Enhanced Options nor
+    Online > **Online players** ("Online players 3/16": how many are in
+    the game, of the 16 it can take) lists everyone, you first. Pick a
+    player there with the D-pad or stick and **A** (or click or tap them on
+    the map, or walk up to them and press **A**) to **Whisper** to them
+    only, **View profile** (their Player Profile from the save they're
+    playing: levels, the device they play on, play time, battles, bosses
+    beaten) or **Trade** (greyed out until you're on the screen together).
+    Picking yourself shows your own profile. While you're online, neither Enhanced Options nor
     the game's own menu stops the world: everyone else on the map keeps
     going. In a battle you stay on the map for everyone else, with
     "(battle!)" on your name tag.
   - **Trade**: stand near a friend (both on the screen together), then
-    Online > Trade and pick them. They're asked "<you> wants to trade with
+    pick them (Online > Online players, or walk up to them and press **A**,
+    or click or tap them) and choose **Trade**. They're asked "<you> wants to trade with
     you." and, if they say **Yes**, you're both on the Trade page: pick
     what you put up (goods, money, or nothing; "Cash" on the page is the
     money you carry), and see what they put up.
