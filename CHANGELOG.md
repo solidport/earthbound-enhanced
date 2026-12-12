@@ -30,6 +30,11 @@ section here.
   where it's up to, Leave the game and Back (the cursor waits on Back).
   Chat, Chat window, Chat size and Trade announcements appear once you're
   in.
+- **New Game+ always brings your gear and money along**, with your levels
+  and stats. There's no question about it any more when the new game
+  starts.
+- **No emoji in a game's name, an address or a relay code**: X does
+  nothing there and the Emoji button is greyed out. They're for chatting.
 
 ### Fixed
 - **The chat window sits a little further in from the TV's edges**, so

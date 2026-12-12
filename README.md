@@ -32,7 +32,7 @@ well. Fuzzy pickles! 📸
   Spiteful Crow.
   The world keeps going while you fiddle with your menus.
 - 🌟 **New Game+.** Beat Giygas, then do it all again with your party's
-  levels and stats (and your gear and money, if you like). Enemies get
+  levels, stats, gear and money. Enemies get
   tougher every round, up to **x32**, and your party keeps growing **past
   level 99, all the way to 255**.
 - 🎲 **Item Randomizer.** Gift boxes, shops and enemy drops get a good
@@ -351,12 +351,13 @@ the host's internet address (the second one on their Online page, like
   D-pad or left stick) on the file screen to flip through 8 pages of 3. A little window under the list shows the slot
   you're on: Original game or New Game+, when it was last saved, and its
   randomizer mode.
-- **New Game+** 🌟: finish the game and keep your party's levels and stats
-  (and, if you like, your gear and money) for another adventure.
+- **New Game+** 🌟: finish the game and keep your party's levels and
+  stats, gear and money for another adventure.
   - After the credits, pick a slot for it. Starting that slot is a fresh
     game: text speed, stereo or mono, window flavour, the Item Randomizer,
-    whether to keep gear and money, and names (call everyone something new
-    if you like: the party is matched by who they are, not their names).
+    and names (call everyone something new if you like: the party is
+    matched by who they are, not their names). Your gear and money always
+    come along.
   - Enemies get tougher every time around: x1.5 on the first New Game+,
     then half as strong again each time, up to **x32** (from NG+62; the
     count itself goes on forever). Their experience and money grow just as

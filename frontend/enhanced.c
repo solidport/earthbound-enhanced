@@ -409,9 +409,9 @@ void eb_dim(uint16_t *px, size_t n)
 
 /* ----------------------------------------------------------------- menu */
 enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
-enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGGEAR, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_NOTES, P_HOSTNET, P_COUNT };
+enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_INTERFACE, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_NOTES, P_HOSTNET, P_COUNT };
 enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE, A_RESTART, A_EXIT,
-       A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_GEAR_YES, A_GEAR_NO, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER, A_UPD_NOW, A_GPU_TEST, A_SND_TEST,
+       A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER, A_UPD_NOW, A_GPU_TEST, A_SND_TEST,
        A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5, A_ON_PLAYER0, A_ON_PLAYER3 = A_ON_PLAYER0 + 3, A_TR_READY, A_TR_CANCEL, A_ON_JOINADDR, A_ON_JOINCODE };
 
 typedef struct {
@@ -446,7 +446,7 @@ static int confirm_action, request, can_relaunch;
 /* "Game Session" page and the questions asked in the game's own new-game setup */
 static char game_line1[48] = "", game_line2[48] = "", game_line3[48] = "", game_line4[48] = "", game_line5[48] = "";
 static char gs_online_game[48] = "", gs_online_addr[48] = "", gs_online_room[48] = "";   /* Game Session, while online */
-static int modal, ng_mode = -1, ng_gear = -1, ngp_slot = -1;
+static int modal, ng_mode = -1, ngp_slot = -1;
 /* Online pages: lines from the frontend */
 static const eb_online_hooks *on_hooks;
 static int on_state = EB_ONLINE_UNAVAILABLE, on_nplayers, on_ngames, on_scanning;
@@ -992,23 +992,17 @@ static void build_pages(void)
         { K_TEXT, "Locked for this save once chosen.", 0, 0, 0, 0, "" },
     }, 5 };
 
-    p = &pages[P_NGGEAR];
-    *p = (page_t){ "New Game+", {
-        { K_TEXT, "Levels and stats come with you.", 0, 0, 0, 0, "" },
-        { K_ACTION, "Keep gear and money", 0, 0, 0, A_GEAR_YES, "Equipment, items and cash carry over." },
-        { K_ACTION, "Start with nothing", 0, 0, 0, A_GEAR_NO, "Only levels and stats carry over." },
-    }, 3 };
-
     p = &pages[P_NGPLUS];
     *p = (page_t){ "You did it!  New Game+", {
-        { K_TEXT, "Start again with your party's levels.", 0, 0, 0, 0, "" },
+        { K_TEXT, "Start again with your party's levels,", 0, 0, 0, 0, "" },
+        { K_TEXT, "gear and money.", 0, 0, 0, 0, "" },
         { K_TEXT, "Enemies get tougher each time.", 0, 0, 0, 0, "" },
         { K_TEXT, "Levels now go up to 255.", 0, 0, 0, 0, "" },
         { K_ACTION, ngp_label[0], 0, 0, 0, A_NGP_SLOT1, "Set up New Game+ in this slot." },
         { K_ACTION, ngp_label[1], 0, 0, 0, A_NGP_SLOT2, "Set up New Game+ in this slot." },
         { K_ACTION, ngp_label[2], 0, 0, 0, A_NGP_SLOT3, "Set up New Game+ in this slot." },
         { K_ACTION, "Not now", 0, 0, 0, A_NGP_LATER, "Keep your saves as they are." },
-    }, 7 };
+    }, 8 };
 
     p = &pages[P_CONFIRM];
     *p = (page_t){ confirm_title, {
@@ -1126,8 +1120,6 @@ static void open_modal(int pg)
 
 void eb_menu_open_newgame(void) { ng_mode = -1; open_modal(P_NEWGAME); }
 int  eb_menu_newgame_mode(void) { return ng_mode; }
-void eb_menu_open_gear_question(void) { ng_gear = -1; open_modal(P_NGGEAR); }
-int  eb_menu_gear_answer(void) { return ng_gear; }
 void eb_menu_open_ngplus(const char *s1, const char *s2, const char *s3)
 {
     snprintf(ngp_label[0], sizeof ngp_label[0], "%s", s1);
@@ -1552,9 +1544,6 @@ int eb_menu_update(uint16_t pad, int close_pressed)
             } else if (it->target >= A_NGP_SLOT1 && it->target <= A_NGP_LATER) {
                 ngp_slot = it->target == A_NGP_LATER ? 0 : it->target - A_NGP_SLOT1 + 1;
                 active = 0; modal = 0;
-            } else if (it->target == A_GEAR_YES || it->target == A_GEAR_NO) {
-                ng_gear = it->target == A_GEAR_YES;
-                active = 0; modal = 0;
             } else if (it->target == A_GPU_TEST) {
                 if (gpu_test_fn) gpu_test_fn(gpu_line, sizeof gpu_line);
                 else snprintf(gpu_line, sizeof gpu_line, "Not available here.");
@@ -1924,6 +1913,7 @@ static const char *const phrases[] = {
 #define CHAT_MAX 80
 static int chat_on, chat_row, chat_col, chat_phrases, chat_pick, chat_held;
 static int chat_emoji, emoji_pick;        /* the emoji are showing; the one picked */
+static int chat_emoji_ok = 1;             /* emoji can go in this line (not a name, address or code) */
 static void chat_phrase_page(int d) { chat_pick = (chat_pick + d * PHRASE_PAGE + PHRASES) % PHRASES; }
 /* tests: every phrase inside its cell */
 static int phrases_check(void (*report)(const char *page, const char *label, const char *text))
@@ -1946,12 +1936,14 @@ void eb_chat_open_as(const char *prompt, const char *initial)
     chat_row = chat_col = 0;
     chat_phrases = chat_pick = 0;
     chat_emoji = 0;
+    chat_emoji_ok = 1;
     chat_nav = 0;
     snprintf(chat_prompt, sizeof chat_prompt, "%s", prompt ? prompt : "Say:");
     snprintf(chat_buf, sizeof chat_buf, "%s", initial ? initial : "");
     chat_prev = 0xFFFF;                         /* buttons still held from opening do nothing */
 }
 void eb_chat_open(void) { eb_chat_open_as("Say:", ""); }
+void eb_chat_allow_emoji(int on) { chat_emoji_ok = on; if (!on) chat_emoji = 0; }
 void eb_chat_close(void) { chat_on = 0; }
 int  eb_chat_active(void) { return chat_on; }
 const char *eb_chat_line(void) { return chat_out; }
@@ -2009,7 +2001,7 @@ static int chat_press_key(void)
     } else if (chat_col == 0) chat_add(' ');
     else if (chat_col == 1) { size_t n = strlen(chat_buf); if (n) chat_buf[n - 1] = 0; }
     else if (chat_col == 2) { chat_phrases = 1; chat_pick = 0; }
-    else if (chat_col == 3) { chat_emoji = 1; chat_phrases = 0; }
+    else if (chat_col == 3) { if (chat_emoji_ok) { chat_emoji = 1; chat_phrases = 0; } }
     else return chat_send(chat_buf) ? 1 : 0;
     return 0;
 }
@@ -2037,7 +2029,10 @@ int eb_chat_update(uint16_t pad)
         if (press & EBM_START) { if (chat_send(chat_buf)) return 1; }
         return 0;
     }
-    if (press & EBM_X) { chat_emoji = 1; chat_phrases = 0; return 0; }   /* X: the emoji, from the letters or the phrases */
+    if (press & EBM_X) {                             /* X: the emoji, from the letters or the phrases */
+        if (chat_emoji_ok) { chat_emoji = 1; chat_phrases = 0; }
+        return 0;
+    }
     if (chat_phrases) {
         if (press & EBM_UP) chat_pick = (chat_pick + PHRASES - 2) % PHRASES;   /* (on into the page before) */
         if (press & EBM_DOWN) chat_pick = (chat_pick + 2) % PHRASES;
@@ -2175,7 +2170,8 @@ static void chat_box_draw(uint16_t *buf, int width, int x, int y, int w, int h, 
         int px = x + 10 + a * KB_ACT_STEP, py = y + 24 + KB_ROWS * 13 + 3;
         int sel = chat_row == KB_ROWS && chat_col == a;
         if (sel) fill(buf, px - 3, py - 1, KB_ACT_STEP - 4, 13, C_SEL);
-        eb_draw_text(buf, px + (KB_ACT_STEP - 10 - eb_text_width(kb_action_names[a])) / 2, py, kb_action_names[a], sel ? C_GOLD : C_WHITE);
+        uint16_t col = sel ? C_GOLD : a == 3 && !chat_emoji_ok ? C_DIM : C_WHITE;   /* (no emoji here: Emoji dimmed) */
+        eb_draw_text(buf, px + (KB_ACT_STEP - 10 - eb_text_width(kb_action_names[a])) / 2, py, kb_action_names[a], col);
     }
     draw_w = EB_SCR_W;
 }
@@ -2194,7 +2190,7 @@ void eb_chat_draw(uint16_t *buf, int width)
     static uint16_t cache[BW * BH];
     static char key[CHAT_MAX + 96], had[CHAT_MAX + 96];
     static int had_x = -1;
-    snprintf(key, sizeof key, "%s|%s|%d,%d,%d,%d,%d,%d,%d", chat_prompt, chat_buf, chat_row, chat_col, chat_phrases, chat_pick, cursor_on, chat_emoji, emoji_pick);
+    snprintf(key, sizeof key, "%s|%s|%d,%d,%d,%d,%d,%d,%d,%d", chat_prompt, chat_buf, chat_row, chat_col, chat_phrases, chat_pick, cursor_on, chat_emoji, emoji_pick, chat_emoji_ok);
     if (x != had_x || strcmp(key, had) != 0 || x < 0 || x + BW > width) {
         chat_box_draw(buf, width, x, y, BW, BH, cursor_on);
         if (x >= 0 && x + BW <= width) {

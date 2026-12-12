@@ -613,6 +613,7 @@ static void hook_host(void)
     snprintf(game, sizeof game, "%s's game", name);
     naming = 1;
     eb_chat_open_as("Game name:", game);
+    eb_chat_allow_emoji(0);
     ignore_text = 1;
 }
 static int upnp_on;      /* hosting asked the router to open the door (Open router port, as it was then or since) */
@@ -691,6 +692,7 @@ static void hook_join_address(void)
     addressing = 1;
     addr_note[0] = 0;
     eb_chat_open_as("Address:", g_settings.join_address);
+    eb_chat_allow_emoji(0);
     ignore_text = 1;
 }
 static int private_ip(uint32_t a)
@@ -755,6 +757,7 @@ static void hook_join_code(void)
     addressing = 2;
     addr_note[0] = 0;
     eb_chat_open_as("Relay code:", "");
+    eb_chat_allow_emoji(0);
     ignore_text = 1;
 }
 static void join_code_typed(const char *text)

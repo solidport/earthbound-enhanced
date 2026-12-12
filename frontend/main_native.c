@@ -428,7 +428,7 @@ static void rerender_frame(void)
 static int log_saving;
 static int audio_settle;         /* frames after a pause in which an empty audio buffer is expected */
 
-enum { MENU_OPTIONS, MENU_NEWGAME, MENU_GEAR, MENU_NGPLUS };
+enum { MENU_OPTIONS, MENU_NEWGAME, MENU_NGPLUS };
 static eb_settings menu_before;
 static int menu_combo_prev, menu_online_prev;   /* the buttons that open the menu, as they were (held when it opened: not a close) */
 static int live_menu;            /* the menu open over a running game (while a save is played: the game goes on) */
@@ -447,7 +447,6 @@ static void menu_begin(int kind)
         menu_at_online = 0;
     }
     else if (kind == MENU_NEWGAME) { eb_log("new game: asking about the randomizer"); eb_menu_open_newgame(); }
-    else if (kind == MENU_GEAR) { eb_log("new game+: asking about gear and money"); eb_menu_open_gear_question(); }
     else eb_log("new game+: offering it");                    /* opened by the caller with its labels */
     menu_combo_prev = 1;
     menu_online_prev = 1;
@@ -2208,8 +2207,7 @@ static uint16_t saves_frame(uint16_t pad)
         }
         ngp_apply = 0;
         if (ngp_load(cur_page, slot, &ngp_new)) {          /* this slot was set up for New Game+ */
-            open_menu_kind(MENU_GEAR);
-            ngp_new.gear = eb_menu_gear_answer() == 1;
+            ngp_new.gear = 1;                              /* gear and money always come too */
             ngp_store(cur_page, slot, &ngp_new);
             m.ngplus = (int)ngp_new.cycle;
             ngp_apply = 1; ngp_apply_wait = 0; ngp_saw_confirm = 0;

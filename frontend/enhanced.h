@@ -128,8 +128,6 @@ void eb_menu_show_game_info(int show);   /* "Game Session" in the menu: only whi
  * eb_menu_draw until eb_menu_active() is 0, then read the answer. */
 void eb_menu_open_newgame(void);
 int  eb_menu_newgame_mode(void);      /* eb_rando_mode; -2 B (go back), -1 not answered */
-void eb_menu_open_gear_question(void);
-int  eb_menu_gear_answer(void);       /* 1 keep gear and money, 0 no, -1 not answered */
 /* After the credits: which slot of this page gets New Game+ (labels shown) */
 void eb_menu_open_ngplus(const char *slot1, const char *slot2, const char *slot3);
 int  eb_menu_ngplus_slot(void);       /* 1..3, 0 not now, -1 not answered */
@@ -211,6 +209,7 @@ int  eb_chat_glass_hit(int x, int y);
 enum { EB_KEY_RETURN = 1, EB_KEY_BACKSPACE, EB_KEY_ESCAPE };
 void eb_chat_open(void);
 void eb_chat_open_as(const char *prompt, const char *initial);   /* another label ("Game name:"), a line already typed */
+void eb_chat_allow_emoji(int on);   /* after opening: 0 for a game name, an address or a code (no emoji there) */
 void eb_chat_close(void);
 int  eb_chat_active(void);
 /* One frame (pad: EBM_* bits). Returns 1 when a line is ready to send

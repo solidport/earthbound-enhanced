@@ -96,6 +96,19 @@ static void test_chat(void)
     press(EBM_DOWN);                                /* the second row (the last one picked, the third, kept): the 13th */
     press(EBM_A);
     CHECK(press(EBM_START) == 1 && (unsigned char)eb_chat_line()[0] == 0x80 + 12, "the Emoji button: %d", (unsigned char)eb_chat_line()[0]);
+    /* none in an address (or a game's name, or a relay code): X and the button do nothing */
+    eb_chat_open_as("Address:", "");
+    eb_chat_allow_emoji(0);
+    eb_chat_update(0);
+    press(EBM_X);
+    press(EBM_A);                                   /* (still the letters: A) */
+    presses(EBM_DOWN, 6);
+    presses(EBM_RIGHT, 3);
+    press(EBM_A);                                   /* Emoji: nothing */
+    press(EBM_UP);
+    press(EBM_A);                                   /* (the letters again: a letter on the bottom row) */
+    CHECK(press(EBM_START) == 1 && strlen(eb_chat_line()) == 2 && eb_chat_line()[0] == 'A' && (unsigned char)eb_chat_line()[1] < 0x80,
+          "no emoji in an address: %s", eb_chat_line());
 
     /* a real keyboard: other characters dropped, Backspace, Return */
     eb_chat_open();

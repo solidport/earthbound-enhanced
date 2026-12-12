@@ -199,6 +199,10 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       Leave the game and Back only (the cursor on Back); Leave stops
       joining. Once joined: Chat, the players, Chat window, Chat size and
       Trade announcements.
+- [ ] New Game+ slot started: no gear question; after naming, the party
+      has its levels, gear and money ("with gear and money" in the log).
+- [ ] Game name, Join by address, Join by relay code: Emoji greyed out, X
+      does nothing; the chat box's own Say and To lines still have them.
 - [ ] Offline, playing a save: Enhanced Options open, the world goes on
       (people walk, music plays), Ness stands still; closing it, he walks
       again. On the title screen the menu still pauses.
