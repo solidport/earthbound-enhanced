@@ -57,6 +57,8 @@ section here.
 - **"Disconnected. Host or join a game to start"** on the Online page when
   a host over the internet doesn't answer (it said "No answer: is their
   port 52525 open?").
+- **UPnP's explanation** (Host Network Options) now says what it opens:
+  "Automatic UDP 52525 port forwarding if your router supports it."
 - **The chat window stays in battles** (Chat window: Shown). It sits a
   little higher there, above your party's HP and PP windows.
 

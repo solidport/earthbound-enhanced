@@ -815,7 +815,7 @@ static void build_pages(void)
     pages[P_HOSTNET] = (page_t){ "Host Network Options", {
         { K_TEXT, "How friends reach your game:", 0, 0, 0, 0, "" },
         { K_CHOICE, "Relay", &s->relay, 2, onoff_names, 0, "Friends anywhere join you through a relay on the internet. No router setup." },
-        { K_CHOICE, "UPnP (less secure)", &s->upnp, 2, onoff_names, 0, "Automatic port forwarding if your router supports it." },
+        { K_CHOICE, "UPnP (less secure)", &s->upnp, 2, onoff_names, 0, "Automatic UDP 52525 port forwarding if your router supports it." },
         { K_ACTION, "Continue", 0, 0, 0, A_ON_HOST, "Next: name your game, and friends can join it." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 5 };
