@@ -2811,18 +2811,14 @@ void hw_frame_hook(void)
             after = 0; same = 0; last_print = 0;
         } else if (goods_hold) {
             /* back: once the new list has been written and finished printing
-             * (something in it, and the goods window's picture the same for
-             * a few frames running), at most two seconds on */
-            uint32_t p = inv_goods_print(g_frame);
-            static int changes;
-            if (after == 0) changes = 0;
-            if (p != last_print) changes++;
-            same = p == last_print ? same + 1 : 0;
-            last_print = p;
-            int ink = inv_goods_ink(g_frame);
+             * (something in it, and no more written for a few frames), at
+             * most two seconds on */
+            int ink = inv_goods_ink(g_frame);                 /* (the written part of the list, inside the window) */
+            same = (uint32_t)ink == last_print ? same + 1 : 0;
+            last_print = (uint32_t)ink;
             if (++after >= 120 || (after >= 3 && same >= 6 && ink > 0)) {
                 goods_hold = 0;
-                eb_log("goods: the list shown again %d frames on (%d changes, still %d, ink %d)", after, changes, same, ink);
+                eb_log("goods: the list shown again %d frames on (still %d, ink %d)", after, same, ink);
             }
         }
     }

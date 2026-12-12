@@ -419,22 +419,6 @@ static void given_check(int ok)
 }
 
 int inv_redrawing(void) { return redraw != 0; }
-uint32_t inv_goods_print(const uint16_t *pic)
-{
-    uint16_t ent = w16(WR_OPEN_WINDOWS + WIN_GOODS * 2);
-    if (ent >= 8 || !pic) return 0;
-    uint32_t st = WR_WINDOW_STATS + (uint32_t)ent * WIN_STATS_SIZE;
-    int x0 = w16(st + 6) * 8, y0 = w16(st + 8) * 8;
-    int x1 = (w16(st + 6) + w16(st + 10) + 2) * 8, y1 = (w16(st + 8) + w16(st + 12) + 2) * 8;
-    if (x0 < 0) x0 = 0;
-    if (y0 < 0) y0 = 0;
-    if (x1 > 256) x1 = 256;
-    if (y1 > 224) y1 = 224;
-    uint32_t h = 2166136261u;
-    for (int y = y0; y < y1; y++)
-        for (int x = x0; x < x1; x++) h = (h ^ pic[y * 256 + x]) * 16777619u;
-    return h | 1;
-}
 int inv_goods_ink(const uint16_t *pic)
 {
     uint16_t ent = w16(WR_OPEN_WINDOWS + WIN_GOODS * 2);
@@ -469,8 +453,9 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
         int f = redraw++, st = goods_state();
         if (f < 2) { settle = 0; presses = 0; last = -9; last_ch = -1; moves = 0; right_at = -100; right_left = 0; still = 0; return P_B; }
         if (f == 2) { settle = 0; presses = 0; last = -9; last_ch = -1; moves = 0; right_at = -100; right_left = 0; still = 0; }   /* (started here: no B) */
-        {   /* the goods window's picture: still (its list printed) or not */
-            uint32_t p = inv_goods_print(g_frame);
+        {   /* the goods window's list: finished printing (as much written in
+             * it a few frames running) or not */
+            uint32_t p = (uint32_t)inv_goods_ink(g_frame);
             still = p == last_print ? still + 1 : 0;
             last_print = p;
         }
@@ -489,8 +474,8 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
             /* the choice of whose listens once the first one's list has
              * printed: Right then (two frames), and again if it wasn't taken */
             if (right_left > 0) { if (--right_left == 0) moves++; return P_RIGHT; }
-            int ready = settle >= 12 && (still >= 4 || settle >= 60);          /* (never still: on anyway) */
-            if (ready && (right_at < 0 || settle - right_at >= 30)) {
+            int ready = settle >= 14 && (still >= 3 || settle >= 40);          /* (never still: on anyway) */
+            if (ready && (right_at < 0 || settle - right_at >= 20)) {
                 right_at = settle; right_left = 1;
                 eb_log("goods: back to whoever's: Right (settle %d, still %d, frame %u)", settle, still, g_hw.frame);
                 return P_RIGHT;

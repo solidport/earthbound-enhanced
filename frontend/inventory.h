@@ -31,10 +31,10 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle);
  * so the steps in between (the first one's goods, the cursor moving to
  * whoever's they were) don't show: only the page turning */
 int  inv_redrawing(void);
-/* a fingerprint of the goods window's picture (pic: the game's 256-wide
- * picture), to tell when its list has finished printing; 0: no window */
-uint32_t inv_goods_print(const uint16_t *pic);
-int      inv_goods_ink(const uint16_t *pic);   /* how much is written in its list (0: nothing yet) */
+/* how much is written in the goods window's list (pic: the game's 256-wide
+ * picture; 0: nothing yet, or no window): to tell when it has finished
+ * printing */
+int  inv_goods_ink(const uint16_t *pic);
 int  inv_has_overlay(void);
 void inv_draw(uint16_t *buf, int width);
 const ei_pages_t *inv_pages(void);
