@@ -150,6 +150,10 @@ static void ngp_start(int page, int slot)
     eb_log("profile: New Game+ started: %d boss lines from before", r.nboss);
 }
 
+static int ngp_pend_page, ngp_pend_slot;  /* a New Game+ being started there (0: none) */
+void pp_ngplus_begin(int page, int slot) { ngp_pend_page = page; ngp_pend_slot = slot; }
+void pp_ngplus_end(void) { ngp_pend_page = ngp_pend_slot = 0; }
+
 void pp_ngplus_done(int page, int slot)
 {
     char p[256];
@@ -165,7 +169,8 @@ static void save_news(int what, int page, int slot, int from)
         cur_page = page; cur_slot = slot;
         eb_record_clear(&rec);
         if (page >= 1 && page <= 8 && slot >= 1 && slot <= 3) {
-            if (from) load_file(page, slot, &rec);                 /* (from: in use) */
+            if (page == ngp_pend_page && slot == ngp_pend_slot) ngp_start(page, slot);   /* (New Game+ starting) */
+            else if (from) load_file(page, slot, &rec);            /* (from: in use) */
             else ngp_start(page, slot);                            /* (a new game: New Game+'s, if it is one) */
         }
         bt_on = ep_on = 0; walk_known = 0;

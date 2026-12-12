@@ -28,5 +28,10 @@ void pp_menu_refresh(void);
 void pp_ngplus_capture(void);
 void pp_ngplus_store(int page, int slot);
 void pp_ngplus_done(int page, int slot);
+/* a New Game+ is being started in this slot (begin) until its party is put
+ * back (end): its record starts from the bosses kept, however often the
+ * slot's record is set up meanwhile (the game writes the slot early) */
+void pp_ngplus_begin(int page, int slot);
+void pp_ngplus_end(void);
 
 #endif

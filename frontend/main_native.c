@@ -1463,6 +1463,7 @@ static void slot_reset(void)
     keep_cursor = 0;
     ngp_state = 0;
     ngp_apply = 0;
+    pp_ngplus_end();
     applied_set = 0;
     slot_key = -1;
     eb_rando_settings off;
@@ -1579,6 +1580,7 @@ static void ngplus_frame(void)
             if (++ngp_apply_wait >= 30) {
                 eb_ngplus_apply(&ngp_new, g_wram, orig_rom);
                 ngp_apply = 0;
+                pp_ngplus_end();
                 eb_log("replay: ngplus applied (frame %u)", g_hw.frame);
                 eb_log("new game+: party back (Ness level %u)%s", ngp_new.chars[0][5],
                        ngp_new.gear ? ", with gear and money" : "");
@@ -2439,11 +2441,13 @@ static uint16_t saves_frame(uint16_t pad)
             m.rando.mode = (eb_rando_mode)mode;
         }
         ngp_apply = 0;
+        pp_ngplus_end();
         if (ngp_load(cur_page, slot, &ngp_new)) {          /* this slot was set up for New Game+ */
             ngp_new.gear = 1;                              /* gear and money always come too */
             ngp_store(cur_page, slot, &ngp_new);
             m.ngplus = (int)ngp_new.cycle;
             ngp_apply = 1; ngp_apply_wait = 0; ngp_saw_confirm = 0;
+            pp_ngplus_begin(cur_page, slot);       /* (its record: the bosses beaten before) */
         }
         if (saves_set(cur_page, slot, &m) != 0) eb_log("saves: ERROR could not write slots.ini");
         char lab[40];
