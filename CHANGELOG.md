@@ -12,6 +12,10 @@ section here.
   heart, a star, a burger, a present...). Press **X** in the chat box, or
   choose **Emoji** beside Phrases, and A puts one in your line without
   sending it, so you can go on typing. Everyone sees them in the chat.
+- **SMAAAASH!! in the chat**: online, everyone hears about it when one of
+  your party lands a SMAAAASH!! on an enemy, in green ("SMAAAASH!! Ness
+  walloped the Spiteful Crow! Whoa!"), and when an enemy lands one on your
+  party, in red ("SMAAAASH!! The Skate Punk gave Paula a nasty whack!").
 - **Picture width and Picture height** in Graphics (100% down to 80%,
   each on its own): shrink the picture to fit a TV that hides its edges.
 - **The menu buttons in Controls.** Enhanced Options, Online (preview) and

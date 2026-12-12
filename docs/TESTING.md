@@ -219,6 +219,9 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] Enhanced Options: Gameplay (under Controls) has Instant text, Quick
       battle text and Save when closing; Graphics ends with Show FPS;
       Advanced has no Interface page. Settings from 0.9.16 keep their values.
+- [ ] Online, a battle: a SMAAAASH!! by the party: a green line for
+      everyone ("SMAAAASH!! <name> ... <the enemy>"); an enemy's on the
+      party: a red line. Nothing for the first moments after joining.
 - [ ] Offline, playing a save: Enhanced Options open, the world goes on
       (people walk, music plays), Ness stands still; closing it, he walks
       again. On the title screen the menu still pauses.

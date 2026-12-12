@@ -1398,6 +1398,41 @@ static void watch_battle(void)
         hit_move[c] = (uint16_t)(A[4] | A[5] << 8);
     }
 }
+/* a SMAAAASH!! (its sound effect queued: SOUND_EFFECT_QUEUE, 8 entries,
+ * the end index at $CA): who landed it on whom, from the battle's current
+ * attacker and target. One of the party on an enemy: green; an enemy on
+ * one of the party: red. */
+#define WR_SFX_QUEUE     0x1AC2
+#define WR_SFX_QUEUE_END 0x00CA
+#define SFX_SMAAAASH     31
+static void smash_news(int quiet)
+{
+    static int idx = -1;
+    static uint32_t last;
+    int end = g_wram[WR_SFX_QUEUE_END] & 7, smash = 0;
+    if (idx < 0) idx = end;
+    while (idx != end) {
+        if ((g_wram[WR_SFX_QUEUE + idx] & 0x7F) == SFX_SMAAAASH) smash = 1;
+        idx = (idx + 1) & 7;
+    }
+    if (!smash || quiet || !g_wide_battle || frames - last < 60) return;   /* (once a second at most) */
+    uint16_t a = wram16(BT_ATTACKER), t = wram16(BT_TARGET);
+    if (!battler_at(a) || !battler_at(t)) return;
+    const uint8_t *A = g_wram + a, *T = g_wram + t;
+    int mine = A[14] == 0 && T[14] == 1;                 /* one of the party on an enemy */
+    int theirs = A[14] == 1 && T[14] == 0;               /* an enemy on one of the party */
+    const uint8_t *P = mine ? A : T, *E = mine ? T : A;
+    int c = P[0] | P[1] << 8, e = E[0] | E[1] << 8;
+    if ((!mine && !theirs) || c < 1 || c > 4) return;
+    char hero[16], who[16], enemy[40] = "", line[NP_CHAT_MAX + 32];
+    hero_name(hero, sizeof hero);
+    ei_char_name(g_wram, c, who, sizeof who);
+    ei_enemy_name(g_rom, e, enemy, sizeof enemy);
+    ei_smash_line(line, sizeof line, mine, who, c == 1 ? "" : hero, enemy, frames / 7);
+    np_note_tint(np, line, mine);
+    eb_log("online: news: %s", line);
+    last = frames;
+}
 #define CH_SIZE      0x5F
 #define CH_LEVEL     5
 #define CH_STATUS    14                            /* afflictions[0]: 1 knocked out */
@@ -1419,6 +1454,7 @@ static void events_tick(void)
     }
     int over = n > 0 && !alive;
     watch_battle();
+    smash_news(!ev_ready || ev_since < 180);
     uint8_t mem[EI_MEMBERS];
     ei_members(g_wram, mem);
     if (!ev_ready || ++ev_since < 180) {             /* (just in: how things are, no news) */

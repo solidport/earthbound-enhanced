@@ -54,7 +54,10 @@ typedef struct {
 } np_player_t;
 
 enum { NP_LINE_CHAT, NP_LINE_GAME, NP_LINE_WHISPER, NP_LINE_NOTE,
-       NP_LINE_NOTE_NG };     /* NP_LINE_NOTE_NG + 0..3: news from New Game+ 1, 2, 3, and 4 or later */
+       NP_LINE_NOTE_NG,       /* NP_LINE_NOTE_NG + 0..3: news from New Game+ 1, 2, 3, and 4 or later */
+       NP_LINE_GOOD = NP_LINE_NOTE_NG + 4,   /* news in green: a SMAAAASH!! the party landed */
+       NP_LINE_BAD,           /* news in red: a SMAAAASH!! landed on the party */
+       NP_LINE_KINDS };
 typedef struct {
     uint8_t from;              /* player id, or 0xFF for game messages */
     uint8_t kind;              /* NP_LINE_*: said to all, the game's own, said to you alone (or by you), news */
@@ -116,6 +119,8 @@ int   np_whisper(np_t *np, int to, const char *text);
 int   np_note(np_t *np, const char *text);
 /* the same, from a New Game+ cycle (0: the original game): its own colour */
 int   np_note_tier(np_t *np, const char *text, int cycle);
+/* the same in green (good: 1) or red (bad: 0) */
+int   np_note_tint(np_t *np, const char *text, int good);
 /* trading: a message to one player, and the next one that came for you */
 int   np_trade_send(np_t *np, int to, const uint8_t *data, int len);
 int   np_trade_next(np_t *np, int *from, uint8_t *data, int *len);

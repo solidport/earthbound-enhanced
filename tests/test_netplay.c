@@ -309,6 +309,15 @@ static void test_platform(void)
     int got = 0;
     while (np_chat_next(bob, &c)) if (strstr(c.text, "Frank (NG+2)")) got = c.kind;
     CHECK(got == NP_LINE_NOTE_NG + 1, "bob got it as New Game+ 2 news (%d)", got);
+    /* SMAAAASH!! news: green (the party's), red (an enemy's), through the host */
+    CHECK(np_note_tint(ann, "SMAAAASH!! Ann walloped Frank!", 1) == 0 && np_note_tint(ann, "SMAAAASH!! Frank walloped Ann!", 0) == 0, "tints sent");
+    run(all, 3, 100);
+    int good = 0, bad = 0;
+    while (np_chat_next(bob, &c)) {
+        if (strstr(c.text, "Ann walloped Frank")) good = c.kind;
+        if (strstr(c.text, "Frank walloped Ann")) bad = c.kind;
+    }
+    CHECK(good == NP_LINE_GOOD && bad == NP_LINE_BAD, "bob got them green and red (%d %d)", good, bad);
     for (int i = 0; i < 3; i++) np_destroy(all[i]);
 }
 

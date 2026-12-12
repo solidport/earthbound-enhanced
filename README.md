@@ -28,8 +28,8 @@ well. Fuzzy pickles! 📸
   keyboard (tap it on the GamePad, or type on a USB keyboard), **trading**
   goods and money face to face, and a chat that cheers when someone finds
   something rare, reaches a big level, gets a new friend in the party
-  (Paula, King, a Flying Man...), makes a trade, or gets bonked by a
-  Spiteful Crow.
+  (Paula, King, a Flying Man...), makes a trade, lands a SMAAAASH!!, or
+  gets bonked by a Spiteful Crow.
   The world keeps going while you fiddle with your menus.
 - 🌟 **New Game+.** Beat Giygas, then do it all again with your party's
   levels, stats, gear and money. Enemies get
@@ -431,7 +431,9 @@ the host's internet address (the second one on their Online page, like
     Picky, King, Tony, Bubble Monkey, Dungeon Man, the Flying Men, even a
     Teddy bear), each with a line of their own. It cheers every **boss**
     beaten (with the New Game+ round, "(NG+2)", in its own colour), every
-    **PSI Teleport** ("Whoosh! Ness teleported to Onett!"), and everyone who
+    **SMAAAASH!!** in a battle, in green when your party lands one ("SMAAAASH!!
+    Ness walloped the Spiteful Crow! Whoa!") and in red when an enemy does,
+    every **PSI Teleport** ("Whoosh! Ness teleported to Onett!"), and everyone who
     joins the game, with what they play on ("Paula joined from Wii U!
     Welcome to Eagleland!"). When someone is close enough to trade, you
     get a little "Psst!" of your own.

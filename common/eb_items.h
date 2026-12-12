@@ -36,6 +36,10 @@ int  ei_move_name(const uint8_t *rom, int action, char *out, int cap);
  * if not known), and when the whole party is beaten */
 int  ei_ko_line(char *out, int cap, const char *who, const char *owner, const char *enemy, const char *move, unsigned pick);
 int  ei_beaten_line(char *out, int cap, const char *hero, const char *enemy, unsigned pick);
+/* a SMAAAASH!! (a critical hit): one of the party on an enemy (mine: 1), or
+ * an enemy on one of the party (mine: 0). who, owner as for ei_ko_line;
+ * enemy: "" if not known */
+int  ei_smash_line(char *out, int cap, int mine, const char *who, const char *owner, const char *enemy, unsigned pick);
 /* an enemy that is a boss (enemy_data::boss); the line when one is beaten */
 int  ei_enemy_boss(const uint8_t *rom, int id);
 int  ei_boss_line(char *out, int cap, const char *hero, const char *boss, unsigned pick);

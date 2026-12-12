@@ -98,6 +98,18 @@ int main(void)
         CHECK(ei_ko_line(t, sizeof t, "Ness", "", "the Starman", "PSI Fire", 0) && strstr(t, "Starman") && strstr(t, "PSI Fire") && !strstr(t, "with"));
         CHECK(ei_ko_line(t, sizeof t, "Paula", "Ness", "Frank", "", 0) && strstr(t, "Frank") && strstr(t, "(with Ness)"));
         CHECK(ei_beaten_line(t, sizeof t, "Ness", "Frank", 0) && strstr(t, "Frank"));
+        /* SMAAAASH!!: who on whom, or the enemy on who (its name starting the sentence) */
+        for (int e = 0; e < 4; e++)
+            for (unsigned p = 0; p < 6; p++)
+                for (int mine = 0; mine < 2; mine++) {
+                    CHECK(ei_smash_line(t, sizeof t, mine, "Paula", "Nesss", enemies[e], p) && strlen(t) <= 80);
+                    CHECK(strstr(t, "SMAAAASH!!") && strstr(t, "Paula"));
+                }
+        ei_smash_line(t, sizeof t, 1, "Ness", "", "the Spiteful Crow", 0);
+        CHECK(strstr(t, "Ness") && strstr(t, "the Spiteful Crow") && !strstr(t, "with"));
+        ei_smash_line(t, sizeof t, 0, "Paula", "Ness", "the Spiteful Crow", 0);
+        CHECK(strstr(t, "The Spiteful Crow") && strstr(t, "Paula (with Ness)"));
+        printf("smash: %s\n", t);
     }
 
     const char *path = getenv("EB_ROM");

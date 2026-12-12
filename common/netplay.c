@@ -46,6 +46,7 @@
 enum { P_LAN_QUERY = 1, P_LAN_INFO, P_CONNECT, P_ACCEPT, P_REJECT, P_DATA, P_BYE };
 enum { M_PRESENCE = 1, M_PING, M_PONG, M_PINGS, M_CHAT = 0x80 | 1, M_JOINED = 0x80 | 2, M_LEFT = 0x80 | 3,
        M_WHISPER = 0x80 | 4, M_NOTE = 0x80 | 5, M_TRADE = 0x80 | 6, M_NOTE_NG = 0x80 | 7 };
+#define NOTE_TIERS 6                /* news tiers: 0 plain, 1..4 New Game+ cycles, 5 green, 6 red */
 #define M_RELIABLE 0x80
 enum { R_VERSION = 1, R_FULL, R_CLOSED };
 enum { LEFT_QUIT = 0, LEFT_TIMEOUT = 1, LEFT_SLOW = 2 };
@@ -369,7 +370,7 @@ static void on_msg(np_t *np, conn_t *c, uint8_t kind, const uint8_t *d, int len)
         int skip = kind == M_NOTE_NG ? 2 : 1;
         char raw[256], text[NP_CHAT_MAX + 1];
         int n = len - skip;
-        if (r.bad || n <= 0 || from >= NP_MAX_PLAYERS || tier > 4) return;
+        if (r.bad || n <= 0 || from >= NP_MAX_PLAYERS || tier > NOTE_TIERS) return;
         memcpy(raw, d + skip, n);
         raw[n] = 0;
         clean(text, raw, NP_CHAT_MAX);
@@ -990,13 +991,14 @@ int np_whisper(np_t *np, int to, const char *text)
     return 0;
 }
 
-int np_note_tier(np_t *np, const char *text, int cycle)
+/* news: tier 0 plain, 1..4 New Game+ cycles, 5 green, 6 red (its line kind:
+ * NP_LINE_NOTE_NG + tier - 1) */
+static int note_send(np_t *np, const char *text, int tier)
 {
     if (np->state != NP_HOSTING && np->state != NP_CONNECTED) return -1;
     char t[NP_CHAT_MAX + 1];
     clean(t, text, NP_CHAT_MAX);
     if (!t[0]) return -1;
-    int tier = cycle <= 0 ? 0 : cycle > 4 ? 4 : cycle;
     uint8_t b[2 + NP_CHAT_MAX], kind = tier ? M_NOTE_NG : M_NOTE;
     int skip = tier ? 2 : 1;
     b[0] = np->my_id;
@@ -1008,7 +1010,9 @@ int np_note_tier(np_t *np, const char *text, int cycle)
     log_kind(np, np->my_id, tier ? NP_LINE_NOTE_NG + tier - 1 : NP_LINE_NOTE, "%s%s", t, "");
     return 0;
 }
-int np_note(np_t *np, const char *text) { return np_note_tier(np, text, 0); }
+int np_note_tier(np_t *np, const char *text, int cycle) { return note_send(np, text, cycle <= 0 ? 0 : cycle > 4 ? 4 : cycle); }
+int np_note_tint(np_t *np, const char *text, int good) { return note_send(np, text, good ? 5 : 6); }
+int np_note(np_t *np, const char *text) { return note_send(np, text, 0); }
 
 int np_trade_send(np_t *np, int to, const uint8_t *data, int len)
 {

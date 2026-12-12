@@ -2367,16 +2367,17 @@ void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, cons
             *p = *p == V3_SEE_THROUGH || *p == V3_GLASS ? V3_GLASS : (uint16_t)(((*p & 0xF7DE) >> 1) + ((navy & 0xF7DE) >> 1));
         }
     }
-    static const uint16_t colours[8] = { C_WHITE, RGB(184, 184, 200), RGB(255, 168, 216) /* to one player */, C_GOLD /* news */,
-        RGB(152, 232, 120), RGB(120, 200, 248), RGB(208, 160, 248), RGB(248, 128, 96) /* news from New Game+ 1, 2, 3, 4 and on */ };
+    static const uint16_t colours[10] = { C_WHITE, RGB(184, 184, 200), RGB(255, 168, 216) /* to one player */, C_GOLD /* news */,
+        RGB(152, 232, 120), RGB(120, 200, 248), RGB(208, 160, 248), RGB(248, 128, 96) /* news from New Game+ 1, 2, 3, 4 and on */,
+        RGB(72, 240, 72), RGB(255, 72, 72) /* SMAAAASH!!: the party's (green), an enemy's (red) */ };
     const uint16_t shadow = RGB(8, 8, 24);
     for (int i = 0; i < rows; i++) {
         int w = nw - rows + i;
         if (size == 1) {
             draw_w = width;
-            eb_draw_text(buf, x + 4, y + 3 + i * RH, wrapped[w], colours[wkind[w] & 7]);
+            eb_draw_text(buf, x + 4, y + 3 + i * RH, wrapped[w], colours[wkind[w] >= 0 && wkind[w] < 10 ? wkind[w] : 0]);
             draw_w = EB_SCR_W;
-        } else tiny_text_x(buf, width, x + 3, y + 2 + i * RH, wrapped[w], colours[wkind[w] & 7], shadow, scale);
+        } else tiny_text_x(buf, width, x + 3, y + 2 + i * RH, wrapped[w], colours[wkind[w] >= 0 && wkind[w] < 10 ? wkind[w] : 0], shadow, scale);
     }
 }
 
