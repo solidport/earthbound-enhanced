@@ -25,7 +25,9 @@ section here.
   they turn the page, as before.
 - The Online page no longer lists the players or Trade itself: both are in
   Online players. The chat's "close by" note now reads "Psst! You're close
-  to Paula. You can trade now. How about it?"
+  to Paula. You can trade now. How about it?", and comes only as someone
+  comes into range after being out of it for 2 minutes or more: not again
+  while you stay close, nor when you meet again soon after.
 - The GamePad screen **Players** is now **Online players**, with
   "Online players 3/16" at the top and you first.
 - **Display > GamePad screen** (Wii U) moved out of Camera, just above

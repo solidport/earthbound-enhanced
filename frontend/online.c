@@ -1957,27 +1957,32 @@ static void teleport_news(int quiet)
     was = st;
 }
 
-/* someone came close enough to trade: said to you alone (once in a while
- * for each of them) */
+/* someone came close enough to trade: said to you alone, as they come into
+ * range after being out of it for 2 minutes or more (or the first time):
+ * not while you stay close, nor when you meet again soon after */
+#define TRADE_NEWS_GAP (2 * 60 * 60)                 /* frames out of range before it's said again */
 static void trade_range_news(int quiet)
 {
     static uint8_t was[NP_MAX_PLAYERS];
-    static uint32_t said[NP_MAX_PLAYERS];
+    static uint32_t last_near[NP_MAX_PLAYERS];      /* the last frame they were in range (0: never) */
     if (frames % 15) return;
     np_player_t pl[NP_MAX_PLAYERS];
     int n = np_players(np, pl, NP_MAX_PLAYERS);
-    uint8_t now[NP_MAX_PLAYERS] = { 0 };
+    uint8_t now[NP_MAX_PLAYERS] = { 0 }, here[NP_MAX_PLAYERS] = { 0 };
     for (int i = 0; i < n; i++) {
         int id = pl[i].id;
         if (pl[i].is_you || id >= NP_MAX_PLAYERS) continue;
+        here[id] = 1;
         now[id] = (uint8_t)near_player(id);
-        if (quiet || !now[id] || was[id] || tr.on) continue;
-        if (said[id] && frames - said[id] < 2 * 60 * 60) continue;
-        said[id] = frames;
+        if (!now[id]) continue;
+        int away_long = !last_near[id] || frames - last_near[id] >= TRADE_NEWS_GAP;
+        last_near[id] = frames | 1;
+        if (quiet || was[id] || tr.on || !away_long) continue;
         char t[NP_CHAT_MAX + 32];
         snprintf(t, sizeof t, "Psst! You're close to %s. You can trade now. How about it?", pl[i].name);
         log_kind_add(t, NP_LINE_WHISPER);
     }
+    for (int id = 0; id < NP_MAX_PLAYERS; id++) if (!here[id]) last_near[id] = 0;   /* (left: someone new may come in as them) */
     memcpy(was, now, sizeof was);
 }
 

@@ -236,7 +236,9 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       ..." in your chat only; the other player sees nothing) and View
       profile, no Trade. The other: Whisper, View profile, Trade. Walk onto
       the other's screen: "Psst! You're close to ... You can trade now.
-      How about it?"
+      How about it?" Stay there: nothing more. Leave for about 90 seconds
+      and come back: nothing. Leave for over 2 minutes and come back: the
+      note again.
 - [ ] 0.9.21 Trade on a player's page: far apart (different screens):
       greyed, its help says to get on the same screen, A does nothing.
       On the screen together: A asks them; they're asked "... wants to
