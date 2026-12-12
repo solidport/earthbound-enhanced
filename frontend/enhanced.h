@@ -173,7 +173,8 @@ typedef struct {
     void (*join_address)(void);      /* type a host's address and join it (the menu closes) */
     void (*join_code)(void);         /* type a relay code and join through it (the menu closes) */
 } eb_online_hooks;
-enum { EB_TRADE_PICK, EB_TRADE_READY, EB_TRADE_CANCEL };   /* a pick changed; ready (or not); call it off */
+enum { EB_TRADE_PICK, EB_TRADE_READY, EB_TRADE_CANCEL,     /* a pick changed; ready (or not); call it off */
+       EB_TRADE_ACCEPT, EB_TRADE_DECLINE };                 /* someone asked to trade: yes, or no */
 void eb_menu_set_online(const eb_online_hooks *h);
 /* state: EB_ONLINE_*; status: one line; players: up to 4 lines; games: up to 6 */
 void eb_menu_online_info(int state, const char *status, const char *const *players, int nplayers,
@@ -195,6 +196,13 @@ typedef struct {
     int others;                         /* anyone else in the game: the Trade page is there */
 } eb_trade_info;
 void eb_menu_trade(const eb_trade_info *t);
+/* Someone asks to trade with you: "<who> wants to trade with you." with
+ * Yes and No (the hooks' trade: EB_TRADE_ACCEPT, EB_TRADE_DECLINE). Shown
+ * at once if the menu is open, else when eb_menu_open_trade_ask opens it. */
+void eb_menu_trade_ask(const char *who);
+void eb_menu_open_trade_ask(void);
+void eb_menu_open_trade(void);              /* the menu (opened if need be) at Trade */
+void eb_menu_trade_off(void);               /* the trade, or the question, is off: their page closes the menu */
 /* the GamePad's touch screen: a tap at x, y of the menu's picture (256 x 224) */
 void eb_menu_touch(int x, int y);
 /* a mouse (x, y as for eb_menu_touch): the option under it gets the cursor;

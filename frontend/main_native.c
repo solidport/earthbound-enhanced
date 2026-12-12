@@ -452,7 +452,9 @@ static void menu_begin(int kind)
         eb_menu_set_can_save(can_save_here() || snapshot_ready(), current_slot());
         eb_menu_set_save_forced(save_locked);
         eb_menu_show_game_info(in_game);
-        if (menu_at_online && in_game) { eb_log("menu: opened at Online (preview): %s", menu_online_why); eb_menu_open_online(); }
+        if (menu_at_online == 2 && in_game) { eb_log("menu: opened at the trade question: %s", menu_online_why); eb_menu_open_trade_ask(); }
+        else if (menu_at_online == 3 && in_game) { eb_log("menu: opened at Trade: %s", menu_online_why); eb_menu_open_trade(); }
+        else if (menu_at_online && in_game) { eb_log("menu: opened at Online (preview): %s", menu_online_why); eb_menu_open_online(); }
         else eb_menu_open();
         menu_at_online = 0;
     }
@@ -2665,7 +2667,13 @@ void hw_frame_hook(void)
         int cc = camera_combo();
         if (cc && !ccombo_prev && !live_menu && !want_menu && in_game && !chat && !eb_menu_active()) switch_camera();
         ccombo_prev = cc;
-        if (online_take_menu_request() && !live_menu && !want_menu && in_game) { want_menu = 1; menu_at_online = 1; menu_online_why = "online (joining by address, or a player picked)"; }
+        {
+            int req = online_take_menu_request();
+            if (req && !live_menu && !want_menu && in_game) {
+                want_menu = 1; menu_at_online = req;
+                menu_online_why = req == 2 ? "someone asks to trade" : req == 3 ? "the trade is on" : "online (joining by address, or a player picked)";
+            }
+        }
     }
     if (live_menu) {
         /* online, the menu sits over the running game: the world (and

@@ -59,6 +59,7 @@ static int naming;                                         /* the chat box is as
 static int addressing;                                     /* the chat box is asking for a host's address */
 static char addr_note[64];                                 /* Join by address: why it couldn't start ("" none) */
 static int want_menu;                                      /* show the Online page (a join by address under way) */
+static int menu_kind;                                      /* or another: 2 the trade question, 3 Trade */
 static int whisper_to = -1;                                /* the chat box is for one player (their id) */
 static int line_player[4];                                 /* the Online page's player lines: ids, -1 none */
 static int pending_player = -1;                            /* a player clicked on the map: the Online page opens on them */
@@ -862,10 +863,13 @@ static void join_code_typed(const char *text)
     eb_log("online: joining by relay code %s as %s", code, name);
     start_join(0, 0, name, code, 1);
 }
+/* the menu to open for online play: 0 none, 1 Online, 2 the trade
+ * question, 3 Trade */
 int online_take_menu_request(void)
 {
-    int w = want_menu;
+    int w = menu_kind ? menu_kind : want_menu ? 1 : 0;
     want_menu = 0;
+    menu_kind = 0;
     return w;
 }
 static void hook_whisper(int line)
@@ -908,7 +912,7 @@ static const eb_online_hooks hooks = { hook_host, hook_scan, hook_join, hook_lea
  * Nothing changes during a battle. Finished trades are cheered in the chat
  * when both players have Trade announcements on. */
 enum { T_OFFER = 1, T_READY, T_COMMIT, T_DONE, T_CLOSE };
-enum { WHY_NO, WHY_GONE, WHY_ROOM, WHY_RICH, WHY_LEFT, WHY_FAR, WHY_BUSY, WHY_CHANGED, WHY_BATTLE, WHY_QUIET };
+enum { WHY_NO, WHY_GONE, WHY_ROOM, WHY_RICH, WHY_LEFT, WHY_FAR, WHY_BUSY, WHY_CHANGED, WHY_BATTLE, WHY_QUIET, WHY_DECLINED };
 #define TRADE_DX 192                   /* "on the screen together": this far apart at most */
 #define TRADE_DY 112
 static struct {
@@ -923,6 +927,15 @@ static struct {
     int picks_from_them;                /* they started it: the page's picks follow */
 } tr;
 static uint32_t tr_seq;
+/* Someone asks to trade with you: a question first ("<who> wants to trade
+ * with you." Yes / No), then you both go to the Trade page. Until it's
+ * answered their offer waits here; no answer in 30 seconds is a no. */
+static struct {
+    int on, from, asked;               /* (asked: the question is on the screen) */
+    uint32_t tid, at;
+    int item; uint32_t money; uint16_t ver;
+} invite;
+#define INVITE_MS 30000
 static int tr_with_ids[NP_MAX_PLAYERS], tr_nwith_ids;          /* the Trade page's lists, as last shown */
 static uint8_t tr_item_ids[EB_TRADE_LIST];
 static int tr_nitem_ids;
@@ -994,6 +1007,7 @@ static const char *why_text(int why)
     case WHY_CHANGED: return "something changed";
     case WHY_BATTLE: return "a battle came first";
     case WHY_QUIET: return "no answer";
+    case WHY_DECLINED: return "they said no";
     default: return "they called it off";
     }
 }
@@ -1040,6 +1054,7 @@ static int tr_their_ready(void) { return tr.on && tr.they_ready && tr.they_mine 
 static int tr_picks_reset;             /* a trade ended: the page's picks go back to nothing */
 static void tr_end(void) { if (tr.on) tr_picks_reset = 1; memset(&tr, 0, sizeof tr); }
 static void tr_close(int why) { if (tr.on) tr_send(T_CLOSE, 0, 0, 0, why); tr_end(); }
+static void invite_end(void) { if (invite.asked) eb_menu_trade_off(); memset(&invite, 0, sizeof invite); }
 
 /* where you and they stand: on the screen together? */
 static int near_player(int id)
@@ -1138,11 +1153,18 @@ static void trade_tick(void)
         switch (kind) {
         case T_OFFER:
             if (tr.on && tr.peer != from) { tr_send_to(from, tid, T_CLOSE, WHY_BUSY); break; }
-            if (!tr.on) {                                    /* they start one with me */
-                tr_end();
-                tr.on = 1; tr.peer = from; tr.tid = tid; tr.my_ver = 1; tr.picks_from_them = 1;
-                tr_send(T_OFFER, tr.my_ver, 0, 0, 0);
-                trade_note(NULL, "%s wants to trade! See Online, Trade.%s%s", player_name(from), "", "");
+            if (!tr.on) {                                    /* they ask me to trade: the question first */
+                if (invite.on && (invite.from != from || invite.tid != tid)) { tr_send_to(from, tid, T_CLOSE, WHY_BUSY); break; }
+                if (!invite.on) {
+                    memset(&invite, 0, sizeof invite);
+                    invite.on = 1; invite.from = from; invite.tid = tid; invite.at = SDL_GetTicks();
+                    trade_note(NULL, "%s wants to trade with you.%s%s", player_name(from), "", "");
+                }
+                invite.item = item; invite.money = money; invite.ver = va;   /* (what they put up, as it changes) */
+                break;
+            } else if (!tr.have_theirs && tid == tr.tid) {  /* the one I asked said yes: on to the Trade page */
+                trade_note("They said yes!", "%s said yes! You're both on the Trade page.%s%s", player_name(from), "", "");
+                if (eb_menu_active()) eb_menu_open_trade(); else menu_kind = 3;
             } else if (tid != tr.tid) {                      /* both started at once: the lower number wins */
                 if (tid < tr.tid) tr.tid = tid;
                 tr_send(T_OFFER, tr.my_ver, 0, 0, 0);
@@ -1182,12 +1204,33 @@ static void trade_tick(void)
             if (mine && tid == tr.tid && tr.committing && va == tr.my_ver && vb == tr.their_ver) tr.done_pending = 1;
             break;
         case T_CLOSE:
+            if (invite.on && from == invite.from && tid == invite.tid) {   /* they asked, then called it off */
+                trade_note(NULL, "%s called off the trade.%s%s", player_name(from), "", "");
+                invite_end();
+                break;
+            }
             if (mine && tid == tr.tid && !tr.done_pending) {
                 trade_note("The trade is off.", "The trade with %s is off: %s.%s", player_name(from), why_text(why), "");
                 tr_end();
+                eb_menu_trade_off();                         /* (its page goes, for them too) */
             }
             break;
         default: break;
+        }
+    }
+    if (invite.on) {
+        np_player_t ip[NP_MAX_PLAYERS];
+        int ni = np_players(np, ip, NP_MAX_PLAYERS), there = 0;
+        for (int i = 0; i < ni; i++) there |= ip[i].id == invite.from;
+        if (!there) invite_end();
+        else if (SDL_GetTicks() - invite.at > INVITE_MS) {           /* no answer: no */
+            tr_send_to(invite.from, invite.tid, T_CLOSE, WHY_QUIET);
+            trade_note(NULL, "You didn't answer %s about trading.%s%s", player_name(invite.from), "", "");
+            invite_end();
+        } else if (!invite.asked && in_game_now && !g_wide_battle) {   /* the question, when it can be asked */
+            invite.asked = 1;
+            eb_menu_trade_ask(player_name(invite.from));
+            if (!eb_menu_active()) menu_kind = 2;
         }
     }
     if (!tr.on) return;
@@ -1239,6 +1282,25 @@ static void hook_trade(int action, int with, int item, int money)
 {
     int st = np_state(np);
     if ((st != NP_HOSTING && st != NP_CONNECTED) || !in_game_now) return;
+    if (action == EB_TRADE_ACCEPT || action == EB_TRADE_DECLINE) {
+        if (!invite.on) return;
+        int from = invite.from;
+        if (action == EB_TRADE_DECLINE) {
+            tr_send_to(from, invite.tid, T_CLOSE, WHY_DECLINED);
+            trade_note(NULL, "You said no to trading with %s.%s%s", player_name(from), "", "");
+            memset(&invite, 0, sizeof invite);
+            return;
+        }
+        if (tr.on) tr_close(WHY_BUSY);
+        tr_end();
+        tr.on = 1; tr.peer = from; tr.tid = invite.tid; tr.my_ver = 1; tr.picks_from_them = 1;
+        tr.their_item = invite.item; tr.their_money = invite.money; tr.their_ver = invite.ver; tr.have_theirs = 1;
+        memset(&invite, 0, sizeof invite);
+        tr_send(T_OFFER, tr.my_ver, 0, 0, 0);                       /* (in: they go to the Trade page too) */
+        trade_note("Trading with them.", "You're trading with %s.%s%s", player_name(from), "", "");
+        eb_menu_open_trade();
+        return;
+    }
     if (tr.committing || tr.done_pending) { tr_say("Just a moment: the swap is going through."); return; }
     int give = item > 0 && item < tr_nitem_ids ? tr_item_ids[item] : 0;
     uint32_t give_m = money > 0 && money < tr_nmoney_vals ? tr_money_vals[money] : 0;
@@ -1249,7 +1311,7 @@ static void hook_trade(int action, int with, int item, int money)
         if (!tr.on || tr.peer != peer) {
             if (!near_player(peer)) { tr_say("Get closer to them to trade."); return; }
             tr_start(peer, give, give_m);
-            trade_note("Waiting for them to join in.", "You asked %s to trade.%s%s", player_name(peer), "", "");
+            trade_note("Waiting for their answer.", "You asked %s to trade.%s%s", player_name(peer), "", "");
         } else tr_set_mine(give, give_m);
     } else if (action == EB_TRADE_READY) {
         if (!tr.on) { tr_say("Pick what you give first."); return; }
@@ -1259,7 +1321,7 @@ static void hook_trade(int action, int with, int item, int money)
             tr_say("Not ready.");
             return;
         }
-        if (!tr.have_theirs) { tr_say("Wait for them to join in."); return; }
+        if (!tr.have_theirs) { tr_say("Wait for their answer."); return; }
         if (!near_player(tr.peer)) { tr_say("Get closer to them to trade."); return; }
         if (!tr.my_item && !tr.my_money && !tr.their_item && !tr.their_money) { tr_say("Nothing to swap yet."); return; }
         int why = can_swap(tr.my_item, tr.my_money, tr.their_item, tr.their_money);
@@ -1277,6 +1339,7 @@ static void hook_trade(int action, int with, int item, int money)
         if (!tr.on) return;
         trade_note("You called it off.", "You called off the trade with %s.%s%s", player_name(tr.peer), "", "");
         tr_close(WHY_NO);
+        eb_menu_trade_off();
     }
 }
 

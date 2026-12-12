@@ -221,7 +221,11 @@ split into two parts:
   ready on the same numbers, the lower player id checks its side and sends
   a go-ahead; the other checks its side, swaps and says done; then the
   first swaps (after a battle, if one started). Messages go through
-  np_trade_send (16 bytes). Finished trades are cheered by the lower id
+  np_trade_send (16 bytes). A first offer is a question for the other
+  player (the Trade? page, Yes / No; 30 seconds without an answer is no):
+  Yes answers with their own offer, and both go to the Trade page; No
+  closes it ("they said no"). Either calling it off closes the Trade page
+  on both sides. Finished trades are cheered by the lower id
   when both have Trade announcements on.
 - **Knockout news** (0.9.11): in a battle, CURRENT_ATTACKER and
   CURRENT_TARGET (battler addresses) tell which enemy last went after each

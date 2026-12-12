@@ -21,6 +21,10 @@ section here.
   through your relay room and its code. When you join a game you're told
   whose game it is and how you got in: the host's IP address, the relay
   code, or both, whichever there were. Nobody else sees these lines.
+- **Asked before a trade**: picking someone on the Trade page asks them
+  first: "<you> wants to trade with you." with **Yes** and **No** (no
+  answer in 30 seconds is a no). Yes takes you both to the Trade page;
+  if either of you calls it off, the Trade page closes for both of you.
 - **Buzz Buzz in the chat**: online, everyone hears when he joins your
   party ("Buzz Buzz joined Ness's party! A warrior from the future!
   Bzzz!"). The game doesn't count him as a party member, so the chat

@@ -413,10 +413,10 @@ void eb_dim(uint16_t *px, size_t n)
 
 /* ----------------------------------------------------------------- menu */
 enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
-enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_GAMEPLAY, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_NOTES, P_HOSTNET, P_COUNT };
+enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_GAMEPLAY, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_NOTES, P_HOSTNET, P_TRADEASK, P_COUNT };
 enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE, A_RESTART, A_EXIT,
        A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER, A_UPD_NOW, A_GPU_TEST, A_SND_TEST,
-       A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5, A_ON_PLAYER0, A_ON_PLAYER3 = A_ON_PLAYER0 + 3, A_TR_READY, A_TR_CANCEL, A_ON_JOINADDR, A_ON_JOINCODE };
+       A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5, A_ON_PLAYER0, A_ON_PLAYER3 = A_ON_PLAYER0 + 3, A_TR_READY, A_TR_CANCEL, A_ON_JOINADDR, A_ON_JOINCODE, A_TR_ACCEPT, A_TR_DECLINE };
 
 typedef struct {
     int kind;
@@ -459,6 +459,7 @@ static char on_player[4][48], on_game[6][48];
 static char on_lan_status[64] = "Looking for games...";
 /* the Trade page */
 static char tr_status[64] = "", tr_offer[64] = "", tr_ready_label[32] = "Ready to trade";
+static char tr_ask_line[64] = "";                 /* "<who> wants to trade with you." */
 static char tr_with_s[NP_TRADE_PLAYERS][20], tr_item_s[EB_TRADE_LIST][32], tr_money_s[12][20];
 static const char *tr_with_n[NP_TRADE_PLAYERS], *tr_item_n[EB_TRADE_LIST], *tr_money_n[12];
 static int tr_with, tr_item, tr_money, tr_nwith, tr_has_offer, tr_session, tr_locked, tr_others;
@@ -861,6 +862,13 @@ static void build_pages(void)
     }, 8 };
     pages[P_TRADE] = trade_all;
 
+    p = &pages[P_TRADEASK];
+    *p = (page_t){ "Trade?", {
+        { K_TEXT, tr_ask_line, 0, 0, 0, 0, "" },
+        { K_ACTION, "Yes", 0, 0, 0, A_TR_ACCEPT, "Trade with them: you both go to the Trade page." },
+        { K_ACTION, "No", 0, 0, 0, A_TR_DECLINE, "Not now. They're told you said no." },
+    }, 3 };
+
     p = &pages[P_VIEW3D];
     *p = (page_t){ "Camera (experimental)", {
         { K_CHOICE, "View", &s->view3d, EB_VIEW_COUNT, view_names, 0,
@@ -1150,6 +1158,29 @@ void eb_menu_open_ngplus(const char *s1, const char *s2, const char *s3)
 int  eb_menu_ngplus_slot(void) { return ngp_slot; }
 
 int eb_menu_active(void) { return active; }
+
+void eb_menu_trade_ask(const char *who)
+{
+    snprintf(tr_ask_line, sizeof tr_ask_line, "%s wants to trade with you.", who && who[0] ? who : "Someone");
+    if (active && !modal && page != P_TRADEASK) { cursor[P_TRADEASK] = 1; go_page(P_TRADEASK); }
+}
+void eb_menu_open_trade_ask(void)
+{
+    eb_menu_open();
+    cursor[P_TRADEASK] = 1;                        /* (on Yes) */
+    go_page(P_TRADEASK);
+}
+void eb_menu_open_trade(void)
+{
+    if (modal) return;
+    if (!active) eb_menu_open();
+    filter_page(P_TRADE, &trade_all, hide_trade);
+    go_page(P_TRADE);
+}
+void eb_menu_trade_off(void)
+{
+    if (active && !modal && (page == P_TRADE || page == P_TRADEASK)) active = 0;
+}
 /* closed from outside (joined an online game: straight back to it); not
  * while the game's own setup asks something */
 void eb_menu_close(void) { if (!modal) active = 0; }
@@ -1161,6 +1192,10 @@ static void back(void)
         return;
     }
     if (page == P_MAIN) active = 0;
+    else if (page == P_TRADEASK) {                                       /* B: no */
+        if (on_hooks && on_hooks->trade) on_hooks->trade(EB_TRADE_DECLINE, 0, 0, 0);
+        active = 0;
+    }
     else if (page == P_ABOUT) go_page(P_ADVANCED);                       /* a page inside Advanced */
     else if (page == P_VIEW3D) go_page(P_DISPLAY);                       /* the camera: inside Display */
     else if (page == P_UPDREADY || page == P_NOTES) go_page(P_UPDATES);
@@ -1583,6 +1618,11 @@ int eb_menu_update(uint16_t pad, int close_pressed)
             } else if (it->target == A_TR_READY || it->target == A_TR_CANCEL) {
                 int a = it->target == A_TR_READY ? EB_TRADE_READY : EB_TRADE_CANCEL;
                 if (on_hooks && on_hooks->trade) on_hooks->trade(a, tr_with, tr_item, tr_money);
+            } else if (it->target == A_TR_ACCEPT) {
+                if (on_hooks && on_hooks->trade) on_hooks->trade(EB_TRADE_ACCEPT, 0, 0, 0);   /* (then the Trade page: eb_menu_open_trade) */
+            } else if (it->target == A_TR_DECLINE) {
+                if (on_hooks && on_hooks->trade) on_hooks->trade(EB_TRADE_DECLINE, 0, 0, 0);
+                active = 0;
             } else if (it->target >= A_ON_PLAYER0 && it->target <= A_ON_PLAYER3) {
                 if (on_hooks && on_hooks->whisper) on_hooks->whisper(it->target - A_ON_PLAYER0);
                 if (eb_chat_active()) active = 0;           /* typing to them (not to yourself or "...more") */

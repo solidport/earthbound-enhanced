@@ -204,6 +204,12 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       (or Emoji), arrows to one, Enter: it goes in the line, not sent; Esc in
       the emoji: back to the letters. Phrases: Enter sends the one picked;
       Esc: back to the letters; Esc again closes the chat.
+- [ ] Trade (two players, on the screen together): A picks B on the Trade
+      page: B's menu opens at "A wants to trade with you." (Yes on top).
+      No: A is told "they said no". Yes: both are on the Trade page with
+      each other's offer. Either calls it off: the Trade page closes for
+      both. No answer for 30 seconds: a no. A battle on B's side: the
+      question waits until it's over.
 - [ ] Story scenes where the camera moves (the Runaway Five's show, the
       bus): the log has "camera: mode 2" lines with where the party is.
 - [ ] Chat box (and Game name, Join by address, Join by relay code): type
