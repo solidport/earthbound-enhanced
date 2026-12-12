@@ -57,8 +57,9 @@ void online_battle_done(int won);            /* a battle a script started is ove
 /* name tags, the chat log, the chat box, over the picture shown */
 int  online_has_overlay(void);
 void online_draw(uint16_t *buf, int width, int showing_3d);
-/* 1 once after Join by address: open Enhanced Options at the Online page,
- * whose status line shows how the join goes */
+/* the page to open Enhanced Options at, once: 1 Online (a join by
+ * address under way, or a player picked), 2 the trade question, 3 Trade,
+ * 4 a trade request waiting for its answer; 0 none */
 int  online_take_menu_request(void);
 /* leaving: the others are told */
 void online_shutdown(void);

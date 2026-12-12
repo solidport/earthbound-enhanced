@@ -427,10 +427,10 @@ void eb_dim(uint16_t *px, size_t n)
 
 /* ----------------------------------------------------------------- menu */
 enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
-enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_GAMEPLAY, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_NOTES, P_HOSTNET, P_TRADEASK, P_PROFILE, P_PROFBOSS, P_PLAYER, P_PLAYERS, P_COUNT };
+enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_GAMEPLAY, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_NOTES, P_HOSTNET, P_TRADEASK, P_PROFILE, P_PROFBOSS, P_PLAYER, P_PLAYERS, P_TRADEWAIT, P_COUNT };
 enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE, A_RESTART, A_EXIT,
        A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER, A_UPD_NOW, A_GPU_TEST, A_SND_TEST,
-       A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5, A_ON_PLAYER0, A_ON_PLAYERN = A_ON_PLAYER0 + EB_ONLINE_PLAYERS - 1, A_TR_READY, A_TR_CANCEL, A_ON_JOINADDR, A_ON_JOINCODE, A_TR_ACCEPT, A_TR_DECLINE, A_PB_NEXT, A_PB_PREV, A_PL_WHISPER, A_PL_PROFILE, A_PL_TRADE };
+       A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5, A_ON_PLAYER0, A_ON_PLAYERN = A_ON_PLAYER0 + EB_ONLINE_PLAYERS - 1, A_TR_READY, A_TR_CANCEL, A_ON_JOINADDR, A_ON_JOINCODE, A_TR_ACCEPT, A_TR_DECLINE, A_PB_NEXT, A_PB_PREV, A_PL_WHISPER, A_PL_PROFILE, A_PL_TRADE, A_TR_WAITCANCEL };
 
 typedef struct {
     int kind;
@@ -474,7 +474,9 @@ static char on_players_label[32] = "Online players";   /* "Online players 3/16" 
 static char on_lan_status[64] = "Looking for games...";
 /* the Trade page */
 static char tr_status[64] = "", tr_offer[64] = "", tr_ready_label[32] = "Ready to trade";
-static char tr_ask_line[64] = "";                 /* "<who> wants to trade with you." */
+static char tr_ask_line[64] = "";                 /* "<who> would like to trade with you." */
+static char tw_line[64] = "", tw_secs[32] = "";    /* asked: "Waiting for <who> to answer...", "60 seconds left" */
+static char tr_with_line[48] = "";                 /* the Trade page: "With: <who>" (who it's with: fixed) */
 /* Player Profile: its lines, and the bosses beaten, a page of them at a time */
 #define PB_PER_PAGE 9                   /* (with Next, Previous and Back: no scrolling) */
 #define PB_LINES 10
@@ -744,6 +746,7 @@ static int hide_trade(const item_t *it)
 {
     if (it->kind == K_TEXT && it->label == tr_offer) return !tr_has_offer;
     if (it->kind == K_TEXT && it->label == tr_purse) return !tr_purse[0];
+    if (it->kind == K_TEXT && it->label == tr_with_line) return !tr_with_line[0];
     if (it->kind == K_ACTION && (it->target == A_TR_READY || it->target == A_TR_CANCEL)) return !tr_session;
     if (it->kind == K_CHOICE) return !tr_nwith && !tr_session;     /* nobody near: nothing to pick */
     return 0;
@@ -894,6 +897,11 @@ void eb_menu_trade(const eb_trade_info *t)
     snprintf(tr_ready_label, sizeof tr_ready_label, "%s", t->ready ? "Not ready after all" : "Ready to trade");
     snprintf(tr_purse, sizeof tr_purse, "%s", t->purse ? t->purse : "");
     int nw = fill_list(tr_with_s, tr_with_n, NP_TRADE_PLAYERS, t->with, t->nwith);
+    {   /* who it's with (fixed: from asking, or saying yes) */
+        int ws = t->with_sel >= 0 ? t->with_sel : tr_with;
+        if (t->session && ws >= 0 && ws < t->nwith && t->with && t->with[ws]) snprintf(tr_with_line, sizeof tr_with_line, "With: %s", t->with[ws]);
+        else tr_with_line[0] = 0;
+    }
     int nm = fill_list(tr_money_s, tr_money_n, 12, t->money, t->nmoney);
     int ni = t->nitems < 1 ? 1 : t->nitems > EB_TRADE_LIST ? EB_TRADE_LIST : t->nitems;
     for (int i = 0; i < ni; i++) {
@@ -1023,7 +1031,7 @@ static void build_pages(void)
     *p = (page_t){ "Trade", {
         { K_TEXT, tr_status, 0, 0, 0, 0, "" },
         { K_TEXT, tr_offer, 0, 0, 0, 0, "" },
-        { K_CHOICE, "With", &tr_with, 1, tr_with_n, 0, "Who to trade with: players on the screen with you." },
+        { K_TEXT, tr_with_line, 0, 0, 0, 0, "" },
         { K_CHOICE, "You give", &tr_item, 1, tr_item_n, 0, "Goods you put up. Key items and what you have on stay with you." },
         { K_CHOICE, "Money", &tr_money, 1, tr_money_n, 0, "Money you put up, from what you carry." },
         { K_TEXT, tr_purse, 0, 0, 0, 0, "" },
@@ -1036,8 +1044,15 @@ static void build_pages(void)
     p = &pages[P_TRADEASK];
     *p = (page_t){ "Trade?", {
         { K_TEXT, tr_ask_line, 0, 0, 0, 0, "" },
-        { K_ACTION, "Yes", 0, 0, 0, A_TR_ACCEPT, "Trade with them: you both go to the Trade page." },
-        { K_ACTION, "No", 0, 0, 0, A_TR_DECLINE, "Not now. They're told you said no." },
+        { K_ACTION, "Accept", 0, 0, 0, A_TR_ACCEPT, "Trade with them: you both go to the Trade page." },
+        { K_ACTION, "Reject", 0, 0, 0, A_TR_DECLINE, "Not now. They're told you said no. B rejects too." },
+    }, 3 };
+
+    p = &pages[P_TRADEWAIT];
+    *p = (page_t){ "Trade request", {
+        { K_TEXT, tw_line, 0, 0, 0, 0, "" },
+        { K_TEXT, tw_secs, 0, 0, 0, 0, "" },
+        { K_ACTION, "Cancel", 0, 0, 0, A_TR_WAITCANCEL, "Call off the request. B does too. No answer in a minute: it's off." },
     }, 3 };
 
     p = &pages[P_VIEW3D];
@@ -1377,14 +1392,27 @@ const char *eb_menu_where(const char **item, const char **first)
 
 void eb_menu_trade_ask(const char *who)
 {
-    snprintf(tr_ask_line, sizeof tr_ask_line, "%s wants to trade with you.", who && who[0] ? who : "Someone");
+    snprintf(tr_ask_line, sizeof tr_ask_line, "%s would like to trade with you.", who && who[0] ? who : "Someone");
     if (active && !modal && page != P_TRADEASK) { cursor[P_TRADEASK] = 1; go_page(P_TRADEASK); }
 }
 void eb_menu_open_trade_ask(void)
 {
     eb_menu_open();
-    cursor[P_TRADEASK] = 1;                        /* (on Yes) */
+    cursor[P_TRADEASK] = 1;                        /* (on Accept) */
     go_page(P_TRADEASK);
+}
+void eb_menu_trade_wait(const char *who, int seconds)
+{
+    snprintf(tw_line, sizeof tw_line, "Waiting for %s to answer...", who && who[0] ? who : "them");
+    if (seconds < 0) seconds = 0;
+    snprintf(tw_secs, sizeof tw_secs, "%d second%s left", seconds, seconds == 1 ? "" : "s");
+}
+void eb_menu_open_trade_wait(void)
+{
+    if (modal) return;
+    if (!active) eb_menu_open();
+    cursor[P_TRADEWAIT] = 2;                       /* (on Cancel) */
+    go_page(P_TRADEWAIT);
 }
 void eb_menu_open_trade(void)
 {
@@ -1395,7 +1423,7 @@ void eb_menu_open_trade(void)
 }
 void eb_menu_trade_off(void)
 {
-    if (active && !modal && (page == P_TRADE || page == P_TRADEASK)) active = 0;
+    if (active && !modal && (page == P_TRADE || page == P_TRADEASK || page == P_TRADEWAIT)) active = 0;
 }
 /* closed from outside (joined an online game: straight back to it); not
  * while the game's own setup asks something */
@@ -1425,6 +1453,10 @@ static void back(void)
     if (page == P_MAIN) active = 0;
     else if (page == P_TRADEASK) {                                       /* B: no */
         if (on_hooks && on_hooks->trade) on_hooks->trade(EB_TRADE_DECLINE, 0, 0, 0);
+        active = 0;
+    }
+    else if (page == P_TRADEWAIT) {                                      /* B: the request's off */
+        if (on_hooks && on_hooks->trade) on_hooks->trade(EB_TRADE_CANCEL, 0, 0, 0);
         active = 0;
     }
     else if (page == P_ABOUT) go_page(P_ADVANCED);                       /* a page inside Advanced */
@@ -1878,6 +1910,9 @@ int eb_menu_update(uint16_t pad, int close_pressed)
                 pb_fill();
                 filter_profboss();
                 cursor[P_PROFBOSS] = first_selectable(P_PROFBOSS);
+            } else if (it->target == A_TR_WAITCANCEL) {
+                if (on_hooks && on_hooks->trade) on_hooks->trade(EB_TRADE_CANCEL, 0, 0, 0);
+                active = 0;
             } else if (it->target == A_TR_DECLINE) {
                 if (on_hooks && on_hooks->trade) on_hooks->trade(EB_TRADE_DECLINE, 0, 0, 0);
                 active = 0;

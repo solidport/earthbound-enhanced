@@ -456,6 +456,8 @@ static void h_profile(int line)
     eb_menu_profile_wait(line ? "Paula's profile" : "Your profile", line ? "Asking Paula..." : "");
 }
 static int h_trade_ok(int line) { return line == 1 && trade_near; }
+static int hook_trade_action = -1;
+static void h_trade(int action, int with, int item, int money) { (void)with; (void)item; (void)money; hook_trade_action = action; }
 static void h_trade_with(int line) { hook_traded = line; }
 static const char *find_item(const char *want, int presses)
 {
@@ -469,7 +471,7 @@ static void test_online_players(void)
 {
     static eb_online_hooks h;
     h.leave = h_leave; h.chat = h_chat; h.whisper = h_whisper; h.player = h_player; h.profile = h_profile;
-    h.trade_ok = h_trade_ok; h.trade_with = h_trade_with;
+    h.trade_ok = h_trade_ok; h.trade_with = h_trade_with; h.trade = h_trade;
     eb_menu_set_online(&h);
     const char *pl[2] = { "Ness (you)", "Paula  40 ms" };
     eb_menu_show_game_info(1);                     /* (in a game) */
@@ -593,6 +595,41 @@ static void test_online_players(void)
     mpress(EBM_A);
     item = find_item("Player15  20 ms", 20);
     CHECK(!strcmp(item, "Player15  20 ms"), "full: the last line (%s)", item);
+    eb_menu_close();
+    /* a trade request: the one asking waits (Cancel, or B: called off);
+     * the one asked: Accept or Reject (B: Reject) */
+    eb_menu_trade_wait("Paula", 60);
+    eb_menu_open_trade_wait();
+    title = eb_menu_where(&item, &first);
+    CHECK(!strcmp(title, "Trade request") && !strcmp(first, "Waiting for Paula to answer...") && !strcmp(item, "Cancel"), "waiting: %s / %s / %s", title, first, item);
+    eb_menu_trade_wait("Paula", 1);
+    eb_menu_update(0, 0);
+    hook_trade_action = -1;
+    esc();
+    CHECK(hook_trade_action == EB_TRADE_CANCEL && !eb_menu_active(), "waiting, B: called off (%d)", hook_trade_action);
+    eb_menu_trade_wait("Paula", 42);
+    eb_menu_open_trade_wait();
+    eb_menu_update(0, 0);
+    hook_trade_action = -1;
+    mpress(EBM_A);
+    CHECK(hook_trade_action == EB_TRADE_CANCEL && !eb_menu_active(), "waiting, Cancel (%d)", hook_trade_action);
+    eb_menu_trade_ask("Ness");
+    eb_menu_open_trade_ask();
+    eb_menu_update(0, 0);
+    title = eb_menu_where(&item, &first);
+    CHECK(!strcmp(first, "Ness would like to trade with you.") && !strcmp(item, "Accept"), "asked: %s / %s", first, item);
+    mpress(EBM_DOWN);
+    eb_menu_where(&item, &first);
+    CHECK(!strcmp(item, "Reject"), "asked: Reject (%s)", item);
+    hook_trade_action = -1;
+    mpress(EBM_A);
+    CHECK(hook_trade_action == EB_TRADE_DECLINE && !eb_menu_active(), "rejected (%d)", hook_trade_action);
+    eb_menu_trade_ask("Ness");
+    eb_menu_open_trade_ask();
+    eb_menu_update(0, 0);
+    hook_trade_action = -1;
+    mpress(EBM_A);
+    CHECK(hook_trade_action == EB_TRADE_ACCEPT, "accepted (%d)", hook_trade_action);
     eb_menu_close();
     eb_menu_online_info(EB_ONLINE_OFF, "", NULL, 0, 16, NULL, 0);
     eb_menu_show_game_info(0);

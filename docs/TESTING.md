@@ -241,9 +241,17 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       note again.
 - [ ] 0.9.21 Trade on a player's page: far apart (different screens):
       greyed, its help says to get on the same screen, A does nothing.
-      On the screen together: A asks them; they're asked "... wants to
-      trade with you."; Yes: both on the Trade page. The same from walking
-      up and pressing A, a mouse click, and a GamePad tap on them.
+      On the screen together: A asks them. You: "Trade request", "Waiting
+      for ... to answer...", the seconds counting down from 60, Cancel.
+      They: "... would like to trade with you." Accept / Reject. Accept:
+      both on the Trade page, "With: ..." (not a choice). Reject: your
+      window closes, the chat says they said no. Cancel or B: theirs
+      closes, "... called off the trade." No answer: off after a minute.
+      The same from walking up and pressing A, a mouse click, and a
+      GamePad tap on them.
+- [ ] 0.9.21 The "Psst!" note: "Trade" lit and underlined; click it (TV,
+      PC) or tap it (GamePad, Same as TV or the Chat screen): the request
+      as above. A tap elsewhere on the chat window still opens the box.
 - [ ] 0.9.21 Player Profile: "Device: Wii U" under the party (yours, and
       another player's from View profile; a PC player's "Windows").
 - [ ] 0.9.21 Display: GamePad screen just above Show FPS; not in Camera.

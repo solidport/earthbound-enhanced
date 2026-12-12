@@ -16,6 +16,14 @@ section here.
 - **Trade on a player's page**, however you get there: Online players,
   walking up to them and pressing A, or clicking or tapping them. It's
   greyed out until you're on the screen together.
+- **Trade requests, as in an online game**: asking someone to trade shows
+  "Waiting for Paula to answer..." with the seconds left (a minute) and
+  Cancel (B too); they get "Ness would like to trade with you." with
+  **Accept** and **Reject** (B too). Accept, and you're both on the Trade
+  page, with each other: the page says who ("With: Paula") and it can't be
+  changed there. No answer in a minute: it's off.
+- **"Trade" in the chat's "Psst!" note** is a link: click it with the mouse
+  or tap it on the GamePad to ask them to trade.
 - **Device in Player Profile**: what the save is played on (Wii U,
   Windows, Windows ARM, Linux), yours and other players'.
 
@@ -25,7 +33,7 @@ section here.
   they turn the page, as before.
 - The Online page no longer lists the players or Trade itself: both are in
   Online players. The chat's "close by" note now reads "Psst! You're close
-  to Paula. You can trade now. How about it?", and comes only as someone
+  to Paula. You can Trade now. How about it?", and comes only as someone
   comes into range after being out of it for 2 minutes or more: not again
   while you stay close, nor when you meet again soon after.
 - The GamePad screen **Players** is now **Online players**, with

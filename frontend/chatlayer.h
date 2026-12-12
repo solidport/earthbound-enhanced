@@ -20,8 +20,17 @@ typedef struct {
     const char *names_hint;     /* (under them: the keys) */
 } eb_chat_view;
 
-/* names_y, names_row: where the names start, and each one's height */
-typedef struct { int x, y, w, h, names_y, names_row, nnames; } eb_chat_rect;
+/* a line of this kind (to you alone, as a whisper) has "Trade" in it as a
+ * link: drawn lit and underlined; a tap or a click on the line follows it */
+#define EB_CHAT_KIND_TRADE 10
+#define EB_CHAT_LINKS 16
+
+/* names_y, names_row: where the names start, and each one's height; the
+ * rows with a link (their y from the window's top, and which line) */
+typedef struct {
+    int x, y, w, h, names_y, names_row, nnames;
+    int nlinks, link_y[EB_CHAT_LINKS], link_line[EB_CHAT_LINKS], row_h;
+} eb_chat_rect;
 
 /* Lays the window out for a picture pic_w x 224 shown dst_w x dst_h pixels:
  * where it goes (r, in those pixels from the picture's top-left) and, if px
@@ -37,6 +46,9 @@ void eb_chat_layer_remember(int screen, const eb_chat_rect *r, int pic_w, int ds
 /* where (x, y in the picture) falls on a screen's window: 0 outside, 1 the
  * window, 2 its "older" arrow, 3 its "newer" arrow, 4 + i the name i */
 int  eb_chat_layer_hit(int screen, int x, int y);
+/* the line (its index in the view's lines) of a link at (x, y) on a
+ * screen's window, or -1 */
+int  eb_chat_layer_link(int screen, int x, int y);
 
 /* tests: a line's "HH:MM" (local time) */
 void eb_chat_time_text(long long t, char out[8]);

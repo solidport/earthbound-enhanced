@@ -216,12 +216,18 @@ typedef struct {
     const char *purse;                  /* the money you carry ("Cash: $1,234"; NULL or "": not shown) */
 } eb_trade_info;
 void eb_menu_trade(const eb_trade_info *t);
-/* Someone asks to trade with you: "<who> wants to trade with you." with
- * Yes and No (the hooks' trade: EB_TRADE_ACCEPT, EB_TRADE_DECLINE). Shown
+/* Someone asks to trade with you: "<who> would like to trade with you."
+ * with Accept and Reject (the hooks' trade: EB_TRADE_ACCEPT,
+ * EB_TRADE_DECLINE; B rejects). Shown
  * at once if the menu is open, else when eb_menu_open_trade_ask opens it. */
 void eb_menu_trade_ask(const char *who);
 void eb_menu_open_trade_ask(void);
 void eb_menu_open_trade(void);              /* the menu (opened if need be) at Trade */
+/* asked someone to trade: "Waiting for <who> to answer...", the seconds
+ * left, and Cancel (and B: the hooks' trade, EB_TRADE_CANCEL); set, then
+ * shown (the menu opened if need be) */
+void eb_menu_trade_wait(const char *who, int seconds);
+void eb_menu_open_trade_wait(void);
 void eb_menu_trade_off(void);               /* the trade, or the question, is off: their page closes the menu */
 /* the GamePad's touch screen: a tap at x, y of the menu's picture (256 x 224) */
 void eb_menu_touch(int x, int y);

@@ -478,8 +478,12 @@ last address you typed.
     "(battle!)" on your name tag.
   - **Trade**: stand near a friend (both on the screen together), then
     pick them (Online > Online players, or walk up to them and press **A**,
-    or click or tap them) and choose **Trade**. They're asked "<you> wants to trade with
-    you." and, if they say **Yes**, you're both on the Trade page: pick
+    or click or tap them) and choose **Trade** (or click or tap **Trade**
+    in the chat's "Psst!" note). You wait for their answer ("Waiting for
+    Paula to answer...", up to a minute; **Cancel** or **B** calls it off)
+    while they're asked "<you> would like to trade with you." with
+    **Accept** and **Reject**. Accept, and you're both on the Trade page,
+    with each other (the page says who): pick
     what you put up (goods, money, or nothing; "Cash" on the page is the
     money you carry), and see what they put up.
     If either of you calls it off, the Trade page closes for both (one
@@ -502,8 +506,9 @@ last address you typed.
     Ness walloped the Spiteful Crow! Whoa!") and in red when an enemy does,
     every **PSI Teleport** ("Whoosh! Ness teleported to Onett!"), and everyone who
     joins the game, with what they play on ("Paula joined from Wii U!
-    Welcome to Eagleland!"). When someone is close enough to trade, you
-    get a little "Psst!" of your own.
+    Welcome to Eagleland!"). When someone comes close enough to trade, you
+    get a little "Psst!" of your own ("You're close to Paula. You can
+    Trade now."), with **Trade** in it to click or tap.
   - **Key items** 🗝️: get the Franklin badge, the Sound Stone, the Pencil
     eraser or any other key item, and the chat tells everyone, each in
     EarthBound style.

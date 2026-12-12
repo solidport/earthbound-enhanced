@@ -45,6 +45,7 @@ typedef struct {
     char time[8];       /* the first row of a line: its time */
     int indent;         /* letters in from the left (after a time) */
     int kind;
+    int line;           /* which of the view's lines */
 } row_t;
 
 /* one line cut at spaces into rows of `cols` letters (fewer after a time);
@@ -190,6 +191,7 @@ int eb_chat_layer(const eb_chat_view *v, int pic_w, int dst_w, int dst_h, uint32
         char tm[8];
         eb_chat_time_text(v->times ? v->times[first - 1] : 0, tm);
         int k = wrap_line(v->lines[first - 1], v->kinds ? v->kinds[first - 1] : 0, tm, cols, emoji_cols(fc), part, ROWS_MAX);
+        for (int j = 0; j < k; j++) part[j].line = first - 1;
         int take = k;
         if (nrows + take > lrows) { take = lrows - nrows; cut = 1; }
         memmove(all + take, all, sizeof all[0] * (size_t)nrows);   /* (older rows go on top) */
@@ -207,6 +209,13 @@ int eb_chat_layer(const eb_chat_view *v, int pic_w, int dst_w, int dst_h, uint32
     r->names_y = nn ? pad + nrows * line + gap : 0;
     r->names_row = line;
     r->nnames = nn;
+    r->nlinks = 0;
+    r->row_h = line;
+    for (int i = 0; i < nrows && r->nlinks < EB_CHAT_LINKS; i++)
+        if (all[i].kind == EB_CHAT_KIND_TRADE && strstr(all[i].text, "Trade")) {
+            r->link_y[r->nlinks] = pad + i * line;
+            r->link_line[r->nlinks++] = all[i].line;
+        }
     if (!px) return 1;
 
     /* the glass: a deep blue, half see-through, its corners rounded */
@@ -216,15 +225,24 @@ int eb_chat_layer(const eb_chat_view *v, int pic_w, int dst_w, int dst_h, uint32
             int corner = (y < fc.k || y >= h - fc.k) && (x < fc.k || x >= w - fc.k);
             px[y * w + x] = corner ? clear : glass;
         }
-    static const uint32_t colours[10] = { RGBA(248, 248, 248, 255), RGBA(184, 184, 200, 255), RGBA(255, 168, 216, 255) /* to one player */,
+    static const uint32_t colours[11] = { RGBA(248, 248, 248, 255), RGBA(184, 184, 200, 255), RGBA(255, 168, 216, 255) /* to one player */,
         RGBA(248, 216, 88, 255) /* news */, RGBA(152, 232, 120, 255), RGBA(120, 200, 248, 255), RGBA(208, 160, 248, 255),
         RGBA(248, 128, 96, 255) /* news from New Game+ 1, 2, 3, 4 and on */,
-        RGBA(72, 240, 72, 255), RGBA(255, 72, 72, 255) /* SMAAAAASH!!: the party's (green), an enemy's (red) */ };
+        RGBA(72, 240, 72, 255), RGBA(255, 72, 72, 255) /* SMAAAAASH!!: the party's (green), an enemy's (red) */,
+        RGBA(255, 168, 216, 255) /* to you, with a link */ };
     const uint32_t shadow = RGBA(8, 8, 24, 255), timec = RGBA(136, 144, 176, 255), arrowc = RGBA(200, 208, 232, 255);
     for (int i = 0; i < nrows; i++) {
         int y = pad + i * line;
         if (all[i].time[0]) text(px, w, h, pad, y, fc, all[i].time, timec, shadow);
-        text(px, w, h, pad + all[i].indent * cw, y, fc, all[i].text, colours[all[i].kind >= 0 && all[i].kind < 10 ? all[i].kind : 0], shadow);
+        text(px, w, h, pad + all[i].indent * cw, y, fc, all[i].text, colours[all[i].kind >= 0 && all[i].kind < 11 ? all[i].kind : 0], shadow);
+        const char *ln = all[i].kind == EB_CHAT_KIND_TRADE ? strstr(all[i].text, "Trade") : NULL;
+        if (ln) {                                                /* the link: lit, underlined */
+            const uint32_t linkc = RGBA(112, 232, 255, 255);
+            int lx = pad + (all[i].indent + (int)(ln - all[i].text)) * cw;
+            text(px, w, h, lx, y, fc, "Trade", linkc, shadow);
+            for (int yy = y + line - 2 * fc.k; yy < y + line - fc.k && yy < h; yy++)
+                for (int xx = lx; xx < lx + 5 * cw - fc.k && xx < w; xx++) if (yy >= 0) px[yy * w + xx] = linkc;
+        }
     }
     if (nn) {                                                    /* "@Pa": the names, the one picked lit */
         const uint32_t panel = RGBA(40, 52, 108, 236), lit = RGBA(88, 104, 176, 255), gold = RGBA(248, 216, 120, 255);
@@ -249,7 +267,7 @@ int eb_chat_layer(const eb_chat_view *v, int pic_w, int dst_w, int dst_h, uint32
 }
 
 /* ---- where it was, for taps, clicks and the wheel ------------------------ */
-static struct { int on, x, y, w, h, older, newer, names_y, names_row, nnames, dst_h; } seen[2];   /* (the names: in the screen's pixels) */
+static struct { int on, x, y, w, h, older, newer, names_y, names_row, nnames, dst_h, nlinks, link_y[EB_CHAT_LINKS], link_line[EB_CHAT_LINKS], row_h; } seen[2];   /* (the names: in the screen's pixels) */
 
 void eb_chat_layer_remember(int screen, const eb_chat_rect *r, int pic_w, int dst_w, int dst_h, int older, int newer)
 {
@@ -266,6 +284,19 @@ void eb_chat_layer_remember(int screen, const eb_chat_rect *r, int pic_w, int ds
     seen[screen].names_y = r->y + r->names_y;
     seen[screen].names_row = r->names_row > 0 ? r->names_row : 1;
     seen[screen].dst_h = dst_h;
+    seen[screen].nlinks = r->nlinks;
+    seen[screen].row_h = r->row_h > 0 ? r->row_h : 1;
+    for (int i = 0; i < r->nlinks && i < EB_CHAT_LINKS; i++) { seen[screen].link_y[i] = r->y + r->link_y[i]; seen[screen].link_line[i] = r->link_line[i]; }
+}
+
+int eb_chat_layer_link(int screen, int x, int y)
+{
+    if (screen < 0 || screen > 1 || !seen[screen].on) return -1;
+    if (x < seen[screen].x || x >= seen[screen].x + seen[screen].w || y < seen[screen].y || y >= seen[screen].y + seen[screen].h) return -1;
+    int sy = (y * 2 + 1) * seen[screen].dst_h / 448;              /* (the middle of the picture's row, on the screen) */
+    for (int i = 0; i < seen[screen].nlinks; i++)
+        if (sy >= seen[screen].link_y[i] - seen[screen].row_h / 4 && sy < seen[screen].link_y[i] + seen[screen].row_h) return seen[screen].link_line[i];
+    return -1;
 }
 
 int eb_chat_layer_hit(int screen, int x, int y)

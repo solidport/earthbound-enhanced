@@ -97,6 +97,7 @@ static uint32_t local_ip(void)
 static char log_text[LOG_LINES][NP_CHAT_MAX + NP_NAME_MAX + 32];
 static int log_kind[LOG_LINES];
 static long long log_time[LOG_LINES];   /* when each came (the console's clock) */
+static int log_link[LOG_LINES];         /* a "Trade" link's player (EB_CHAT_KIND_TRADE lines), else -1 */
 static int log_n;
 static uint32_t log_last;               /* when the newest line came (frames) */
 static unsigned log_version;            /* changes whenever the window would look different */
@@ -109,10 +110,12 @@ static void log_kind_add(const char *text, int kind)
         memmove(log_text, log_text + 1, sizeof log_text[0] * (LOG_LINES - 1));
         memmove(log_kind, log_kind + 1, sizeof log_kind[0] * (LOG_LINES - 1));
         memmove(log_time, log_time + 1, sizeof log_time[0] * (LOG_LINES - 1));
+        memmove(log_link, log_link + 1, sizeof log_link[0] * (LOG_LINES - 1));
         log_n--;
     }
     snprintf(log_text[log_n], sizeof log_text[log_n], "%s", text);
     log_time[log_n] = (long long)time(NULL);
+    log_link[log_n] = -1;
     log_kind[log_n++] = kind;
     if (log_scroll > 0 && log_scroll < log_n - 1) log_scroll++;   /* looking back: the same lines stay in view */
     log_last = frames;
@@ -120,6 +123,12 @@ static void log_kind_add(const char *text, int kind)
     eb_log("online: %s", text);
 }
 static void log_add(const char *text) { log_kind_add(text, NP_LINE_GAME); }
+/* to you alone, with "Trade" in it a link to a trade request with them */
+static void log_trade_link(const char *text, int player)
+{
+    log_kind_add(text, EB_CHAT_KIND_TRADE);
+    log_link[log_n - 1] = player;
+}
 static void whisper_me(const char *text) { log_kind_add(text, NP_LINE_WHISPER); }
 
 /* ---- the internet game list (tools/lobby) ---------------------------------- */
@@ -882,7 +891,7 @@ static void join_code_typed(const char *text)
     start_join(0, 0, name, code, 1);
 }
 /* the menu to open for online play: 0 none, 1 Online, 2 the trade
- * question, 3 Trade */
+ * question, 3 Trade, 4 a trade request waiting for its answer */
 int online_take_menu_request(void)
 {
     int w = menu_kind ? menu_kind : want_menu ? 1 : 0;
@@ -956,17 +965,20 @@ static struct {
     int committing; uint32_t commit_at; /* (the lower number) told them to go ahead */
     int done_pending;                   /* (the lower number) their side is done: mine, outside a battle */
     int picks_from_them;                /* they started it: the page's picks follow */
+    uint32_t asked;                     /* I asked them: when (waiting for their answer until have_theirs) */
 } tr;
+static int tr_waiting(void) { return tr.on && tr.asked && !tr.have_theirs; }
 static uint32_t tr_seq;
-/* Someone asks to trade with you: a question first ("<who> wants to trade
- * with you." Yes / No), then you both go to the Trade page. Until it's
- * answered their offer waits here; no answer in 30 seconds is a no. */
+/* Someone asks to trade with you: a question first ("<who> would like to
+ * trade with you." Accept / Reject), then you both go to the Trade page.
+ * The one asking waits ("Waiting for <who> to answer...", Cancel) until
+ * then. No answer in 60 seconds is a no. */
 static struct {
     int on, from, asked;               /* (asked: the question is on the screen) */
     uint32_t tid, at;
     int item; uint32_t money; uint16_t ver;
 } invite;
-#define INVITE_MS 30000
+#define INVITE_MS 60000
 /* At most one trade request every 30 seconds, asking or asked: a guard
  * against someone asking over and over */
 #define TRADE_ASK_GAP_MS 30000
@@ -1329,7 +1341,7 @@ static void trade_tick(void)
                 if (!invite.on) {
                     memset(&invite, 0, sizeof invite);
                     invite.on = 1; invite.from = from; invite.tid = tid; invite.at = SDL_GetTicks();
-                    trade_note(NULL, "%s wants to trade with you.%s%s", player_name(from), "", "");
+                    trade_note(NULL, "%s would like to trade with you.%s%s", player_name(from), "", "");
                 }
                 invite.item = item; invite.money = money; invite.ver = va;   /* (what they put up, as it changes) */
                 break;
@@ -1409,7 +1421,19 @@ static void trade_tick(void)
     np_player_t pl[NP_MAX_PLAYERS];
     int n = np_players(np, pl, NP_MAX_PLAYERS), here = 0;
     for (int i = 0; i < n; i++) here |= pl[i].id == tr.peer;
-    if (!here && !tr.done_pending) { trade_note("The trade is off: they left.", "The trade is off: %s.%s%s", why_text(WHY_LEFT), "", ""); tr_end(); return; }
+    if (!here && !tr.done_pending) { trade_note("The trade is off: they left.", "The trade is off: %s.%s%s", why_text(WHY_LEFT), "", ""); tr_end(); eb_menu_trade_off(); return; }
+    /* asked, waiting for their answer: the seconds left; none: it's off */
+    if (tr_waiting()) {
+        uint32_t el = SDL_GetTicks() - tr.asked;
+        if (el > INVITE_MS + 3000) {                  /* (theirs says no at a minute: this, if that's lost) */
+            trade_note(NULL, "%s didn't answer. The trade request is off.%s%s", player_name(tr.peer), "", "");
+            tr_close(WHY_QUIET);
+            eb_menu_trade_off();
+            return;
+        }
+        eb_menu_trade_wait(player_name(tr.peer), el >= INVITE_MS ? 0 : (int)((INVITE_MS - el + 999) / 1000));
+        return;
+    }
     /* what I put up isn't there any more (used, sold, spent): the offer follows */
     if (!tr.committing && !tr.done_pending) {
         int ch, slot, item = tr.my_item;
@@ -1480,6 +1504,7 @@ static void hook_trade(int action, int with, int item, int money)
         if (with < 0 || with >= tr_nwith_ids) return;
         int peer = tr_with_ids[with];
         if (can_swap(give, give_m, 0, 0)) { tr_say("You don't have that any more."); return; }
+        if (tr_waiting()) return;                         /* (not until they've said yes) */
         if (!tr.on || tr.peer != peer) {
             if (!near_player(peer)) { tr_say("Get closer to them to trade."); return; }
             if (asked_at && SDL_GetTicks() - asked_at < TRADE_ASK_GAP_MS) {
@@ -1531,24 +1556,43 @@ static int hook_trade_ok(int line)
     if (st != NP_HOSTING && st != NP_CONNECTED) return 0;
     return (tr.on && tr.peer == line_player[line]) || near_player(line_player[line]);
 }
-static void hook_trade_with(int line)
+/* ask someone to trade (their player id): you wait for their answer
+ * ("Waiting for <who> to answer...", up to a minute; Cancel or B calls it
+ * off); they're asked, Accept or Reject; Accept: the Trade page for both.
+ * From their page in Online players, or the "Trade" in the chat's note */
+static void wait_menu(void)
 {
-    if (line < 0 || line >= line_count || line_player[line] < 0) return;
-    int peer = line_player[line];
-    if (tr.on && tr.peer == peer) { eb_menu_open_trade(); return; }   /* (trading with them already: back to it) */
-    if (!hook_trade_ok(line)) { tr_say("Get on the screen with them to trade."); return; }
-    if (tr.committing || tr.done_pending) { tr_say("Just a moment: the swap is going through."); return; }
+    eb_menu_trade_wait(player_name(tr.peer), (int)((INVITE_MS - (SDL_GetTicks() - tr.asked) + 999) / 1000));
+    if (eb_menu_active()) eb_menu_open_trade_wait(); else menu_kind = 4;
+}
+static void trade_request(int peer)
+{
+    int st = np_state(np);
+    if ((st != NP_HOSTING && st != NP_CONNECTED) || !in_game_now || peer < 0 || peer == np_my_id(np)) return;
+    if (tr.on && tr.peer == peer) {                           /* (already: back to it) */
+        if (tr_waiting()) wait_menu();
+        else if (eb_menu_active()) eb_menu_open_trade(); else menu_kind = 3;
+        return;
+    }
+    if (!near_player(peer)) { trade_note(NULL, "Get on the same screen as %s to trade.%s%s", player_name(peer), "", ""); return; }
+    if (tr.committing || tr.done_pending) { trade_note(NULL, "Just a moment: a swap is going through.%s%s%s", "", "", ""); return; }
     if (asked_at && SDL_GetTicks() - asked_at < TRADE_ASK_GAP_MS) {
         char t[64];
         snprintf(t, sizeof t, "Wait %u seconds to ask again.", (unsigned)((TRADE_ASK_GAP_MS - (SDL_GetTicks() - asked_at)) / 1000 + 1));
-        tr_say(t);
+        trade_note(NULL, "%s%s%s", t, "", "");
         return;
     }
     if (tr.on) { tr_close(WHY_NO); eb_menu_trade_off(); }       /* (someone else: that one's off) */
     asked_at = SDL_GetTicks() | 1;
     tr_start(peer, 0, 0);
-    trade_note("Waiting for their answer.", "You asked %s to trade.%s%s", player_name(peer), "", "");
-    eb_menu_open_trade();
+    tr.asked = asked_at;
+    trade_note(NULL, "You asked %s to trade.%s%s", player_name(peer), "", "");
+    wait_menu();
+}
+static void hook_trade_with(int line)
+{
+    if (line < 0 || line >= line_count || line_player[line] < 0) return;
+    trade_request(line_player[line]);
 }
 
 /* the Trade page's lines */
@@ -1979,8 +2023,8 @@ static void trade_range_news(int quiet)
         last_near[id] = frames | 1;
         if (quiet || was[id] || tr.on || !away_long) continue;
         char t[NP_CHAT_MAX + 32];
-        snprintf(t, sizeof t, "Psst! You're close to %s. You can trade now. How about it?", pl[i].name);
-        log_kind_add(t, NP_LINE_WHISPER);
+        snprintf(t, sizeof t, "Psst! You're close to %s. You can Trade now. How about it?", pl[i].name);
+        log_trade_link(t, id);                           /* ("Trade": a tap or a click asks them) */
     }
     for (int id = 0; id < NP_MAX_PLAYERS; id++) if (!here[id]) last_near[id] = 0;   /* (left: someone new may come in as them) */
     memcpy(was, now, sizeof was);
@@ -2441,7 +2485,9 @@ int online_glass_tap(int screen, int x, int y)
     if (eb_chat_active() || eb_menu_active() || !online_can_chat() || naming || !log_n || !glass_shown()) return 0;
     int h = eb_chat_layer_hit(screen, x, y);
     if (!h) return 0;
+    int ln = eb_chat_layer_link(screen, x, y);
     if (h == 2 || h == 3) online_chat_scroll(h == 2 ? 3 : -3);   /* its arrows: further back, or on */
+    else if (ln >= 0 && ln < log_n && log_link[ln] >= 0) { eb_log("online: the chat's Trade link (%s)", player_name(log_link[ln])); trade_request(log_link[ln]); }
     else online_open_chat();
     return 1;
 }
@@ -2538,6 +2584,8 @@ void online_chat_screen_tap(int x, int y, int width)
     if (!online_can_chat() || eb_chat_active() || eb_menu_active()) return;
     int h = eb_chat_layer_hit(1, x, y);
     if (h == 2 || h == 3) { online_chat_scroll(h == 2 ? 3 : -3); return; }   /* the arrows: further back, or on */
+    int ln = eb_chat_layer_link(1, x, y);
+    if (ln >= 0 && ln < log_n && log_link[ln] >= 0) { eb_log("online: the chat's Trade link (%s)", player_name(log_link[ln])); trade_request(log_link[ln]); return; }
     if (!eb_chat_box_hit(x, y, width)) return;
     online_open_chat();                                       /* the box opens, and the key tapped is pressed */
     online_touch(1, x, y, width);

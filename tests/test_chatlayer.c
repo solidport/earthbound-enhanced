@@ -110,6 +110,33 @@ int main(void)
         v.n = saved_n;
         v.names = NULL; v.nnames = 0; v.typing = 0;
     }
+    /* a "Trade" link: the newest line, lit and underlined; a tap on its row
+     * gives that line, a tap elsewhere -1 */
+    {
+        int saved_kind = kinds[29];
+        char saved[64];
+        snprintf(saved, sizeof saved, "%s", text[29]);
+        snprintf(text[29], sizeof text[29], "Psst! You're close to Paula. You can Trade now. How about it?");
+        kinds[29] = EB_CHAT_KIND_TRADE;
+        v.scroll = 0; v.size = 1;
+        eb_chat_rect lr;
+        CHECK(eb_chat_layer(&v, 256, 1440, 1080, NULL, &lr, &older, &newer) == 1);
+        CHECK(lr.nlinks == 1 && lr.link_line[0] == 29);
+        uint32_t *px = calloc((size_t)lr.w * lr.h, 4);
+        CHECK(eb_chat_layer(&v, 256, 1440, 1080, px, &lr, NULL, NULL) == 1);
+        int lit = 0;
+        for (int i = 0; i < lr.w * lr.h; i++) lit += px[i] == ((112u << 24) | (232u << 16) | (255u << 8) | 255u);
+        CHECK(lit > 20);                                         /* (the link's colour, and its line) */
+        free(px);
+        eb_chat_layer_remember(0, &lr, 256, 1440, 1080, older, newer);
+        int lx = (lr.x + lr.w / 2) * 256 / 1440;
+        CHECK(eb_chat_layer_link(0, lx, (lr.y + lr.link_y[0] + lr.row_h / 2) * 224 / 1080) == 29);
+        CHECK(eb_chat_layer_link(0, lx, (lr.y + lr.link_y[0] - lr.row_h * 2) * 224 / 1080) == -1);
+        CHECK(eb_chat_layer_link(0, 250, 10) == -1);
+        snprintf(text[29], sizeof text[29], "%s", saved);
+        kinds[29] = saved_kind;
+        CHECK(eb_chat_layer(&v, 256, 1440, 1080, NULL, &lr, NULL, NULL) == 1 && lr.nlinks == 0);
+    }
     /* nothing to show */
     v.n = 0;
     CHECK(eb_chat_layer(&v, 256, 960, 720, NULL, &r, NULL, NULL) == 0);
