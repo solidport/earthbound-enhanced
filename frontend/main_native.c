@@ -1086,41 +1086,8 @@ static void screen_mode_toggle(void)
 #endif
 
 /* px is width x 224: 256 (normal) or EB_WIDE_W (widescreen). */
-/* (development, temporary) the picture shown switching between two, frame
- * after frame: said in the log, with the game's sprite list (OAM) at the
- * time, to tell the game's own frames from the way they reach the screen */
-static void alt_check(const uint16_t *px, int width)
-{
-    static uint32_t p1, p2, o1, o2;
-    static int run, orun, said;
-    uint32_t h = 2166136261u, ho = 2166136261u;
-    for (int i = 0; i < width * 224; i += 7) h = (h ^ px[i]) * 16777619u;
-    for (int i = 0; i < 544; i++) ho = (ho ^ g_ppu.oam[i]) * 16777619u;
-    run = h == p2 && h != p1 ? run + 1 : 0;
-    orun = ho == o2 && ho != o1 ? orun + 1 : 0;
-    if ((run == 30 || orun == 30) && said < 8) {
-        said++;
-        eb_log("picture: two in turn for half a second (picture %s, sprite list %s; display %u, next %u, OAM1 %08X OAM2 %08X; frame %u)",
-               run >= 30 ? "yes" : "no", orun >= 30 ? "yes" : "no", g_wram[0x2C], g_wram[0x2E],
-               (unsigned)(g_wram[0x500] | g_wram[0x501] << 8 | g_wram[0x502] << 16 | g_wram[0x503] << 24),
-               (unsigned)(g_wram[0x800] | g_wram[0x801] << 8 | g_wram[0x802] << 16 | g_wram[0x803] << 24), g_hw.frame);
-    }
-    p2 = p1; p1 = h; o2 = o1; o1 = ho;
-    /* every five seconds, sixteen frames' fingerprints in a row (picture/sprites, and the texture used) */
-    static unsigned next_at = 600;
-    static int left;
-    static char line[16 * 16 + 8];
-    if (!left && g_hw.frame >= next_at) { left = 16; line[0] = 0; }
-    if (left) {
-        size_t k = strlen(line);
-        snprintf(line + k, sizeof line - k, " %04X/%04X/%d", (unsigned)(h & 0xFFFF), (unsigned)(ho & 0xFFFF), (pic_i + 1) % 3);
-        if (--left == 0) { eb_log("picture: frames%s (frame %u)", line, g_hw.frame); next_at = g_hw.frame + 300; }
-    }
-}
-
 static void present(const uint16_t *px, int width)
 {
-    alt_check(px, width);
 #ifndef __WIIU__
     screen_mode_sync();
     pc_pace();
@@ -1166,11 +1133,7 @@ static void present(const uint16_t *px, int width)
     /* the picture, as a pixel-sharp texture (tn) and a smooth one (tl); each
      * is filled only if it is drawn this frame */
     SDL_Texture *tn = wide ? tex_wide : tex, *tl = wide ? tex_wide_l : tex_l;
-    {   /* (development, temporary) logs/one-texture: the same texture every frame */
-        static int one = -1;
-        if (one < 0) { FILE *f = fopen(EB_LOG_DIR "/one-texture", "rb"); one = f != NULL; if (f) fclose(f); eb_log("picture: %s", one ? "one texture (test)" : "three textures in turn"); }
-        pic_i = one ? 0 : (pic_i + 1) % 3;
-    }
+    pic_i = (pic_i + 1) % 3;
     if (pic_set[wide * 2][pic_i]) tn = pic_set[wide * 2][pic_i];
     if (pic_set[wide * 2 + 1][pic_i]) tl = pic_set[wide * 2 + 1][pic_i];
     const uint16_t *src = px;

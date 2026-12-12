@@ -424,6 +424,17 @@ void hw_frame_hook(void)
             if (strcmp(b, last)) { fprintf(stderr, "P%u %s\n", g_hw.frame, b); strcpy(last, b); }
         }
     }
+    if (getenv("EB_OAMLOG")) {                 /* (debug) "from,to": each frame's sprite list (OAM) and picture, fingerprinted */
+        static unsigned from, to; static int init;
+        if (!init) { init = 1; sscanf(getenv("EB_OAMLOG"), "%u,%u", &from, &to); }
+        if (g_hw.frame >= from && g_hw.frame <= to) {
+            uint32_t ho = 2166136261u, hp = 2166136261u;
+            for (int i = 0; i < 544; i++) ho = (ho ^ g_ppu.oam[i]) * 16777619u;
+            const uint16_t *px = g_wide_margin ? g_frame_wide : g_frame; int n = (g_wide_margin ? 256 + 2 * g_wide_margin : 256) * 224;
+            for (int i = 0; i < n; i += 7) hp = (hp ^ px[i]) * 16777619u;
+            fprintf(stderr, "O F%u %04X/%04X disp %u next %u\n", g_hw.frame, (unsigned)(hp & 0xFFFF), (unsigned)(ho & 0xFFFF), g_wram[0x2C], g_wram[0x2E]);
+        }
+    }
     if (getenv("EB_RECORD")) {                 /* (debug) battles as the Player Profile counts them (frontend/playerprofile.c) */
         static int bt, ep, fought; static uint32_t down, exp0;
 #define W16(a) (g_wram[(a)] | g_wram[(a) + 1] << 8)
