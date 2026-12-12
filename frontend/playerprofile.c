@@ -11,6 +11,7 @@
 #include "cpu65.h"
 
 #include <stdio.h>
+#include "ngcolour.h"
 #include <string.h>
 
 #define GS              0x97F5            /* GAME_STATE */
@@ -376,7 +377,7 @@ const char *pp_device_name(void)
 
 /* a profile's lines for the menu: yours (title NULL), or someone's (device:
  * what they play on, "" not known) */
-static void profile_show(const eb_profile *p, const char *title, const char *device)
+static void profile_show(const eb_profile *p, const char *title, const char *device, int cycle)
 {
     static char line[EB_PROFILE_LINES][48];
     const char *lines[EB_PROFILE_LINES];
@@ -392,6 +393,9 @@ static void profile_show(const eb_profile *p, const char *title, const char *dev
         snprintf(l + len, sizeof party[0] - len, "%s%s Lv %d", len ? ", " : "", p->name[ch - 1], p->level[ch - 1]);
     }
     for (int i = 0; i < 2; i++) if (party[i][0]) snprintf(line[nl++], sizeof line[0], "%s", party[i]);
+    char mode[24];
+    snprintf(line[nl++], sizeof line[0], "Game mode: %s", eb_ng_mode_name(cycle, mode, sizeof mode));   /* (in its New Game+ colour) */
+    eb_menu_profile_mode(title != NULL, eb_ng_tier(cycle));
     if (device && device[0]) snprintf(line[nl++], sizeof line[0], "Device: %s", device);
     long min = (long)((double)p->timer / 60.0988 / 60.0);
     snprintf(line[nl++], sizeof line[0], "Play time: %ldh %02ldm", min / 60, min % 60);
@@ -440,7 +444,7 @@ void pp_menu_refresh(void)
     backfill();
     eb_profile p;
     profile_now(&p);
-    profile_show(&p, NULL, pp_device_name());
+    profile_show(&p, NULL, pp_device_name(), eb_game_ngplus());
 }
 
 int pp_profile_bytes(uint8_t *out, int cap)
@@ -452,10 +456,10 @@ int pp_profile_bytes(uint8_t *out, int cap)
     return eb_profile_write(&p, out, cap);
 }
 
-int pp_show_profile_of(const char *title, const uint8_t *data, int n, const char *device)
+int pp_show_profile_of(const char *title, const uint8_t *data, int n, const char *device, int cycle)
 {
     static eb_profile p;
     if (!eb_profile_read(&p, data, n)) return 0;
-    profile_show(&p, title, device);
+    profile_show(&p, title, device, cycle);
     return 1;
 }

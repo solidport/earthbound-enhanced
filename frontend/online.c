@@ -18,6 +18,7 @@
 #include "upnp.h"
 #include "relay.h"
 #include "chatlayer.h"
+#include "ngcolour.h"
 #ifdef EB_HAVE_LOBBY
 #include "net.h"
 #include "updater.h"
@@ -61,7 +62,7 @@ static int naming;                                         /* the chat box is as
 static int addressing;                                     /* the chat box is asking for a host's address */
 static char addr_note[64];                                 /* Join by address: why it couldn't start ("" none) */
 static int want_menu;                                      /* show the Online page (a join by address under way) */
-static int menu_kind;                                      /* or another: 2 the trade question, 3 Trade */
+static int menu_kind;                                      /* or another: 2 the trade question, 3 Trade, 4 waiting, 5 done */
 static int whisper_to = -1;                                /* the chat box is for one player (their id) */
 static int line_player[NP_MAX_PLAYERS];                    /* the Online players lines: ids (you: -1) */
 static int line_you[NP_MAX_PLAYERS], line_count;           /* (which line is you; how many lines) */
@@ -79,7 +80,9 @@ static int my_prio = 2;                                    /* the sprite priorit
 static uint32_t frames;
 
 /* the others on the map, smoothed between the 20 updates a second */
-static struct { int used; uint8_t id; float x, y; char name[NP_NAME_MAX + 1]; int battle; } rp[EB_REMOTE_MAX];
+static struct { int used; uint8_t id; float x, y; char name[NP_NAME_MAX + 1]; int battle, cycle; } rp[EB_REMOTE_MAX];
+/* each player's New Game+ cycle, as their presence says (their name's colour) */
+static uint8_t pl_cycle[NP_MAX_PLAYERS];
 
 /* this console's address on its network: asked of the system now and
  * then, not every frame (the menu shows it) */
@@ -547,6 +550,7 @@ static void update_remotes(void)
             rp[k].id = pl[i].id;
         }
         snprintf(rp[k].name, sizeof rp[k].name, "%s", pl[i].name);
+        rp[k].cycle = pl[i].has_presence ? pl[i].presence.reserved >> 2 : 0;
         eb_remote_t *r = &g_remote[k];
         const np_presence_t *p = &pl[i].presence;
         int shown = pl[i].has_presence && (p->flags & NP_PF_SHOWN);
@@ -577,6 +581,7 @@ static void update_remotes(void)
         }
         snprintf(rp[k].name, sizeof rp[k].name, "Rematch!");
         rp[k].battle = 0;
+        rp[k].cycle = 0;
         b.prio = (uint8_t)my_prio;
         g_remote[k] = b;
         k++;
@@ -658,7 +663,7 @@ static void menu_lines(void)
                 else if (pl[i].id == 0) snprintf(det[k], sizeof det[k], "host");
                 else snprintf(det[k], sizeof det[k], "%u ms", (unsigned)pl[i].ping_ms);
                 away[k] = pl[i].is_you ? me_away() : pl[i].has_presence && (pl[i].presence.flags & NP_PF_AWAY);
-                you[k] = pl[i].is_you;
+                you[k] = pl[i].is_you | eb_ng_tier(pl[i].is_you ? eb_game_ngplus() : pl[i].has_presence ? pl[i].presence.reserved >> 2 : 0) << 8;
                 dp[k] = det[k];
                 pp[k] = ply[k];
                 nplayers++;
@@ -900,7 +905,8 @@ static void join_code_typed(const char *text)
     start_join(0, 0, name, code, 1);
 }
 /* the menu to open for online play: 0 none, 1 Online, 2 the trade
- * question, 3 Trade, 4 a trade request waiting for its answer */
+ * question, 3 Trade, 4 a trade request waiting for its answer, 5 a trade
+ * done */
 int online_take_menu_request(void)
 {
     int w = menu_kind ? menu_kind : want_menu ? 1 : 0;
@@ -1013,6 +1019,34 @@ static const char *player_name(int id)
     int n = np_players(np, pl, NP_MAX_PLAYERS);
     for (int i = 0; i < n; i++) if (pl[i].id == id) { snprintf(name, sizeof name, "%s", pl[i].name); return name; }
     return "someone";
+}
+
+/* a player's New Game+ cycle (yours: the save being played) */
+static void cycles_refresh(void)
+{
+    np_player_t pl[NP_MAX_PLAYERS];
+    int n = np ? np_players(np, pl, NP_MAX_PLAYERS) : 0;
+    memset(pl_cycle, 0, sizeof pl_cycle);
+    for (int i = 0; i < n; i++)
+        if (pl[i].id < NP_MAX_PLAYERS && pl[i].has_presence) pl_cycle[pl[i].id] = (uint8_t)(pl[i].presence.reserved >> 2);
+}
+static int player_cycle(int id)
+{
+    if (np && id == np_my_id(np)) return eb_game_ngplus();
+    return id >= 0 && id < NP_MAX_PLAYERS ? pl_cycle[id] : 0;
+}
+/* a chat line that starts with its sayer's name: the name in their New
+ * Game+ colour ("Name: ...", "Name (to you): ...") */
+static int named_kind(const np_chat_t *c)
+{
+    int k = c->kind;
+    if ((k != NP_LINE_CHAT && k != NP_LINE_WHISPER) || c->from >= NP_MAX_PLAYERS) return k;
+    int tier = eb_ng_tier(player_cycle(c->from));
+    const char *nm = player_name(c->from);
+    int len = (int)strlen(nm);
+    if (!tier || !len || len > 255 || memcmp(c->text, nm, (size_t)len) != 0) return k;
+    if (c->text[len] != ':' && c->text[len] != ' ') return k;
+    return EB_CHAT_NAMED(k, tier, len);
 }
 /* "a Magic truffle and $120", "$50", "nothing" */
 static void describe(char *out, size_t cap, int item, uint32_t money)
@@ -1203,6 +1237,12 @@ static void trade_finished(void)
     if (strlen(t) > NP_CHAT_MAX + NP_NAME_MAX) snprintf(t, sizeof t, "It's a deal! You gave %s to %s and got %s.", gave, who, got);
     tr_line(t, "It's a deal!");
     pp_online(2);
+    /* a window says so too: A or B closes it */
+    char gs[40], ts[40];
+    describe_short(gs, sizeof gs, tr.my_item, tr.my_money);
+    describe_short(ts, sizeof ts, tr.their_item, tr.their_money);
+    eb_menu_trade_done(who, gs, ts);
+    if (eb_menu_active()) eb_menu_open_trade_done(); else menu_kind = 5;
 }
 
 /* the lower number: both ready on the same offers, near, not in a battle: go */
@@ -1281,7 +1321,7 @@ static void hook_profile(int line)
         eb_menu_profile_wait(title, "");
         static uint8_t b[EB_PROFILE_FILE];
         int n = pp_profile_bytes(b, sizeof b);
-        if (!n || !pp_show_profile_of(title, b, n, pp_device_name())) eb_menu_profile_wait(title, "You're not playing a save just now.");
+        if (!n || !pp_show_profile_of(title, b, n, pp_device_name(), eb_game_ngplus())) eb_menu_profile_wait(title, "You're not playing a save just now.");
         return;
     }
     memset(&pv, 0, sizeof pv);
@@ -1346,7 +1386,8 @@ static void profile_message(int from, const uint8_t *b, int len)
     pv.have |= 1u << part;
     pv.parts = parts;
     if (pv.have != (1u << parts) - 1) return;
-    if (!pp_show_profile_of(pv.title, pv.buf, pv.len, pv.device)) eb_menu_profile_wait(pv.title, "Their profile couldn't be read.");
+    cycles_refresh();
+    if (!pp_show_profile_of(pv.title, pv.buf, pv.len, pv.device, player_cycle(pv.want))) eb_menu_profile_wait(pv.title, "Their profile couldn't be read.");
     eb_log("online: %s's profile came (%d bytes)", pv.name, pv.len);
     pv.want = -1;
 }
@@ -1587,7 +1628,7 @@ static void hook_trade(int action, int with, int item, int money)
         tr_say(tr_their_ready() ? "Both ready! Here goes..." : "Ready! Waiting for them...");
         tr_try_commit();
     } else if (action == EB_TRADE_CANCEL) {
-        if (!tr.on) return;
+        if (!tr.on || tr.committing || tr.done_pending) return;   /* (the swap is going through: it finishes) */
         trade_note("You called it off.", "You called off the trade with %s. Maybe next time!%s%s", player_name(tr.peer), "", "");
         tr_close(WHY_NO);
         eb_menu_trade_off();
@@ -2175,7 +2216,11 @@ static void tick(int in_game)
     hosting_note_tick();
     joined_note();
     np_chat_t c;
-    while (np_chat_next(np, &c)) log_kind_add(c.text, c.kind);
+    int fresh = 0;
+    while (np_chat_next(np, &c)) {
+        if (!fresh++) cycles_refresh();
+        log_kind_add(c.text, named_kind(&c));
+    }
     trade_tick();
     profile_tick();
     st = np_state(np);
@@ -2327,20 +2372,25 @@ void online_frame(int in_game)
     static int last_ok;
     static uint32_t last_at;
     uint8_t away = me_away() ? NP_PF_AWAY : 0;         /* (on the others' Players screen and Online page) */
+    int cyc = eb_game_ngplus();
+    uint8_t ngbits = (uint8_t)((cyc < 0 ? 0 : cyc > 63 ? 63 : cyc) << 2);   /* (our New Game+ cycle: our name's colour for the others) */
     if (have) {
         p.flags |= away;
+        p.reserved = (uint8_t)((p.reserved & 3) | ngbits);
         np_set_presence(np, &p);
         last_p = p; last_ok = 1; last_at = frames;
     } else if (last_ok && in_game_now && (g_wide_battle || frames - last_at < 90)) {
         np_presence_t stay = last_p;
         stay.frame = 0;                                  /* (standing) */
         stay.flags = NP_PF_SHOWN | (g_wide_battle ? NP_PF_BATTLE : 0) | away;
+        stay.reserved = (uint8_t)((stay.reserved & 3) | ngbits);
         np_set_presence(np, &stay);
         if (g_wide_battle) last_at = frames;             /* (the moment after a battle, too) */
     } else {
         np_presence_t hidden;
         memset(&hidden, 0, sizeof hidden);
         hidden.flags = (g_wide_battle ? NP_PF_BATTLE : 0) | away;
+        hidden.reserved = ngbits;
         np_set_presence(np, &hidden);
         last_ok = 0;
     }
@@ -2664,7 +2714,7 @@ int online_draw_players(uint16_t *buf)
         rows[k].name = pl[i].name;
         rows[k].detail = details[k];
         rows[k].away = away;
-        rows[k].you = pl[i].is_you;
+        rows[k].you = pl[i].is_you | eb_ng_tier(pl[i].is_you ? eb_game_ngplus() : pl[i].has_presence ? pl[i].presence.reserved >> 2 : 0) << 8;
         if (k < EB_PLAYERS_ROWS) players_ids[k] = pl[i].is_you ? -1 : pl[i].id;
         k++;
     }
@@ -2775,7 +2825,7 @@ void online_draw(uint16_t *buf, int width, int showing_3d)
                 int x = g_remote_tag[i].x - (width == 256 ? g_wide_margin : 0) + (width > 256 && !g_wide_margin ? (width - 256) / 2 : 0);
                 char tag[NP_NAME_MAX + 16];
                 snprintf(tag, sizeof tag, rp[i].battle ? "%s (battle!)" : "%s", rp[i].name);
-                eb_draw_name_tag(buf, width, x, g_remote_tag[i].y, tag);
+                eb_draw_name_tag(buf, width, x, g_remote_tag[i].y, tag, eb_ng_tier(rp[i].cycle));
             }
     /* (the chat window: a layer of its own over the picture, online_chat_view) */
     eb_chat_draw(buf, width);

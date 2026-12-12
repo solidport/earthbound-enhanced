@@ -1,6 +1,8 @@
 /* In-game updater (see updater.h).
  *
- * 1. Fetch EarthBound-Enhanced-<Platform>.json from the latest GitHub release.
+ * 1. Fetch EagleBound-Online-<Platform>.json from the latest GitHub release
+ *    (the project's new name); not there, EarthBound-Enhanced-<Platform>.json
+ *    from the old one (GitHub sends the old address on to the new).
  * 2. Compare versions; check the new engine fits this game code (interface
  *    hash) and this launcher (min_launcher).
  * 3. Download the platform ZIP, check its SHA-1, take the engine out of it,
@@ -22,19 +24,22 @@
 
 void eb_log(const char *fmt, ...);
 
-#define REPO_URL "https://github.com/solidport/earthbound-enhanced/releases/latest/download/"
+#define REPO_URL     "https://github.com/solidport/eaglebound-online/releases/latest/download/"
+#define OLD_REPO_URL "https://github.com/solidport/earthbound-enhanced/releases/latest/download/"
 #ifdef __WIIU__
 #define PLATFORM "WiiU"
 #else
 #define PLATFORM "Windows-x64"
 #endif
-#define MANIFEST_URL REPO_URL "EarthBound-Enhanced-" PLATFORM ".json"
+#define MANIFEST_URL     REPO_URL "EagleBound-Online-" PLATFORM ".json"
+#define OLD_MANIFEST_URL OLD_REPO_URL "EarthBound-Enhanced-" PLATFORM ".json"
 #define MODULE_DIR   EB_DATA_ROOT "/modules"
 #define CA_FILE      EB_DATA_ROOT "/cacert.pem"
 
 #define MAYBE_UNUSED __attribute__((unused))   /* builds without network support */
 
 static upd_status_t st;
+MAYBE_UNUSED static int check_old;     /* checking under the old name (the new one wasn't there) */
 MAYBE_UNUSED static char cur_version[32];
 MAYBE_UNUSED static uint32_t cur_abi;
 MAYBE_UNUSED static int cur_launcher;
@@ -257,6 +262,12 @@ void upd_tick(void)
     eb_net_poll(&n);
     if (st.state == UPD_DOWNLOADING) st.progress = n.progress;
     if (n.state == EB_NET_BUSY) return;
+    if (n.state == EB_NET_FAILED && st.state == UPD_CHECKING && !check_old) {   /* not under the new name yet: the old one */
+        eb_log("updater: %s not there (HTTP %ld): checking %s", MANIFEST_URL, n.http_code, OLD_MANIFEST_URL);
+        check_old = 1;
+        if (eb_net_begin(OLD_MANIFEST_URL, NULL, CA_FILE, UA) != 0) set_state(UPD_ERROR, "Couldn't start the check");
+        return;
+    }
     if (n.state == EB_NET_FAILED) {
         char e[96];
         eb_log("updater: %s failed: %s (HTTP %ld)", st.state == UPD_CHECKING ? "check" : "download", n.error, n.http_code);
@@ -275,6 +286,7 @@ void upd_check(void)
     if (st.state == UPD_CHECKING || st.state == UPD_DOWNLOADING || st.state == UPD_INSTALLED) return;
     eb_log("updater: checking %s", MANIFEST_URL);
     set_state(UPD_CHECKING, "");
+    check_old = 0;
     if (eb_net_begin(MANIFEST_URL, NULL, CA_FILE, UA) != 0) set_state(UPD_ERROR, "Couldn't start the check");
 }
 

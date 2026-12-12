@@ -355,9 +355,9 @@ static void test_chat_draw(void)
         const char *lines[3] = { "Ness: hi", "Paula: a very long message that wraps onto a second line because it does not fit at all", "Jeff joined the game." };
         int fade[3] = { 256, 128, 0 };
         eb_draw_chat_log(buf, w, lines, fade, 3, 214);
-        eb_draw_name_tag(buf, w, -20, 5, "Ness");
-        eb_draw_name_tag(buf, w, w + 10, 230, "Poo");
-        eb_draw_name_tag(buf, w, w / 2, 100, "Paula");
+        eb_draw_name_tag(buf, w, -20, 5, "Ness", 0);
+        eb_draw_name_tag(buf, w, w + 10, 230, "Poo", 3);
+        eb_draw_name_tag(buf, w, w / 2, 100, "Paula", 9);
         CHECK(buf[340 * 224 + 5] == 0x1234, "drawing stayed inside (width %d)", w);
         eb_chat_close();
     }
@@ -650,6 +650,48 @@ static void test_online_players(void)
     mpress(EBM_A);
     CHECK(hook_trade_action == EB_TRADE_ACCEPT, "accepted (%d)", hook_trade_action);
     eb_menu_close();
+    /* the Trade page: B, or closing the menu, calls the trade off for both;
+     * not while the swap is going through */
+    static const char *const tw[1] = { "Paula" }, *const ti[1] = { "Nothing" }, *const tm[1] = { "None" };
+    eb_trade_info ti_ = { "Trading with Paula", "", tw, 1, ti, 1, tm, 1, 0, 0, 0, 1, 0, 0, 1, "Cash: $10" };
+    eb_menu_online_info(EB_ONLINE_IN_GAME, "Ness's game: Connected.", pl, 2, 16, NULL, 0);
+    eb_menu_trade(&ti_);
+    eb_menu_open_trade();
+    eb_menu_update(0, 0);
+    title = eb_menu_where(&item, &first);
+    CHECK(!strcmp(title, "Trade"), "the Trade page (%s)", title);
+    hook_trade_action = -1;
+    esc();
+    title = eb_menu_where(&item, &first);
+    CHECK(hook_trade_action == EB_TRADE_CANCEL && strcmp(title, "Trade"), "Trade, B: called off (%d, %s)", hook_trade_action, title);
+    eb_menu_open_trade();
+    eb_menu_update(0, 0);
+    hook_trade_action = -1;
+    eb_menu_update(0, 1);
+    CHECK(hook_trade_action == EB_TRADE_CANCEL && !eb_menu_active(), "Trade, closed: called off (%d)", hook_trade_action);
+    ti_.locked = 1;
+    eb_menu_trade(&ti_);
+    eb_menu_open_trade();
+    eb_menu_update(0, 0);
+    hook_trade_action = -1;
+    esc();
+    title = eb_menu_where(&item, &first);
+    CHECK(hook_trade_action == -1 && !strcmp(title, "Trade"), "Trade, swapping: B does nothing (%d, %s)", hook_trade_action, title);
+    eb_menu_close();
+    ti_.locked = 0;
+    eb_menu_trade(&ti_);
+    /* a trade done: "It's a deal!", what went each way; A or B closes it */
+    eb_menu_trade_done("Paula", "Cookie", "$120");
+    eb_menu_open_trade_done();
+    eb_menu_update(0, 0);
+    title = eb_menu_where(&item, &first);
+    CHECK(!strcmp(title, "It's a deal!") && !strcmp(first, "With: Paula") && !strcmp(item, "OK"), "done: %s / %s / %s", title, first, item);
+    mpress(EBM_A);
+    CHECK(!eb_menu_active(), "done: A closes it");
+    eb_menu_open_trade_done();
+    eb_menu_update(0, 0);
+    esc();
+    CHECK(!eb_menu_active(), "done: B closes it");
     eb_menu_online_info(EB_ONLINE_OFF, "", NULL, 0, 16, NULL, 0);
     eb_menu_show_game_info(0);
 }
@@ -667,6 +709,8 @@ static void test_profile(const uint8_t *rom, size_t len)
         CHECK(eb_text_width(lines[i]) <= EB_MENU_TEXT_W, lines[i]);
     CHECK(eb_text_width("Bosses beaten: 99 (99,999 wins)") <= EB_MENU_TEXT_W - 10, "the bosses line (a page: its arrow too)");
     CHECK(eb_text_width("Cash: $9,999,999") <= EB_MENU_TEXT_W, "the Trade page's money line");
+    CHECK(eb_text_width("Game mode: New Game+ 999") <= EB_MENU_TEXT_W, "the profile's game mode line");
+    CHECK(eb_text_width("You gave: Franklin badge + $9,999,999") <= EB_MENU_TEXT_W, "a trade done: the longest line");
     CHECK(eb_text_width(EB_CHAT_HINT_EMOJI) <= EB_CHAT_TEXT_W, "the emoji's buttons line");
     CHECK(eb_text_width(EB_CHAT_HINT_PHRASES) + 8 + eb_text_width("L/R: 9 of 9") <= EB_CHAT_TEXT_W, "the phrases' buttons line (and the page)");
     const uint8_t *r = rom + (len & 0x200);                /* (a copier header) */
@@ -729,6 +773,37 @@ int main(int argc, char **argv)
     CHECK(!eb_menu_active(), "Esc on the first page: closed");
     if (fails) return 1;
     printf("esc: all passed\n");
+    /* Picture width: Left smaller, Right bigger, 1% at a time; no wrap at
+     * 100% or 80% */
+    {
+        const char *item = "", *first = "";
+        g_settings.pic_width = 0;
+        eb_menu_open();
+        eb_menu_update(0, 0);
+        item = find_item("Display", 10);
+        mpress(EBM_A);
+        item = find_item("Picture width", 20);
+        CHECK(!strcmp(item, "Picture width"), "Picture width found (%s)", item);
+        mpress(EBM_A);
+        mpress(EBM_LEFT);
+        CHECK(g_settings.pic_width == 1, "Left: 99%% (%d)", g_settings.pic_width);
+        mpress(EBM_LEFT); mpress(EBM_LEFT);
+        CHECK(g_settings.pic_width == 3, "Left twice more: 97%% (%d)", g_settings.pic_width);
+        mpress(EBM_RIGHT);
+        CHECK(g_settings.pic_width == 2, "Right: 98%% (%d)", g_settings.pic_width);
+        mpress(EBM_UP); mpress(EBM_DOWN); mpress(EBM_DOWN);
+        CHECK(g_settings.pic_width == 2, "Up and Down: nothing (%d)", g_settings.pic_width);
+        for (int i = 0; i < 4; i++) mpress(EBM_RIGHT);
+        CHECK(g_settings.pic_width == 0, "Right at 100%%: stays (%d)", g_settings.pic_width);
+        for (int i = 0; i < 30; i++) mpress(EBM_LEFT);
+        CHECK(g_settings.pic_width == 20, "Left at 80%%: stays (%d)", g_settings.pic_width);
+        mpress(EBM_B);
+        CHECK(g_settings.pic_width == 0, "B: back to what it was (%d)", g_settings.pic_width);
+        eb_menu_close();
+        (void)first;
+        if (fails) return 1;
+        printf("picture size: all passed\n");
+    }
     /* a button held when the menu opens (a keyboard key reported held that
      * nobody presses): it does nothing until let go, and the rest works */
     {

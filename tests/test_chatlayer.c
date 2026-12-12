@@ -140,6 +140,31 @@ int main(void)
     /* nothing to show */
     v.n = 0;
     CHECK(eb_chat_layer(&v, 256, 960, 720, NULL, &r, NULL, NULL) == 0);
+    /* a line from a New Game+ player: their name in its colour (9: gold),
+     * the rest as usual (white) */
+    {
+        static const char *one[1] = { "Ness: hi there" };
+        int k1[1] = { EB_CHAT_NAMED(0, 9, 4) };
+        eb_chat_view nv = { one, k1, NULL, 1, 0, 0, 0 };
+        eb_chat_rect nr;
+        CHECK(eb_chat_layer(&nv, 256, 960, 720, NULL, &nr, NULL, NULL) == 1);
+        uint32_t *px = calloc((size_t)nr.w * nr.h, 4);
+        eb_chat_layer(&nv, 256, 960, 720, px, &nr, NULL, NULL);
+        int gold = 0, white = 0;
+        for (int i = 0; i < nr.w * nr.h; i++) {
+            gold += px[i] == ((uint32_t)255 << 24 | 176u << 16 | 32u << 8 | 255u);
+            white += px[i] == ((uint32_t)248 << 24 | 248u << 16 | 248u << 8 | 255u);
+        }
+        CHECK(gold > 10 && white > 10);
+        free(px);
+        k1[0] = 0;                                               /* the original game: no colour */
+        px = calloc((size_t)nr.w * nr.h, 4);
+        eb_chat_layer(&nv, 256, 960, 720, px, &nr, NULL, NULL);
+        gold = 0;
+        for (int i = 0; i < nr.w * nr.h; i++) gold += px[i] == ((uint32_t)255 << 24 | 176u << 16 | 32u << 8 | 255u);
+        CHECK(gold == 0);
+        free(px);
+    }
     /* times: hours and minutes */
     char tm[8];
     eb_chat_time_text(1797000000LL, tm);

@@ -226,6 +226,24 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] 0.9.20 Goods with two or more in the party: Right to Paula on the
       Who? choice, then L or R: nothing happens (the tag says "Page 1 of
       2", no L/R). A into her goods, then L or R: her page 2, and back.
+- [ ] 0.9.22 Display: Picture width (and height) on 100%: A, Left: 99%,
+      Left: 98%, Right: 99%; Up and Down: no change. Keep pressing Left: it
+      stops at 80%; Right: it stops at 100% (no jump from one end to the
+      other).
+- [ ] 0.9.22 Online, one player on New Game+ (say NG+2), the other on the
+      original game: the NG+ player's name in blue in the chat (lines they
+      say, whispers they send), over their head on the map (2D and 3D),
+      and in Online players (on the TV and the GamePad). The other's name
+      as before (gold tag, white in the chat). Player Profile: "Game mode:
+      New Game+ 2" with "New Game+ 2" in blue; "Game mode: Original" for
+      the other, plain. Their profile from View profile: the same.
+- [ ] 0.9.22 Trade: on the Trade page, B: the trade's off for both ("You
+      called it off..." for you, the other's Trade page closes). The same
+      closing the menu (L3, or - and +) on the Trade page. Both ready,
+      the swap going through: B does nothing, and it finishes.
+- [ ] 0.9.22 Trade done: both get "It's a deal!" with "With: ...", "You
+      gave: ...", "You got: ..." and OK. A closes it; B too. With the menu
+      closed when it finishes: the window opens on its own.
 - [ ] 0.9.21 Goods with two or more in the party: on Who?, as in the game
       itself: R does nothing, L opens their goods (as A does). In their
       goods, L or R: their page 2, and back.

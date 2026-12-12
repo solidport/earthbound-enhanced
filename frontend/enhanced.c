@@ -7,6 +7,7 @@
 #include "updater.h"
 #include "selfupdate.h"
 #include "randomizer.h"
+#include "ngcolour.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -337,6 +338,8 @@ void eb_draw_text(uint16_t *buf, int x, int y, const char *s, uint16_t color)
 #define C_GREY    RGB(150, 150, 160)
 #define C_DIM     RGB(100, 100, 112)
 #define C_GOLD    RGB(248, 216, 120)
+/* a New Game+ cycle's colour (ngcolour.h), for names */
+static uint16_t ng_565(int tier) { tier = eb_ng_tier(tier); return RGB(eb_ng_rgb[tier][0], eb_ng_rgb[tier][1], eb_ng_rgb[tier][2]); }
 #define C_WIN     RGB(16, 16, 24)
 #define C_EDGE    RGB(200, 200, 208)
 #define C_SEL     RGB(48, 56, 88)
@@ -427,10 +430,10 @@ void eb_dim(uint16_t *px, size_t n)
 
 /* ----------------------------------------------------------------- menu */
 enum { K_CHOICE, K_PAGE, K_ACTION, K_TEXT, K_BIND };
-enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_GAMEPLAY, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_NOTES, P_HOSTNET, P_TRADEASK, P_PROFILE, P_PROFBOSS, P_PLAYER, P_PLAYERS, P_TRADEWAIT, P_COUNT };
+enum { P_MAIN, P_DISPLAY, P_VIEW3D, P_SOUND, P_CONTROLS, P_GAMEPLAY, P_UPDATES, P_ADVANCED, P_ABOUT, P_CONFIRM, P_GAMEINFO, P_NEWGAME, P_NGPLUS, P_UPDREADY, P_ONLINE, P_ONLINE_LAN, P_TRADE, P_NOTES, P_HOSTNET, P_TRADEASK, P_PROFILE, P_PROFBOSS, P_PLAYER, P_PLAYERS, P_TRADEWAIT, P_TRADEDONE, P_COUNT };
 enum { A_RESUME, A_BACK, A_RESET_CONTROLS, A_CHECK_UPDATE, A_INSTALL_UPDATE, A_RESTART, A_EXIT,
        A_CONFIRM_YES, A_NG_ORIGINAL, A_NG_SHUFFLE, A_NG_BALANCED, A_NG_CHAOS, A_NGP_SLOT1, A_NGP_SLOT2, A_NGP_SLOT3, A_NGP_LATER, A_UPD_NOW, A_GPU_TEST, A_SND_TEST,
-       A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5, A_ON_PLAYER0, A_ON_PLAYERN = A_ON_PLAYER0 + EB_ONLINE_PLAYERS - 1, A_TR_READY, A_TR_CANCEL, A_ON_JOINADDR, A_ON_JOINCODE, A_TR_ACCEPT, A_TR_DECLINE, A_PB_NEXT, A_PB_PREV, A_PL_WHISPER, A_PL_PROFILE, A_PL_TRADE, A_TR_WAITCANCEL };
+       A_ON_HOST, A_ON_CHAT, A_ON_LEAVE, A_ON_JOIN0, A_ON_JOIN5 = A_ON_JOIN0 + 5, A_ON_PLAYER0, A_ON_PLAYERN = A_ON_PLAYER0 + EB_ONLINE_PLAYERS - 1, A_TR_READY, A_TR_CANCEL, A_ON_JOINADDR, A_ON_JOINCODE, A_TR_ACCEPT, A_TR_DECLINE, A_PB_NEXT, A_PB_PREV, A_PL_WHISPER, A_PL_PROFILE, A_PL_TRADE, A_TR_WAITCANCEL, A_TR_DONEOK };
 
 typedef struct {
     int kind;
@@ -477,6 +480,7 @@ static char on_lan_status[64] = "Looking for games...";
 /* the Trade page */
 static char tr_status[64] = "", tr_offer[64] = "", tr_ready_label[32] = "Ready to trade";
 static char tr_ask_line[64] = "";                 /* "<who> would like to trade with you." */
+static char td_line[3][48];                       /* a trade done: with whom, what you gave, what you got */
 static char tw_line[64] = "", tw_secs[32] = "";    /* asked: "Waiting for <who> to answer...", "60 seconds left" */
 static char tr_with_line[48] = "";                 /* the Trade page: "With: <who>" (who it's with: fixed) */
 /* Player Profile: its lines, and the bosses beaten, a page of them at a time */
@@ -586,6 +590,8 @@ static void pf_show(const char *const *lines, int n, const char *bosses, const c
     pb_n = nb < 0 ? 0 : nb;
     pb_fill();
 }
+static int pf_tier, own_tier, other_tier;   /* the "Game mode:" line's New Game+ colour: shown, yours, someone's */
+void eb_menu_profile_mode(int someone, int tier) { if (someone) other_tier = tier; else own_tier = tier; }
 static void pf_show_own(void)
 {
     const char *l[EB_PROFILE_LINES], *b[EB_RECORD_BOSSES_MAX];
@@ -593,6 +599,7 @@ static void pf_show_own(void)
     for (int i = 0; i < own_nb; i++) b[i] = own_all[i];
     pv_mode = 0;
     snprintf(pf_title, sizeof pf_title, "Player Profile");
+    pf_tier = own_tier;
     pf_show(l, own_n, own_bosses, b, own_nb);
 }
 void eb_menu_set_profile(const char *const *lines, int n, const char *bosses, const char *const *boss_lines, int nb)
@@ -1058,6 +1065,14 @@ static void build_pages(void)
         { K_ACTION, "Reject", 0, 0, 0, A_TR_DECLINE, "Not now. They're told you said no. B rejects too." },
     }, 3 };
 
+    p = &pages[P_TRADEDONE];
+    *p = (page_t){ "It's a deal!", {
+        { K_TEXT, td_line[0], 0, 0, 0, 0, "" },
+        { K_TEXT, td_line[1], 0, 0, 0, 0, "" },
+        { K_TEXT, td_line[2], 0, 0, 0, 0, "" },
+        { K_ACTION, "OK", 0, 0, 0, A_TR_DONEOK, "The trade went through. A or B closes this." },
+    }, 4 };
+
     p = &pages[P_TRADEWAIT];
     *p = (page_t){ "Trade request", {
         { K_TEXT, tw_line, 0, 0, 0, 0, "" },
@@ -1431,6 +1446,19 @@ void eb_menu_open_trade(void)
     filter_page(P_TRADE, &trade_all, hide_trade);
     go_page(P_TRADE);
 }
+void eb_menu_trade_done(const char *who, const char *gave, const char *got)
+{
+    snprintf(td_line[0], sizeof td_line[0], "With: %s", who && who[0] ? who : "someone");
+    snprintf(td_line[1], sizeof td_line[1], "You gave: %s", gave && gave[0] ? gave : "nothing");
+    snprintf(td_line[2], sizeof td_line[2], "You got: %s", got && got[0] ? got : "nothing");
+}
+void eb_menu_open_trade_done(void)
+{
+    if (modal) return;
+    if (!active) eb_menu_open();
+    cursor[P_TRADEDONE] = 3;                       /* (on OK) */
+    go_page(P_TRADEDONE);
+}
 void eb_menu_trade_off(void)
 {
     if (active && !modal && (page == P_TRADE || page == P_TRADEASK || page == P_TRADEWAIT)) active = 0;
@@ -1451,6 +1479,7 @@ void eb_menu_profile_wait(const char *title, const char *line)
 void eb_menu_show_profile_of(const char *title, const char *const *lines, int n, const char *bosses, const char *const *boss_lines, int nb)
 {
     if (!pv_mode || strcmp(pf_title, title ? title : "")) return;   /* (gone back since, or another's asked for) */
+    pf_tier = other_tier;
     pf_show(lines, n, bosses, boss_lines, nb);
 }
 
@@ -1465,6 +1494,7 @@ static void back(void)
         if (on_hooks && on_hooks->trade) on_hooks->trade(EB_TRADE_DECLINE, 0, 0, 0);
         active = 0;
     }
+    else if (page == P_TRADEDONE) active = 0;                            /* B: closes it, as A does */
     else if (page == P_TRADEWAIT) {                                      /* B: the request's off */
         if (on_hooks && on_hooks->trade) on_hooks->trade(EB_TRADE_CANCEL, 0, 0, 0);
         active = 0;
@@ -1473,7 +1503,12 @@ static void back(void)
     else if (page == P_VIEW3D) go_page(P_DISPLAY);                       /* the camera: inside Display */
     else if (page == P_UPDREADY || page == P_NOTES) go_page(P_UPDATES);
     else if (page == P_ONLINE_LAN) { lan_scan(0); go_page(P_ONLINE); }
-    else if (page == P_HOSTNET || page == P_TRADE) go_page(P_ONLINE);   /* pages inside Online */
+    else if (page == P_TRADE) {                                          /* B: the trade's off, for both */
+        if (tr_locked) return;                                           /* (the swap is going through) */
+        if (on_hooks && on_hooks->trade) on_hooks->trade(EB_TRADE_CANCEL, 0, 0, 0);
+        if (page == P_TRADE) go_page(P_ONLINE);
+    }
+    else if (page == P_HOSTNET) go_page(P_ONLINE);                       /* a page inside Online */
     else if (page == P_PROFBOSS) { filter_profile(); go_page(P_PROFILE); }   /* inside Player Profile */
     else if (page == P_PROFILE && pv_mode) { filter_player(); go_page(P_PLAYER); }   /* someone's: back to them */
     else if (page == P_PLAYER) { filter_players(); go_page(P_PLAYERS); }
@@ -1756,6 +1791,8 @@ int eb_menu_update(uint16_t pad, int close_pressed)
             *e->value = edit_old;
             editing = 0;
         }
+        if (page == P_TRADE && !tr_locked && on_hooks && on_hooks->trade)   /* closing the Trade window: the trade's off, for both */
+            on_hooks->trade(EB_TRADE_CANCEL, 0, 0, 0);
         active = 0;
         lan_scan(0);
         return r;
@@ -1820,8 +1857,13 @@ int eb_menu_update(uint16_t pad, int close_pressed)
          * B puts the old value back. */
         if (press & (EBM_LEFT | EBM_RIGHT | EBM_UP | EBM_DOWN)) {
             int d = (press & (EBM_RIGHT | EBM_DOWN)) ? 1 : -1;
-            *it->value = (*it->value + d + it->count) % it->count;
-            result |= EB_MENU_CHANGED;
+            if (it->names == fit_names) {                  /* Picture width/height: Left smaller, Right bigger, 1% at a time, no wrap; Up and Down do nothing */
+                int v = (press & (EBM_LEFT | EBM_RIGHT)) ? *it->value + ((press & EBM_LEFT) ? 1 : -1) : *it->value;
+                if (v != *it->value && v >= 0 && v < it->count) { *it->value = v; result |= EB_MENU_CHANGED; }
+            } else {
+                *it->value = (*it->value + d + it->count) % it->count;
+                result |= EB_MENU_CHANGED;
+            }
         } else if (press & EBM_A) {
             editing = 0;
             if (page != P_TRADE) {                         /* (the Trade page's picks aren't settings) */
@@ -1920,6 +1962,8 @@ int eb_menu_update(uint16_t pad, int close_pressed)
                 pb_fill();
                 filter_profboss();
                 cursor[P_PROFBOSS] = first_selectable(P_PROFBOSS);
+            } else if (it->target == A_TR_DONEOK) {
+                active = 0;
             } else if (it->target == A_TR_WAITCANCEL) {
                 if (on_hooks && on_hooks->trade) on_hooks->trade(EB_TRADE_CANCEL, 0, 0, 0);
                 active = 0;
@@ -2230,12 +2274,15 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
             char name[48];
             snprintf(name, sizeof name, "%s", it->label);
             while (name[0] && eb_text_width(name) > room) name[strlen(name) - 1] = 0;
-            eb_draw_text(out, nx, ty, name, on_you[k] ? C_GOLD : C_WHITE);
+            eb_draw_text(out, nx, ty, name, on_you[k] >> 8 ? ng_565(on_you[k] >> 8) : on_you[k] & 1 ? C_GOLD : C_WHITE);   /* (New Game+: its colour) */
             tiny_text(out, draw_w, nx + eb_text_width(name) + 5, ty + 3, label, dc, sel ? C_SEL : RGB(8, 8, 24));
             continue;
         }
         uint16_t col = it->kind == K_TEXT ? C_GREY : unselectable(it) || item_forced(it) || dimmed(it) ? C_DIM : C_WHITE;
         eb_draw_text(out, x + (it->kind == K_TEXT ? 12 : 18), ty, it->label, col);
+        if (pf_tier && it->kind == K_TEXT && it->label >= pf_line[0] && it->label <= pf_line[EB_PROFILE_LINES - 1]
+            && !memcmp(it->label, "Game mode: ", 11))          /* the profile's game mode: in its New Game+ colour */
+            eb_draw_text(out, x + 12 + eb_text_width("Game mode: "), ty, it->label + 11, ng_565(pf_tier));
         if (it->kind == K_CHOICE && item_forced(it)) {
             eb_draw_text(out, x + w - 16 - eb_text_width("On"), ty, "On", C_DIM);
         } else if (it->kind == K_CHOICE) {
@@ -2892,7 +2939,7 @@ void eb_draw_players_screen(uint16_t *buf, int width, const char *game, const eb
         char name[24];
         snprintf(name, sizeof name, "%s", pl[i].name ? pl[i].name : "");
         while (name[0] && eb_text_width(name) > room) name[strlen(name) - 1] = 0;
-        eb_draw_text(buf, x0 + 24, y, name, pl[i].you ? C_GOLD : C_WHITE);
+        eb_draw_text(buf, x0 + 24, y, name, pl[i].you >> 8 ? ng_565(pl[i].you >> 8) : pl[i].you & 1 ? C_GOLD : C_WHITE);
         tiny_text(buf, width, x0 + 24 + eb_text_width(name) + 5, y + 3, label, dc, RGB(8, 8, 24));
         eb_draw_text(buf, dx, y, d, C_GREY);
     }
@@ -3074,13 +3121,13 @@ void eb_draw_chat_glass(uint16_t *buf, int width, const char *const *lines, cons
     }
 }
 
-void eb_draw_name_tag(uint16_t *buf, int width, int cx, int bottom, const char *name)
+void eb_draw_name_tag(uint16_t *buf, int width, int cx, int bottom, const char *name, int tier)
 {
     int tw = eb_text_width(name), x = cx - tw / 2, y = bottom - 11;
     draw_w = width;
     for (int j = y - 1; j < y + 11; j++)
         for (int q = x - 2; q < x + tw + 2; q++)
             if ((unsigned)q < (unsigned)width && (unsigned)j < EB_SCR_H) buf[j * width + q] = dim565(buf[j * width + q], 110);
-    eb_draw_text(buf, x, y, name, C_GOLD);
+    eb_draw_text(buf, x, y, name, tier > 0 ? ng_565(tier) : C_GOLD);   /* (New Game+: its colour) */
     draw_w = EB_SCR_W;
 }

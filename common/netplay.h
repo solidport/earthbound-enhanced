@@ -35,7 +35,7 @@ typedef struct {
     uint8_t  dir;              /* 0..7, the game's directions */
     uint8_t  frame;            /* walking frame */
     uint8_t  flags;            /* NP_PF_* */
-    uint8_t  reserved;
+    uint8_t  reserved;         /* bits 0-1: the sprite's priority; 2-7: the New Game+ cycle (63 and on) */
 } np_presence_t;
 
 enum {
@@ -56,8 +56,8 @@ typedef struct {
 } np_player_t;
 
 enum { NP_LINE_CHAT, NP_LINE_GAME, NP_LINE_WHISPER, NP_LINE_NOTE,
-       NP_LINE_NOTE_NG,       /* NP_LINE_NOTE_NG + 0..3: news from New Game+ 1, 2, 3, and 4 or later */
-       NP_LINE_GOOD = NP_LINE_NOTE_NG + 4,   /* news in green: a SMAAAAASH!! the party landed */
+       NP_LINE_NOTE_NG,       /* NP_LINE_NOTE_NG + 0..8: news from New Game+ 1 .. 8, and 9 or later */
+       NP_LINE_GOOD = NP_LINE_NOTE_NG + 9,   /* news in green: a SMAAAAASH!! the party landed */
        NP_LINE_BAD,           /* news in red: a SMAAAAASH!! landed on the party */
        NP_LINE_KINDS };
 typedef struct {

@@ -478,7 +478,10 @@ last address you typed.
     never sent) or see your own profile. While you're online, neither Enhanced Options nor
     the game's own menu stops the world: everyone else on the map keeps
     going. In a battle you stay on the map for everyone else, with
-    "(battle!)" on your name tag.
+    "(battle!)" on your name tag. On New Game+, your name has that New
+    Game+'s own colour (green, blue, purple, orange, teal, pink, red, lime,
+    then gold from New Game+ 9) in the chat, on your name tag and in
+    Online players.
   - **Trade**: stand near a friend (both on the screen together), then
     pick them (Online > Online players, or walk up to them and press **A**,
     or click or tap them) and choose **Trade** (or click or tap **Trade**
@@ -489,9 +492,10 @@ last address you typed.
     with each other (the page says who): pick
     what you put up (goods, money, or nothing; "Cash" on the page is the
     money you carry), and see what they put up.
-    If either of you calls it off, the Trade page closes for both (one
-    request every 30 seconds). When you
-    both say **Ready**, the swap happens;
+    If either of you calls it off (**B**, or closing the menu, does too),
+    the Trade page closes for both (one request every 30 seconds). When you
+    both say **Ready**, the swap happens and an "It's a deal!" window says
+    what you gave and got (**A** or **B** closes it);
     change anything and you both say ready again. Key items and what you
     have on stay put. Finished trades are cheered in the chat (Online >
     Trade announcements turns that off for yours).

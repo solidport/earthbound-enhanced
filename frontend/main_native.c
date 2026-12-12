@@ -509,6 +509,7 @@ static void menu_begin(int kind)
         if (menu_at_online == 2 && in_game) { eb_log("menu: opened at the trade question: %s", menu_online_why); eb_menu_open_trade_ask(); }
         else if (menu_at_online == 3 && in_game) { eb_log("menu: opened at Trade: %s", menu_online_why); eb_menu_open_trade(); }
         else if (menu_at_online == 4 && in_game) { eb_log("menu: opened at the trade request: %s", menu_online_why); eb_menu_open_trade_wait(); }
+        else if (menu_at_online == 5 && in_game) { eb_log("menu: opened at the trade done: %s", menu_online_why); eb_menu_open_trade_done(); }
         else if (menu_at_online && in_game) { eb_log("menu: opened at Online (preview): %s", menu_online_why); eb_menu_open_online(); }
         else eb_menu_open();
         menu_at_online = 0;
@@ -2740,7 +2741,7 @@ void hw_frame_hook(void)
             int req = online_take_menu_request();
             if (req && !live_menu && !want_menu && in_game) {
                 want_menu = 1; menu_at_online = req;
-                menu_online_why = req == 2 ? "someone asks to trade" : req == 3 ? "the trade is on" : req == 4 ? "you asked someone to trade" : "online (joining by address, or a player picked)";
+                menu_online_why = req == 2 ? "someone asks to trade" : req == 3 ? "the trade is on" : req == 4 ? "you asked someone to trade" : req == 5 ? "a trade went through" : "online (joining by address, or a player picked)";
             }
         }
     }

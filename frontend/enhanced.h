@@ -137,6 +137,9 @@ void eb_menu_set_profile(const char *const *lines, int n, const char *bosses, co
  * titled so with one line ("Asking Paula..."), then their lines come (only
  * while that page, with that title, is still the one asked for) */
 void eb_menu_profile_wait(const char *title, const char *line);
+/* the profile's "Game mode:" line in this New Game+ colour (ngcolour.h; 0
+ * none): your own (someone 0) or someone else's, set before its lines */
+void eb_menu_profile_mode(int someone, int tier);
 void eb_menu_show_profile_of(const char *title, const char *const *lines, int n, const char *bosses, const char *const *boss_lines, int nb);
 /* Questions asked in the game's own new-game setup, as a modal window (no
  * way out except answering). Run them like the menu: eb_menu_update and
@@ -202,6 +205,7 @@ void eb_menu_online_info(int state, const char *status, const char *const *playe
  * lines being the names): away (a yellow dot, "Away"; else green,
  * "Online"), what's said on the right ("you, host", "in a battle", "40 ms"),
  * and which one is you */
+/* you: 1 for your own line; plus a New Game+ colour (ngcolour.h) << 8 */
 void eb_menu_online_rows(const char *const *details, const int *away, const int *you, int n);
 /* the Trade page: a swap with one player near you. Each puts up goods
  * and money (the picks), each says ready; when both are ready on the same
@@ -233,6 +237,10 @@ void eb_menu_open_trade(void);              /* the menu (opened if need be) at T
  * shown (the menu opened if need be) */
 void eb_menu_trade_wait(const char *who, int seconds);
 void eb_menu_open_trade_wait(void);
+/* a trade went through: "It's a deal!" with what you gave and got (A or B
+ * closes it); opened over the Trade page, or on its own */
+void eb_menu_trade_done(const char *who, const char *gave, const char *got);
+void eb_menu_open_trade_done(void);
 void eb_menu_trade_off(void);               /* the trade, or the question, is off: their page closes the menu */
 /* the GamePad's touch screen: a tap at x, y of the menu's picture (256 x 224) */
 void eb_menu_touch(int x, int y);
@@ -289,14 +297,14 @@ int  eb_chat_box_hit(int x, int y, int width);
  * (green: playing, yellow: away) with "Online" or "Away" beside it, and
  * what they're doing; more than fit: "...and N more" */
 #define EB_PLAYERS_ROWS 10
-typedef struct { const char *name, *detail; int away, you; } eb_gp_player;
+typedef struct { const char *name, *detail; int away, you; } eb_gp_player;   /* you: 1 yours; | New Game+ colour << 8 */
 void eb_draw_players_screen(uint16_t *buf, int width, const char *game, const eb_gp_player *pl, int n, int max);
 int  eb_players_screen_hit(int x, int y);   /* the row tapped, or -1 */
 #define EB_PLAYERS_HINT "Tap a player: whisper or profile"
 /* the last chat lines, bottom left; fade: 0..256 each (256 = solid) */
 void eb_draw_chat_log(uint16_t *buf, int width, const char *const *lines, const int *fade, int n, int bottom);
 /* a player's name over their head: centred on cx, ending at bottom */
-void eb_draw_name_tag(uint16_t *buf, int width, int cx, int bottom, const char *name);
+void eb_draw_name_tag(uint16_t *buf, int width, int cx, int bottom, const char *name, int tier);   /* tier: New Game+ colour (ngcolour.h), 0 gold */
 /* the glass chat window, bottom left: the last `rows` lines; kinds: 0 said
  * to all, 1 the game's own, 2 said to one player, 3 news */
 /* the online chat window: the newest `rows` lines (NP_LINE_* kinds) in the

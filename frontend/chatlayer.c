@@ -2,6 +2,7 @@
 #include "chatlayer.h"
 #include "../common/misc_fonts.h"
 #include "../common/emoji.h"
+#include "ngcolour.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -46,6 +47,7 @@ typedef struct {
     int indent;         /* letters in from the left (after a time) */
     int kind;
     int line;           /* which of the view's lines */
+    int name;           /* the first row: the name it starts with (letters), drawn in its colour */
 } row_t;
 
 /* one line cut at spaces into rows of `cols` letters (fewer after a time);
@@ -78,6 +80,7 @@ static int wrap_line(const char *s, int kind, const char *tm, int cols, int ecol
         snprintf(r->time, sizeof r->time, "%s", n == 1 ? tm : "");
         r->indent = ind;
         r->kind = kind;
+        r->name = n == 1 && EB_CHAT_NAME_TIER(kind) ? (EB_CHAT_NAME_LEN(kind) < cut ? EB_CHAT_NAME_LEN(kind) : cut) : 0;
         s += cut;
         while (*s == ' ') s++;
     } while (*s);
@@ -212,7 +215,7 @@ int eb_chat_layer(const eb_chat_view *v, int pic_w, int dst_w, int dst_h, uint32
     r->nlinks = 0;
     r->row_h = line;
     for (int i = 0; i < nrows && r->nlinks < EB_CHAT_LINKS; i++)
-        if (all[i].kind == EB_CHAT_KIND_TRADE && strstr(all[i].text, "Trade")) {
+        if (EB_CHAT_KIND(all[i].kind) == EB_CHAT_KIND_TRADE && strstr(all[i].text, "Trade")) {
             r->link_y[r->nlinks] = pad + i * line;
             r->link_line[r->nlinks++] = all[i].line;
         }
@@ -225,17 +228,28 @@ int eb_chat_layer(const eb_chat_view *v, int pic_w, int dst_w, int dst_h, uint32
             int corner = (y < fc.k || y >= h - fc.k) && (x < fc.k || x >= w - fc.k);
             px[y * w + x] = corner ? clear : glass;
         }
-    static const uint32_t colours[11] = { RGBA(248, 248, 248, 255), RGBA(184, 184, 200, 255), RGBA(255, 168, 216, 255) /* to one player */,
-        RGBA(248, 216, 88, 255) /* news */, RGBA(152, 232, 120, 255), RGBA(120, 200, 248, 255), RGBA(208, 160, 248, 255),
-        RGBA(248, 128, 96, 255) /* news from New Game+ 1, 2, 3, 4 and on */,
-        RGBA(72, 240, 72, 255), RGBA(255, 72, 72, 255) /* SMAAAAASH!!: the party's (green), an enemy's (red) */,
-        RGBA(255, 168, 216, 255) /* to you, with a link */ };
+    /* by kind (NP_LINE_*): said to all, the game's own, to one player, news,
+     * news from New Game+ 1 .. 9 (ngcolour.h), SMAAAAASH!! (the party's green,
+     * an enemy's red), and to you with a link */
+    uint32_t colours[16] = { RGBA(248, 248, 248, 255), RGBA(184, 184, 200, 255), RGBA(255, 168, 216, 255), RGBA(248, 216, 88, 255) };
+    for (int t = 1; t <= EB_NG_TIERS; t++) colours[3 + t] = RGBA(eb_ng_rgb[t][0], eb_ng_rgb[t][1], eb_ng_rgb[t][2], 255);
+    colours[13] = RGBA(72, 240, 72, 255);
+    colours[14] = RGBA(255, 72, 72, 255);
+    colours[EB_CHAT_KIND_TRADE] = RGBA(255, 168, 216, 255);
     const uint32_t shadow = RGBA(8, 8, 24, 255), timec = RGBA(136, 144, 176, 255), arrowc = RGBA(200, 208, 232, 255);
     for (int i = 0; i < nrows; i++) {
         int y = pad + i * line;
         if (all[i].time[0]) text(px, w, h, pad, y, fc, all[i].time, timec, shadow);
-        text(px, w, h, pad + all[i].indent * cw, y, fc, all[i].text, colours[all[i].kind >= 0 && all[i].kind < 11 ? all[i].kind : 0], shadow);
-        const char *ln = all[i].kind == EB_CHAT_KIND_TRADE ? strstr(all[i].text, "Trade") : NULL;
+        int kd = EB_CHAT_KIND(all[i].kind);
+        text(px, w, h, pad + all[i].indent * cw, y, fc, all[i].text, colours[kd < 16 ? kd : 0], shadow);
+        if (all[i].name > 0) {                                   /* the name it starts with: in its New Game+ colour */
+            const uint8_t *c = eb_ng_rgb[EB_CHAT_NAME_TIER(all[i].kind) <= EB_NG_TIERS ? EB_CHAT_NAME_TIER(all[i].kind) : EB_NG_TIERS];
+            char nm[ROW_MAX];
+            memcpy(nm, all[i].text, (size_t)all[i].name);
+            nm[all[i].name] = 0;
+            text(px, w, h, pad + all[i].indent * cw, y, fc, nm, RGBA(c[0], c[1], c[2], 255), shadow);
+        }
+        const char *ln = EB_CHAT_KIND(all[i].kind) == EB_CHAT_KIND_TRADE ? strstr(all[i].text, "Trade") : NULL;
         if (ln) {                                                /* the link: lit, underlined */
             const uint32_t linkc = RGBA(112, 232, 255, 255);
             int lx = pad + (all[i].indent + (int)(ln - all[i].text)) * cw;

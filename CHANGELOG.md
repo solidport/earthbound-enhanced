@@ -4,6 +4,32 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.22] - 2026-12-13
+### Added
+- **New Game+ colours for names**: each New Game+ has its own colour, from
+  New Game+ 1 to 9 and on (green, blue, purple, orange, teal, pink, red,
+  lime, then gold). A player's name shows in theirs in the chat, over their
+  head on the map, and in Online players, so everyone can see how far
+  they've come. Names from the original game keep their usual colour. News
+  from New Game+ 5 and later has its own colour too.
+- **"It's a deal!" window** when a trade goes through: who it was with,
+  what you gave and what you got. A or B closes it.
+- **Game mode in Player Profile**: Original, New Game+, New Game+ 2 and
+  so on, in that New Game+ colour; yours and other players'.
+- **Getting ready for the new name, EagleBound Online**: updates are looked
+  for under the new name as well as this one, so the next version reaches
+  you either way.
+
+### Changed
+- **Closing the Trade window calls the trade off** for both of you, with B
+  or by closing the menu (before, B only went back to Online and the trade
+  stayed open). Once you're both ready and the swap is going through, it
+  finishes.
+- **Picture width and Picture height go 1% at a time both ways**: Left
+  makes the picture smaller and Right bigger (Up and Down don't change
+  them), and they stop at 100% and 80% (Left from 100% used to jump
+  straight to 80%).
+
 ## [0.9.21] - 2026-12-13
 ### Added
 - **Online players** on the Online page, as "Online players 3/16" (how

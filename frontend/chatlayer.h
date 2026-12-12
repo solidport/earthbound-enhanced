@@ -22,8 +22,15 @@ typedef struct {
 
 /* a line of this kind (to you alone, as a whisper) has "Trade" in it as a
  * link: drawn lit and underlined; a tap or a click on the line follows it */
-#define EB_CHAT_KIND_TRADE 10
+#define EB_CHAT_KIND_TRADE 15
 #define EB_CHAT_LINKS 16
+
+/* a line's kind may also say how long the name it starts with is, and that
+ * name's New Game+ colour (ngcolour.h): the name drawn in it */
+#define EB_CHAT_KIND(k)            ((k) & 0xFF)
+#define EB_CHAT_NAME_TIER(k)       (((k) >> 8) & 0xF)
+#define EB_CHAT_NAME_LEN(k)        (((k) >> 16) & 0xFF)
+#define EB_CHAT_NAMED(k, tier, len) ((k) | (tier) << 8 | (len) << 16)
 
 /* names_y, names_row: where the names start, and each one's height; the
  * rows with a link (their y from the window's top, and which line) */
