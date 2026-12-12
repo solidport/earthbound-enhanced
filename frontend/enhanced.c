@@ -839,7 +839,7 @@ static void build_pages(void)
         { K_ACTION, on_game[4], 0, 0, 0, A_ON_JOIN0 + 4, "Join this game." },
         { K_ACTION, on_game[5], 0, 0, 0, A_ON_JOIN0 + 5, "Join this game." },
         { K_ACTION, "Join by relay code", 0, 0, 0, A_ON_JOINCODE, "Type the host's six-letter Game join code (like K7Q2PX)." },
-        { K_ACTION, "Join by address", 0, 0, 0, A_ON_JOINADDR, "Type the host's IP (like 203.0.113.7) or name; add :port if not 52525." },
+        { K_ACTION, "Join by address", 0, 0, 0, A_ON_JOINADDR, "Type the host's address or name to join their game." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
     }, 10 };
     pages[P_ONLINE_LAN] = lan_all;

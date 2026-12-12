@@ -19,6 +19,11 @@ section here.
   Bzzz!"). The game doesn't count him as a party member, so the chat
   didn't notice him before.
 
+### Changed
+- **Join by address explains itself more simply** ("Type the host's
+  address or name to join their game."), without an example address or
+  a port number.
+
 ## [0.9.17] - 2026-12-12
 ### Added
 - **Switch camera** with the **right stick button**: Original, First

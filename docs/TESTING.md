@@ -182,6 +182,9 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       the start, B: nothing deleted, the box stays. R back to the end, R
       again: a space. A long line: the cursor stays in sight. + sends the
       whole line as shown.
+- [ ] Online > Join a game > Join by address: the explanation reads "Type
+      the host's address or name to join their game." (no example address,
+      no port).
 - [ ] PC: Display > Display mode: Full screen, then Window; F11 switches
       too; the choice is kept after a restart. Wii U: no Display mode line.
 - [ ] Online, Onett at night (the meteorite): "Buzz Buzz now joins you.":
