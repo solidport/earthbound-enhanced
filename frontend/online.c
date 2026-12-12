@@ -912,7 +912,7 @@ static const eb_online_hooks hooks = { hook_host, hook_scan, hook_join, hook_lea
  * Nothing changes during a battle. Finished trades are cheered in the chat
  * when both players have Trade announcements on. */
 enum { T_OFFER = 1, T_READY, T_COMMIT, T_DONE, T_CLOSE };
-enum { WHY_NO, WHY_GONE, WHY_ROOM, WHY_RICH, WHY_LEFT, WHY_FAR, WHY_BUSY, WHY_CHANGED, WHY_BATTLE, WHY_QUIET, WHY_DECLINED };
+enum { WHY_NO, WHY_GONE, WHY_ROOM, WHY_RICH, WHY_LEFT, WHY_FAR, WHY_BUSY, WHY_CHANGED, WHY_BATTLE, WHY_QUIET, WHY_DECLINED, WHY_SOON };
 #define TRADE_DX 192                   /* "on the screen together": this far apart at most */
 #define TRADE_DY 112
 static struct {
@@ -936,6 +936,12 @@ static struct {
     int item; uint32_t money; uint16_t ver;
 } invite;
 #define INVITE_MS 30000
+/* At most one trade request every 30 seconds, asking or asked: a guard
+ * against someone asking over and over */
+#define TRADE_ASK_GAP_MS 30000
+static uint32_t asked_at;              /* when I last asked someone to trade (0 never) */
+static int refused_from = -1;          /* who last asked me, and when that ended (asked again too soon: refused) */
+static uint32_t refused_at;
 static int tr_with_ids[NP_MAX_PLAYERS], tr_nwith_ids;          /* the Trade page's lists, as last shown */
 static uint8_t tr_item_ids[EB_TRADE_LIST];
 static int tr_nitem_ids;
@@ -1008,6 +1014,7 @@ static const char *why_text(int why)
     case WHY_BATTLE: return "a battle came first";
     case WHY_QUIET: return "no answer";
     case WHY_DECLINED: return "they said no";
+    case WHY_SOON: return "asked again too soon (wait 30 seconds)";
     default: return "they called it off";
     }
 }
@@ -1054,7 +1061,12 @@ static int tr_their_ready(void) { return tr.on && tr.they_ready && tr.they_mine 
 static int tr_picks_reset;             /* a trade ended: the page's picks go back to nothing */
 static void tr_end(void) { if (tr.on) tr_picks_reset = 1; memset(&tr, 0, sizeof tr); }
 static void tr_close(int why) { if (tr.on) tr_send(T_CLOSE, 0, 0, 0, why); tr_end(); }
-static void invite_end(void) { if (invite.asked) eb_menu_trade_off(); memset(&invite, 0, sizeof invite); }
+static void invite_end(void)
+{
+    if (invite.on) { refused_from = invite.from; refused_at = SDL_GetTicks() | 1; }
+    if (invite.asked) eb_menu_trade_off();
+    memset(&invite, 0, sizeof invite);
+}
 
 /* where you and they stand: on the screen together? */
 static int near_player(int id)
@@ -1155,6 +1167,10 @@ static void trade_tick(void)
             if (tr.on && tr.peer != from) { tr_send_to(from, tid, T_CLOSE, WHY_BUSY); break; }
             if (!tr.on) {                                    /* they ask me to trade: the question first */
                 if (invite.on && (invite.from != from || invite.tid != tid)) { tr_send_to(from, tid, T_CLOSE, WHY_BUSY); break; }
+                if (!invite.on && refused_from == from && SDL_GetTicks() - refused_at < TRADE_ASK_GAP_MS) {
+                    tr_send_to(from, tid, T_CLOSE, WHY_SOON);   /* (asked again too soon: not shown) */
+                    break;
+                }
                 if (!invite.on) {
                     memset(&invite, 0, sizeof invite);
                     invite.on = 1; invite.from = from; invite.tid = tid; invite.at = SDL_GetTicks();
@@ -1288,6 +1304,7 @@ static void hook_trade(int action, int with, int item, int money)
         if (action == EB_TRADE_DECLINE) {
             tr_send_to(from, invite.tid, T_CLOSE, WHY_DECLINED);
             trade_note(NULL, "You said no to trading with %s.%s%s", player_name(from), "", "");
+            refused_from = from; refused_at = SDL_GetTicks() | 1;
             memset(&invite, 0, sizeof invite);
             return;
         }
@@ -1310,6 +1327,13 @@ static void hook_trade(int action, int with, int item, int money)
         if (can_swap(give, give_m, 0, 0)) { tr_say("You don't have that any more."); return; }
         if (!tr.on || tr.peer != peer) {
             if (!near_player(peer)) { tr_say("Get closer to them to trade."); return; }
+            if (asked_at && SDL_GetTicks() - asked_at < TRADE_ASK_GAP_MS) {
+                char t[64];
+                snprintf(t, sizeof t, "Wait %u seconds to ask again.", (unsigned)((TRADE_ASK_GAP_MS - (SDL_GetTicks() - asked_at)) / 1000 + 1));
+                tr_say(t);
+                return;
+            }
+            asked_at = SDL_GetTicks() | 1;
             tr_start(peer, give, give_m);
             trade_note("Waiting for their answer.", "You asked %s to trade.%s%s", player_name(peer), "", "");
         } else tr_set_mine(give, give_m);

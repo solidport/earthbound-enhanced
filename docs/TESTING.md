@@ -209,7 +209,9 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       No: A is told "they said no". Yes: both are on the Trade page with
       each other's offer. Either calls it off: the Trade page closes for
       both. No answer for 30 seconds: a no. A battle on B's side: the
-      question waits until it's over.
+      question waits until it's over. A asks again within 30 seconds:
+      "Wait N seconds to ask again."; B said no and A asks again sooner
+      (another version or a fast clock): B isn't asked.
 - [ ] Story scenes where the camera moves (the Runaway Five's show, the
       bus): the log has "camera: mode 2" lines with where the party is.
 - [ ] Chat box (and Game name, Join by address, Join by relay code): type

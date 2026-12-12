@@ -25,6 +25,8 @@ section here.
   first: "<you> wants to trade with you." with **Yes** and **No** (no
   answer in 30 seconds is a no). Yes takes you both to the Trade page;
   if either of you calls it off, the Trade page closes for both of you.
+  One request every 30 seconds: asking again sooner says how long to
+  wait, and someone who just asked you can't ask again for 30 seconds.
 - **Buzz Buzz in the chat**: online, everyone hears when he joins your
   party ("Buzz Buzz joined Ness's party! A warrior from the future!
   Bzzz!"). The game doesn't count him as a party member, so the chat

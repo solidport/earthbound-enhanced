@@ -434,7 +434,8 @@ last address you typed.
     Online > Trade and pick them. They're asked "<you> wants to trade with
     you." and, if they say **Yes**, you're both on the Trade page: pick
     what you put up (goods, money, or nothing), and see what they put up.
-    If either of you calls it off, the Trade page closes for both. When you
+    If either of you calls it off, the Trade page closes for both (one
+    request every 30 seconds). When you
     both say **Ready**, the swap happens;
     change anything and you both say ready again. Key items and what you
     have on stay put. Finished trades are cheered in the chat (Online >

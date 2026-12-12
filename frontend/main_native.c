@@ -2225,8 +2225,9 @@ static void entity_list(void)
     int k = snprintf(b, sizeof b, "entities: here:"), x = (int16_t)wram16(0x0A50), guard = 0;
     while (x >= 0 && x < 60 && guard++ < 30) {
         uint32_t tick = (uint32_t)g_wram[0x10B6 + (unsigned)x] << 16 | wram16(0x107A + (unsigned)x);
-        k += snprintf(b + k, sizeof b - (size_t)k, " %d:npc%u@%d,%d/%06X", x / 2, wram16(0x2C9A + (unsigned)x),
-                      (int16_t)wram16(0x0B8E + (unsigned)x), (int16_t)wram16(0x0BCA + (unsigned)x), (unsigned)(tick & 0xFFFFFF));
+        k += snprintf(b + k, sizeof b - (size_t)k, " %d:npc%u@%d,%d/%06X f%d s%04X", x / 2, wram16(0x2C9A + (unsigned)x),
+                      (int16_t)wram16(0x0B8E + (unsigned)x), (int16_t)wram16(0x0BCA + (unsigned)x), (unsigned)(tick & 0xFFFFFF),
+                      (int16_t)wram16(0x10F2 + (unsigned)x), wram16(0x11A6 + (unsigned)x));
         if (k > (int)sizeof b - 40) { eb_log("%s", b); k = snprintf(b, sizeof b, "entities: here (more):"); }
         x = (int16_t)wram16(0x0A9E + (unsigned)x);
     }
@@ -2262,6 +2263,28 @@ static void entity_census(void)
     }
     for (int i = 0; i < 30; i++)
         if (!now[i] && seen[i]) { eb_log("entities: %d gone (frame %u)", i, g_hw.frame); seen[i] = 0; }
+    /* someone held still on the screen (its screen place never follows the
+     * map: a scene's marker, meant to be unseen) that is drawn */
+    static int16_t pinned_frame[30];
+    static uint8_t pinned_known[30];
+    uint8_t pin_now[30] = { 0 };
+    x = (int16_t)wram16(0x0A50); guard = 0;
+    while (x >= 0 && x < 60 && guard++ < 30) {
+        int sl = x / 2;
+        if (wram16(0x11A6 + (unsigned)x) == 0xA039) {                  /* (its screen place: an RTS) */
+            int16_t f = (int16_t)wram16(0x10F2 + (unsigned)x);
+            pin_now[sl] = 1;
+            if (!pinned_known[sl] || pinned_frame[sl] != f) {
+                uint32_t tick = (uint32_t)g_wram[0x10B6 + (unsigned)x] << 16 | wram16(0x107A + (unsigned)x);
+                eb_log("entities: %d is pinned to the screen at %d,%d, frame %d (%s), moved by %06X (frame %u)",
+                       sl, (int16_t)wram16(0x0B16 + (unsigned)x), (int16_t)wram16(0x0B52 + (unsigned)x), f,
+                       f < 0 ? "not drawn" : "drawn", (unsigned)(tick & 0xFFFFFF), g_hw.frame);
+                pinned_frame[sl] = f; pinned_known[sl] = 1;
+            }
+        }
+        x = (int16_t)wram16(0x0A9E + (unsigned)x);
+    }
+    for (int i = 0; i < 30; i++) if (!pin_now[i]) pinned_known[i] = 0;
 }
 
 /* each frame: playing online locks "Save when closing" on; walking around
