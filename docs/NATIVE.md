@@ -68,7 +68,9 @@ twice and the game never sees equipment it cannot find. When Goods shuts
 (the commands or no menu, no message, for four frames) page 1 is back.
 - Hooks (hooks.h, recomp65.c find_goods_hooks; ei_bag_hook): CC_1D_03 (is
   there room?) answers yes when page 1 is full but page 2 has room and a
-  good that may go; CC_1D_00 and CC_1D_0E, before giving a good to someone
+  good that may go (for anyone, 0xFF: the first in party order with room on
+  page 1 or in the bag, so each one's two pages fill before the next one's);
+  CC_1D_00 and CC_1D_0E, before giving a good to someone
   whose page 1 is full, move their last good that may go to page 2 (the new
   good then lands in page 1 as ever, so CC_1D_0E's slot and a shop's "equip
   it now" are right); OVERWORLD_USE_ITEM, with page 2 shown, first brings
@@ -76,6 +78,12 @@ twice and the game never sees equipment it cannot find. When Goods shuts
   good that may go) and changes the slot it is given. Nothing happens while
   page 2 is shown, except the last. Each place is checked against the USA
   ROM's bytes when the game is built.
+- Give from page 2: the pause menu's Give (C13xxx, TRANSFER at C22A3A)
+  moves the good between the 14 slots, which then hold page 2. A frame
+  later the frontend (inventory.c given_check, ei_bag_given) sees one
+  page 2 a good shorter and another one longer (or the same one with the
+  good moved last: to oneself) with page 1 untouched, and moves the good on
+  to the receiver's page 1 held aside, after its last good, if it has room.
 - Where: the pause menu's Goods (the list, or the choice of whose) in focus
   (OPEN_WINDOW_TABLE at 7E88E4, CURRENT_FOCUS_WINDOW at 7E8958), never with
   an item's menu, a text window or a battle.

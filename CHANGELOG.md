@@ -60,8 +60,21 @@ section here.
   starts.
 - **No emoji in a game's name, an address or a relay code**: X does
   nothing there and the Emoji button is greyed out. They're for chatting.
+- **Goods given from page 2 go straight to page 1** when the one you give
+  them to has room there (giving to yourself too). Before, they landed on
+  their page 2 and only came up to page 1 after the menu closed.
+- **"Paula from Ness's party"** in the chat's knockout, SMAAAASH!! and
+  level lines, so it's clear the player's own hero is fine ("Bonk! Paula
+  from Ness's party got knocked out by Frank! Ouch!"). It said "Paula
+  (with Ness)".
 
 ### Fixed
+- **New goods stay with the one who found them while their page 2 has
+  room.** A present opened with Ness's page 1 full went to Paula even with
+  room on Ness's page 2. Now each one's two pages fill before the next one
+  in the party gets it: Ness's page 1, then his page 2 (his last good that
+  can go moves there and the new one comes in, with a note), then Paula's
+  page 1, her page 2, and so on.
 - **Free look in the third and first person views**: the view stays where
   the right stick leaves it, and pushing it diagonally turns and tilts at
   once. Before, letting go swung the view back to one of eight headings.

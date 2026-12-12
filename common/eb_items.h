@@ -31,6 +31,10 @@ int  ei_cost(const uint8_t *rom, int id);       /* its price in shops ($) */
 #define EI_ENEMY_COUNT 231
 int  ei_enemy_name(const uint8_t *rom, int id, char *out, int cap);
 int  ei_move_name(const uint8_t *rom, int action, char *out, int cap);
+/* one of a player's party by name, so no one takes them for the player:
+ * "Paula from Ness's party" (owner: the player's hero), or just who (owner
+ * "": the player's own hero) */
+void ei_party_name(char *out, int cap, const char *who, const char *owner);
 /* what everyone hears when one of the party is knocked out (who: their
  * name, owner: the player's, "" for the player's own hero; enemy, move: ""
  * if not known), and when the whole party is beaten */
@@ -127,13 +131,22 @@ int  ei_bag_load(const uint8_t *rom, uint8_t *wram, ei_pages_t *pg);
  * go in the bag. Returns its slot on page 1 (0-based), -1 if impossible
  * (then nothing changed) */
 int  ei_bag_take(const uint8_t *rom, uint8_t *wram, ei_pages_t *pg, int ch, int slot);
-/* page 1 full: who (ch, or 0xFF anyone in the party, in order) could still
- * take a good by putting one of theirs in the bag. 0: nobody */
+/* page 1 full: who (ch) could still take a good by putting one of theirs
+ * in the bag. Anyone (0xFF): who gets a good, in party order, the first with
+ * room on page 1 or in the bag (each one's two pages before the next one's).
+ * 0: nobody */
 int  ei_bag_room(const uint8_t *rom, const uint8_t *wram, const ei_pages_t *pg, int ch);
-/* a good is about to be given to ch (or 0xFF anyone): if page 1 has no room
- * for it, the last good that can go moves from page 1 to the bag. Returns
- * that good (and *moved: whose), 0 if nothing moved */
+/* a good is about to be given to ch (or 0xFF anyone: the one ei_bag_room
+ * names): if their page 1 has no room for it, the last good that can go
+ * moves from page 1 to the bag. Returns that good (and *moved: whose), 0 if
+ * nothing moved */
 int  ei_bag_make_room(const uint8_t *rom, uint8_t *wram, ei_pages_t *pg, int ch, int *moved);
+/* page 2 shown, and the game's Give has just handed a good from one page 2
+ * to someone (before: the 14 slots of each, 1..4 at [0..3], as they were):
+ * if the one who got it has room on page 1, it goes there instead. Giving to
+ * oneself counts too. Returns the good (*to: whose, *from: the giver), 0 if
+ * nothing moved */
+int  ei_bag_given(uint8_t *wram, ei_pages_t *pg, const uint8_t before[4][EI_PAGE_SLOTS], int *to, int *from);
 /* room on page 1 again (a good used, sold, given away): goods come back
  * from the bag, oldest first, into each one's free slots. Returns how many
  * (and the first one, and whose) */

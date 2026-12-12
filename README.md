@@ -374,9 +374,12 @@ the host's internet address (the second one on their Online page, like
   - First playthroughs are exactly the original.
 - **Twice the goods** 🎒: everyone gets a second page of goods, a bag for
   what doesn't fit. Page 1 fills up first; when it's full, new goods still
-  come in and something else moves to page 2 to make room. In the menu's
+  come in and something else moves to page 2 to make room. Whoever finds
+  something keeps it while either of their pages has room, before it goes
+  to the next one in the party. In the menu's
   Goods, press **L** or **R** to look in page 2: you can use, give or drop
-  goods from there. Using one brings it to page 1 first, so to equip
+  goods from there (what you give goes to page 1 when there's room there).
+  Using one brings it to page 1 first, so to equip
   something from page 2, use it, then equip it. **L** and **R** work too
   wherever someone asks for one of your goods (selling in a shop, Escargo
   Express, giving something to someone): what you pick from page 2 moves to

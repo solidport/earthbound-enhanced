@@ -1527,7 +1527,7 @@ static void events_tick(void)
                 int l = level[c];
                 if (l % 10 == 0 || l == 99) {
                     if (c == 1) SAY_ALL("%s reached level %d! Yippee!", who, l);
-                    else SAY_ALL("%s (with %s) reached level %d! Yippee!", who, hero, l);
+                    else SAY_ALL("%s from %s's party reached level %d! Yippee!", who, hero, l);
                 }
             }
         }

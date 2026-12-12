@@ -148,11 +148,17 @@ int ei_move_name(const uint8_t *rom, int action, char *out, int cap)
     return 0;
 }
 
+void ei_party_name(char *out, int cap, const char *who, const char *owner)
+{
+    if (cap < 1) return;
+    if (owner && owner[0]) snprintf(out, (size_t)cap, "%s from %s's party", who, owner);
+    else snprintf(out, (size_t)cap, "%s", who ? who : "");
+}
+
 int ei_ko_line(char *out, int cap, const char *who, const char *owner, const char *enemy, const char *move, unsigned pick)
 {
-    char name[40];
-    if (owner && owner[0]) snprintf(name, sizeof name, "%s (with %s)", who, owner);
-    else snprintf(name, sizeof name, "%s", who);
+    char name[48];
+    ei_party_name(name, sizeof name, who, owner);
     static const char *const by_move[] = {
         "Bonk! %s got knocked out by %s's %s!",
         "Ouch! %s fell to %s's %s. Hang in there!",
@@ -175,15 +181,14 @@ int ei_ko_line(char *out, int cap, const char *who, const char *owner, const cha
         if ((int)strlen(out) <= 80) return 1;
     }
     snprintf(out, (size_t)cap, nobody[pick % 2], name);
-    if ((int)strlen(out) > 80) snprintf(out, (size_t)cap, "Bonk! %s got knocked out!", who);
+    if ((int)strlen(out) > 80) snprintf(out, (size_t)cap, "Bonk! %s got knocked out!", name);
     return 1;
 }
 
 int ei_smash_line(char *out, int cap, int mine, const char *who, const char *owner, const char *enemy, unsigned pick)
 {
-    char name[40], foe[48];
-    if (owner && owner[0]) snprintf(name, sizeof name, "%s (with %s)", who, owner);
-    else snprintf(name, sizeof name, "%s", who);
+    char name[48], foe[48];
+    ei_party_name(name, sizeof name, who, owner);
     snprintf(foe, sizeof foe, "%s", enemy ? enemy : "");
     static const char *const ours[] = {            /* name, then the enemy */
         "SMAAAASH!! %s landed a mortal blow on %s!",
@@ -623,17 +628,26 @@ static int bag_free(const ei_pages_t *pg, int ch)
     return first_free(pg->other[ch - 1]) >= 0;
 }
 
+/* anyone (0xFF): who gets a good, in party order: someone with room on
+ * page 1, or a full page 1 with room in the bag (their last good that can
+ * go moves there). So everyone's two pages fill before the next one's. 0:
+ * nobody (or a guest first: the game's own way) */
+static int any_receiver(const uint8_t *rom, const uint8_t *w, const ei_pages_t *pg)
+{
+    int n = w[EI_GS + 175];
+    for (int i = 0; i < n && i < 6; i++) {
+        int c = w[EI_PARTY + i];
+        if (c < 1 || c > 4) return 0;
+        if (first_free(ch_c(w, c) + EI_ITEMS) >= 0) return c;
+        if (bag_free(pg, c) && last_movable(rom, w, c) >= 0) return c;
+    }
+    return 0;
+}
+
 int ei_bag_room(const uint8_t *rom, const uint8_t *w, const ei_pages_t *pg, int ch)
 {
     if (pg->shown) return 0;
-    if (ch == 0xFF) {
-        int n = w[EI_GS + 175];
-        for (int i = 0; i < n && i < 6; i++) {
-            int c = w[EI_PARTY + i];
-            if (c >= 1 && c <= 4 && bag_free(pg, c) && last_movable(rom, w, c) >= 0) return c;
-        }
-        return 0;
-    }
+    if (ch == 0xFF) return any_receiver(rom, w, pg);
     return ch >= 1 && ch <= 4 && bag_free(pg, ch) && last_movable(rom, w, ch) >= 0 ? ch : 0;
 }
 
@@ -641,20 +655,80 @@ int ei_bag_make_room(const uint8_t *rom, uint8_t *w, ei_pages_t *pg, int ch, int
 {
     *moved = 0;
     if (pg->shown) return 0;
-    if (ch == 0xFF) {                                   /* anyone: page 1 first, everyone's */
-        int n = w[EI_GS + 175];
-        for (int i = 0; i < n && i < 6; i++) {
-            int c = w[EI_PARTY + i];
-            if (c >= 1 && c <= 4 && first_free(ch_c(w, c) + EI_ITEMS) >= 0) return 0;
-            if (c > 4) return 0;                        /* (a guest: the game's own way) */
-        }
-    } else if (ch < 1 || ch > 4 || first_free(ch_c(w, ch) + EI_ITEMS) >= 0) return 0;
-    int c = ei_bag_room(rom, w, pg, ch);
-    if (!c) return 0;
+    int c;
+    if (ch == 0xFF) {                                   /* anyone: the first whose two pages have room */
+        c = any_receiver(rom, w, pg);
+        if (!c || first_free(ch_c(w, c) + EI_ITEMS) >= 0) return 0;   /* (page 1 has room: the game picks them) */
+    } else {
+        if (ch < 1 || ch > 4 || first_free(ch_c(w, ch) + EI_ITEMS) >= 0) return 0;
+        c = ei_bag_room(rom, w, pg, ch);
+        if (!c) return 0;
+    }
     int k = last_movable(rom, w, c), id = ch_c(w, c)[EI_ITEMS + k];
     ei_remove(w, c, k);                                 /* (the ones after it move up, equipment with them) */
     pg->other[c - 1][first_free(pg->other[c - 1])] = (uint8_t)id;
     *moved = c;
+    return id;
+}
+
+static int row_count(const uint8_t *row)
+{
+    int n = 0;
+    for (int s = 0; s < EI_PAGE_SLOTS; s++) n += row[s] != 0;
+    return n;
+}
+/* row is was with its good at slot k taken out (the rest moved up), and,
+ * if add, that good put after the last one */
+static int row_minus(const uint8_t *was, const uint8_t *row, int k, int add)
+{
+    uint8_t t[EI_PAGE_SLOTS];
+    int n = 0;
+    for (int s = 0; s < EI_PAGE_SLOTS; s++) if (s != k && was[s]) t[n++] = was[s];
+    if (add && n < EI_PAGE_SLOTS) t[n++] = was[k];
+    while (n < EI_PAGE_SLOTS) t[n++] = 0;
+    return !memcmp(t, row, EI_PAGE_SLOTS);
+}
+
+int ei_bag_given(uint8_t *w, ei_pages_t *pg, const uint8_t before[4][EI_PAGE_SLOTS], int *to, int *from)
+{
+    *to = *from = 0;
+    if (!pg->shown) return 0;
+    int n0[4], n1[4], t = 0, g = 0;
+    for (int c = 1; c <= 4; c++) { n0[c - 1] = row_count(before[c - 1]); n1[c - 1] = row_count(ch_c(w, c) + EI_ITEMS); }
+    for (int c = 1; c <= 4; c++) {
+        if (n1[c - 1] == n0[c - 1] + 1) { if (t) return 0; t = c; }
+        else if (n1[c - 1] == n0[c - 1] - 1) { if (g) return 0; g = c; }
+        else if (n1[c - 1] != n0[c - 1]) return 0;
+    }
+    int id = 0;
+    if (t && g) {                                       /* from one to another: the giver lost it, it came last */
+        const uint8_t *row = ch_c(w, t) + EI_ITEMS;
+        id = row[n0[t - 1]];
+        if (!id || memcmp(before[t - 1], row, (size_t)n0[t - 1])) return 0;
+        const uint8_t *grow = ch_c(w, g) + EI_ITEMS;
+        int k = -1;
+        for (int s = 0; s < n0[g - 1] && k < 0; s++) if (before[g - 1][s] == id && row_minus(before[g - 1], grow, s, 0)) k = s;
+        if (k < 0) return 0;
+    } else if (!t && !g) {                              /* to oneself: it went after the last one */
+        for (int c = 1; c <= 4 && !t; c++) {
+            const uint8_t *row = ch_c(w, c) + EI_ITEMS;
+            if (!memcmp(before[c - 1], row, EI_PAGE_SLOTS)) continue;
+            for (int s = 0; s < n0[c - 1] - 1; s++)
+                if (row_minus(before[c - 1], row, s, 1)) { t = g = c; id = before[c - 1][s]; break; }
+            if (!t) return 0;
+        }
+        if (!t) return 0;
+    } else return 0;
+    for (int c = 1; c <= 4; c++)                        /* (no one else's goods changed) */
+        if (c != t && c != g && memcmp(before[c - 1], ch_c(w, c) + EI_ITEMS, EI_PAGE_SLOTS)) return 0;
+    int f = first_free(pg->other[t - 1]);
+    if (f < 0) return 0;                                /* page 1 full: page 2 keeps it */
+    uint8_t *row = ch_p(w, t) + EI_ITEMS;
+    int last = row_count(row) - 1;
+    if (last < 0 || row[last] != id) return 0;
+    row[last] = 0;                                      /* (the last: nothing to close up) */
+    pg->other[t - 1][f] = (uint8_t)id;                  /* (after page 1's last good: its equipment stays where it is) */
+    *to = t; *from = g;
     return id;
 }
 
@@ -686,7 +760,12 @@ int ei_bag_hook(const uint8_t *rom, uint8_t *w, ei_pages_t *pg, int what, int a,
     switch (what) {
     case 0: asked = a & 0xFF; return a;
     case 1:
-        if (a || pg->shown) return a;
+        if (pg->shown) return a;
+        if (asked == 0xFF) {                            /* anyone: page 1 and page 2 of each, in turn */
+            int c = any_receiver(rom, w, pg);
+            return c ? c : a;
+        }
+        if (a) return a;
         return ei_bag_room(rom, w, pg, asked);
     case 2:
         *moved = ei_bag_make_room(rom, w, pg, a & 0xFF, moved_ch);

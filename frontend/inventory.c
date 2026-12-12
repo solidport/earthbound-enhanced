@@ -381,6 +381,33 @@ static int goods_hook(int what, int a, int x)
     return r;
 }
 
+/* page 2 shown: a good given with the game's Give (page 2 to page 2, as the
+ * game sees it) goes on to its new owner's page 1 if there is room there.
+ * Seen a frame later, once the Give is over (its message already shown):
+ * each one's goods as they were, and page 1 held aside, to tell it by */
+static void given_check(int ok)
+{
+    static uint8_t rows[4][EI_PAGE_SLOTS], held[4][EI_PAGE_SLOTS];
+    static int known;
+    if (!ok || !pages.shown) { known = 0; return; }
+    if (known && !memcmp(held, pages.other, sizeof held)) {    /* (page 1 changed: a page turned, not a Give) */
+        int to, from, id = ei_bag_given(g_wram, &pages, (const uint8_t (*)[EI_PAGE_SLOTS])rows, &to, &from);
+        if (id) {
+            char name[8], it[32], t[64];
+            ei_char_name(g_wram, to, name, sizeof name);
+            ei_name(g_rom, id, it, sizeof it);
+            snprintf(t, sizeof t, "%s: %s to page 1", name, it);
+            say(t);
+            eb_log("goods: %s given from page 2 went to %s's page 1", it, name);
+            if (to == from) stale = 1;                  /* (to oneself: the list shown had it last) */
+            census("after a given good went to page 1");
+        }
+    }
+    for (int c = 1; c <= 4; c++) memcpy(rows[c - 1], g_wram + EI_PARTY_CHARS + (uint32_t)(c - 1) * EI_CHAR_SIZE + EI_ITEMS, EI_PAGE_SLOTS);
+    memcpy(held, pages.other, sizeof held);
+    known = 1;
+}
+
 uint16_t inv_pad(uint16_t pad, int in_game, int battle)
 {
     static uint16_t prev;
@@ -388,6 +415,7 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
     prev = pad;
     g_eb_goods = goods_hook;
     if (note_frames > 0) note_frames--;
+    given_check(in_game && !battle && cur_slot >= 1);
     if (redraw) {
         /* Goods again, so the list shows the other page: B closes it, then A
          * (once or twice: the commands, the choice of character) brings back

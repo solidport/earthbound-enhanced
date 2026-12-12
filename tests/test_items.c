@@ -91,24 +91,24 @@ int main(void)
         for (int e = 0; e < 4; e++)
             for (int m = 0; m < 3; m++)
                 for (unsigned p = 0; p < 6; p++) {
-                    CHECK(ei_ko_line(t, sizeof t, "Paula", "Nesss", enemies[e], moves[m], p) && strlen(t) <= 80 && strstr(t, "Paula"));
+                    CHECK(ei_ko_line(t, sizeof t, "Paula", "Nesss", enemies[e], moves[m], p) && strlen(t) <= 80 && strstr(t, "Paula from Nesss's party"));
                     if (e) CHECK(strlen(t) <= 80);
                     CHECK(ei_beaten_line(t, sizeof t, "Nesss", enemies[e], p) && strlen(t) <= 80 && strstr(t, "Nesss"));
                 }
-        CHECK(ei_ko_line(t, sizeof t, "Ness", "", "the Starman", "PSI Fire", 0) && strstr(t, "Starman") && strstr(t, "PSI Fire") && !strstr(t, "with"));
-        CHECK(ei_ko_line(t, sizeof t, "Paula", "Ness", "Frank", "", 0) && strstr(t, "Frank") && strstr(t, "(with Ness)"));
+        CHECK(ei_ko_line(t, sizeof t, "Ness", "", "the Starman", "PSI Fire", 0) && strstr(t, "Starman") && strstr(t, "PSI Fire") && !strstr(t, "party"));
+        CHECK(ei_ko_line(t, sizeof t, "Paula", "Ness", "Frank", "", 0) && strstr(t, "Frank") && strstr(t, "Paula from Ness's party"));
         CHECK(ei_beaten_line(t, sizeof t, "Ness", "Frank", 0) && strstr(t, "Frank"));
         /* SMAAAASH!!: who on whom, or the enemy on who (its name starting the sentence) */
         for (int e = 0; e < 4; e++)
             for (unsigned p = 0; p < 6; p++)
                 for (int mine = 0; mine < 2; mine++) {
                     CHECK(ei_smash_line(t, sizeof t, mine, "Paula", "Nesss", enemies[e], p) && strlen(t) <= 80);
-                    CHECK(strstr(t, "SMAAAASH!!") && strstr(t, "Paula"));
+                    CHECK(strstr(t, "SMAAAASH!!") && strstr(t, "Paula from Nesss's party"));
                 }
         ei_smash_line(t, sizeof t, 1, "Ness", "", "the Spiteful Crow", 0);
-        CHECK(strstr(t, "Ness") && strstr(t, "the Spiteful Crow") && !strstr(t, "with"));
+        CHECK(strstr(t, "Ness") && strstr(t, "the Spiteful Crow") && !strstr(t, "party"));
         ei_smash_line(t, sizeof t, 0, "Paula", "Ness", "the Spiteful Crow", 0);
-        CHECK(strstr(t, "The Spiteful Crow") && strstr(t, "Paula (with Ness)"));
+        CHECK(strstr(t, "The Spiteful Crow") && strstr(t, "Paula from Ness's party"));
         printf("smash: %s\n", t);
         /* notable foes (the Starmen, the Krakens, Evil Mani-Mani): a line as the fight begins and when it's won */
         CHECK(ei_enemy_notable(67) && ei_enemy_notable(188) && ei_enemy_notable(137) && ei_enemy_notable(49) && !ei_enemy_notable(1) && !ei_enemy_notable(0));
@@ -169,7 +169,7 @@ int main(void)
             }
         }
         printf("%d bosses\n", bosses);
-        CHECK(bosses > 20 && ei_enemy_boss(r, 1) == 0);
+        CHECK(bosses > 20 && ei_enemy_boss(r, 3) == 0);   /* (the Armored Frog; the first Insane Cultist is a boss in the ROM) */
         CHECK(ei_teleport_place(r, 1, en, sizeof en) && !strcmp(en, "Onett"));
         CHECK(ei_teleport_place(r, 10, en, sizeof en) && !strcmp(en, "Deep Darkness"));
         CHECK(!ei_teleport_place(r, 0, en, sizeof en) && !ei_teleport_place(r, 13, en, sizeof en) && !ei_teleport_place(r, 99, en, sizeof en));
@@ -345,6 +345,113 @@ int main(void)
         ei_bag_show(w4, &old);                                   /* never while page 2 is shown */
         CHECK(ei_bag_backfill(w4, &old, &first, &whose) == 0);
         ei_bag_hide(w4, &old);
+    }
+    /* 0.9.17: anyone (a present): each one's two pages before the next one's.
+     * Ness's page 1 is full, his bag has room, Paula has room on page 1: it's
+     * Ness's (his last good that can go moves to his page 2), not Paula's */
+    {
+        static uint8_t w5[0x20000];
+        uint8_t *ness = w5 + EI_PARTY_CHARS, *paula = ness + EI_CHAR_SIZE;
+        for (int k = 0; k < 14; k++) ness[EI_ITEMS + k] = (uint8_t)(k == 0 ? 1 : 99);   /* a badge, 13 cookies */
+        paula[EI_ITEMS] = 95;
+        w5[EI_PARTY] = 1; w5[EI_PARTY + 1] = 2; w5[EI_GS + 175] = 2;
+        ei_pages_t pg;
+        memset(&pg, 0, sizeof pg);
+        uint16_t before[256], after[256];
+        ei_counts_all(w5, &pg, before);
+        int who, mv, mc;
+        CHECK(ei_bag_room(r, w5, &pg, 0xFF) == 1);
+        ei_bag_hook(r, w5, &pg, 0, 0xFF, 0, &mv, &mc);                  /* the room check asks about anyone */
+        CHECK(ei_bag_hook(r, w5, &pg, 1, 2, 0, &mv, &mc) == 1);         /* the game said Paula: Ness it is */
+        ei_bag_hook(r, w5, &pg, 2, 0xFF, 113, &mv, &mc);                /* about to give it to anyone */
+        CHECK(mv == 99 && mc == 1 && ness[EI_ITEMS + 13] == 0 && pg.other[0][0] == 99);
+        ei_counts_all(w5, &pg, after);
+        CHECK(!memcmp(before, after, sizeof before));
+        ness[EI_ITEMS + 13] = 113;                                      /* (the game gives it: Ness's free slot) */
+        /* Ness's bag full too: Paula, who has room on page 1 (nothing moves) */
+        for (int k = 0; k < 14; k++) pg.other[0][k] = 99;
+        CHECK(ei_bag_room(r, w5, &pg, 0xFF) == 2);
+        CHECK(ei_bag_make_room(r, w5, &pg, 0xFF, &who) == 0 && who == 0);
+        ei_bag_hook(r, w5, &pg, 0, 0xFF, 0, &mv, &mc);
+        CHECK(ei_bag_hook(r, w5, &pg, 1, 2, 0, &mv, &mc) == 2);
+        /* Paula's page 1 full as well: her page 2 */
+        for (int k = 0; k < 14; k++) paula[EI_ITEMS + k] = 95;
+        CHECK(ei_bag_room(r, w5, &pg, 0xFF) == 2);
+        CHECK(ei_bag_make_room(r, w5, &pg, 0xFF, &who) == 95 && who == 2 && paula[EI_ITEMS + 13] == 0 && pg.other[1][0] == 95);
+        paula[EI_ITEMS + 13] = 95;
+        /* everyone's two pages full: no room, as the game says */
+        for (int k = 0; k < 14; k++) pg.other[1][k] = 95;
+        CHECK(ei_bag_room(r, w5, &pg, 0xFF) == 0);
+        CHECK(ei_bag_make_room(r, w5, &pg, 0xFF, &who) == 0 && who == 0);
+        ei_bag_hook(r, w5, &pg, 0, 0xFF, 0, &mv, &mc);
+        CHECK(ei_bag_hook(r, w5, &pg, 1, 0, 0, &mv, &mc) == 0);
+        /* only Ness's page 1 with goods that must stay (a badge and Paula's
+         * first good does not count): Paula */
+        memset(&pg, 0, sizeof pg);
+        for (int k = 0; k < 14; k++) ness[EI_ITEMS + k] = 1;
+        memset(paula + EI_ITEMS, 0, 14);
+        CHECK(ei_bag_room(r, w5, &pg, 0xFF) == 2);
+    }
+    /* 0.9.17: Give from page 2 (as the game sees it: page 2 to page 2): the
+     * good goes on to the one who got it's page 1 when it has room */
+    {
+        static uint8_t w6[0x20000];
+        uint8_t *ness = w6 + EI_PARTY_CHARS, *paula = ness + EI_CHAR_SIZE;
+        for (int k = 0; k < 14; k++) ness[EI_ITEMS + k] = 99;            /* Ness: a full page 1 */
+        ness[EI_ITEMS] = 17; ness[EI_EQUIP] = 1;                        /* (a bat, equipped) */
+        paula[EI_ITEMS] = 95; paula[EI_ITEMS + 1] = 17; paula[EI_EQUIP] = 2;   /* Paula: two goods, one equipped */
+        w6[EI_PARTY] = 1; w6[EI_PARTY + 1] = 2; w6[EI_GS + 175] = 2;
+        ei_pages_t pg;
+        memset(&pg, 0, sizeof pg);
+        pg.other[0][0] = 113; pg.other[0][1] = 114; pg.other[0][2] = 227;
+        pg.other[1][0] = 101;
+        uint16_t before[256], after[256];
+        ei_counts_all(w6, &pg, before);
+        ei_bag_show(w6, &pg);
+        uint8_t rows[4][14];
+        for (int c = 0; c < 4; c++) memcpy(rows[c], w6 + EI_PARTY_CHARS + (uint32_t)c * EI_CHAR_SIZE + EI_ITEMS, 14);
+        int to, from;
+        CHECK(ei_bag_given(w6, &pg, (const uint8_t (*)[14])rows, &to, &from) == 0);   /* nothing given */
+        /* the game's Give: Ness's 114 (page 2, slot 2) to Paula, after her 101 */
+        ei_remove(w6, 1, 1);
+        paula[EI_ITEMS + 1] = 114;
+        CHECK(ei_bag_given(w6, &pg, (const uint8_t (*)[14])rows, &to, &from) == 114 && to == 2 && from == 1);
+        CHECK(paula[EI_ITEMS] == 101 && paula[EI_ITEMS + 1] == 0);      /* page 2 as it was */
+        CHECK(pg.other[1][0] == 95 && pg.other[1][1] == 17 && pg.other[1][2] == 114 && pg.eq[1][0] == 2);   /* page 1: after her goods */
+        ei_counts_all(w6, &pg, after);
+        before[114] = before[114];                                      /* (nothing made or lost) */
+        CHECK(!memcmp(before, after, sizeof before));
+        /* once is enough: the same again finds nothing new */
+        for (int c = 0; c < 4; c++) memcpy(rows[c], w6 + EI_PARTY_CHARS + (uint32_t)c * EI_CHAR_SIZE + EI_ITEMS, 14);
+        CHECK(ei_bag_given(w6, &pg, (const uint8_t (*)[14])rows, &to, &from) == 0);
+        /* to Paula, whose page 1 is full: her page 2 keeps it */
+        for (int k = 3; k < 14; k++) pg.other[1][k] = 99;
+        ei_remove(w6, 1, 0);                                            /* Ness's 113 */
+        paula[EI_ITEMS + 1] = 113;
+        CHECK(ei_bag_given(w6, &pg, (const uint8_t (*)[14])rows, &to, &from) == 0);
+        CHECK(paula[EI_ITEMS + 1] == 113);
+        /* to oneself (Paula's 101 to Paula: it goes after her last), page 1 full: stays */
+        for (int c = 0; c < 4; c++) memcpy(rows[c], w6 + EI_PARTY_CHARS + (uint32_t)c * EI_CHAR_SIZE + EI_ITEMS, 14);
+        paula[EI_ITEMS] = 113; paula[EI_ITEMS + 1] = 101;
+        CHECK(ei_bag_given(w6, &pg, (const uint8_t (*)[14])rows, &to, &from) == 0);
+        /* Ness to himself with room on his page 1: it goes there */
+        for (int c = 0; c < 4; c++) memcpy(rows[c], w6 + EI_PARTY_CHARS + (uint32_t)c * EI_CHAR_SIZE + EI_ITEMS, 14);
+        pg.other[0][13] = 0;                                            /* (a slot free on his page 1) */
+        CHECK(ness[EI_ITEMS] == 227 && ness[EI_ITEMS + 1] == 0);
+        ness[EI_ITEMS + 1] = 0;
+        /* (only one good on his page 2: giving it to himself changes nothing to see) */
+        ness[EI_ITEMS + 1] = 95;
+        for (int c = 0; c < 4; c++) memcpy(rows[c], w6 + EI_PARTY_CHARS + (uint32_t)c * EI_CHAR_SIZE + EI_ITEMS, 14);
+        ness[EI_ITEMS] = 95; ness[EI_ITEMS + 1] = 227;                  /* the 227 to himself */
+        CHECK(ei_bag_given(w6, &pg, (const uint8_t (*)[14])rows, &to, &from) == 227 && to == 1 && from == 1);
+        CHECK(ness[EI_ITEMS] == 95 && ness[EI_ITEMS + 1] == 0 && pg.other[0][13] == 227);
+        /* a good dropped (one fewer, no one more): nothing */
+        for (int c = 0; c < 4; c++) memcpy(rows[c], w6 + EI_PARTY_CHARS + (uint32_t)c * EI_CHAR_SIZE + EI_ITEMS, 14);
+        ei_remove(w6, 1, 0);
+        CHECK(ei_bag_given(w6, &pg, (const uint8_t (*)[14])rows, &to, &from) == 0);
+        /* page 1 shown: never */
+        ei_bag_hide(w6, &pg);
+        CHECK(ei_bag_given(w6, &pg, (const uint8_t (*)[14])rows, &to, &from) == 0);
     }
     printf(fails ? "test_items: %d failed\n" : "test_items: all passed\n", fails);
     return fails != 0;

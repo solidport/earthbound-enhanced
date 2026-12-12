@@ -236,6 +236,16 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] Online, a battle: a SMAAAASH!! by the party: a green line for
       everyone ("SMAAAASH!! <name> ... <the enemy>"); an enemy's on the
       party: a red line. Nothing for the first moments after joining.
+- [ ] Party of two or more, Ness's page 1 full, room on his page 2, room
+      on Paula's page 1: open a present: Ness gets it ("Ness: ... to page
+      2" note), not Paula. Ness's two pages full: Paula's page 1, then her
+      page 2. Everyone's full: "no room", as before.
+- [ ] Goods > Ness > L (page 2) > Give a good to Paula (room on her page 1):
+      "Paula: ... to page 1", and it's on her page 1 at once. Paula's page
+      1 full: it stays on her page 2. Ness gives one of his page 2 goods to
+      himself, room on his page 1: it goes there (his list redrawn).
+- [ ] Online, a party member knocked out or landing a SMAAAASH!!: "Paula
+      from Ness's party ..." (the hero himself: just "Ness").
 - [ ] Offline, playing a save: Enhanced Options open, the world goes on
       (people walk, music plays), Ness stands still; closing it, he walks
       again. On the title screen the menu still pauses.
