@@ -54,6 +54,12 @@ section here.
   was barely there next to the CPU's sound. Notes now start at their
   attack's peak and get their last frame; a sample that runs out plays to
   its end.
+- **The Enhanced Options button works during the solidport splash**: it
+  ends the splash and opens the menu at once (it did nothing for the two
+  or three seconds the splash was up).
+- **"Update available" shows once at start-up.** The check now waits until
+  the logos and the splash are over; a notice that came up before them
+  showed again after them.
 - Chat: after **Enter** put an emoji in the line, **Enter** again sent the
   line instead of opening the emoji once more (the cursor was still on
   Emoji). Now it opens them.

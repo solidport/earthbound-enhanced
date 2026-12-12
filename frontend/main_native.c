@@ -625,9 +625,11 @@ static void menu_end(void)
  * The game stands still meanwhile, as in the menu. A button skips it, and
  * then the game's opening too, as a button does during the logos (the log
  * says so, for replays). Not shown when the logos were skipped. */
+static int splash_over;                           /* the logos and the splash are behind us (or were skipped) */
+static int menu_after_splash;                     /* the Enhanced Options button pressed during the splash */
 static int splash_run(int logos_skipped)
 {
-    if (logos_skipped) return 0;
+    if (logos_skipped) { splash_over = 1; return 0; }
     char ver[24];
     snprintf(ver, sizeof ver, "v%s", EB_VERSION_STRING);
     int width = g_settings.picture_size == EB_SIZE_WIDE && tex_wide ? EB_WIDE_W : 256;
@@ -636,6 +638,7 @@ static int splash_run(int logos_skipped)
     dsp_hw_pause();                               /* the sound chip waits with the game */
     hw3d_frame = 0;
     int skip_at = -1, held = read_input() != 0;   /* a button still held from the logos counts once let go */
+    int menu_held = menu_combo(0);
     for (int f = 0; !eb_splash_done(f, skip_at); f++) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
@@ -650,12 +653,21 @@ static int splash_run(int logos_skipped)
             skip_at = f;
             eb_log("replay: splash skipped (frame %u)", g_hw.frame);
         }
+        /* the Enhanced Options button: the splash goes, and the menu opens
+         * as soon as the game goes on (not a few seconds later) */
+        int mc = menu_combo(0);
+        if (mc && !menu_held && !menu_after_splash) {
+            menu_after_splash = 1;
+            if (skip_at < 0) { skip_at = f; eb_log("replay: splash skipped (frame %u)", g_hw.frame); }
+        }
+        menu_held = mc;
         int b = eb_splash_brightness(f, skip_at);
         eb_splash_draw(buf, width, b, ver, b > 0 ? ppu_conv(b) : NULL);
         present(buf, width);
     }
     audio_settle = 90;                            /* the sound queue emptied meanwhile: not an underrun */
     perf_reset = 1;
+    splash_over = 1;
     if (skip_at >= 0) input_hold = 1;             /* the button that skipped it doesn't reach the game */
     return skip_at >= 0;
 }
@@ -2609,6 +2621,7 @@ void hw_frame_hook(void)
     int chat = online_chat_open();                       /* (the chat box has its own buttons) */
     int combo = menu_combo(pad);
     if (combo && !combo_prev && !live_menu && !chat) want_menu = 1;
+    if (menu_after_splash) { menu_after_splash = 0; if (!live_menu && !chat) want_menu = 1; }   /* (pressed during the splash) */
     combo_prev = combo;
     {
         static int ocombo_prev, ccombo_prev;
@@ -2692,10 +2705,12 @@ void hw_frame_hook(void)
     online_frame_ticks = SDL_GetPerformanceCounter() - on0;
 
     /* updates: look once, a few seconds in (the network connects in the
-     * background at start-up), and say so briefly if there is one */
+     * background at start-up) and after the logos and the splash, which
+     * hold the game still (a notice shown before them came back after
+     * them: twice), and say so briefly if there is one */
     {   /* once per run (not again after Restart game) */
         static int checked;
-        if (!checked && g_hw.frame >= 300) { checked = 1; if (g_settings.check_updates) upd_check(); }
+        if (!checked && g_hw.frame >= 300 && (splash_over || g_hw.frame >= 60 * 60)) { checked = 1; if (g_settings.check_updates) upd_check(); }
     }
     upd_tick();
     looks_frame(g_wide_overworld && !g_wide_indoors);

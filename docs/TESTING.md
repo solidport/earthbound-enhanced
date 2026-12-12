@@ -224,6 +224,10 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       list, and while choosing whose), R: page 2 of Paula's goods, not
       Ness's; L: page 1, still Paula's. On page 2, choosing whose, move
       to someone else: their goods show page 1.
+- [ ] 0.9.19 Start-up with an update out: as the solidport splash comes
+      up, press the left stick button: the splash ends and Enhanced
+      Options opens straight away. Start again and wait: "Update ...
+      available" shows once, after the splash, not before and after.
 - [ ] 0.9.19 Sound > sound chip (DSP) on the Wii U: in Ness's house (and
       Onett), the bass line is as clear as with the CPU; switch between
       them and listen: about the same balance, nothing missing.
