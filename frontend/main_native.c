@@ -259,10 +259,14 @@ static SDL_GameController *pads[MAX_PADS];
 enum { J_R = 0x0010, J_L = 0x0020, J_X = 0x0040, J_A = 0x0080, J_RIGHT = 0x0100, J_LEFT = 0x0200,
        J_DOWN = 0x0400, J_UP = 0x0800, J_START = 0x1000, J_SELECT = 0x2000, J_Y = 0x4000, J_B = 0x8000 };
 
+static uint32_t pad_free[MAX_PADS];     /* each controller's buttons seen let go since it connected */
+static uint8_t pad_told[MAX_PADS];
 static void pad_added(int index)
 {
     for (int i = 0; i < MAX_PADS; i++) {
         if (pads[i]) continue;
+        pad_free[i] = 0;
+        pad_told[i] = 0;
         pads[i] = SDL_GameControllerOpen(index);
         if (pads[i]) eb_log("input: controller %d connected: %s", i + 1, SDL_GameControllerName(pads[i]));
         return;
@@ -279,7 +283,10 @@ static void pad_removed(SDL_JoystickID id)
         }
 }
 
-/* Physical buttons held on one controller, as EB_PB_* bits. */
+/* Physical buttons held on one controller, as EB_PB_* bits. A button
+ * already held when the controller connected counts once it has been let
+ * go (so one held from before, or reported held when it isn't, can't
+ * stand in for a press). */
 static uint32_t pad_raw(SDL_GameController *c)
 {
     uint32_t m = 0;
@@ -287,7 +294,48 @@ static uint32_t pad_raw(SDL_GameController *c)
         if (SDL_GameControllerGetButton(c, (SDL_GameControllerButton)b)) m |= 1u << b;
     if (SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000) m |= EB_PBIT(EB_PB_ZL);
     if (SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000) m |= EB_PBIT(EB_PB_ZR);
+    for (int i = 0; i < MAX_PADS; i++) {
+        if (pads[i] != c) continue;
+        pad_free[i] |= ~m;
+        if ((m & ~pad_free[i]) && !pad_told[i]) {
+            pad_told[i] = 1;
+            eb_log("input: controller %d: buttons %X held since it connected: they count once let go", i + 1, (unsigned)(m & ~pad_free[i]));
+        }
+        m &= pad_free[i];
+        break;
+    }
     return m;
+}
+
+/* A keyboard key used as a button (the computer's, or a USB keyboard on the
+ * Wii U). It counts once it has been seen let go since start-up: a USB
+ * keyboard's receiver on the Wii U can report a key held that nobody is
+ * pressing, which held Start (and A in the menu) from the first frame, so
+ * the menu answered nothing and closed as it opened. On the Wii U a key held
+ * without a break for 3 seconds is taken as stuck too, until it's let go
+ * (not the arrows and the camera keys, which are held to move). */
+static int key_held(SDL_Scancode sc)
+{
+    static uint8_t freed[SDL_NUM_SCANCODES], told[SDL_NUM_SCANCODES];
+    static Uint32 since[SDL_NUM_SCANCODES];
+    if ((int)sc <= 0 || (int)sc >= SDL_NUM_SCANCODES) return 0;
+    const Uint8 *k = SDL_GetKeyboardState(NULL);
+    if (!k || !k[sc]) { freed[sc] = 1; since[sc] = 0; told[sc] = 0; return 0; }
+    Uint32 now = SDL_GetTicks();
+    if (!since[sc]) since[sc] = now | 1;
+    if (!freed[sc]) {
+        if (!told[sc]) { told[sc] = 1; eb_log("keyboard: key %d held since start-up: it counts once let go", (int)sc); }
+        return 0;
+    }
+#ifdef __WIIU__
+    int moves = sc == SDL_SCANCODE_UP || sc == SDL_SCANCODE_DOWN || sc == SDL_SCANCODE_LEFT || sc == SDL_SCANCODE_RIGHT
+             || sc == SDL_SCANCODE_COMMA || sc == SDL_SCANCODE_PERIOD || sc == SDL_SCANCODE_PAGEUP || sc == SDL_SCANCODE_PAGEDOWN;
+    if (!moves && now - since[sc] > 3000) {
+        if (!told[sc]) { told[sc] = 1; eb_log("keyboard: key %d held for 3 seconds: taken as stuck until let go", (int)sc); }
+        return 0;
+    }
+#endif
+    return 1;
 }
 
 static uint32_t all_pads_raw(void)
@@ -324,19 +372,18 @@ static uint16_t read_input(void)
             }
         }
     }
-    const Uint8 *k = SDL_GetKeyboardState(NULL);
-    if (k[SDL_SCANCODE_UP]) b |= J_UP;
-    if (k[SDL_SCANCODE_DOWN]) b |= J_DOWN;
-    if (k[SDL_SCANCODE_LEFT]) b |= J_LEFT;
-    if (k[SDL_SCANCODE_RIGHT]) b |= J_RIGHT;
-    if (k[SDL_SCANCODE_X]) b |= J_A;
-    if (k[SDL_SCANCODE_Z]) b |= J_B;
-    if (k[SDL_SCANCODE_S]) b |= J_X;
-    if (k[SDL_SCANCODE_A]) b |= J_Y;
-    if (k[SDL_SCANCODE_Q]) b |= J_L;
-    if (k[SDL_SCANCODE_W]) b |= J_R;
-    if (k[SDL_SCANCODE_RETURN]) b |= J_START;
-    if (k[SDL_SCANCODE_RSHIFT]) b |= J_SELECT;
+    if (key_held(SDL_SCANCODE_UP)) b |= J_UP;
+    if (key_held(SDL_SCANCODE_DOWN)) b |= J_DOWN;
+    if (key_held(SDL_SCANCODE_LEFT)) b |= J_LEFT;
+    if (key_held(SDL_SCANCODE_RIGHT)) b |= J_RIGHT;
+    if (key_held(SDL_SCANCODE_X)) b |= J_A;
+    if (key_held(SDL_SCANCODE_Z)) b |= J_B;
+    if (key_held(SDL_SCANCODE_S)) b |= J_X;
+    if (key_held(SDL_SCANCODE_A)) b |= J_Y;
+    if (key_held(SDL_SCANCODE_Q)) b |= J_L;
+    if (key_held(SDL_SCANCODE_W)) b |= J_R;
+    if (key_held(SDL_SCANCODE_RETURN)) b |= J_START;
+    if (key_held(SDL_SCANCODE_RSHIFT)) b |= J_SELECT;
     if ((b & J_UP) && (b & J_DOWN)) b &= (uint16_t)~(J_UP | J_DOWN);
     if ((b & J_LEFT) && (b & J_RIGHT)) b &= (uint16_t)~(J_LEFT | J_RIGHT);
     return b;
@@ -477,11 +524,10 @@ static void menu_step(int close)
         if (raw & EB_PBIT(EB_PB_PLUS)) pad |= J_START;
         if (raw & (EB_PBIT(EB_PB_L) | EB_PBIT(EB_PB_ZL))) pad |= J_L;   /* (the release notes: a version back) */
         if (raw & (EB_PBIT(EB_PB_R) | EB_PBIT(EB_PB_ZR))) pad |= J_R;   /* (and on) */
-        const Uint8 *k = SDL_GetKeyboardState(NULL);
-        if (k[SDL_SCANCODE_X] || k[SDL_SCANCODE_RETURN]) pad |= J_A;
-        if (k[SDL_SCANCODE_Q]) pad |= J_L;
-        if (k[SDL_SCANCODE_W]) pad |= J_R;
-        if (k[SDL_SCANCODE_Z] || k[SDL_SCANCODE_BACKSPACE]) pad |= J_B;
+        if (key_held(SDL_SCANCODE_X) || key_held(SDL_SCANCODE_RETURN)) pad |= J_A;
+        if (key_held(SDL_SCANCODE_Q)) pad |= J_L;
+        if (key_held(SDL_SCANCODE_W)) pad |= J_R;
+        if (key_held(SDL_SCANCODE_Z) || key_held(SDL_SCANCODE_BACKSPACE)) pad |= J_B;
     }
     int capturing_now = eb_menu_capturing();        /* (a button being assigned: never a close) */
     int combo = menu_combo(pad);
@@ -509,7 +555,10 @@ static void menu_step(int close)
         raw_prev = raw;
     }
     int rumble_was = g_settings.rumble;
-    if (eb_menu_update(combo && closes_menu(EB_BIND_MENU) ? 0 : pad, close) & EB_MENU_SAVE) {
+    /* (while its button is held, the stick it's on doesn't move the
+     * cursor; anything else held when it opened waits until let go) */
+    uint16_t mpad = combo && closes_menu(EB_BIND_MENU) ? (uint16_t)(pad & ~(J_UP | J_DOWN | J_LEFT | J_RIGHT)) : pad;
+    if (eb_menu_update(mpad, close) & EB_MENU_SAVE) {
         if (eb_settings_save(EB_SETTINGS_FILE) == 0) eb_log("menu: setting saved");
         else eb_log("menu: ERROR could not write %s", EB_SETTINGS_FILE);
     }
@@ -1798,7 +1847,7 @@ static void kbd_init(void)
     }
     int r = setup(kbd_attach, kbd_detach, kbd_event);
     if (r == 0) eb_log("keyboard: a USB keyboard can type in the chat");
-    else eb_log("keyboard: USB keyboards not available (%d)", r);
+    else eb_log("keyboard: USB keyboards come through SDL (%d)", r);
 }
 /* the keys pressed since the last look: to key_pressed, letters to the chat */
 static void kbd_poll(int *want_menu)
@@ -2944,11 +2993,10 @@ static void view3d_look_input(float *turn, float *tilt)
         else if (ax < ay * 0.25f) x = 0;                         /* nearly straight up or down: tilt only */
         tx = x; ty = y;
     }
-    const Uint8 *kb = SDL_GetKeyboardState(NULL);
-    if (kb[SDL_SCANCODE_COMMA]) tx = -1;
-    if (kb[SDL_SCANCODE_PERIOD]) tx = 1;
-    if (kb[SDL_SCANCODE_PAGEUP]) ty = -1;
-    if (kb[SDL_SCANCODE_PAGEDOWN]) ty = 1;
+    if (key_held(SDL_SCANCODE_COMMA)) tx = -1;
+    if (key_held(SDL_SCANCODE_PERIOD)) tx = 1;
+    if (key_held(SDL_SCANCODE_PAGEUP)) ty = -1;
+    if (key_held(SDL_SCANCODE_PAGEDOWN)) ty = 1;
     float ax = tx < 0 ? -tx : tx, ay = ty < 0 ? -ty : ty;
     *turn = tx * (0.35f + 0.65f * ax);                           /* between straight and squared */
     *tilt = ty * (0.35f + 0.65f * ay);

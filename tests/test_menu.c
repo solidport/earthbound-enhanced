@@ -626,6 +626,43 @@ int main(int argc, char **argv)
     CHECK(!eb_menu_active(), "Esc on the first page: closed");
     if (fails) return 1;
     printf("esc: all passed\n");
+    /* a button held when the menu opens (a keyboard key reported held that
+     * nobody presses): it does nothing until let go, and the rest works */
+    {
+        const char *item = "", *first = "";
+        eb_menu_open();
+        eb_menu_update(EBM_A, 0);                       /* (held from the start) */
+        eb_menu_update(EBM_A, 0);
+        CHECK(eb_menu_active(), "held A on Back to the game: still open");
+        eb_menu_update(EBM_A | EBM_DOWN, 0);
+        eb_menu_update(EBM_A, 0);
+        eb_menu_where(&item, &first);
+        CHECK(eb_menu_active() && strcmp(item, "Back to the game"), "Down works with A held: on %s", item);
+        for (int i = 0; i < 40; i++) eb_menu_update(EBM_A, 0);
+        CHECK(eb_menu_active() && !strcmp(eb_menu_where(&item, &first), "Enhanced Options"), "A held all along: nothing chosen");
+        eb_menu_update(EBM_A | EBM_B, 0);               /* B: pressed now, so it counts */
+        CHECK(!eb_menu_active(), "B with A held: closed");
+        eb_menu_open();                                  /* let go, then pressed: it counts */
+        eb_menu_update(EBM_A, 0);
+        eb_menu_update(0, 0);
+        eb_menu_update(EBM_A, 0);
+        CHECK(!eb_menu_active(), "A let go and pressed again: Back to the game");
+        eb_chat_open();                                  /* the chat box the same */
+        eb_chat_update(EBM_A);
+        eb_chat_update(EBM_A | EBM_RIGHT);
+        eb_chat_update(EBM_A);
+        CHECK(!strcmp(eb_chat_text(), ""), "chat: A held: nothing typed (%s)", eb_chat_text());
+        CHECK(eb_chat_update(EBM_A | EBM_START) == -1 && !eb_chat_active(), "chat: + with A held and nothing to send: closed");
+        eb_chat_open();
+        eb_chat_update(EBM_A);
+        eb_chat_update(EBM_A | EBM_RIGHT);
+        eb_chat_update(0);
+        eb_chat_update(EBM_A);
+        CHECK(!strcmp(eb_chat_text(), "B"), "chat: Right worked with A held; A let go and pressed types B (%s)", eb_chat_text());
+        eb_chat_close();
+        if (fails) return 1;
+        printf("held buttons: all passed\n");
+    }
     int bad = eb_menu_check_help(report);
     printf("menu test: %s\n", bad ? "some explanations do not fit" : "every explanation fits");
     /* the release notes: a heading for every version in CHANGELOG.md, and

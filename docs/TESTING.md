@@ -224,6 +224,12 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       list, and while choosing whose), R: page 2 of Paula's goods, not
       Ness's; L: page 1, still Paula's. On page 2, choosing whose, move
       to someone else: their goods show page 1.
+- [ ] 0.9.20 Wii U with a USB keyboard and mouse (or their receiver)
+      plugged in before starting: the left stick button (GamePad or Pro
+      Controller) opens Enhanced Options and it stays open; buttons, keys,
+      clicks and taps all work in it, during the opening too. Esc opens and
+      closes it. The game answers the controller as usual. If a key was
+      reported held, the log says "keyboard: key N held since start-up".
 - [ ] 0.9.19 Start-up with an update out: as the solidport splash comes
       up, press the left stick button: the splash ends and Enhanced
       Options opens straight away. Start again and wait: "Update ...

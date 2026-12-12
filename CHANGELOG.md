@@ -4,6 +4,22 @@ All notable changes to EarthBound Enhanced. Until 1.0.0 every build bumps
 the last number; milestones move the middle one (0.5.0: 3D view). Each release's notes on GitHub are taken from its
 section here.
 
+## [0.9.20] - 2026-12-12
+### Fixed
+- **A USB keyboard and mouse plugged into the Wii U no longer lock up the
+  buttons.** Some keyboard receivers report a key held that nobody is
+  pressing. From start-up it counted as Start held (and A in Enhanced
+  Options), so the left stick button opened Enhanced Options and it
+  closed again at once, and once open (with Esc) it answered no button,
+  key, click or tap. A key now counts only once it has been seen let go,
+  and on the Wii U a key held for 3 seconds without a break is taken as
+  stuck until it's let go (not the arrows and the camera keys). A
+  controller button already held when the controller connects counts
+  once it's let go too.
+- **Enhanced Options and the chat box: a button still held when they
+  open** does nothing until it's let go, as before, but no longer stops
+  every other button working meanwhile.
+
 ## [0.9.19] - 2026-12-12
 ### Added
 - **Twenty more emoji** (40 in all, on two pages: **L** and **R** turn the

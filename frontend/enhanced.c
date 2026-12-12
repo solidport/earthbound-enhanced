@@ -614,6 +614,7 @@ void eb_menu_set_info(const char *s)
 }
 static int active, page, cursor[P_COUNT], anim, held_frames;
 static uint16_t prev_pad;
+static uint16_t open_held;                   /* buttons held when it opened: nothing until each is let go */
 static int editing, edit_old, saved_timer;  /* A on a setting edits it; A again saves */
 static int capturing, capture_timer, capture_result; /* waiting for a button to assign */
 static int capture_note;                            /* that button can't come here (a menu would have none) */
@@ -1666,11 +1667,12 @@ int eb_menu_update(uint16_t pad, int close_pressed)
         return r;
     }
 
-    /* After opening, ignore everything until the buttons are let go. */
-    if (prev_pad == 0xFFFF) {
-        if (pad) return 0;
-        prev_pad = 0;
-    }
+    /* After opening, a button still held does nothing until it's let go;
+     * the others work at once (one that stays held, a key a keyboard
+     * reports held when it isn't, can't stop the menu answering) */
+    if (prev_pad == 0xFFFF) { open_held = pad; prev_pad = 0; }
+    open_held &= pad;
+    pad &= (uint16_t)~open_held;
     uint16_t press = pad & (uint16_t)~prev_pad;
     if (pad && pad == prev_pad) {
         held_frames++;
@@ -2212,7 +2214,7 @@ static int phrases_check(void (*report)(const char *page, const char *label, con
 /* Enter on a keyboard: on a button along the bottom (Space, Delete,
  * Phrases, Emoji) it presses that button, as A does, every time; on the
  * letters (or Send) it sends the line */
-static uint16_t chat_prev;
+static uint16_t chat_prev, chat_open_held;   /* (held when the box opened: nothing until let go) */
 static char chat_buf[CHAT_MAX + 1], chat_out[CHAT_MAX + 1], chat_prompt[24] = "Say:";
 static int chat_caret;                    /* the typing cursor: letters go in before chat_buf[chat_caret] */
 static int at_hidden;                     /* ("@Name": Esc hid the names, until the line changes) */
@@ -2448,10 +2450,9 @@ static int chat_press_key(void)
 int eb_chat_update(uint16_t pad)
 {
     if (!chat_on) return 0;
-    if (chat_prev == 0xFFFF) {
-        if (pad) return 0;
-        chat_prev = 0;
-    }
+    if (chat_prev == 0xFFFF) { chat_open_held = pad; chat_prev = 0; }
+    chat_open_held &= pad;
+    pad &= (uint16_t)~chat_open_held;
     uint16_t press = pad & (uint16_t)~chat_prev;
     if (pad && pad == chat_prev) {
         if (++chat_held > 18 && chat_held % 4 == 0) press |= pad & (EBM_UP | EBM_DOWN | EBM_LEFT | EBM_RIGHT | EBM_B | EBM_L | EBM_R);

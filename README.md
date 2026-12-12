@@ -212,7 +212,8 @@ and **+** together always open Enhanced Options too.
 | Release notes: the version before or after | L and R | Q and W |
 
 A **USB keyboard** plugged into the Wii U works as on PC (Enter, Esc, Tab,
-F1, Page Up and Page Down, and typing in the chat). A **USB mouse** works
+F1, Page Up and Page Down, and typing in the chat; a key that stays held
+on its own for 3 seconds is let be until it's let go). A **USB mouse** works
 too: its pointer shows only while one is plugged in.
 
 ## Staying up to date 📬
