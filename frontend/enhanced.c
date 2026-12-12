@@ -2186,7 +2186,9 @@ static void chat_box_draw(uint16_t *buf, int width, int x, int y, int w, int h, 
     }
     eb_draw_text(buf, x + 10, y + 7, chat_prompt, C_GOLD);
     eb_draw_text(buf, x + 10 + pw, y + 7, part, C_WHITE);
-    if (cursor_on) fill(buf, x + 10 + pw + cx, y + 7, 1, 11, C_WHITE);   /* the cursor: a thin line, blinking */
+    /* the cursor: a thin line, blinking; in the gap before the next letter,
+     * or just after the last one */
+    if (cursor_on) fill(buf, x + 10 + pw + cx + (chat_caret < n ? -1 : 1), y + 7, 1, 11, C_WHITE);
     if (chat_emoji) {                                       /* the emoji, twice their size */
         for (int i = 0; i < EB_EMOJI_COUNT; i++) {
             int px = x + 14 + (i % EMOJI_COLS) * 22, py = y + 28 + (i / EMOJI_COLS) * 26;
