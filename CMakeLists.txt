@@ -52,7 +52,7 @@ if(EB_NATIVE_GEN AND NOT EB_WIIU)
 endif()
 
 add_library(ebcommon STATIC common/sha1.c common/rominfo.c common/randomizer.c common/ngplus.c common/levels.c
-            common/udp.c common/netplay.c common/lobby.c common/eb_items.c common/rematch.c common/upnp.c common/relay.c common/savefix.c)
+            common/udp.c common/netplay.c common/lobby.c common/eb_items.c common/rematch.c common/upnp.c common/relay.c common/savefix.c common/emoji.c)
 target_include_directories(ebcommon PUBLIC common)
 # the release notes the Enhanced menu shows (Updates > View release notes)
 add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/notes_data.c
@@ -106,7 +106,7 @@ if(EB_WIIU)
                 native/translator/sbuf.c native/translator/mc.c native/translator/mc_ppc.c
                 ${CMAKE_BINARY_DIR}/codemap_data.c ${CMAKE_BINARY_DIR}/notes_data.c
                 common/sha1.c common/rominfo.c common/randomizer.c common/ngplus.c common/levels.c
-                common/udp.c common/netplay.c common/lobby.c common/eb_items.c common/rematch.c common/upnp.c common/relay.c common/savefix.c)
+                common/udp.c common/netplay.c common/lobby.c common/eb_items.c common/rematch.c common/upnp.c common/relay.c common/savefix.c common/emoji.c)
     target_include_directories(eb_engine_obj PRIVATE frontend common native/runtime native/translator)
     target_compile_definitions(eb_engine_obj PRIVATE EB_ENGINE_MODULE EB_HAVE_NET EB_HAVE_LOBBY)
     target_compile_options(eb_engine_obj PRIVATE ${EB_MODULE_FLAGS} -Wall)
@@ -219,7 +219,7 @@ else()
     add_executable(test_savefix tests/test_savefix.c)
     target_link_libraries(test_savefix PRIVATE ebcommon)
     add_test(NAME savefix COMMAND test_savefix)
-    add_executable(test_chatlayer tests/test_chatlayer.c frontend/chatlayer.c)
+    add_executable(test_chatlayer tests/test_chatlayer.c frontend/chatlayer.c common/emoji.c)
     target_include_directories(test_chatlayer PRIVATE frontend)
     add_test(NAME chatlayer COMMAND test_chatlayer)
     add_executable(test_relay tests/test_relay.c)

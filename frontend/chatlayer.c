@@ -1,6 +1,7 @@
 /* See chatlayer.h. */
 #include "chatlayer.h"
 #include "../common/misc_fonts.h"
+#include "../common/emoji.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -46,8 +47,9 @@ typedef struct {
     int kind;
 } row_t;
 
-/* one line cut at spaces into rows of `cols` letters (fewer after a time) */
-static int wrap_line(const char *s, int kind, const char *tm, int cols, row_t *out, int max)
+/* one line cut at spaces into rows of `cols` letters (fewer after a time);
+ * an emoji takes `ecols` of them */
+static int wrap_line(const char *s, int kind, const char *tm, int cols, int ecols, row_t *out, int max)
 {
     int n = 0, ind = tm[0] ? 6 : 0;
     int room = cols - ind;
@@ -56,12 +58,19 @@ static int wrap_line(const char *s, int kind, const char *tm, int cols, row_t *o
     while (*s == ' ') s++;
     do {
         if (n == max) break;
-        int len = (int)strlen(s), cut = len;
-        if (len > room) {
-            cut = room;
-            while (cut > room / 2 && s[cut] != ' ') cut--;
-            if (s[cut] != ' ') cut = room;
+        int len = (int)strlen(s), cut = 0, used = 0;
+        while (cut < len) {
+            int w = eb_emoji_index((unsigned char)s[cut]) >= 0 ? ecols : 1;
+            if (used + w > room) break;
+            used += w;
+            cut++;
         }
+        if (cut < len) {                                     /* (at a space, if there's one) */
+            int sp = cut;
+            while (sp > cut / 2 && s[sp] != ' ') sp--;
+            if (s[sp] == ' ') cut = sp;
+        }
+        if (!cut) cut = 1;
         row_t *r = &out[n++];
         memcpy(r->text, s, (size_t)cut);
         r->text[cut] = 0;
@@ -86,15 +95,36 @@ static void put(uint32_t *px, int w, int h, int x, int y, int k, uint32_t c)
         }
     }
 }
+/* an emoji's dots in a line of these letters: this many pixels each */
+static int emoji_k(face_t fc) { int k = fc.f->h * fc.k / EB_EMOJI_SIZE; return k < 1 ? 1 : k; }
+static int emoji_cols(face_t fc)
+{
+    int cw = fc.f->w * fc.k, adv = EB_EMOJI_SIZE * emoji_k(fc) + fc.k;
+    return (adv + cw - 1) / cw;
+}
 static void text(uint32_t *px, int w, int h, int x, int y, face_t fc, const char *s, uint32_t c, uint32_t shadow)
 {
     const eb_misc_font *f = fc.f;
-    for (int pass = 0; pass < 2; pass++)                         /* the shadow first, then the letters */
+    int cw = f->w * fc.k, ek = emoji_k(fc), ecw = emoji_cols(fc) * cw;
+    for (int pass = 0; pass < 2; pass++) {                       /* the shadow first, then the letters */
+        int gx = x;
         for (const char *p = s, *q; *p; p++) {
+            int e = eb_emoji_index((unsigned char)*p);
+            if (e >= 0) {                                        /* an emoji: in its own colours, its own shadow */
+                int ey = y + (f->h * fc.k - EB_EMOJI_SIZE * ek) / 2;
+                for (int r = 0; r < EB_EMOJI_SIZE; r++)
+                    for (int b = 0; b < EB_EMOJI_SIZE; b++) {
+                        uint32_t d = eb_emoji_dot(e, b, r);
+                        if (!d) continue;
+                        if (pass == 0) put(px, w, h, gx + b * ek + fc.k, ey + r * ek + fc.k, ek, shadow);
+                        else put(px, w, h, gx + b * ek, ey + r * ek, ek, (d & 0xFFFFFFu) << 8 | 0xFF);
+                    }
+                gx += ecw;
+                continue;
+            }
             int g = (unsigned char)*p - 32;
-            if (g <= 0 || g >= 95) continue;
+            if (g <= 0 || g >= 95) { gx += cw; continue; }
             q = (const char *)&f->rows[g * f->h];
-            int gx = x + (int)(p - s) * f->w * fc.k;
             for (int r = 0; r < f->h; r++) {
                 uint8_t bits = (uint8_t)q[r];
                 for (int b = 0; b < 8 && bits; b++)
@@ -103,7 +133,9 @@ static void text(uint32_t *px, int w, int h, int x, int y, face_t fc, const char
                         else put(px, w, h, gx + b * fc.k, y + r * fc.k, fc.k, c);
                     }
             }
+            gx += cw;
         }
+    }
 }
 /* a small triangle, pointing up or down, its top-left at x, y */
 static void arrow(uint32_t *px, int w, int h, int x, int y, int size, int up, uint32_t c)
@@ -153,7 +185,7 @@ int eb_chat_layer(const eb_chat_view *v, int pic_w, int dst_w, int dst_h, uint32
     while (first > 0 && nrows < rows) {
         char tm[8];
         eb_chat_time_text(v->times ? v->times[first - 1] : 0, tm);
-        int k = wrap_line(v->lines[first - 1], v->kinds ? v->kinds[first - 1] : 0, tm, cols, part, ROWS_MAX);
+        int k = wrap_line(v->lines[first - 1], v->kinds ? v->kinds[first - 1] : 0, tm, cols, emoji_cols(fc), part, ROWS_MAX);
         int take = k;
         if (nrows + take > rows) { take = rows - nrows; cut = 1; }
         memmove(all + take, all, sizeof all[0] * (size_t)nrows);   /* (older rows go on top) */

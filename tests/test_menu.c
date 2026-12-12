@@ -77,6 +77,25 @@ static void test_chat(void)
     press(EBM_A);
     press(EBM_UP);                                  /* up from the top: the last page's last row */
     CHECK(press(EBM_A) == 1 && !strcmp(eb_chat_line(), "Ha ha!"), "up into the last page: %s", eb_chat_line());
+    /* emoji: X opens them, A puts one in the line (not sent), typing goes on */
+    eb_chat_open();
+    eb_chat_update(0);
+    press(EBM_A);                                   /* A */
+    press(EBM_X);
+    press(EBM_RIGHT);
+    press(EBM_RIGHT);
+    CHECK(press(EBM_A) == 0 && eb_chat_active(), "an emoji isn't sent");
+    press(EBM_A);                                   /* (the letters again: A) */
+    CHECK(press(EBM_START) == 1 && !strcmp(eb_chat_line(), "A\x82" "A"), "with an emoji: %s", eb_chat_line());
+    /* and the Emoji button, beside Phrases */
+    eb_chat_open();
+    eb_chat_update(0);
+    presses(EBM_DOWN, 6);
+    presses(EBM_RIGHT, 3);
+    press(EBM_A);
+    press(EBM_DOWN);                                /* the second row (the last one picked, the third, kept): the 13th */
+    press(EBM_A);
+    CHECK(press(EBM_START) == 1 && (unsigned char)eb_chat_line()[0] == 0x80 + 12, "the Emoji button: %d", (unsigned char)eb_chat_line()[0]);
 
     /* a real keyboard: other characters dropped, Backspace, Return */
     eb_chat_open();

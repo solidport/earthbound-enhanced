@@ -69,6 +69,21 @@ int main(void)
     CHECK(eb_chat_layer_hit(0, ax, (r.y + 4) * 224 / 720) == 2);
     CHECK(eb_chat_layer_hit(0, ax, (r.y + r.h - 4) * 224 / 720) == 3);
     CHECK(eb_chat_layer_hit(0, 250, 10) == 0);
+    /* emoji in a line: drawn in their own colours (a smile's yellow) */
+    {
+        static const char *el[1] = { "Ness: hi \x80\x87 there" };
+        int ek[1] = { 0 };
+        long long et[1] = { 0 };
+        eb_chat_view ev = { el, ek, et, 1, 0, 0, 1 };
+        eb_chat_rect er;
+        CHECK(eb_chat_layer(&ev, 256, 1440, 1080, NULL, &er, NULL, NULL) == 1);
+        uint32_t *px = calloc((size_t)er.w * er.h, 4);
+        eb_chat_layer(&ev, 256, 1440, 1080, px, &er, NULL, NULL);
+        int yellow = 0, red = 0;
+        for (int i = 0; i < er.w * er.h; i++) { yellow += px[i] == 0xF8D840FFu; red += px[i] == 0xE84040FFu; }
+        CHECK(yellow > 20 && red > 20);
+        free(px);
+    }
     /* nothing to show */
     v.n = 0;
     CHECK(eb_chat_layer(&v, 256, 960, 720, NULL, &r, NULL, NULL) == 0);

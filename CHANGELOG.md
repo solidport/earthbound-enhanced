@@ -8,6 +8,10 @@ section here.
 ### Added
 - **Switch camera** with the **right stick button**: Original, First
   person, Third person, in turn, with a little notice saying which.
+- **Emoji in the chat** 😀: twenty little pictures of our own (smiles, a
+  heart, a star, a burger, a present...). Press **X** in the chat box, or
+  choose **Emoji** beside Phrases, and A puts one in your line without
+  sending it, so you can go on typing. Everyone sees them in the chat.
 - **Picture width and Picture height** in Graphics (100% down to 80%,
   each on its own): shrink the picture to fit a TV that hides its edges.
 - **The menu buttons in Controls.** Enhanced Options, Online (preview) and

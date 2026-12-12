@@ -16,6 +16,7 @@
  * reliable message received in order: everything up to it may be dropped
  * from the sender's queue; the rest is sent again after a short wait. */
 #include "netplay.h"
+#include "emoji.h"
 #include "udp.h"
 #include "relay.h"
 
@@ -134,8 +135,8 @@ static void rstr(rb_t *r, char *out, int len)
     out[len] = 0;
 }
 
-/* printable ASCII only; any other character (a whole UTF-8 sequence)
- * becomes '?' */
+/* printable ASCII and the chat's emoji (emoji.h) only; any other
+ * character (a whole UTF-8 sequence) becomes '?' */
 static void clean(char *out, const char *in, int max)
 {
     int n = 0;
@@ -143,6 +144,7 @@ static void clean(char *out, const char *in, int max)
     while (*s == ' ') s++;
     while (*s && n < max) {
         if (*s >= 0x20 && *s < 0x7F) out[n++] = (char)*s++;
+        else if (eb_emoji_index(*s) >= 0) out[n++] = (char)*s++;
         else {
             if (*s >= 0x80) { s++; while ((*s & 0xC0) == 0x80) s++; }
             else s++;

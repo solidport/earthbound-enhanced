@@ -2430,6 +2430,7 @@ void hw_frame_hook(void)
         if (raw & EB_PBIT(EB_PB_A)) cp |= J_A;
         if (raw & EB_PBIT(EB_PB_B)) cp |= J_B;
         if (raw & EB_PBIT(EB_PB_PLUS)) cp |= J_START;
+        if (raw & EB_PBIT(EB_PB_X)) cp |= J_X;          /* the emoji */
         if (raw & EB_PBIT(EB_PB_L)) cp |= J_L;          /* the phrases' pages */
         if (raw & EB_PBIT(EB_PB_R)) cp |= J_R;
         if (raw & EB_PBIT(EB_PB_ZL)) cp |= EBM_ZL;      /* back through the chat, and on */

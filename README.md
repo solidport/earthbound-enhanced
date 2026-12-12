@@ -189,6 +189,7 @@ and **+** together always open Enhanced Options too.
 | Send | + (or Send) | Enter |
 | Close without sending | B on an empty line | Esc |
 | Ready-made phrases: turn the page | L and R | Mouse wheel |
+| Emoji (put one in the line, then go on typing) | X, or Emoji beside Phrases | Click Emoji |
 | Back through the chat, and on | ZL and ZR, or the right stick | Page Up and Page Down, or the mouse wheel over the chat |
 | Pick another player (to whisper or trade) | Walk up to them and press A (or L), or tap them | Click them |
 
@@ -391,7 +392,9 @@ the host's internet address (the second one on their Online page, like
   - **Chat**: Online > Chat opens an on-screen keyboard in the game's style
     (D-pad and A to type, B to delete, + to send, or tap the letters on the
     GamePad) with four pages of ready-made phrases too (hello, meeting up,
-    trading, out adventuring: L and R turn the page). With a keyboard (on PC, or a USB
+    trading, out adventuring: L and R turn the page), and **emoji**: press
+    **X** (or choose Emoji beside Phrases) and A puts one in your line
+    without sending it, so you can go on typing. With a keyboard (on PC, or a USB
     keyboard plugged into the Wii U), press **Enter**, type, and **Enter**
     again to send (**Esc** closes it). A small see-through chat window in the
     bottom-left corner keeps the last lines, each with the time it came
