@@ -149,8 +149,44 @@ static void test_chat_draw(void)
 
 static void report_note(const char *line) { printf("release notes: line too wide: %s\n", line); }
 
+/* the buttons: the port's own (Enhanced Options, Online, the camera)
+ * always have exactly one, never shared with a game button */
+static void test_binds(void)
+{
+    eb_settings s;
+    eb_settings_defaults(&s);
+    CHECK(s.bind[EB_BIND_MENU] == EB_PBIT(EB_PB_LSTICK), "buttons");
+    CHECK(s.bind[EB_BIND_ONLINE] == EB_PBIT(EB_PB_Y), "buttons");
+    CHECK(s.bind[EB_BIND_CAMERA] == EB_PBIT(EB_PB_RSTICK), "buttons");
+    CHECK(s.bind[EB_BIND_Y] == 0, "buttons");
+    eb_binds_fix(&s);                                        /* (the defaults need nothing) */
+    CHECK(s.bind[EB_BIND_ONLINE] == EB_PBIT(EB_PB_Y) && s.bind[EB_BIND_Y] == 0 && s.bind[EB_BIND_L] == (EB_PBIT(EB_PB_L) | EB_PBIT(EB_PB_ZL)), "buttons");
+    /* a settings file from before: Y was the game's, a stick button too */
+    s.bind[EB_BIND_Y] = EB_PBIT(EB_PB_Y);
+    s.bind[EB_BIND_X] = EB_PBIT(EB_PB_X) | EB_PBIT(EB_PB_LSTICK);
+    eb_binds_fix(&s);
+    CHECK(s.bind[EB_BIND_ONLINE] == EB_PBIT(EB_PB_Y) && s.bind[EB_BIND_Y] == 0, "buttons");
+    CHECK(s.bind[EB_BIND_X] == EB_PBIT(EB_PB_X) && s.bind[EB_BIND_MENU] == EB_PBIT(EB_PB_LSTICK), "buttons");
+    /* none, two, or one taken by another: put right */
+    s.bind[EB_BIND_ONLINE] = 0;
+    s.bind[EB_BIND_CAMERA] = EB_PBIT(EB_PB_R) | EB_PBIT(EB_PB_ZR);
+    eb_binds_fix(&s);
+    CHECK(s.bind[EB_BIND_ONLINE] == EB_PBIT(EB_PB_Y), "buttons");
+    CHECK(s.bind[EB_BIND_CAMERA] == EB_PBIT(EB_PB_R) && s.bind[EB_BIND_R] == EB_PBIT(EB_PB_ZR), "buttons");
+    s.bind[EB_BIND_ONLINE] = s.bind[EB_BIND_MENU];
+    eb_binds_fix(&s);
+    CHECK(s.bind[EB_BIND_ONLINE] && s.bind[EB_BIND_ONLINE] != s.bind[EB_BIND_MENU], "buttons");
+    for (int a = EB_BIND_GAME; a < EB_BIND_COUNT; a++) {
+        CHECK(s.bind[a] && !(s.bind[a] & (s.bind[a] - 1)), "buttons");    /* one button each */
+        for (int g = 0; g < EB_BIND_GAME; g++) CHECK(!(s.bind[g] & s.bind[a]), "buttons");
+    }
+}
+
 int main(int argc, char **argv)
 {
+    test_binds();
+    if (fails) { printf("buttons: %d failed\n", fails); return 1; }
+    printf("buttons: all passed\n");
     test_chat();
     if (fails) { printf("chat box: %d failed\n", fails); return 1; }
     printf("chat box: all passed\n");

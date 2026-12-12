@@ -31,7 +31,7 @@ typedef struct {
     int border;         /* EB_BORDER_* */
     int volume;         /* 0..10 (x10%) */
     int show_fps;       /* 0/1 */
-    int bind[8];        /* EB_BIND_*: which controller buttons press each SNES button (EB_PB_* bits) */
+    int bind[11];       /* EB_BIND_*: which controller buttons press each SNES button, or open a menu (EB_PB_* bits) */
     int stick_moves;    /* left stick walks, 0/1 */
     int check_updates;  /* look for a new version at start-up, 0/1 */
     int save_logs;      /* write logs/latest.log, 0/1 */
@@ -64,8 +64,15 @@ enum { EB_FILTER_OFF, EB_FILTER_2X, EB_FILTER_3X, EB_FILTER_COUNT };
 
 enum { EB_VIEW_ORIGINAL, EB_VIEW_THIRD, EB_VIEW_FIRST, EB_VIEW_COUNT };   /* settings "view"; the runtime's g_v3_mode is 0, 2 or 3 */
 
-/* SNES buttons that can be remapped (index into bind[]) */
-enum { EB_BIND_A, EB_BIND_B, EB_BIND_X, EB_BIND_Y, EB_BIND_L, EB_BIND_R, EB_BIND_START, EB_BIND_SELECT, EB_BIND_COUNT };
+/* what the buttons do (index into bind[]): the SNES buttons (the first
+ * EB_BIND_GAME), then the port's own: Enhanced Options, Online (preview),
+ * switching the camera. A controller button does one of them; the port's
+ * own always have exactly one. */
+enum { EB_BIND_A, EB_BIND_B, EB_BIND_X, EB_BIND_Y, EB_BIND_L, EB_BIND_R, EB_BIND_START, EB_BIND_SELECT,
+       EB_BIND_GAME, EB_BIND_MENU = EB_BIND_GAME, EB_BIND_ONLINE, EB_BIND_CAMERA, EB_BIND_COUNT };
+/* settings: a button that does two things, or one of the port's own with
+ * no button (or two), put right (theirs kept; the game's lose it) */
+void eb_binds_fix(eb_settings *s);
 
 /* Physical controller buttons, as bits. Numbers 0-14 follow SDL's game
  * controller buttons; ZL and ZR (analog triggers on most pads) are extra. */

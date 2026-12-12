@@ -5,11 +5,21 @@ the last number; milestones move the middle one (0.5.0: 3D view). Each release's
 section here.
 
 ## [0.9.17] - 2026-12-12
+### Added
+- **Switch camera** with the **right stick button**: Original, First
+  person, Third person, in turn, with a little notice saying which.
+- **The menu buttons in Controls.** Enhanced Options, Online (preview) and
+  Switch camera have their own lines there, so you can give them any
+  button. Pick one that's already in use and the two swap; these three
+  always keep a button. - and + together still open Enhanced Options.
+
 ### Changed
-- **Neither stick button can be a game button now.** Controls won't take
-  the right stick button either, as it opens Online (preview); a setting
-  from an older version that gave a stick button a game button is let go
-  by itself, so both menu buttons always work.
+- **Y opens Online (preview)**, as in Phantasy Star Online (the game itself
+  has no use for Y). The left stick button still opens Enhanced Options.
+  Pressing a menu's button again closes it.
+- **Enhanced Options doesn't stop the game any more** while you play a
+  save: the world goes on behind it, as it does online, and your party
+  just stands and waits. (On the title and file screens it still waits.)
 
 ## [0.9.16] - 2026-12-12
 ### Added

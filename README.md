@@ -153,8 +153,10 @@ way for those PCs, and Android is on the list too.
 The GamePad, a Pro Controller, a Wii Remote with a Classic Controller or a
 Nunchuk, or (on PC) any game controller or the keyboard. The game's own
 buttons are the SNES ones, and every one of them can be changed in
-Enhanced Options > **Controls** (the two stick buttons can't: they open
-the menus).
+Enhanced Options > **Controls**, along with the buttons for Enhanced
+Options, Online (preview) and switching the camera. Pick a button that's
+already in use and the two swap; those three always keep a button. **-**
+and **+** together always open Enhanced Options too.
 
 **Playing**
 
@@ -164,13 +166,14 @@ the menus).
 | A (the menu, OK) | A | X |
 | B (cancel) | B | Z |
 | X (the map, once you have a Town map) | X | S |
-| Y | Y | A |
+| Y (no use in the game) | (none at first: Y opens Online) | A |
 | L (talk to, check) | L or ZL | Q |
 | R (the bicycle's bell) | R or ZR | W |
 | Start | + | Enter |
 | Select | - | Right Shift |
 | **Enhanced Options** (open, close) | **Left stick button**, or - and + together | Esc or F1 |
-| **Online (preview)** (open, close; in a game) | **Right stick button** | Tab |
+| **Online (preview)** (open, close; in a game) | **Y** | Tab |
+| **Switch camera** (Original, First person, Third person) | **Right stick button** | |
 | Look around in the 3D views | Right stick | , and . to turn, Page Up and Page Down to tilt |
 | Back through the chat window (Original view) | Right stick up and down | Mouse wheel over it |
 | Flip through the save pages (file screen) | L and R | Q and W |
@@ -247,7 +250,7 @@ fallback). Prefer to open the door by hand? Here's how, once:
 
 **Hosting by hand (the one whose router lets everyone in)**
 1. Load your save, open Enhanced Options > **Online (preview)** (or press the
-   **right stick button** while you play) and choose **Host a game**. Name it,
+   **Y** while you play) and choose **Host a game**. Name it,
    or keep "Ness's game".
 2. While you host, the top of the Online page shows two addresses: your
    console's address **on your network** (like `192.168.1.23`) and your
@@ -301,7 +304,7 @@ the host's internet address (the second one on their Online page, like
 
 ## What's inside 🎁
 - The original adventure, 1:1, at 60 fps with native sound and saves.
-- **Enhanced Options** (left stick button, or **-** and **+** together; a frame at the bottom explains whatever the cursor is on; Camera and Online show while you're in a game):
+- **Enhanced Options** (left stick button, or **-** and **+** together; a frame at the bottom explains whatever the cursor is on; Camera and Online show while you're in a game). While you play a save, the game goes on behind it, as it does online: your party just stands and waits:
   - Back to the game
   - **Online (preview)**, right under it (more below)
   - Graphics: native TV resolution (1080p), 4:3, pixel perfect, square pixels,
@@ -373,7 +376,7 @@ the host's internet address (the second one on their Online page, like
   page 1, and nothing is ever on both pages. Page 2 is kept with your save.
 - **Online (preview)** 🌐: play alongside friends, on your network or over
   the internet.
-  - Enhanced Options > **Online (preview)** (or the **right stick button**,
+  - Enhanced Options > **Online (preview)** (or **Y**,
     or **Tab** on a keyboard, while you play) > **Host a game**: choose how
     friends reach you (**Host Network Options**: Relay, UPnP), then give it
     a name (or keep "Ness's game"), and your friends pick it under **Join a

@@ -93,11 +93,14 @@ void eb_settings_defaults(eb_settings *s)
     s->bind[EB_BIND_A] = EB_PBIT(EB_PB_A);
     s->bind[EB_BIND_B] = EB_PBIT(EB_PB_B);
     s->bind[EB_BIND_X] = EB_PBIT(EB_PB_X);
-    s->bind[EB_BIND_Y] = EB_PBIT(EB_PB_Y);
+    s->bind[EB_BIND_Y] = 0;                          /* (the game has no use for Y: it opens Online) */
     s->bind[EB_BIND_L] = EB_PBIT(EB_PB_L) | EB_PBIT(EB_PB_ZL);
     s->bind[EB_BIND_R] = EB_PBIT(EB_PB_R) | EB_PBIT(EB_PB_ZR);
     s->bind[EB_BIND_START] = EB_PBIT(EB_PB_PLUS);
     s->bind[EB_BIND_SELECT] = EB_PBIT(EB_PB_MINUS);
+    s->bind[EB_BIND_MENU] = EB_PBIT(EB_PB_LSTICK);     /* (and - and + together, always) */
+    s->bind[EB_BIND_ONLINE] = EB_PBIT(EB_PB_Y);        /* as Phantasy Star Online has it */
+    s->bind[EB_BIND_CAMERA] = EB_PBIT(EB_PB_RSTICK);
     s->stick_moves = 1;
     s->check_updates = 1;
     s->save_logs = 1;
@@ -127,6 +130,9 @@ static const struct { const char *key; size_t off; int count; } keys[] = {
     { "bind_r",       offsetof(eb_settings, bind[EB_BIND_R]),      1 << EB_PB_COUNT },
     { "bind_start",   offsetof(eb_settings, bind[EB_BIND_START]),  1 << EB_PB_COUNT },
     { "bind_select",  offsetof(eb_settings, bind[EB_BIND_SELECT]), 1 << EB_PB_COUNT },
+    { "bind_menu",    offsetof(eb_settings, bind[EB_BIND_MENU]),   1 << EB_PB_COUNT },
+    { "bind_online",  offsetof(eb_settings, bind[EB_BIND_ONLINE]), 1 << EB_PB_COUNT },
+    { "bind_camera",  offsetof(eb_settings, bind[EB_BIND_CAMERA]), 1 << EB_PB_COUNT },
     { "stick_moves",  offsetof(eb_settings, stick_moves),  2 },
     { "check_updates", offsetof(eb_settings, check_updates), 2 },
     { "save_logs",    offsetof(eb_settings, save_logs),    2 },
@@ -181,10 +187,33 @@ int eb_settings_load(const char *path)
                 *(int *)((char *)&g_settings + keys[i].off) = v;
     }
     fclose(f);
-    /* the stick buttons open the menus (0.9.16): never game buttons, even
-     * where an older settings file gave them one */
-    for (int i = 0; i < EB_BIND_COUNT; i++) g_settings.bind[i] &= ~(EB_PBIT(EB_PB_LSTICK) | EB_PBIT(EB_PB_RSTICK));
+    eb_binds_fix(&g_settings);
     return 1;
+}
+
+/* one bit of a mask (the lowest), or 0 */
+static int one_bit(int m) { return m & -m; }
+void eb_binds_fix(eb_settings *s)
+{
+    eb_settings d;
+    eb_settings_defaults(&d);
+    for (int a = EB_BIND_GAME; a < EB_BIND_COUNT; a++) {
+        int m = s->bind[a] & ((1 << EB_PB_COUNT) - 1) & ~(EB_PBIT(EB_PB_HOME) | 0x1FF800);   /* (not HOME, not the D-pad) */
+        if (!m) m = d.bind[a];                                   /* none: the usual one */
+        m = one_bit(m);
+        for (int b = EB_BIND_GAME; b < a; b++) if (s->bind[b] == m) m = 0;   /* (taken by another of these) */
+        if (!m) {                                                /* the usual one, or any free one */
+            m = d.bind[a];
+            for (int b = EB_BIND_GAME; b < a; b++) if (s->bind[b] == m) m = 0;
+            for (int pb = 0; !m && pb < EB_PB_COUNT; pb++) {
+                int bit = EB_PBIT(pb), used = pb == EB_PB_HOME || (bit & 0x1FF800) || pb == EB_PB_A || pb == EB_PB_B;
+                for (int b = EB_BIND_GAME; b < a; b++) used |= s->bind[b] == bit;
+                if (!used) m = bit;
+            }
+        }
+        s->bind[a] = m;
+        for (int g = 0; g < EB_BIND_GAME; g++) s->bind[g] &= ~m;   /* a button does one thing: these come first */
+    }
 }
 
 int eb_settings_save(const char *path)
@@ -472,6 +501,8 @@ static int active, page, cursor[P_COUNT], anim, held_frames;
 static uint16_t prev_pad;
 static int editing, edit_old, saved_timer;  /* A on a setting edits it; A again saves */
 static int capturing, capture_timer, capture_result; /* waiting for a button to assign */
+static int capture_note;                            /* that button can't come here (a menu would have none) */
+static int one_bit(int m);
 
 static const char *pb_name(int pb)
 {
@@ -479,7 +510,7 @@ static const char *pb_name(int pb)
     case EB_PB_A: return "A";       case EB_PB_B: return "B";
     case EB_PB_X: return "X";       case EB_PB_Y: return "Y";
     case EB_PB_MINUS: return "-";   case EB_PB_PLUS: return "+";
-    case EB_PB_LSTICK: return "L-stick";
+    case EB_PB_LSTICK: return "L-stick"; case EB_PB_RSTICK: return "R-stick";
     case EB_PB_L: return "L";       case EB_PB_R: return "R";
     case EB_PB_ZL: return "ZL";     case EB_PB_ZR: return "ZR";
     default: return "?";
@@ -502,13 +533,28 @@ int eb_menu_capturing(void) { return active && capturing; }
 void eb_menu_capture(int pb)
 {
     if (!capturing) return;
-    /* the D-pad, HOME and the stick buttons (this menu's, and Online's) can't be assigned */
-    if (pb < 0 || pb >= EB_PB_COUNT || pb == EB_PB_HOME || pb == EB_PB_LSTICK || pb == EB_PB_RSTICK || (pb >= 11 && pb <= 20)) return;
+    /* the D-pad and HOME can't be assigned */
+    if (pb < 0 || pb >= EB_PB_COUNT || pb == EB_PB_HOME || (pb >= 11 && pb <= 20)) return;
     item_t *it = &pages[page].items[cursor[page]];
-    int bit = EB_PBIT(pb);
-    /* a button does one job: take it away from any other SNES button */
-    for (int i = 0; i < EB_BIND_COUNT; i++) g_settings.bind[i] &= ~bit;
+    int bit = EB_PBIT(pb), t = (int)(it->value - g_settings.bind);
+    if (t < 0 || t >= EB_BIND_COUNT) return;
+    /* a button does one job: one that's in use swaps with this one's (the
+     * port's own buttons are never left without one) */
+    int old = g_settings.bind[t];
+    if (old == bit) { capturing = 0; capture_result = 1; prev_pad = 0xFFFF; return; }
+    for (int i = 0; i < EB_BIND_COUNT; i++) {
+        if (i == t || !(g_settings.bind[i] & bit)) continue;
+        int rest = g_settings.bind[i] & ~bit;
+        if (i >= EB_BIND_GAME) {
+            if (!old) { capture_note = 1; return; }          /* (it would be left with none: not that button) */
+            rest = one_bit(old);
+        } else if (!rest) rest = old;
+        g_settings.bind[i] = rest;
+    }
     *it->value = bit;
+    if (t >= EB_BIND_GAME)                                   /* (the port's own: one button, not also the game's) */
+        for (int g = 0; g < EB_BIND_GAME; g++) g_settings.bind[g] &= ~bit;
+    capture_note = 0;
     capturing = 0;
     capture_result = 1;
     prev_pad = 0xFFFF;                       /* ignore that press in the menu */
@@ -691,7 +737,7 @@ static void build_pages(void)
     p = &pages[P_MAIN];
     *p = (page_t){ "Enhanced Options", {
         { K_ACTION, "Back to the game", 0, 0, 0, A_RESUME, "Close this menu and carry on. Your settings are saved." },
-        { K_PAGE, "Online (preview)", 0, 0, 0, P_ONLINE, "Play alongside friends: host, join, chat and trade. Right stick button or Tab opens this." },
+        { K_PAGE, "Online (preview)", 0, 0, 0, P_ONLINE, "Play alongside friends: host, join, chat and trade. Y (see Controls) or Tab opens this." },
         { K_PAGE, "Graphics", 0, 0, 0, P_DISPLAY, "How the game looks: picture size, filters, colours, and day and night." },
         { K_PAGE, "Camera (experimental)", 0, 0, 0, P_VIEW3D, "Original, or walk around in 3D (still being worked on), and what the GamePad shows." },
         { K_PAGE, "Sound", 0, 0, 0, P_SOUND, "How loud the music and sound effects are." },
@@ -819,19 +865,22 @@ static void build_pages(void)
 
     p = &pages[P_CONTROLS];
     *p = (page_t){ "Controls", {
-        { K_BIND, "A   Menu, OK",       &s->bind[EB_BIND_A], 0, 0, 0, "Press A, then the button you want for this." },
-        { K_BIND, "B   Cancel", &s->bind[EB_BIND_B], 0, 0, 0, "Press A, then the button you want for this." },
-        { K_BIND, "X   Map",            &s->bind[EB_BIND_X], 0, 0, 0, "Press A, then the button you want for this." },
-        { K_BIND, "Y",                  &s->bind[EB_BIND_Y], 0, 0, 0, "Press A, then the button you want for this." },
-        { K_BIND, "L   Talk, Check",    &s->bind[EB_BIND_L], 0, 0, 0, "Press A, then the button you want for this." },
-        { K_BIND, "R   Bicycle bell",   &s->bind[EB_BIND_R], 0, 0, 0, "Press A, then the button you want for this." },
-        { K_BIND, "Start",              &s->bind[EB_BIND_START], 0, 0, 0, "Press A, then the button you want for this." },
-        { K_BIND, "Select",             &s->bind[EB_BIND_SELECT], 0, 0, 0, "Press A, then the button you want for this." },
+        { K_BIND, "A   Menu, OK",       &s->bind[EB_BIND_A], 0, 0, 0, "Press A, then the button. One in use swaps with this one." },
+        { K_BIND, "B   Cancel", &s->bind[EB_BIND_B], 0, 0, 0, "Press A, then the button. One in use swaps with this one." },
+        { K_BIND, "X   Map",            &s->bind[EB_BIND_X], 0, 0, 0, "Press A, then the button. One in use swaps with this one." },
+        { K_BIND, "Y",                  &s->bind[EB_BIND_Y], 0, 0, 0, "Press A, then the button. One in use swaps with this one." },
+        { K_BIND, "L   Talk, Check",    &s->bind[EB_BIND_L], 0, 0, 0, "Press A, then the button. One in use swaps with this one." },
+        { K_BIND, "R   Bicycle bell",   &s->bind[EB_BIND_R], 0, 0, 0, "Press A, then the button. One in use swaps with this one." },
+        { K_BIND, "Start",              &s->bind[EB_BIND_START], 0, 0, 0, "Press A, then the button. One in use swaps with this one." },
+        { K_BIND, "Select",             &s->bind[EB_BIND_SELECT], 0, 0, 0, "Press A, then the button. One in use swaps with this one." },
+        { K_BIND, "Enhanced Options",   &s->bind[EB_BIND_MENU], 0, 0, 0, "Opens and closes this menu. - and + together always do too." },
+        { K_BIND, "Online (preview)",   &s->bind[EB_BIND_ONLINE], 0, 0, 0, "Opens and closes Online (preview) while you play." },
+        { K_BIND, "Switch camera",      &s->bind[EB_BIND_CAMERA], 0, 0, 0, "While you play: Original, First person, Third person, in turn." },
         { K_CHOICE, "Left stick walks", &s->stick_moves, 2, onoff_names, 0, "Walk with the left stick as well as the D-pad." },
         { K_CHOICE, "Rumble", &s->rumble, 2, onoff_names, 0, "SMAAAASH!! hits shake every connected controller that can rumble." },
         { K_ACTION, "Reset to default", 0, 0, 0, A_RESET_CONTROLS, "Put every button back where the game had it." },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 12 };
+    }, 15 };
 
     p = &pages[P_UPDATES];
     *p = (page_t){ "Updates", {
@@ -947,10 +996,11 @@ static void build_pages(void)
         { K_TEXT, info_line, 0, 0, 0, 0, "" },
         { K_TEXT, "Open this menu any time with the left", 0, 0, 0, 0, "" },
         { K_TEXT, "stick button, or - and + together.", 0, 0, 0, 0, "" },
-        { K_TEXT, "In a game, the right stick button opens", 0, 0, 0, 0, "" },
-        { K_TEXT, "Online (preview) straight away.", 0, 0, 0, 0, "" },
+        { K_TEXT, "In a game, Y opens Online (preview); the", 0, 0, 0, 0, "" },
+        { K_TEXT, "right stick button switches the camera.", 0, 0, 0, 0, "" },
+        { K_TEXT, "(Change them in Controls.)", 0, 0, 0, 0, "" },
         { K_ACTION, "Back", 0, 0, 0, A_BACK, "Back to the previous page." },
-    }, 9 };
+    }, 10 };
 }
 
 int eb_menu_init(const uint8_t *rom, size_t size)
@@ -1420,7 +1470,7 @@ int eb_menu_update(uint16_t pad, int close_pressed)
             if (it->target == P_UPDATES) auto_check();
             if (it->target == P_NOTES) notes_top = 0;                /* the newest version first */
             break;
-        case K_BIND: capturing = 1; capture_timer = 5 * 60; break;
+        case K_BIND: capturing = 1; capture_timer = 5 * 60; capture_note = 0; break;
         case K_ACTION:
             if (it->target == A_RESUME) active = 0;
             else if (it->target == A_CHECK_UPDATE) upd_check();
@@ -1783,7 +1833,8 @@ void eb_menu_draw(uint16_t *out, const uint16_t *game)
     int sy = fy + fh - 17;
     fill(out, x + 8, sy, w - 16, 1, C_DIM);
     const char *hint;
-    if (capturing) hint = "Press the new button (waits 5 seconds)";
+    if (capturing && capture_note) hint = "That one opens a menu: pick another";
+    else if (capturing) hint = "Press the new button (waits 5 seconds)";
     else if (editing) hint = page == P_TRADE ? "D-pad: Change    A: Pick    B: Cancel" : "D-pad: Change    A: Save    B: Cancel";
     else if (cur->kind == K_BIND) hint = "A: Change button     B: Back";
     else if (cur->kind == K_CHOICE) hint = page == P_TRADE ? "A: Change     B: Back" : "A: Edit     B: Back";

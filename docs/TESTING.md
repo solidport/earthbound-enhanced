@@ -176,10 +176,20 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       by the building's wall (0.9.6).
 
 ## 0.9.17 checklist
-- [ ] Controls: pick a game button and press the right stick button (or
-      the left one): nothing is taken. Another button still works.
-- [ ] A settings file with a stick button in a bind line: after loading,
-      the left stick button opens Enhanced Options and the right one Online.
+- [ ] Fresh settings: Controls shows Y "(none)", Enhanced Options
+      "L-stick", Online (preview) "Y", Switch camera "R-stick".
+- [ ] Y in a game: Online (preview); Y again closes it. Left stick button:
+      Enhanced Options; again closes it. - and + together: Enhanced Options.
+- [ ] Right stick button while walking: "Camera: First person", then Third
+      person, then Original; the setting is kept after a restart.
+- [ ] Controls > Switch camera, press X: X switches the camera, and the
+      game's X (Map) now has the right stick button (they swapped).
+- [ ] Controls > Y (none), press the Online button: refused ("That one
+      opens a menu: pick another"); Online keeps its button.
+- [ ] A settings file from 0.9.16: Y opens Online, the game's Y has none.
+- [ ] Offline, playing a save: Enhanced Options open, the world goes on
+      (people walk, music plays), Ness stands still; closing it, he walks
+      again. On the title screen the menu still pauses.
 
 ## 0.9.16 checklist
 - [ ] Online > Host a game: Host Network Options (Relay, UPnP (less

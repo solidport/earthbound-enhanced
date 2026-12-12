@@ -294,13 +294,13 @@ static uint32_t all_pads_raw(void)
 
 static uint16_t read_input(void)
 {
-    static const uint16_t snes_bit[EB_BIND_COUNT] = { J_A, J_B, J_X, J_Y, J_L, J_R, J_START, J_SELECT };
+    static const uint16_t snes_bit[EB_BIND_GAME] = { J_A, J_B, J_X, J_Y, J_L, J_R, J_START, J_SELECT };
     uint16_t b = 0;
     for (int i = 0; i < MAX_PADS; i++) {
         SDL_GameController *c = pads[i];
         if (!c) continue;
         uint32_t raw = pad_raw(c);
-        for (int k = 0; k < EB_BIND_COUNT; k++)
+        for (int k = 0; k < EB_BIND_GAME; k++)                 /* (the port's own buttons: never the game's) */
             if (raw & (uint32_t)g_settings.bind[k]) b |= snes_bit[k];
         if (raw & (1u << SDL_CONTROLLER_BUTTON_DPAD_UP)) b |= J_UP;
         if (raw & (1u << SDL_CONTROLLER_BUTTON_DPAD_DOWN)) b |= J_DOWN;
@@ -337,24 +337,47 @@ static uint16_t read_input(void)
     return b;
 }
 
-/* The Enhanced Options button: the left stick button on any controller, or
- * Select and Start (- and + on Wii U) together. (Neither stick button can
- * be a game button: Controls won't take them.) */
+/* The Enhanced Options button (Controls; the left stick button at first)
+ * on any controller, or Select and Start (- and + on Wii U) together,
+ * whatever the game buttons are remapped to. */
 static uint32_t all_pads_raw(void);
 static int menu_combo(uint16_t snes)
 {
     (void)snes;
-    /* always the controller's own - and + (or the left stick button),
-     * whatever the game buttons are remapped to */
     uint32_t raw = all_pads_raw();
     if ((raw & EB_PBIT(EB_PB_MINUS)) && (raw & EB_PBIT(EB_PB_PLUS))) return 1;
-    if (raw & EB_PBIT(EB_PB_LSTICK)) return 1;
+    if (raw & (uint32_t)g_settings.bind[EB_BIND_MENU]) return 1;
     return 0;
 }
-/* Online (preview) straight away: the right stick button on any controller */
+/* Online (preview) straight away: its button (Controls; Y at first) */
 static int online_combo(void)
 {
-    return (all_pads_raw() & EB_PBIT(EB_PB_RSTICK)) != 0;
+    return (all_pads_raw() & (uint32_t)g_settings.bind[EB_BIND_ONLINE]) != 0;
+}
+/* the camera's button (Controls; the right stick button at first) */
+static int camera_combo(void)
+{
+    return (all_pads_raw() & (uint32_t)g_settings.bind[EB_BIND_CAMERA]) != 0;
+}
+/* the camera's button: Original, First person, Third person, in turn
+ * (saved, as the menu would) */
+static void switch_camera(void)
+{
+    static const int next[EB_VIEW_COUNT] = { EB_VIEW_FIRST, EB_VIEW_ORIGINAL, EB_VIEW_THIRD };   /* after Original, Third, First */
+    static const char *const name[EB_VIEW_COUNT] = { "Original", "Third person", "First person" };
+    int v = g_settings.view3d >= 0 && g_settings.view3d < EB_VIEW_COUNT ? g_settings.view3d : 0;
+    g_settings.view3d = next[v];
+    snprintf(toast_text, sizeof toast_text, "Camera: %s", name[g_settings.view3d]);
+    toast_frames = 2 * 60;
+    toast_is_update = 0;
+    eb_log("camera: %s (its button)", name[g_settings.view3d]);
+    if (eb_settings_save(EB_SETTINGS_FILE) != 0) eb_log("camera: ERROR could not write %s", EB_SETTINGS_FILE);
+}
+/* a menu's own button closes it again, unless the menu needs that button
+ * itself (A chooses, B goes back) */
+static int closes_menu(int bind)
+{
+    return !(g_settings.bind[bind] & (EB_PBIT(EB_PB_A) | EB_PBIT(EB_PB_B)));
 }
 /* the right stick pushed up or down, as steps (-1 up, 1 down, 0 none): one
  * at once, then more while it's held, faster the further it's pushed */
@@ -379,7 +402,7 @@ static int rstick_steps(void)
     return 0;
 }
 static int menu_at_online;            /* the next Enhanced Options opens at Online (preview) */
-static const char *menu_online_why = "right stick button";
+static const char *menu_online_why = "its button";
 
 static void audio_frame(void);
 static void present(const uint16_t *px, int width);
@@ -408,14 +431,14 @@ static int audio_settle;         /* frames after a pause in which an empty audio
 enum { MENU_OPTIONS, MENU_NEWGAME, MENU_GEAR, MENU_NGPLUS };
 static eb_settings menu_before;
 static int menu_combo_prev, menu_online_prev;   /* the buttons that open the menu, as they were (held when it opened: not a close) */
-static int live_menu;            /* the menu open over a running game (online: the game goes on) */
+static int live_menu;            /* the menu open over a running game (while a save is played: the game goes on) */
 static void menu_begin(int kind)
 {
     menu_before = g_settings;
     ppu_redraw_full();                           /* the menu sits over the 2D picture: all of it */
     g_ppu_skip_map = 0;
     if (kind == MENU_OPTIONS) {
-        eb_log("menu: Enhanced Options opened%s", live_menu ? " (the game goes on: online)" : "");
+        eb_log("menu: Enhanced Options opened%s", live_menu ? " (the game goes on)" : "");
         refresh_game_info();
         eb_menu_set_can_save(can_save_here(), current_slot());
         eb_menu_show_game_info(in_game);
@@ -449,12 +472,13 @@ static void menu_step(int close)
         if (k[SDL_SCANCODE_W]) pad |= J_R;
         if (k[SDL_SCANCODE_Z] || k[SDL_SCANCODE_BACKSPACE]) pad |= J_B;
     }
+    int capturing_now = eb_menu_capturing();        /* (a button being assigned: never a close) */
     int combo = menu_combo(pad);
-    if (combo && !menu_combo_prev) close = 1;
+    if (combo && !menu_combo_prev && !capturing_now && closes_menu(EB_BIND_MENU)) close = 1;
     menu_combo_prev = combo;
     {   /* the Online button again: closes it too; the right stick scrolls the release notes */
         int oc = online_combo();
-        if (oc && !menu_online_prev && in_game) close = 1;
+        if (oc && !menu_online_prev && in_game && !capturing_now && closes_menu(EB_BIND_ONLINE)) close = 1;
         menu_online_prev = oc;
         int st = rstick_steps();
         if (st) eb_menu_scroll(st);
@@ -474,7 +498,7 @@ static void menu_step(int close)
         raw_prev = raw;
     }
     int rumble_was = g_settings.rumble;
-    if (eb_menu_update(combo ? 0 : pad, close) & EB_MENU_SAVE) {
+    if (eb_menu_update(combo && closes_menu(EB_BIND_MENU) ? 0 : pad, close) & EB_MENU_SAVE) {
         if (eb_settings_save(EB_SETTINGS_FILE) == 0) eb_log("menu: setting saved");
         else eb_log("menu: ERROR could not write %s", EB_SETTINGS_FILE);
     }
@@ -2356,14 +2380,18 @@ void hw_frame_hook(void)
     static uint16_t last;
     static int combo_prev;
     uint16_t pad = read_input();
+    int chat = online_chat_open();                       /* (the chat box has its own buttons) */
     int combo = menu_combo(pad);
-    if (combo && !combo_prev && !live_menu) want_menu = 1;
+    if (combo && !combo_prev && !live_menu && !chat) want_menu = 1;
     combo_prev = combo;
     {
-        static int ocombo_prev;
+        static int ocombo_prev, ccombo_prev;
         int oc = online_combo();
-        if (oc && !ocombo_prev && !live_menu && !want_menu && in_game) { want_menu = 1; menu_at_online = 1; menu_online_why = "right stick button"; }
+        if (oc && !ocombo_prev && !live_menu && !want_menu && in_game && !chat) { want_menu = 1; menu_at_online = 1; menu_online_why = "its button"; }
         ocombo_prev = oc;
+        int cc = camera_combo();
+        if (cc && !ccombo_prev && !live_menu && !want_menu && in_game && !chat && !eb_menu_active()) switch_camera();
+        ccombo_prev = cc;
         if (online_take_menu_request() && !live_menu && !want_menu && in_game) { want_menu = 1; menu_at_online = 1; menu_online_why = "online (joining by address, or a player picked)"; }
     }
     if (live_menu) {
@@ -2379,7 +2407,7 @@ void hw_frame_hook(void)
      * when its picture is drawn) */
     g_hw.skip_render = live_menu && eb_menu_active() && (g_hw.frame & 1);
     if (want_menu) {
-        if (online_can_chat()) { live_menu = 1; menu_begin(MENU_OPTIONS); }
+        if (online_can_chat() || in_game) { live_menu = 1; menu_begin(MENU_OPTIONS); }   /* a save being played (online or not): the game goes on behind it */
         else open_menu_kind(MENU_OPTIONS);
         pad = 0;
     }
