@@ -25,11 +25,10 @@ section here.
   once they've been away 15 minutes. Everyone needs this version to see it.
 
 ### Changed
-- **Goods: L and R turn the page once you're in someone's goods.** While
-  you're still choosing whose goods (before A), L and R do nothing, so
-  they no longer take the choice back to Ness; the page tag there leaves
-  out "L/R". In someone's goods the page turns in one go: the list stays
-  as it is until the other page is up.
+- **Goods: no page turn on the Who? choice.** L and R turn the page once
+  you're in someone's goods (after A), as before; on the Who? choice they
+  now do nothing (they used to take the choice back to Ness while turning
+  the page), and the page tag there leaves out "L/R".
 - **Player Profile > Bosses beaten** explains the tag at the bottom: "(NG+n)
   means beaten in New Game+ n. L and R turn the pages."
 

@@ -223,11 +223,9 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
 - [ ] 0.9.19 Goods with two or more in the party: in Paula's goods (after
       A), R: page 2 of Paula's goods, not Ness's; L: page 1, still Paula's. On page 2, choosing whose, move
       to someone else: their goods show page 1.
-- [ ] 0.9.20 Goods with two or more in the party: Right to Paula, then L
-      or R before A: nothing happens (the tag says "Page 1 of 2", no L/R).
-      A into her goods, then L or R: her list stays still (the "Goods page
-      2" tag in place) and then her page 2 is there; Ness's goods never
-      show in between. Back with L or R the same.
+- [ ] 0.9.20 Goods with two or more in the party: Right to Paula on the
+      Who? choice, then L or R: nothing happens (the tag says "Page 1 of
+      2", no L/R). A into her goods, then L or R: her page 2, and back.
 - [ ] 0.9.20 Host online: one "(to you) ... is hosting. Your IP address:
       ..." line, with the internet address, a few seconds in; it doesn't
       come again later. Type /showip: your address, to you only (the other

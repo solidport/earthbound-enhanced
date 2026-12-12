@@ -125,7 +125,6 @@ static uint16_t frame_buf[256 * 224];   /* game picture plus overlays */
 /* A page flip rebuilds the file list behind a still picture of the old one,
  * so the player sees a clean swap instead of the game reprinting it. */
 static int hold_frames, hold_panel;     /* hold_panel: the slot window stays up too */
-static int goods_hold;                  /* Goods being opened again for a page turned: the still picture of the list */
 static uint16_t held_frame[256 * 224], held_wide[EB_WIDE_W * 224];
 static int input_hold;            /* ignore the pad until all buttons are let go */
 static double fps_now = 60.0;
@@ -1355,7 +1354,7 @@ static void present_game(const uint16_t *center)
     const char *toast_msg = toast_frames > 0 ? toast_text : page_banner;
     int panel = slot_info1[0] && !eb_menu_active();
     const uint16_t *wide_src = g_frame_wide;
-    if ((hold_frames > 0 || goods_hold) && center == g_frame) { center = held_frame; wide_src = held_wide; if (!hold_panel || goods_hold) panel = 0; }
+    if (hold_frames > 0 && center == g_frame) { center = held_frame; wide_src = held_wide; if (!hold_panel) panel = 0; }
     drc_px = NULL;
     hw3d_frame = g_v3_ready && g_v3_hw && g_v3_scene.ready && center == g_frame;
     {
@@ -2797,35 +2796,6 @@ void hw_frame_hook(void)
     inv_watch(cur_page, in_game);
     pp_frame(playing);
     pad = inv_pad(pad, in_game, g_wide_battle);
-    {   /* Goods closing and opening again for a page turned: a still picture
-         * of the list meanwhile, let go a few frames after it's back (the
-         * picture is a frame behind the game) */
-        static int after, same;
-        static uint32_t last_print;
-        if (inv_redrawing() && in_game && !g_wide_battle && !eb_menu_active()) {
-            if (!goods_hold) {
-                memcpy(held_frame, g_frame, sizeof held_frame);
-                memcpy(held_wide, g_frame_wide, sizeof held_wide);
-                goods_hold = 1;
-            }
-            after = 0; same = 0; last_print = 0;
-        } else if (goods_hold) {
-            /* back: once the new list has been written and finished printing
-             * (more in it than when it was emptied, and no more written for
-             * a few frames; or nothing changing for a while: it was there
-             * already), at most two seconds on */
-            int ink = inv_goods_ink(g_frame);                 /* (the written part of the list, inside the window) */
-            static int least;
-            if (after == 0 || ink < least) least = ink;       /* (the window as it was emptied for the new list) */
-            same = (uint32_t)ink == last_print ? same + 1 : 0;
-            last_print = (uint32_t)ink;
-            ++after;
-            if (after >= 120 || (after >= 3 && same >= 6 && ink >= least + 20) || same >= 24) {
-                goods_hold = 0;
-                eb_log("goods: the list shown again %d frames on (still %d, written %d, empty %d)", after, same, ink, least);
-            }
-        }
-    }
     /* with the frame number, so tools/native/replay.py can play a session
      * back exactly (the game is deterministic given its inputs) */
     if (pad != last) { eb_log("input: %04X (frame %u)", pad, g_hw.frame); last = pad; }

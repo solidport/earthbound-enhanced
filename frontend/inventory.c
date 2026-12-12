@@ -418,24 +418,6 @@ static void given_check(int ok)
     known = 1;
 }
 
-int inv_redrawing(void) { return redraw != 0; }
-int inv_goods_ink(const uint16_t *pic)
-{
-    uint16_t ent = w16(WR_OPEN_WINDOWS + WIN_GOODS * 2);
-    if (ent >= 8 || !pic) return 0;
-    uint32_t st = WR_WINDOW_STATS + (uint32_t)ent * WIN_STATS_SIZE;
-    /* inside the border, below the title (the name on the top edge) */
-    int x0 = w16(st + 6) * 8 + 8, y0 = w16(st + 8) * 8 + 12;
-    int x1 = (w16(st + 6) + w16(st + 10) + 1) * 8, y1 = (w16(st + 8) + w16(st + 12) + 1) * 8;
-    if (x0 < 0 || y0 < 0 || x1 > 256 || y1 > 224 || x1 <= x0 + 4 || y1 <= y0 + 4) return 0;
-    uint16_t bg = pic[(y0 + 2) * 256 + x0 + 2];
-    int n = 0;
-    for (int y = y0; y < y1; y++)
-        for (int x = x0; x < x1; x++) n += pic[y * 256 + x] != bg;
-    return n;
-}
-static int tag_x = -1, tag_y;          /* where the page tag was last drawn on the goods window (kept while it's redrawn) */
-
 uint16_t inv_pad(uint16_t pad, int in_game, int battle)
 {
     static uint16_t prev;
@@ -448,17 +430,10 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
         /* Goods again, so the list shows the other page: B closes it, then A
          * (once or twice: the commands, the choice of character) brings back
          * where the player was, each once the menu has settled and listens */
-        static int settle, presses, last, last_ch, moves, right_at, right_left, still;
-        static uint32_t last_print;
+        static int settle, presses, last, last_ch, moves;
         int f = redraw++, st = goods_state();
-        if (f < 2) { settle = 0; presses = 0; last = -9; last_ch = -1; moves = 0; right_at = -100; right_left = 0; still = 0; return P_B; }
-        if (f == 2) { settle = 0; presses = 0; last = -9; last_ch = -1; moves = 0; right_at = -100; right_left = 0; still = 0; }   /* (started here: no B) */
-        {   /* the goods window's list: finished printing (as much written in
-             * it a few frames running) or not */
-            uint32_t p = (uint32_t)inv_goods_ink(g_frame);
-            still = p == last_print ? still + 1 : 0;
-            last_print = p;
-        }
+        if (f < 2) { settle = 0; presses = 0; last = -9; last_ch = -1; moves = 0; return P_B; }
+        if (f == 2) { settle = 0; presses = 0; last = -9; last_ch = -1; moves = 0; }   /* (started here: no B) */
         if (redraw > 240 || win_open(WIN_TEXT)) { redraw = 0; return 0; }      /* (gave up: the player carries on) */
         if (f < 6) return 0;
         /* choosing whose: the same one as before (the game starts at the
@@ -470,16 +445,9 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
         if (st != last) { last = st; settle = 0; last_ch = ch; return 0; }
         settle++;
         if (st == 1 && !at_char) {
-            if (ch != last_ch) { last_ch = ch; settle = 0; right_at = -100; right_left = 0; return 0; }   /* (moved: settle again) */
-            /* the choice of whose listens once the first one's list has
-             * printed: Right then (two frames), and again if it wasn't taken */
-            if (right_left > 0) { if (--right_left == 0) moves++; return P_RIGHT; }
-            int ready = settle >= 14 && (still >= 3 || settle >= 40);          /* (never still: on anyway) */
-            if (ready && (right_at < 0 || settle - right_at >= 20)) {
-                right_at = settle; right_left = 1;
-                eb_log("goods: back to whoever's: Right (settle %d, still %d, frame %u)", settle, still, g_hw.frame);
-                return P_RIGHT;
-            }
+            if (ch != last_ch) { last_ch = ch; settle = 0; return 0; }          /* (moved: settle again) */
+            if (settle == 10 || settle == 11) { if (settle == 11) moves++; return P_RIGHT; }
+            if (settle >= 40) settle = 0;                                        /* not listening yet: again */
             return 0;
         }
         if (st >= 0 && st < redraw_to && presses < 3) {
@@ -568,9 +536,8 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
         int st = goods_state(), ch = st == 2 ? list_char() : 0;
         char t[48];
         if (st == 1) {
-            /* still choosing whose goods: the page turns once you're in
-             * someone's goods (after A), not before (it would take the
-             * choice back to the first in the party) */
+            /* the Who? choice: no page turn until you're in someone's goods
+             * (after A) */
         } else if (other_empty(ch)) {
             empty_page = pages.shown ? 1 : 2; empty_from_who = 0;
             snprintf(t, sizeof t, "Goods page %d", empty_page);
@@ -590,7 +557,7 @@ uint16_t inv_pad(uint16_t pad, int in_game, int battle)
 
 int inv_has_overlay(void)
 {
-    return note_frames > 0 || redraw || (cur_slot >= 1 && (in_goods() || sc_listening()));
+    return note_frames > 0 || (cur_slot >= 1 && (in_goods() || sc_listening()));
 }
 
 /* the goods window, emptied: its border and title as the game drew them,
@@ -631,18 +598,11 @@ void inv_draw(uint16_t *buf, int width)
 {
     int pause = cur_slot >= 1 && in_goods(), script = !pause && cur_slot >= 1 && sc_listening();
     int show = pause || script;
-    if (redraw && tag_x >= 0) {                    /* (Goods closing and opening again behind a still picture: the tag stays put) */
-        char t[64];
-        if (note_frames > 0) snprintf(t, sizeof t, "%s", note);
-        else snprintf(t, sizeof t, "Page %d of 2   L/R", pages.shown + 1);
-        eb_draw_tag(buf, width, tag_x + (width - 256) / 2, tag_y, t);
-        return;
-    }
     if (!show && note_frames <= 0) return;
     if (pause && empty_page) draw_empty(buf, width);
     char t[64];
     if (note_frames > 0) snprintf(t, sizeof t, "%s", note);
-    else if (pause && goods_state() == 1) snprintf(t, sizeof t, "Page %d of 2", pages.shown + 1);   /* (choosing whose: L/R once in their goods) */
+    else if (pause && goods_state() == 1) snprintf(t, sizeof t, "Page %d of 2", pages.shown + 1);   /* (Who?: L/R once in their goods) */
     else snprintf(t, sizeof t, "Page %d of 2   L/R", empty_page ? empty_page : pages.shown + 1);
     /* on the goods window's top edge, at its right (its title, the
      * character's name, is at the left) */
@@ -653,9 +613,7 @@ void inv_draw(uint16_t *buf, int width)
         int wx = w16(st + 6), wy = w16(st + 8), ww = w16(st + 10);
         x = (wx + ww) * 8 - tw - 6; y = wy * 8 - 5;
         if (y < 1) y = 1;
-        if (pause) { tag_x = x; tag_y = y; }
     }
-    if (!pause && !script) tag_x = -1;
     x += (width - 256) / 2;
     eb_draw_tag(buf, width, x, y, t);
 }
