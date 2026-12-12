@@ -1106,6 +1106,16 @@ static void alt_check(const uint16_t *px, int width)
                (unsigned)(g_wram[0x800] | g_wram[0x801] << 8 | g_wram[0x802] << 16 | g_wram[0x803] << 24), g_hw.frame);
     }
     p2 = p1; p1 = h; o2 = o1; o1 = ho;
+    /* every five seconds, sixteen frames' fingerprints in a row (picture/sprites, and the texture used) */
+    static unsigned next_at = 600;
+    static int left;
+    static char line[16 * 16 + 8];
+    if (!left && g_hw.frame >= next_at) { left = 16; line[0] = 0; }
+    if (left) {
+        size_t k = strlen(line);
+        snprintf(line + k, sizeof line - k, " %04X/%04X/%d", (unsigned)(h & 0xFFFF), (unsigned)(ho & 0xFFFF), (pic_i + 1) % 3);
+        if (--left == 0) { eb_log("picture: frames%s (frame %u)", line, g_hw.frame); next_at = g_hw.frame + 300; }
+    }
 }
 
 static void present(const uint16_t *px, int width)
@@ -1156,7 +1166,11 @@ static void present(const uint16_t *px, int width)
     /* the picture, as a pixel-sharp texture (tn) and a smooth one (tl); each
      * is filled only if it is drawn this frame */
     SDL_Texture *tn = wide ? tex_wide : tex, *tl = wide ? tex_wide_l : tex_l;
-    pic_i = (pic_i + 1) % 3;
+    {   /* (development, temporary) logs/one-texture: the same texture every frame */
+        static int one = -1;
+        if (one < 0) { FILE *f = fopen(EB_LOG_DIR "/one-texture", "rb"); one = f != NULL; if (f) fclose(f); eb_log("picture: %s", one ? "one texture (test)" : "three textures in turn"); }
+        pic_i = one ? 0 : (pic_i + 1) % 3;
+    }
     if (pic_set[wide * 2][pic_i]) tn = pic_set[wide * 2][pic_i];
     if (pic_set[wide * 2 + 1][pic_i]) tl = pic_set[wide * 2 + 1][pic_i];
     const uint16_t *src = px;
