@@ -423,9 +423,14 @@ last address you typed.
   - **Chat**: Online > Chat opens an on-screen keyboard in the game's style
     (D-pad and A to type, B to delete, + to send, or tap the letters on the
     GamePad) with four pages of ready-made phrases too (hello, meeting up,
-    trading, out adventuring: L and R turn the page), and **emoji**: press
-    **X** (or choose Emoji beside Phrases) and A puts one in your line
-    without sending it, so you can go on typing. With a keyboard (on PC, or a USB
+    trading, out adventuring: L and R turn the page), and **emoji** (40 of
+    them, on two pages: L and R turn the page): press **X** (or choose
+    Emoji beside Phrases) and A puts one in your line without sending it,
+    so you can go on typing. Typed faces turn into emoji too: `:)` `:D`
+    `;)` `:(` `>:(` `:O` `<3` `XD` `:P` `:|` `:/` `T_T` and the like, or
+    any emoji's name between colons (`:pizza:`, `:thumbsup:`); the emoji
+    page shows what to type for the one picked. Each needs a space before
+    it (or to start the line), so a web address stays as it is. With a keyboard (on PC, or a USB
     keyboard plugged into the Wii U), press **Enter**, type, and **Enter**
     again to send (**Esc** closes it). A small see-through chat window in the
     bottom-left corner keeps the last lines, each with the time it came

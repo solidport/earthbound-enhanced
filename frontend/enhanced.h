@@ -237,7 +237,13 @@ int  eb_chat_active(void);
 int  eb_chat_update(uint16_t pad);
 void eb_chat_type(const char *utf8);       /* letters from a real keyboard */
 int  eb_chat_key(int key);                 /* EB_KEY_*: same results as eb_chat_update */
+/* the buttons (and a keyboard's keys) under the emoji and the phrases */
+#define EB_CHAT_HINT_EMOJI   "A or Enter: add it    B, X or Esc: letters"
+#define EB_CHAT_HINT_PHRASES "A or Enter: send it   B or Esc: letters"
+#define EB_CHAT_BOX_W        248                   /* the chat box, and the room for a line in it */
+#define EB_CHAT_TEXT_W       (EB_CHAT_BOX_W - 24)
 const char *eb_chat_line(void);
+const char *eb_chat_text(void);           /* the line as typed so far (the box open) */
 void eb_chat_draw(uint16_t *buf, int width);
 /* the last chat lines, bottom left; fade: 0..256 each (256 = solid) */
 void eb_draw_chat_log(uint16_t *buf, int width, const char *const *lines, const int *fade, int n, int bottom);

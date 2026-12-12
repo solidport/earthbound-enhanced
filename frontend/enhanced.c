@@ -2062,9 +2062,11 @@ static const char *const kb_rows[6] = {
 enum { KB_ROWS = 6, KB_COLS = 13, KB_ACTIONS = 5 };
 static const char *const kb_action_names[KB_ACTIONS] = { "Space", "Delete", "Phrases", "Emoji", "Send" };
 #define KB_ACT_STEP 46                      /* the buttons along the bottom: this far apart */
-/* the emoji (emoji.h): two rows of ten; A (or a tap) puts one in the line,
- * which isn't sent: you go on typing */
+/* the emoji (emoji.h): pages of two rows of ten (L and R turn them); A (or
+ * a tap) puts one in the line, which isn't sent: you go on typing */
 #define EMOJI_COLS 10
+#define EMOJI_PAGE 20
+#define EMOJI_PAGES ((EB_EMOJI_COUNT + EMOJI_PAGE - 1) / EMOJI_PAGE)
 /* pages of 10 (two columns of five): Up and Down go on to the next page,
  * L and R (or the mouse wheel) turn a page */
 #define PHRASE_PAGE 10
@@ -2122,6 +2124,7 @@ void eb_chat_allow_emoji(int on) { chat_emoji_ok = on; if (!on) chat_emoji = 0; 
 void eb_chat_close(void) { chat_on = 0; }
 int  eb_chat_active(void) { return chat_on; }
 const char *eb_chat_line(void) { return chat_out; }
+const char *eb_chat_text(void) { return chat_buf; }
 
 /* a character in at the cursor (the rest moves along), the cursor after it */
 static void chat_insert(char c)
@@ -2132,9 +2135,25 @@ static void chat_insert(char c)
     memmove(chat_buf + chat_caret + 1, chat_buf + chat_caret, (size_t)(n - chat_caret + 1));
     chat_buf[chat_caret++] = c;
 }
+/* a typed face (":)", "<3") or ":name:" ending at end, finished: the
+ * emoji instead (not in a name, an address or a code). ended: a space
+ * came after it, or the line is going */
+static void chat_shortcut(int end, int ended)
+{
+    if (!chat_emoji_ok || end < 0) return;
+    int start, e = eb_emoji_shortcut(chat_buf, end, ended, &start);
+    if (e < 0) return;
+    int n = (int)strlen(chat_buf);
+    memmove(chat_buf + start + 1, chat_buf + end, (size_t)(n - end + 1));
+    chat_buf[start] = (char)(EB_EMOJI_FIRST + e);
+    if (chat_caret >= end) chat_caret -= end - start - 1;
+}
 static void chat_add(char c)
 {
-    if (c >= 0x20 && c < 0x7F) chat_insert(c);
+    if (c < 0x20 || c >= 0x7F) return;
+    chat_insert(c);
+    if (c == ' ') chat_shortcut(chat_caret - 1, 1);      /* (the word before it is over) */
+    else chat_shortcut(chat_caret, 0);
 }
 static void chat_add_emoji(int i)
 {
@@ -2151,6 +2170,7 @@ static void chat_delete(void)
 }
 static int chat_send(const char *line)
 {
+    if (line == chat_buf) chat_shortcut((int)strlen(chat_buf), 1);   /* (a face at the very end) */
     const char *t = line;
     while (*t == ' ') t++;
     if (!*t) return 0;
@@ -2174,7 +2194,8 @@ int eb_chat_key(int key)
     size_t n = strlen(chat_buf);
     switch (key) {
     case EB_KEY_RETURN:                            /* only Esc closes the box */
-        if (chat_emoji) { chat_add_emoji(emoji_pick); chat_emoji = 0; chat_nav = 0; return 0; }   /* the emoji into the line */
+        if (chat_emoji) { chat_add_emoji(emoji_pick); chat_emoji = 0; return 0; }   /* the emoji into the line (the cursor
+                                                     * still on Emoji: Enter opens them again) */
         if (chat_phrases) return chat_send(phrases[chat_pick]) ? 1 : 0;
         if (chat_nav && chat_row == KB_ROWS) return chat_press_key();   /* moved onto Space, Delete, Phrases or Send: that */
         return chat_send(chat_buf) ? 1 : 0;        /* (an empty line: nothing to send, the box stays) */
@@ -2217,7 +2238,15 @@ int eb_chat_update(uint16_t pad)
     if (chat_emoji) {                                /* D-pad: which one; A: in the line; B or X: the letters */
         if (press & EBM_LEFT) emoji_pick = (emoji_pick + EB_EMOJI_COUNT - 1) % EB_EMOJI_COUNT;
         if (press & EBM_RIGHT) emoji_pick = (emoji_pick + 1) % EB_EMOJI_COUNT;
-        if (press & (EBM_UP | EBM_DOWN)) emoji_pick = (emoji_pick + EMOJI_COLS) % EB_EMOJI_COUNT;
+        if (press & (EBM_UP | EBM_DOWN)) {                                     /* the other row, on this page */
+            int first = emoji_pick / EMOJI_PAGE * EMOJI_PAGE, k = (emoji_pick - first + EMOJI_COLS) % EMOJI_PAGE;
+            emoji_pick = first + k < EB_EMOJI_COUNT ? first + k : emoji_pick;
+        }
+        if (press & (EBM_L | EBM_R)) {                                         /* the page before or after, the same place */
+            int d = (press & EBM_R) ? EMOJI_PAGE : (EMOJI_PAGES - 1) * EMOJI_PAGE;
+            emoji_pick = (emoji_pick + d) % (EMOJI_PAGES * EMOJI_PAGE);
+            if (emoji_pick >= EB_EMOJI_COUNT) emoji_pick = EB_EMOJI_COUNT - 1;
+        }
         if (press & EBM_A) { chat_add_emoji(emoji_pick); chat_emoji = 0; }
         if (press & (EBM_B | EBM_X)) chat_emoji = 0;
         if (press & EBM_START) { if (chat_send(chat_buf)) return 1; }
@@ -2268,7 +2297,7 @@ int eb_chat_update(uint16_t pad)
 }
 
 /* where the chat box is in a picture `width` wide */
-enum { CHAT_BW = 248, CHAT_BH = 120 };
+enum { CHAT_BW = EB_CHAT_BOX_W, CHAT_BH = 120 };
 static void chat_box_at(int width, int *x, int *y) { *x = (width - CHAT_BW) / 2; *y = EB_SCR_H - CHAT_BH - 2; }
 
 /* the mouse wheel over the chat box: the phrases' pages */
@@ -2283,9 +2312,15 @@ int eb_chat_touch(int tx, int ty, int width)
     int x, y;
     chat_box_at(width, &x, &y);
     if (chat_emoji) {
-        for (int i = 0; i < EB_EMOJI_COUNT; i++) {
-            int px = x + 14 + (i % EMOJI_COLS) * 22, py = y + 28 + (i / EMOJI_COLS) * 26;
+        int first = emoji_pick / EMOJI_PAGE * EMOJI_PAGE;
+        for (int i = first; i < first + EMOJI_PAGE && i < EB_EMOJI_COUNT; i++) {
+            int px = x + 14 + ((i - first) % EMOJI_COLS) * 22, py = y + 28 + ((i - first) / EMOJI_COLS) * 26;
             if (tx >= px - 3 && tx < px + 19 && ty >= py - 3 && ty < py + 19) { emoji_pick = i; chat_add_emoji(i); chat_emoji = 0; return 0; }
+        }
+        if (tx >= x + CHAT_BW - 76 && tx < x + CHAT_BW && ty >= y + CHAT_BH - 38 && ty < y + CHAT_BH - 20) {   /* the page number: the next page */
+            emoji_pick = (emoji_pick + EMOJI_PAGE) % (EMOJI_PAGES * EMOJI_PAGE);
+            if (emoji_pick >= EB_EMOJI_COUNT) emoji_pick = EB_EMOJI_COUNT - 1;
+            return 0;
         }
         if (!(tx >= x && tx < x + CHAT_BW && ty >= y && ty < y + CHAT_BH)) chat_emoji = 0;   /* outside: back to the letters */
         return 0;
@@ -2340,9 +2375,10 @@ static void chat_box_draw(uint16_t *buf, int width, int x, int y, int w, int h, 
     /* the cursor: a thin line, blinking; in the gap before the next letter,
      * or just after the last one */
     if (cursor_on) fill(buf, x + 10 + pw + cx + (chat_caret < n ? -1 : 1), y + 7, 1, 11, C_WHITE);
-    if (chat_emoji) {                                       /* the emoji, twice their size */
-        for (int i = 0; i < EB_EMOJI_COUNT; i++) {
-            int px = x + 14 + (i % EMOJI_COLS) * 22, py = y + 28 + (i / EMOJI_COLS) * 26;
+    if (chat_emoji) {                                       /* the emoji, twice their size (a page of them) */
+        int first = emoji_pick / EMOJI_PAGE * EMOJI_PAGE;
+        for (int i = first; i < first + EMOJI_PAGE && i < EB_EMOJI_COUNT; i++) {
+            int px = x + 14 + ((i - first) % EMOJI_COLS) * 22, py = y + 28 + ((i - first) / EMOJI_COLS) * 26;
             if (i == emoji_pick) fill(buf, px - 3, py - 3, 22, 22, C_SEL);
             for (int r = 0; r < EB_EMOJI_SIZE * 2; r++)
                 for (int b = 0; b < EB_EMOJI_SIZE * 2; b++) {
@@ -2350,10 +2386,16 @@ static void chat_box_draw(uint16_t *buf, int width, int x, int y, int w, int h, 
                     if (d) put(buf, px + b, py + r, (uint16_t)((((d >> 16) & 0xF8) << 8) | (((d >> 8) & 0xFC) << 3) | ((d & 0xF8) >> 3)));
                 }
         }
-        char nm[32];
+        char nm[32], code[24], pg[24];
         snprintf(nm, sizeof nm, "%s", eb_emoji_name(emoji_pick));
+        eb_emoji_code(emoji_pick, code, sizeof code);           /* (and what to type for it) */
         eb_draw_text(buf, x + 12, y + h - 35, nm, C_GOLD);
-        eb_draw_text(buf, x + 12, y + h - 17, "A: add it    B or X: letters", C_GREY);
+        eb_draw_text(buf, x + 12 + eb_text_width(nm) + 8, y + h - 35, code, C_GREY);
+        if (EMOJI_PAGES > 1) {
+            snprintf(pg, sizeof pg, "L/R: %d of %d", first / EMOJI_PAGE + 1, EMOJI_PAGES);
+            eb_draw_text(buf, x + w - 12 - eb_text_width(pg), y + h - 35, pg, C_GREY);
+        }
+        eb_draw_text(buf, x + 12, y + h - 17, EB_CHAT_HINT_EMOJI, C_GREY);
         draw_w = EB_SCR_W;
         return;
     }
@@ -2366,7 +2408,7 @@ static void chat_box_draw(uint16_t *buf, int width, int x, int y, int w, int h, 
         }
         char pg[24];
         snprintf(pg, sizeof pg, "L/R: %d of %d", first / PHRASE_PAGE + 1, PHRASE_PAGES);
-        eb_draw_text(buf, x + 12, y + h - 17, "A: send it    B: letters", C_GREY);
+        eb_draw_text(buf, x + 12, y + h - 17, EB_CHAT_HINT_PHRASES, C_GREY);
         eb_draw_text(buf, x + w - 12 - eb_text_width(pg), y + h - 17, pg, C_GREY);
         draw_w = EB_SCR_W;
         return;

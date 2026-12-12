@@ -174,6 +174,66 @@ static void test_chat(void)
         CHECK(sent == 1 && strlen(l) == 3 && l[0] == 'A' && eb_emoji_index((unsigned char)l[1]) >= 0 && l[2] == 'B',
               "the emoji went in, then letters: %s", l);
     }
+    /* typed faces and :names: turn into emoji, as words of their own */
+    {
+        static const struct { const char *typed; const char *want; } T[] = {
+            { "hi :)", "hi \x80" }, { ":D", "\x81" }, { "ok ;-)", "ok \x82" }, { ">:(", "\x84" },
+            { "a <3 b", "a \x87 b" }, { "XD", "\x94" }, { ":P", "\x96" }, { "x:)", "x:)" },
+            { "http://x", "http://x" }, { ":pizza: now", "\x9F now" }, { ":thumbsup:", "\x89" },
+            { ":thumbs:", ":thumbs:" }, { "T_T", "\x99" }, { ":'(", "\x99" }, { "8)", "8)" },
+            { "in <30 min", "in <30 min" }, { ":phone: :o", "\xA4 \x85" },
+        };
+        for (size_t i = 0; i < sizeof T / sizeof T[0]; i++) {
+            eb_chat_open(); eb_chat_update(0);
+            eb_chat_type(T[i].typed);
+            CHECK(eb_chat_key(EB_KEY_RETURN) == 1 && !strcmp(eb_chat_line(), T[i].want), "typed %s: %s", T[i].typed, eb_chat_line());
+        }
+        eb_chat_open_as("Address:", "");                /* (none in an address) */
+        eb_chat_allow_emoji(0);
+        eb_chat_update(0);
+        eb_chat_type("a :)");
+        CHECK(eb_chat_key(EB_KEY_RETURN) == 1 && !strcmp(eb_chat_line(), "a :)"), "no face turned in an address: %s", eb_chat_line());
+        char code[24];
+        eb_emoji_code(0, code, sizeof code);  CHECK(!strcmp(code, ":)"), "smile's shortcut: %s", code);
+        eb_emoji_code(31, code, sizeof code); CHECK(!strcmp(code, ":pizza:"), "pizza's shortcut: %s", code);
+        eb_emoji_code(28, code, sizeof code); CHECK(!strcmp(code, ":thumbsdown:"), "thumbs down's: %s", code);
+        for (int i = 0; i < EB_EMOJI_COUNT; i++) {       /* every name and shortcut a picker page can show beside it */
+            eb_emoji_code(i, code, sizeof code);
+            CHECK(eb_emoji_name(i)[0] && eb_text_width(eb_emoji_name(i)) + 8 + eb_text_width(code) + 8 + eb_text_width("L/R: 2 of 2") <= EB_CHAT_TEXT_W,
+                  "emoji %d's name and shortcut fit: %s %s", i, eb_emoji_name(i), code);
+            int start, back = eb_emoji_shortcut(code, (int)strlen(code), 1, &start);
+            CHECK(back == i && start == 0, "emoji %d's shortcut turns into it: %s (%d)", i, code, back);
+        }
+    }
+    /* the emoji's pages: R turns to the next (the same place on it) */
+    {
+        eb_chat_open(); eb_chat_update(0);
+        press(EBM_X); press(EBM_A);
+        int a = eb_emoji_index((unsigned char)eb_chat_text()[0]);
+        press(EBM_X); press(EBM_R); press(EBM_A);
+        int b = eb_emoji_index((unsigned char)eb_chat_text()[1]);
+        CHECK(a >= 0 && b == (a + 20) % EB_EMOJI_COUNT, "R: the next page of emoji (%d, %d)", a, b);
+        press(EBM_X); press(EBM_L); press(EBM_L); press(EBM_A);
+        int c = eb_emoji_index((unsigned char)eb_chat_text()[2]);
+        CHECK(c == b, "L twice: back to the same page (%d, %d)", b, c);
+        eb_chat_key(EB_KEY_ESCAPE);
+    }
+    /* moved onto Emoji: Enter opens them, Enter puts one in, and with the
+     * cursor still on Emoji, Enter opens them again (not sent) */
+    eb_chat_open(); eb_chat_update(0);
+    presses(EBM_DOWN, 6);
+    presses(EBM_RIGHT, 3);
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "Enter on Emoji opens them");
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "Enter puts the emoji in");
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "Enter on Emoji again: the emoji again, not sent");
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "Enter puts a second one in");
+    eb_chat_type("!");
+    {
+        int sent = eb_chat_key(EB_KEY_RETURN);
+        const char *l = eb_chat_line();
+        CHECK(sent == 1 && strlen(l) == 3 && eb_emoji_index((unsigned char)l[0]) >= 0 && eb_emoji_index((unsigned char)l[1]) >= 0 && l[2] == '!',
+              "two emoji, then typed: Enter sends: %s", l);
+    }
     eb_chat_open(); eb_chat_update(0);
     press(EBM_X);
     CHECK(eb_chat_key(EB_KEY_ESCAPE) == 0 && eb_chat_active(), "Esc in the emoji: back to the letters");
@@ -290,6 +350,8 @@ static void test_profile(const uint8_t *rom, size_t len)
         CHECK(eb_text_width(lines[i]) <= EB_MENU_TEXT_W, lines[i]);
     CHECK(eb_text_width("Bosses beaten: 99 (99,999 wins)") <= EB_MENU_TEXT_W - 10, "the bosses line (a page: its arrow too)");
     CHECK(eb_text_width("Cash on hand: $9,999,999") <= EB_MENU_TEXT_W, "the Trade page's money line");
+    CHECK(eb_text_width(EB_CHAT_HINT_EMOJI) <= EB_CHAT_TEXT_W, "the emoji's buttons line");
+    CHECK(eb_text_width(EB_CHAT_HINT_PHRASES) + 8 + eb_text_width("L/R: 9 of 9") <= EB_CHAT_TEXT_W, "the phrases' buttons line (and the page)");
     const uint8_t *r = rom + (len & 0x200);                /* (a copier header) */
     int seen[0x10000 / 8 + 1] = { 0 }, n = 0;
     for (int g = 0; g < 484; g++) {

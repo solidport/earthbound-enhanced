@@ -224,6 +224,12 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       list, and while choosing whose), R: page 2 of Paula's goods, not
       Ness's; L: page 1, still Paula's. On page 2, choosing whose, move
       to someone else: their goods show page 1.
+- [ ] 0.9.19 Chat with a keyboard: move onto Emoji, Enter (the emoji),
+      Enter (one in the line), Enter again: the emoji open again (not
+      sent). Type "hi :)": the smile as you type ")"; ":pizza:" a pizza at
+      the second ":"; "XD" then a space: the laugh. "<30" stays. X, then R:
+      the second page of emoji (L/R: 2 of 2); the line under them shows the
+      name and what to type. In Online > Join by address: ":)" stays.
 - [ ] 0.9.19 Trade page (online, two players): "Cash on hand: $N" under
       Money, the money the player carries (not the bank); after a trade
       with money in it, the new amount.

@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 #define EB_EMOJI_FIRST 0x80
-#define EB_EMOJI_COUNT 20
+#define EB_EMOJI_COUNT 40
 #define EB_EMOJI_SIZE  8          /* each is 8 x 8 dots */
 
 /* which emoji a byte is (0..EB_EMOJI_COUNT-1), or -1 for none */
@@ -21,5 +21,17 @@ uint32_t eb_emoji_dot(int i, int x, int y);
 
 /* a short name for each ("smile", "heart"...), for logs and tests */
 const char *eb_emoji_name(int i);
+
+/* Typed shortcuts: text (len characters, ending where the typing cursor is)
+ * ends in a face for an emoji (":)", "<3", ":D", "XD"...) or an emoji's
+ * name between colons (":pizza:", ":thumbsup:"), standing as a word of its
+ * own (at the start, or after a space). ended: the word is over (a space
+ * after it, or the line sent); before that, only names and the faces that
+ * end in a sign, not a letter or a digit, count (":p" could be ":pizza:"
+ * starting, "<3" could be "<30"). Returns the emoji, and in *start where
+ * the shortcut begins; -1 none. */
+int  eb_emoji_shortcut(const char *text, int len, int ended, int *start);
+/* the shortcut to show for emoji i (its shortest face, else ":name:") */
+void eb_emoji_code(int i, char *out, int cap);
 
 #endif

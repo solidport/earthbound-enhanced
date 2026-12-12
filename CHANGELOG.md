@@ -6,6 +6,16 @@ section here.
 
 ## [0.9.19] - 2026-12-12
 ### Added
+- **Twenty more emoji** (40 in all, on two pages: **L** and **R** turn the
+  page): laugh, love, tongue, meh, confused, cry, skull, ghost, thumbs
+  down, check, cross, pizza, cookie, cap, UFO, mushroom, phone, sun, moon
+  and sparkle.
+- **Typed faces turn into emoji** in the chat: `:)` `:D` `;)` `:(` `>:(`
+  `:O` `<3` `XD` `:P` `:|` `:/` `T_T` and the like, and any emoji's name
+  between colons (`:pizza:`, `:thumbsup:`). A face needs a space before it
+  (or to start the line); ones that end in a letter or a digit turn once
+  you type a space after them or send. The emoji page shows what to type
+  for the one picked. Not in a game's name, an address or a relay code.
 - **Cash on hand on the Trade page**: a line under Money shows the money
   you carry (not what's in the bank), so you know what you can put up.
 - **New Game+ keeps your bosses beaten.** Starting a New Game+ takes the
@@ -37,6 +47,11 @@ section here.
   else's goods while page 2 is shown opens theirs at page 1.
 
 ### Fixed
+- Chat: after **Enter** put an emoji in the line, **Enter** again sent the
+  line instead of opening the emoji once more (the cursor was still on
+  Emoji). Now it opens them.
+- Chat: the emoji and phrases pages now say the keyboard's keys too ("A or
+  Enter: add it", "B, X or Esc: letters").
 - Player Profile's explanation in Enhanced Options was cut off at the end
   of its second line; it's shorter now and fits.
 
