@@ -250,8 +250,9 @@ split into two parts:
   are looked up with the system's resolver (nsysnet's gethostbyname on
   Wii U, getaddrinfo on PC; it blocks for the moment it takes). The last
   address is kept in settings.ini (`join_address`) and offered next time.
-  The Online page opens to show how the join goes; "No answer: is their
-  port 52525 open?" when the host can't be reached over the internet.
+  The Online page opens to show how the join goes; "Disconnected. Host or
+  join a game to start" when the host can't be reached over the internet
+  (the log says it didn't answer).
 - (0.9.9 also warned a host whose internet address changed; 0.9.10 took
   that out, as it could be wrong.)
 

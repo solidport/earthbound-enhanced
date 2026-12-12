@@ -381,8 +381,8 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       running version 0.9.x." Your own version's games are listed first.
 - [ ] Join by address: the keyboard opens with "Address:" (the last address
       already typed in); send an address with nobody there: the Online page
-      opens, "Connecting...", then "No answer: is their port 52525 open?"
-      for an internet address, "No answer from ..." for one at home.
+      opens, "Connecting...", then "Disconnected. Host or join a game to
+      start" for an internet address, "No answer from ..." for one at home.
 - [ ] Join by address with a name (like a dynamic DNS name): the log says
       "online: <name> is <address>"; a name that doesn't exist: "Couldn't
       find <name>." on the Online page. "host:port" uses that port;

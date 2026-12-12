@@ -54,6 +54,9 @@ section here.
   button in Controls, Esc calls it off. F1 still closes the menu from
   anywhere.
 - **Back from Trade goes to the Online page** (it went to the first page).
+- **"Disconnected. Host or join a game to start"** on the Online page when
+  a host over the internet doesn't answer (it said "No answer: is their
+  port 52525 open?").
 - **The chat window stays in battles** (Chat window: Shown). It sits a
   little higher there, above your party's HP and PP windows.
 

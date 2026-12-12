@@ -300,9 +300,10 @@ the host's internet address (the second one on their Online page, like
 **Nobody can join?**
 - Check the rule says **UDP** (not only TCP) and port **52525** both ways,
   and points at the address the Online page shows.
-- "No answer: is their port 52525 open?" when joining: the host's
-  router isn't letting the game in yet (see the steps above). If it still
-  won't work, another friend can host instead.
+- "Disconnected. Host or join a game to start" right after "Connecting..."
+  when joining over the internet: the host didn't answer, so their router
+  isn't letting the game in yet (see the steps above). If it still won't
+  work, another friend can host instead.
 - Restarting the router after adding the rule helps on some models.
 
 ## What's inside 🎁

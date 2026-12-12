@@ -577,7 +577,7 @@ static void menu_lines(void)
         state = EB_ONLINE_OFF;
         if (addr_note[0]) snprintf(status, sizeof status, "%s", addr_note);
         else if (st == NP_FAILED && joined_far && strstr(np_status(np), "No answer from ") == np_status(np))
-            snprintf(status, sizeof status, "No answer: is their port 52525 open?");   /* (the address is in the log) */
+            snprintf(status, sizeof status, "Disconnected. Host or join a game to start");   /* (the address, and no answer, in the log) */
         else if (st == NP_FAILED) snprintf(status, sizeof status, "%s", np_status(np));
 #ifdef EB_HAVE_LOBBY
         else snprintf(status, sizeof status, "Play alongside others, near or far.");
