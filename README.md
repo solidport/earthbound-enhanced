@@ -346,11 +346,18 @@ last address you typed.
     saved with Dad). Off at first offline; always on once you've played
     online, until you restart the game, so nothing done online can be
     undone by not saving. A game over that you don't continue from keeps
-    your progress the same way.
+    your progress the same way, and so does closing the game in the
+    middle of a battle you haven't won: it counts as a knockout.
   - Game Session: the save page and slot you're playing, play time (as
     of your last save), game mode (Original or New Game+), randomizer
     mode and seed, and while you're online the game's name, the host's
     address and the Game join code (the Online page shows them too)
+  - **Player Profile**: your record in the save you're playing: the
+    party's levels, play time, battles won, enemies beaten, game overs,
+    battles you ran from, how far you've walked, online games and trades,
+    and **Bosses beaten**, pages of every boss you've beaten and how
+    often, each New Game+ cycle (and rematch) on its own line ("Master
+    Belch NG+2: 3"). Kept with each save, saved when the game saves
   - Updates: checks for a new version as soon as you open it; Download
     and install, then choose **Restart now** in the window that asks
     (and see your launcher version); **View release notes** for every

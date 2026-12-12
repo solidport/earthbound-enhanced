@@ -435,6 +435,21 @@ void hw_frame_hook(void)
             fprintf(stderr, "O F%u %04X/%04X disp %u next %u\n", g_hw.frame, (unsigned)(hp & 0xFFFF), (unsigned)(ho & 0xFFFF), g_wram[0x2C], g_wram[0x2E]);
         }
     }
+    if (getenv("EB_BATTLE")) {                 /* (debug) "frame,group": that battle starts then, as if an enemy touched the party */
+        static unsigned at; static int grp = -1;
+        if (grp < 0) sscanf(getenv("EB_BATTLE"), "%u,%d", &at, &grp);
+        if (g_hw.frame == at && grp >= 0) {
+            const uint8_t *t = g_rom + 0x10C60D + grp * 8;      /* BTL_ENTRY_PTR_TABLE */
+            const uint8_t *e = g_rom + ((t[0] | t[1] << 8 | t[2] << 16) & 0x3FFFFF);
+            int n = 0;
+            for (; *e != 0xFF && n < 16; e += 3)
+                for (int k = 0; k < e[0] && n < 16; k++) { g_wram[0x9F8C + 2 * n] = e[1]; g_wram[0x9F8D + 2 * n] = e[2]; n++; }
+            g_wram[0x9F8A] = (uint8_t)n; g_wram[0x9F8B] = 0;
+            g_wram[0x4A8C] = (uint8_t)grp; g_wram[0x4A8D] = (uint8_t)(grp >> 8);
+            g_wram[0x4DC2] = 0xFF; g_wram[0x4DC3] = 0xFF;          /* BATTLE_MODE: the main loop starts it */
+            fprintf(stderr, "B F%u battle %d started (%d enemies)\n", g_hw.frame, grp, n);
+        }
+    }
     if (getenv("EB_RECORD")) {                 /* (debug) battles as the Player Profile counts them (frontend/playerprofile.c) */
         static int bt, ep, fought; static uint32_t down, exp0;
 #define W16(a) (g_wram[(a)] | g_wram[(a) + 1] << 8)

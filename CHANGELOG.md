@@ -27,6 +27,13 @@ section here.
   if either of you calls it off, the Trade page closes for both of you.
   One request every 30 seconds: asking again sooner says how long to
   wait, and someone who just asked you can't ask again for 30 seconds.
+- **Player Profile** (Enhanced Options, while you play): your record in
+  this save. The party's levels, play time, battles won, enemies beaten,
+  game overs, battles you ran from, how far you've walked, online games
+  hosted and joined, and trades. **Bosses beaten** opens pages of every
+  boss you've beaten and how often, each New Game+ cycle and rematch on
+  its own line ("Master Belch NG+2: 3"). Kept with each save and saved
+  when the game saves (or when you close it with Save when closing on).
 - **Buzz Buzz in the chat**: online, everyone hears when he joins your
   party ("Buzz Buzz joined Ness's party! A warrior from the future!
   Bzzz!"). The game doesn't count him as a party member, so the chat
@@ -37,10 +44,11 @@ section here.
   saved with Dad.** Exit, Restart or closing the app saves your levels,
   goods, money and the story as they are, but loading puts you back at
   your last call to Dad (where a game over would bring you too), not
-  where you stood. Closed in a battle, the battle counts: the party's HP,
-  PP and ailments and the goods used are kept as they are then. Closed in
-  a scene, the story is kept as of the last moment you were walking
-  around, so nothing is left half done.
+  where you stood. Closed in a scene, the story is kept as of the last
+  moment you were walking around, so nothing is left half done.
+- **Closing the game in a battle counts as a knockout**, kept as a game
+  over would be (see below), unless the battle is already won: then its
+  EXP, goods used and the party's HP and PP are kept as they are.
 - **A game over counts too.** Closing the game at "Continue?", or
   answering No, keeps it just as continuing would: half the money you
   carry, the leader back on their feet, everyone else still knocked out,
@@ -69,6 +77,10 @@ section here.
   a port number.
 
 ### Fixed
+- **Save when closing keeps the second page of goods too.** Closing the
+  game saved your progress but not what was in the bag (or when each boss
+  was last beaten for rematches), so goods put there since your last call
+  to Dad could go missing, or come back twice, after loading.
 - **Paula no longer floats across the Runaway Five's stage.** At the
   show (and in other scenes where the camera moves away from the party),
   whoever walked behind the leader stayed fixed on the screen, so they

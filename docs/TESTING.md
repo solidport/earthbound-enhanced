@@ -212,6 +212,22 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       question waits until it's over. A asks again within 30 seconds:
       "Wait N seconds to ask again."; B said no and A asks again sooner
       (another version or a fast clock): B isn't asked.
+- [ ] Player Profile (Enhanced Options, while playing): the party's
+      levels and play time are right; win a battle: Battles won and
+      Enemies beaten go up; an enemy you easily outclass ("YOU WON!" at
+      once) counts too; run from one: Ran away; lose one: Game overs.
+      Beat a boss: Bosses beaten shows it, and in a New Game+ save it is
+      a line of its own ("NG+"). More than ten lines: Next page and
+      Previous page. Save with Dad, restart, load: the same numbers.
+      Online: host or join, and trade: the counts go up.
+- [ ] Save when closing on, in a battle that isn't won: Exit. Load: the
+      party is back at the last call to Dad, the leader up with full HP
+      and no PP, everyone else knocked out, half the money; the profile
+      has one more game over. In a battle just won (the EXP text): Exit,
+      load: the EXP is kept, nobody knocked out.
+- [ ] Save when closing on: put goods on the second page (L/R in Goods),
+      walk a bit, Exit (not saving with Dad). Load: page 2 has them, and
+      nothing on page 1 came back twice.
 - [ ] The Runaway Five's show with two or more in the party (after the
       first show, the man by the door: "one more show?", Yes, walk in):
       as the camera moves to the stage, everyone in the party slides off
