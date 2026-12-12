@@ -161,12 +161,12 @@ the menus).
 | What | Wii U | PC keyboard |
 |---|---|---|
 | Walk | D-pad or left stick | Arrow keys |
-| A (the command window, choose) | A | X |
-| B (cancel, back) | B | Z |
-| X (the town map, once you have it) | X | S |
+| A (the menu, OK) | A | X |
+| B (cancel) | B | Z |
+| X (the map, once you have a Town map) | X | S |
 | Y | Y | A |
-| L (talk to or check what's in front) | L or ZL | Q |
-| R | R or ZR | W |
+| L (talk to, check) | L or ZL | Q |
+| R (the bicycle's bell) | R or ZR | W |
 | Start | + | Enter |
 | Select | - | Right Shift |
 | **Enhanced Options** (open, close) | **Left stick button**, or - and + together | Esc or F1 |
