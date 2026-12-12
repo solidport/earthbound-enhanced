@@ -2034,11 +2034,14 @@ int eb_chat_key(int key)
     size_t n = strlen(chat_buf);
     switch (key) {
     case EB_KEY_RETURN:                            /* only Esc closes the box */
+        if (chat_emoji) { chat_add_emoji(emoji_pick); chat_emoji = 0; chat_nav = 0; return 0; }   /* the emoji into the line */
         if (chat_phrases) return chat_send(phrases[chat_pick]) ? 1 : 0;
         if (chat_nav && chat_row == KB_ROWS) return chat_press_key();   /* moved onto Space, Delete, Phrases or Send: that */
         return chat_send(chat_buf) ? 1 : 0;        /* (an empty line: nothing to send, the box stays) */
     case EB_KEY_BACKSPACE: if (n) chat_delete(); chat_nav = 0; return 0;
-    case EB_KEY_ESCAPE: chat_on = 0; return -1;
+    case EB_KEY_ESCAPE:
+        if (chat_emoji || chat_phrases) { chat_emoji = 0; chat_phrases = 0; return 0; }   /* back to the letters */
+        chat_on = 0; return -1;
     }
     return 0;
 }

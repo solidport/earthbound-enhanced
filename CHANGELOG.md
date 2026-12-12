@@ -50,6 +50,10 @@ section here.
   (a trade, say) can be undone by closing without saving. Offline it's
   still off at first and yours to switch on. Going back to the title after
   a game over (not continuing) saves your progress the same way.
+- **The keyboard in the chat's Emoji and Phrases** (PC, and a USB keyboard
+  on the Wii U): **Enter** puts the emoji picked in your line, or sends
+  the phrase picked; **Esc** goes back to the letters (Esc again closes
+  the chat).
 - **SMAAAAASH!! is spelled as the game spells it**, with five A's, in the
   chat and everywhere else.
 - **"The host closed the previous game."** on the Online page, after the

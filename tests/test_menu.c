@@ -4,6 +4,7 @@
  * keys are checked either way.
  *   test_menu [rom] */
 #include "enhanced.h"
+#include "emoji.h"
 #include "updater.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -154,7 +155,25 @@ static void test_chat(void)
     presses(EBM_DOWN, 6);
     presses(EBM_RIGHT, 2);
     eb_chat_key(EB_KEY_RETURN);                     /* the phrases */
-    CHECK(eb_chat_key(EB_KEY_ESCAPE) == -1 && !eb_chat_active(), "Esc closes, from the phrases too");
+    CHECK(eb_chat_key(EB_KEY_ESCAPE) == 0 && eb_chat_active(), "Esc in the phrases: back to the letters");
+    eb_chat_type("ok");
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 1 && !strcmp(eb_chat_line(), "ok"), "then the letters again: %s", eb_chat_line());
+    /* the emoji: Enter puts the one picked in the line (not sent), Esc goes back */
+    eb_chat_open(); eb_chat_update(0);
+    eb_chat_type("A");
+    press(EBM_X);
+    CHECK(eb_chat_key(EB_KEY_RETURN) == 0 && eb_chat_active(), "Enter in the emoji: not sent");
+    eb_chat_type("B");
+    {
+        int sent = eb_chat_key(EB_KEY_RETURN);
+        const char *l = eb_chat_line();
+        CHECK(sent == 1 && strlen(l) == 3 && l[0] == 'A' && eb_emoji_index((unsigned char)l[1]) >= 0 && l[2] == 'B',
+              "the emoji went in, then letters: %s", l);
+    }
+    eb_chat_open(); eb_chat_update(0);
+    press(EBM_X);
+    CHECK(eb_chat_key(EB_KEY_ESCAPE) == 0 && eb_chat_active(), "Esc in the emoji: back to the letters");
+    CHECK(eb_chat_key(EB_KEY_ESCAPE) == -1 && !eb_chat_active(), "Esc again closes the box");
 }
 
 /* with the font: the chat box, log and name tags drawn without stepping

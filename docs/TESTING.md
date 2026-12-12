@@ -200,6 +200,10 @@ Third person, then first person (GPU, then Enhanced Options > CPU):
       IP address, or "through your relay room (code ...)". The joiner: (to
       you) whose game and the host's IP address and/or relay code; no one
       else sees these lines.
+- [ ] Keyboard (PC, and a USB keyboard on the Wii U), chat box open: X
+      (or Emoji), arrows to one, Enter: it goes in the line, not sent; Esc in
+      the emoji: back to the letters. Phrases: Enter sends the one picked;
+      Esc: back to the letters; Esc again closes the chat.
 - [ ] Story scenes where the camera moves (the Runaway Five's show, the
       bus): the log has "camera: mode 2" lines with where the party is.
 - [ ] Chat box (and Game name, Join by address, Join by relay code): type

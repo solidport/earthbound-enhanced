@@ -190,7 +190,9 @@ and **+** together always open Enhanced Options too.
 | Send | + (or Send) | Enter |
 | Close without sending | B on an empty line | Esc |
 | Ready-made phrases: turn the page | L and R | Mouse wheel |
+| Ready-made phrases: send the one picked, or go back | A, or B | Enter, or Esc |
 | Emoji (put one in the line, then go on typing) | X, or Emoji beside Phrases | Click Emoji |
+| Emoji: put the one picked in the line, or go back | A, or B | Enter, or Esc |
 | Back through the chat, and on | ZL and ZR, or the right stick | Page Up and Page Down, or the mouse wheel over the chat |
 | Pick another player (to whisper or trade) | Walk up to them and press A (or L), or tap them | Click them |
 
